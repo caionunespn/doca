@@ -25,6 +25,7 @@ fn conta_copia_o_resultado() {
         assert_eq!(PCWSTR(GlobalLock(m) as *const u16).to_string().unwrap(), "1.234,5");
         let _ = GlobalUnlock(m);
         CloseClipboard().unwrap();
+        assert_eq!(doca_busca::copiado().as_deref(), Some("1.234,5"));
         println!("copiou");
     }
 }

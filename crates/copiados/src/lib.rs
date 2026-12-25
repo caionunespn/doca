@@ -13,6 +13,7 @@ use ambiente::{em_pixels, Ambiente};
 use area::{Nomes, Vigia};
 use cena::{Alvo, Cena};
 use colar::Colagem;
+use doca_tipos::Edicao;
 use historico::Modelo;
 use smooth_compose::Gfx;
 use std::cell::{Cell, RefCell};
@@ -33,6 +34,8 @@ const ESCONDER: usize = 1;
 const EXPIRAR: usize = 2;
 const RELOGIO: usize = 3;
 const COLAR: usize = 4;
+/// Letras numa busca.
+const MAXIMO: usize = 64;
 const CHEGOU: u32 = WM_APP + 1;
 
 pub struct Copiados {
@@ -198,7 +201,7 @@ impl Drop for Copiados {
 fn criar_janela() -> Result<HWND> {
     unsafe {
         let modulo = HINSTANCE::from(GetModuleHandleW(None)?);
-        let classe = WNDCLASSW { lpfnWndProc: Some(processar), hInstance: modulo, hCursor: LoadCursorW(None, IDC_ARROW)?, lpszClassName: CLASSE, ..Default::default() };
+        let classe = WNDCLASSW { style: CS_DBLCLKS, lpfnWndProc: Some(processar), hInstance: modulo, hCursor: LoadCursorW(None, IDC_ARROW)?, lpszClassName: CLASSE, ..Default::default() };
         // Zero na segunda vez, quando a classe já existe; se for outro erro, criar a janela falha.
         RegisterClassW(&classe);
         let h = em_pixels(|| CreateWindowExW(WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOOLWINDOW | WS_EX_TOPMOST, CLASSE, w!("Copiados"), WS_POPUP, 0, 0, 0, 0, None, None, Some(modulo), None))?;
@@ -372,30 +375,61 @@ impl Dentro {
         }
     }
 
+    /// Mexe na busca e mostra o que mudou.
+    fn editar(&self, f: impl FnOnce(&mut Edicao) -> bool) {
+        let antes = self.modelo.borrow().busca.clone();
+        if !self.modelo.borrow_mut().editar(f) {
+            return;
+        }
+        if self.modelo.borrow().busca.texto != antes.texto {
+            let _ = self.cena.borrow_mut().as_mut().map(Cena::ao_topo);
+        }
+        self.mostrar(false);
+    }
     fn escrever(&self, unidade: u16) {
+        // O Windows já traduz Ctrl+letra, e AltGr não se confunde com ele.
+        const CTRL_A: u16 = 1;
+        const CTRL_C: u16 = 3;
         const APAGAR: u16 = 8;
         const CTRL_P: u16 = 16;
+        const CTRL_V: u16 = 22;
+        const CTRL_X: u16 = 24;
+        const CTRL_Z: u16 = 26;
         const APAGAR_PALAVRA: u16 = 127;
-        let mudou = match unidade {
+        match unidade {
             CTRL_P => {
                 let id = self.modelo.borrow().escolhido;
-                return self.fixar(id);
+                self.fixar(id);
             }
-            APAGAR | APAGAR_PALAVRA => self.modelo.borrow_mut().apagar_letra(unidade == APAGAR_PALAVRA),
-            0xD800..=0xDBFF => {
-                self.metade.set(unidade);
-                false
+            CTRL_A => self.editar(Edicao::selecionar_tudo),
+            CTRL_Z => self.editar(Edicao::desfazer),
+            CTRL_C | CTRL_X => {
+                let s = self.modelo.borrow().busca.selecionado().to_string();
+                if !s.is_empty() && doca_busca::copiar(&s).is_ok() && unidade == CTRL_X {
+                    self.editar(|e| e.apagar(false, false));
+                }
+                segredo::zerar_texto(s);
             }
+            CTRL_V => {
+                if let Some(s) = doca_busca::copiado() {
+                    self.editar(|e| e.colar(s, MAXIMO));
+                }
+            }
+            APAGAR | APAGAR_PALAVRA => self.editar(|e| e.apagar(false, unidade == APAGAR_PALAVRA)),
+            0xD800..=0xDBFF => self.metade.set(unidade),
             _ => {
                 let antes = self.metade.take();
                 let c = char::decode_utf16([antes, unidade].into_iter().skip((antes == 0) as usize)).next();
-                c.and_then(|c| c.ok()).is_some_and(|c| self.modelo.borrow_mut().digitar(c))
+                if let Some(Ok(c)) = c {
+                    self.editar(|e| e.inserir(c.encode_utf8(&mut [0; 4]), MAXIMO));
+                }
             }
-        };
-        if mudou {
-            let _ = self.cena.borrow_mut().as_mut().map(Cena::ao_topo);
-            self.mostrar(false);
         }
+    }
+    /// Põe o cursor da busca sob o ponteiro.
+    fn cursor_em(&self, p: (i32, i32), marcar: bool) {
+        let i = self.cena.borrow().as_ref().map_or(0, |c| c.letra_em(&self.modelo.borrow(), p.0));
+        self.editar(|e| e.ir(i, marcar));
     }
     fn fixar(&self, id: Option<u64>) {
         if id.is_some_and(|id| self.modelo.borrow_mut().alternar_fixado(id)) {
@@ -404,7 +438,15 @@ impl Dentro {
         }
     }
     fn tecla(&self, vk: VIRTUAL_KEY, repetida: bool) -> bool {
+        let apertada = |k: VIRTUAL_KEY| unsafe { GetKeyState(k.0 as i32) } < 0;
+        let (ctrl, marcar) = (apertada(VK_CONTROL), apertada(VK_SHIFT));
+        let no_fim = self.modelo.borrow().busca.no_fim();
         match vk {
+            VK_LEFT | VK_RIGHT => self.editar(|e| e.andar(vk == VK_RIGHT, ctrl, marcar)),
+            VK_HOME => self.editar(|e| e.ir(0, marcar)),
+            VK_END => self.editar(|e| e.ir(e.texto.len(), marcar)),
+            // No fim da busca não há o que apagar nela: vale para o item escolhido.
+            VK_DELETE if !no_fim => self.editar(|e| e.apagar(true, ctrl)),
             VK_ESCAPE => self.fechar(true),
             VK_UP | VK_DOWN => {
                 self.modelo.borrow_mut().mover(if vk == VK_UP { -1 } else { 1 });
@@ -446,6 +488,9 @@ impl Dentro {
         if self.ponteiro.replace(p) == p {
             return;
         }
+        if self.apertado.get() == Some(Alvo::Busca) {
+            return self.cursor_em(p, true);
+        }
         self.apontar(Some(self.em(p)));
         let mut t = TRACKMOUSEEVENT { cbSize: size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: self.janela, dwHoverTime: 0 };
         unsafe {
@@ -458,17 +503,27 @@ impl Dentro {
         if alvo == Alvo::Fora {
             self.fechar(true);
         }
+        if alvo == Alvo::Busca {
+            self.cursor_em(p, unsafe { GetKeyState(VK_SHIFT.0 as i32) } < 0);
+            unsafe { SetCapture(self.janela) };
+        }
     }
     fn subir(&self, p: (i32, i32)) {
         let alvo = self.em(p);
-        if self.apertado.take() != Some(alvo) {
+        let apertado = self.apertado.take();
+        if apertado == Some(Alvo::Busca) {
+            unsafe {
+                let _ = ReleaseCapture();
+            }
+        }
+        if apertado != Some(alvo) {
             return;
         }
         let foi = match alvo {
             Alvo::Item(id) => return self.colar(id),
             Alvo::Limpar => self.modelo.borrow_mut().limpar(),
             Alvo::Apagar => self.modelo.borrow_mut().apagar_tudo(),
-            Alvo::Vidro | Alvo::Fora => false,
+            Alvo::Busca | Alvo::Vidro | Alvo::Fora => false,
         };
         if foi {
             self.mudou();
@@ -507,7 +562,16 @@ impl Dentro {
             WM_MOUSEMOVE => self.mover_ponteiro(ponto),
             WM_MOUSELEAVE => self.apontar(None),
             WM_LBUTTONDOWN => self.descer(ponto),
+            WM_LBUTTONDBLCLK => {
+                self.descer(ponto);
+                if self.apertado.get() == Some(Alvo::Busca) {
+                    // Sem esticar: o próximo tremor do ponteiro desfaria a seleção.
+                    self.subir(ponto);
+                    self.editar(Edicao::selecionar_tudo);
+                }
+            }
             WM_LBUTTONUP => self.subir(ponto),
+            WM_CAPTURECHANGED => self.apertado.set(None),
             WM_RBUTTONUP => match self.em(ponto) {
                 Alvo::Item(id) => self.fixar(Some(id)),
                 Alvo::Fora => self.fechar(true),

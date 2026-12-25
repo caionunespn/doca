@@ -10,6 +10,7 @@ use smooth_compose::{Align, Backdrop, Bitmap, Gfx, Glass, GlassStyle, Layer, Pai
 use smooth_motion::Animated;
 use smooth_shapes::color::{Color, Palette};
 use smooth_shapes::{rect, Rect};
+use std::cell::Cell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 use windows::core::*;
@@ -28,6 +29,8 @@ const PE: f32 = 50.0;
 const SOBRA: f32 = 160.0;
 const FOLGA: f32 = 4.0;
 const BUSCA: Rect = rect(14.0, 14.0, LARGURA - 28.0, 38.0);
+/// Onde o texto fica dentro dela.
+const CAMPO: Rect = rect(BUSCA.x + 38.0, BUSCA.y, BUSCA.w - 54.0, BUSCA.h);
 
 /// O que há sob o ponteiro.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -35,6 +38,7 @@ pub enum Alvo {
     Item(u64),
     Limpar,
     Apagar,
+    Busca,
     Vidro,
     Fora,
 }
@@ -51,6 +55,8 @@ pub struct Cena {
     fixo: Layer,
     lista: Layer,
     cursor: Caret,
+    /// Quanto do começo de uma busca comprida ficou para fora do campo.
+    sobra: Cell<f32>,
     rolagem: Animated,
 }
 
@@ -98,7 +104,7 @@ impl Cena {
         }
         vidro.content.Children()?.InsertAtTop(&dentro)?;
         alvo.SetRoot(&vidro.root)?;
-        Ok(Cena { gfx: gfx.clone(), amb, alto, lugar, p, vidro, papel, fixo, lista, cursor, rolagem: Animated::new(0.0) })
+        Ok(Cena { gfx: gfx.clone(), amb, alto, lugar, p, vidro, papel, fixo, lista, cursor, sobra: Cell::new(0.0), rolagem: Animated::new(0.0) })
     }
 
     /// Sem foto o vidro fica fosco.
@@ -153,7 +159,17 @@ impl Cena {
         if (TOPO..self.alto - PE).contains(&y) {
             return self.linhas(m).find(|(_, r)| r.contains(x, y)).map_or(Alvo::Vidro, |(i, _)| Alvo::Item(i.id));
         }
+        if BUSCA.contains(x, y) {
+            return Alvo::Busca;
+        }
         self.botoes().into_iter().find(|b| !m.itens.is_empty() && b.2.contains(x, y)).map_or(Alvo::Vidro, |b| b.0)
+    }
+
+    /// O lugar no texto da busca mais perto de `x`, em pixels da janela.
+    pub fn letra_em(&self, m: &Modelo, x: i32) -> usize {
+        let x = x as f32 / self.amb.escala - MARGEM - CAMPO.x + self.sobra.get();
+        let n = self.gfx.shared.char_at(&m.busca.texto, 14.0, 400, x);
+        m.busca.texto.char_indices().nth(n).map_or(m.busca.texto.len(), |(i, _)| i)
     }
 
     /// Rola `d` pixels lógicos. Não pinta.
@@ -191,20 +207,26 @@ impl Cena {
     }
     fn pintar_fixo(&self, m: &Modelo, ligado: bool, sob: Option<Alvo>) -> Result<()> {
         let (k, p) = (self.amb.escala, &self.p);
-        let campo = rect(BUSCA.x + 38.0, BUSCA.y, BUSCA.w - 54.0, BUSCA.h);
+        let campo = CAMPO;
         // Com largura para quebrar, a medida não fica guardada: a busca pode repetir algo copiado.
-        let largura = self.gfx.shared.measure(&m.busca, 14.0, 400, Some(1e5)).0;
+        let ate = |i: usize| self.gfx.shared.measure(&m.busca.texto[..i], 14.0, 400, Some(1e5)).0;
+        let (largura, cursor, marcado) = (ate(m.busca.texto.len()), ate(m.busca.cursor), m.busca.selecao());
+        // Texto comprido só anda quando o cursor sairia do campo.
+        let sobra = self.sobra.get().min(cursor).max(cursor - campo.w).clamp(0.0, (largura - campo.w).max(0.0));
+        self.sobra.set(sobra);
         self.fixo.paint(LARGURA, self.alto, k, |q| {
             q.fill(BUSCA, BUSCA.h / 2.0, p.well);
             q.stroke(BUSCA, BUSCA.h / 2.0, 1.0, p.line);
             q.icon('\u{e721}', rect(BUSCA.x + 12.0, BUSCA.y, 18.0, BUSCA.h), 14.0, p.dim);
-            if m.busca.is_empty() {
+            if m.busca.texto.is_empty() {
                 q.text("Buscar no que copiei", campo.offset(5.0, 0.0), letra(14.0, 400, Align::Left, p.dim));
             } else {
-                // Texto comprido mostra o fim, onde se está digitando.
-                let sobra = (largura - campo.w).max(0.0);
                 q.clip(campo);
-                q.text(&m.busca, rect(campo.x - sobra, campo.y, largura + 8.0, campo.h), letra(14.0, 400, Align::Left, p.text));
+                if !marcado.is_empty() {
+                    let x = ate(marcado.start);
+                    q.fill(rect(campo.x - sobra + x, campo.y + 8.0, ate(marcado.end) - x, campo.h - 16.0), 4.0, p.accent.alpha(0.35));
+                }
+                q.text(&m.busca.texto, rect(campo.x - sobra, campo.y, largura + 8.0, campo.h), letra(14.0, 400, Align::Left, p.text));
                 q.unclip();
             }
             if m.lista.is_empty() {
@@ -232,7 +254,7 @@ impl Cena {
                 q.fill(rect(LARGURA - 5.5, TOPO + (v - h) * self.rolagem.target() / limite, 3.0, h), 1.5, p.faint);
             }
         })?;
-        let c = rect((campo.x + largura.min(campo.w) + 1.0) * k, (BUSCA.cy() - 9.0) * k, 1.5 * k, 18.0 * k);
+        let c = rect((campo.x + cursor - sobra + 1.0) * k, (BUSCA.cy() - 9.0) * k, 1.5 * k, 18.0 * k);
         self.cursor.place(c)
     }
     fn pintar_lista(&self, m: &Modelo) -> Result<()> {

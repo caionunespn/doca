@@ -3,13 +3,14 @@ use crate::ambiente::Ambiente;
 use crate::fundo::Foto;
 use crate::faixa::{pintar_icone, quadro, Faixa, Vista};
 use crate::grade::{Grade, ICONE};
-use crate::modelo::{Coisa, Edicao, Modelo};
-use doca_tipos::{Achado, Imagem, TipoAchado};
+use crate::modelo::{Coisa, Modelo};
+use doca_tipos::{Achado, Edicao, Imagem, TipoAchado};
 use smooth_compose::glass::{fade, go, scale, ui_color, zoom};
 use smooth_compose::parts::{glide, Caret};
 use smooth_compose::{Align, Bitmap, Gfx, Layer, Painter, TextStyle};
 use smooth_shapes::color::{rgb, Color};
 use smooth_shapes::{rect, Rect};
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::Duration;
@@ -78,6 +79,8 @@ pub struct Cena {
     moldura: Layer,
     mirado: Option<String>,
     busca: Layer,
+    /// Quanto do começo de uma busca comprida ficou para fora do campo.
+    sobra: Cell<f32>,
     cursor: Caret,
     vazio: Layer,
     avisando_vazio: bool,
@@ -164,6 +167,7 @@ impl Cena {
             moldura,
             mirado: None,
             busca,
+            sobra: Cell::new(0.0),
             cursor,
             vazio,
             avisando_vazio: false,
@@ -240,25 +244,42 @@ impl Cena {
     pub fn pintar_busca(&self, m: &Modelo) -> Result<()> {
         let a = self.grade.busca();
         let k = self.amb.escala;
-        let campo = rect(42.0, 0.0, a.w - 58.0, a.h);
-        let largura = self.gfx.shared.measure(&m.busca, 15.0, 400, None).0;
+        let campo = self.campo();
+        let ate = |i: usize| self.gfx.shared.measure(&m.busca.texto[..i], 15.0, 400, None).0;
+        let (largura, cursor, marcado) = (ate(m.busca.texto.len()), ate(m.busca.cursor), m.busca.selecao());
+        // Texto comprido só anda quando o cursor sairia do campo.
+        let sobra = self.sobra.get().min(cursor).max(cursor - campo.w).clamp(0.0, (largura - campo.w).max(0.0));
+        self.sobra.set(sobra);
         self.busca.paint(a.w, a.h, k, |p| {
             let r = p.area();
             p.fill(r, r.h / 2.0, Color::WHITE.alpha(0.13));
             p.stroke(r, r.h / 2.0, 1.0, Color::WHITE.alpha(0.22));
             p.icon('\u{e721}', rect(14.0, 0.0, 20.0, r.h), 15.0, Color::WHITE.alpha(0.78));
-            if m.busca.is_empty() {
+            if m.busca.texto.is_empty() {
                 p.text("Buscar", campo.offset(5.0, 0.0), texto(15.0, 400, Align::Left, Color::WHITE.alpha(0.66)));
             } else {
-                // Texto comprido mostra o fim, onde se está digitando.
-                let sobra = (largura - campo.w).max(0.0);
                 p.clip(campo);
-                p.text(&m.busca, rect(campo.x - sobra, 0.0, largura + 8.0, r.h), texto(15.0, 400, Align::Left, Color::WHITE));
+                if !marcado.is_empty() {
+                    let x = ate(marcado.start);
+                    p.fill(rect(campo.x - sobra + x, 8.0, ate(marcado.end) - x, r.h - 16.0), 4.0, Color::WHITE.alpha(0.28));
+                }
+                p.text(&m.busca.texto, rect(campo.x - sobra, 0.0, largura + 8.0, r.h), texto(15.0, 400, Align::Left, Color::WHITE));
                 p.unclip();
             }
         })?;
         self.busca.visual.SetOffset(v3(self.px(a.x), self.px(a.y)))?;
-        self.cursor_em(Some(a.x + campo.x + largura.min(campo.w) + 1.0))
+        self.cursor_em(Some(a.x + campo.x + cursor - sobra + 1.0))
+    }
+    /// Onde o texto fica dentro da busca.
+    fn campo(&self) -> Rect {
+        let a = self.grade.busca();
+        rect(42.0, 0.0, a.w - 58.0, a.h)
+    }
+    /// O lugar no texto da busca mais perto de `x`, em pixels lógicos da tela.
+    pub fn letra_em(&self, m: &Modelo, x: f32) -> usize {
+        let x = x - self.grade.busca().x - self.campo().x + self.sobra.get();
+        let n = self.gfx.shared.char_at(&m.busca.texto, 15.0, 400, x);
+        m.busca.texto.char_indices().nth(n).map_or(m.busca.texto.len(), |(i, _)| i)
     }
     /// `None` deixa onde está e só volta a piscar.
     fn cursor_em(&self, x: Option<f32>) -> Result<()> {
@@ -587,9 +608,11 @@ impl Dentro {
         }
         let campo = rect(16.0, 0.0, a.w - 32.0, a.h);
         let escrito = edicao.as_ref().map_or(nome, |e| &e.texto);
-        let w = gfx.shared.measure(escrito, 22.0, 600, None).0;
-        // Comprido, mostra o fim, onde se está digitando.
-        let x = if w > campo.w { campo.right() - w } else { campo.cx() - w / 2.0 };
+        let ate = |i: usize| gfx.shared.measure(&escrito[..i], 22.0, 600, None).0;
+        let w = ate(escrito.len());
+        let cursor = edicao.as_ref().map_or(w, |e| ate(e.cursor));
+        // Comprido, mostra o fim, a não ser que o cursor esteja antes dele.
+        let x = if w > campo.w { (campo.right() - w).max(campo.x - cursor) } else { campo.cx() - w / 2.0 };
         self.nome.paint(a.w, a.h, k, |p| {
             let Some(e) = edicao else {
                 return p.text(nome, campo, texto(22.0, 600, Align::Center, Color::WHITE));
@@ -597,16 +620,17 @@ impl Dentro {
             p.fill(p.area(), 12.0, Color::WHITE.alpha(0.13));
             p.stroke(p.area(), 12.0, 1.0, Color::WHITE.alpha(0.26));
             p.clip(campo.inset(-4.0, 0.0));
-            if e.tudo {
-                p.fill(rect(x - 3.0, 5.0, w + 6.0, a.h - 10.0), 6.0, Color::WHITE.alpha(0.28));
+            let s = e.selecao();
+            if !s.is_empty() {
+                p.fill(rect(x + ate(s.start) - 3.0, 5.0, ate(s.end) - ate(s.start) + 6.0, a.h - 10.0), 6.0, Color::WHITE.alpha(0.28));
             }
             p.text(escrito, rect(x, 0.0, w + 8.0, a.h), texto(22.0, 600, Align::Left, Color::WHITE));
             p.unclip();
         })?;
-        let escreve = edicao.as_ref().is_some_and(|e| !e.tudo);
+        let escreve = edicao.as_ref().is_some_and(|e| e.selecao().is_empty());
         self.cursor.visual.SetIsVisible(escreve)?;
         if escreve {
-            self.cursor.place(rect((a.x + x + w + 1.0) * k, (a.cy() - 12.0) * k, 1.6 * k, 24.0 * k))?;
+            self.cursor.place(rect((a.x + x + cursor + 1.0) * k, (a.cy() - 12.0) * k, 1.6 * k, 24.0 * k))?;
         }
         self.pintado = Some(quer);
         Ok(())

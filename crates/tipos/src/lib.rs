@@ -1,4 +1,7 @@
 //! O que as partes trocam entre si. Sem nada de Windows aqui.
+mod edicao;
+
+pub use edicao::Edicao;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -167,7 +170,7 @@ pub struct Uso {
     pub memoria: f32,
 }
 
-/// O que a pessoa liga e desliga no menu do fundo da dock.
+/// O que a pessoa escolhe na janela de configurações.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Opcoes {
@@ -439,7 +442,7 @@ pub enum AcaoDock {
     Energia(Energia),
     /// O X na prévia de uma janela.
     FecharJanela(Janela),
-    /// Uma opção mudou no menu do fundo; vem o conjunto inteiro, já com a mudança.
+    /// Uma opção mudou; vem o conjunto inteiro, já com a mudança.
     Opcoes(Opcoes),
     MudarVolume(f32),
     AlternarMudo,

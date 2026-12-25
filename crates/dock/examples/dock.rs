@@ -157,7 +157,14 @@ fn main() -> Result<()> {
         let _fila = CreateDispatcherQueueController(DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA })?;
         let gfx = Gfx::new()?;
         let inicio = std::time::Instant::now();
-        let acao = Rc::new(|a| println!("{a:?}"));
+        let nova = Rc::new(std::cell::Cell::new(None));
+        let guarda = nova.clone();
+        let acao = Rc::new(move |a| {
+            println!("{a:?}");
+            if let AcaoDock::Opcoes(o) = a {
+                guarda.set(Some(o));
+            }
+        });
         let dock = if cena == "monitor" { Dock::no_monitor(&gfx, doca_dock::monitores()[0], acao)? } else { Dock::nova(&gfx, acao)? };
         println!("nova em {:?}", inicio.elapsed());
         if let Some(t) = arg(3).filter(|t| t != "auto") {
@@ -216,6 +223,12 @@ fn main() -> Result<()> {
                 Timer { resta: 0, total: 300, pausado: false, acabou: true, descanso: false },
             ][n]));
             dock.opcoes(&Opcoes { aparencia: jeito, coluna: -1, linha: 1, ..Default::default() });
+        }
+        // Aplica o que muda na janela, como a Doca faz. Mande cliques para a janela `DocaAjustes`.
+        let ajusta = cena == "ajustes";
+        if ajusta {
+            dock.opcoes(&Opcoes { coluna: -1, linha: 1, ..Default::default() });
+            dock.abrir_ajustes();
         }
         if cena == "solta" {
             solta(&dock)?;
@@ -296,6 +309,9 @@ fn main() -> Result<()> {
             }
             let _ = TranslateMessage(&msg);
             DispatchMessageW(&msg);
+            if let Some(o) = nova.take().filter(|_| ajusta) {
+                dock.opcoes(&o);
+            }
         }
     }
     Ok(())
