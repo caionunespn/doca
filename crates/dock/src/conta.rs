@@ -6,7 +6,8 @@
 use doca_tipos::TAMANHOS;
 use std::f32::consts::PI;
 
-/// Quanto o ícone sob o ponteiro ganha.
+/// Quanto o ícone sob o ponteiro ganha, se a pessoa não escolheu.
+#[cfg(test)]
 pub const CRESCE: f32 = 0.6;
 /// Até onde o ponteiro alcança, em células.
 pub const ALCANCE: f32 = 2.6;

@@ -1,5 +1,5 @@
 //! O que é desenhado dentro das ilhas. Medidas em pixels lógicos.
-use doca_tipos::{App, Bateria, Imagem, Marca, Musica, Progresso, Rede, Status, Uso, Volume};
+use doca_tipos::{App, Bateria, Imagem, Marca, Musica, Progresso, Rede, Status, Timer, Uso, Volume};
 use smooth_compose::painter::Shared;
 use smooth_compose::{Align, Bitmap, Painter, TextStyle};
 use smooth_shapes::color::{rgb, Color, Palette};
@@ -10,12 +10,22 @@ const FOLGA: f32 = 6.0;
 const BOTAO: f32 = 36.0;
 const HORA: (f32, u16) = (14.0, 600);
 const DATA: (f32, u16) = (11.5, 400);
+const RESTA: (f32, u16) = (13.0, 600);
+
+/// O que a ilha da direita mostra.
+#[derive(Clone, Copy)]
+pub struct Canto<'a> {
+    pub s: &'a Status,
+    pub musica: Option<&'a Musica>,
+    pub timer: Option<&'a Timer>,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Parte {
     Capa,
     Tocar,
     Proxima,
+    Timer,
     Uso,
     Rede,
     Som,
@@ -26,7 +36,10 @@ pub enum Parte {
 }
 
 /// Cada parte da ilha direita com seu lugar, e a largura da ilha.
-pub fn partes(s: &Status, musica: bool, letras: &Shared) -> (Vec<(Parte, Rect)>, f32) {
+pub fn partes(Canto { s, musica, timer }: Canto, letras: &Shared) -> (Vec<(Parte, Rect)>, f32) {
+    let musica = musica.is_some();
+    // Largura fixa: com a de cada segundo, a ilha tremeria.
+    let resta = timer.map_or(0.0, |t| letras.measure(if t.total >= 6000 { "000:00" } else { "00:00" }, RESTA.0, RESTA.1, None).0.ceil() + 38.0);
     let relogio = letras.measure(&s.hora, HORA.0, HORA.1, None).0.max(letras.measure(&s.data, DATA.0, DATA.1, None).0).ceil() + 20.0;
     let mut x = FOLGA;
     let mut v = vec![];
@@ -34,6 +47,7 @@ pub fn partes(s: &Status, musica: bool, letras: &Shared) -> (Vec<(Parte, Rect)>,
         (Parte::Capa, musica, BOTAO),
         (Parte::Tocar, musica, BOTAO - 4.0),
         (Parte::Proxima, musica, BOTAO - 4.0),
+        (Parte::Timer, timer.is_some(), resta),
         (Parte::Uso, true, BOTAO),
         (Parte::Rede, true, BOTAO),
         (Parte::Som, s.volume.is_some(), BOTAO),
@@ -50,12 +64,21 @@ pub fn partes(s: &Status, musica: bool, letras: &Shared) -> (Vec<(Parte, Rect)>,
     (v, x + FOLGA)
 }
 
-pub fn dica(p: Parte, s: &Status, musica: Option<&Musica>) -> Option<String> {
+pub fn dica(p: Parte, Canto { s, musica, timer }: Canto) -> Option<String> {
     let cento = |v: f32| (v * 100.0).round() as i32;
     match p {
         Parte::Capa => musica.map(|m| if m.artista.is_empty() { m.titulo.clone() } else { format!("{}, de {}", m.titulo, m.artista) }),
         Parte::Tocar => musica.map(|m| if m.tocando { "Pausar" } else { "Tocar" }.into()),
         Parte::Proxima => Some("Próxima".into()),
+        Parte::Timer => timer.map(|t| {
+            match t {
+                Timer { acabou: true, .. } => "Acabou. Clique para tirar",
+                Timer { pausado: true, .. } => "Continuar o timer",
+                Timer { descanso: true, .. } => "Descanso. Clique para pausar",
+                _ => "Pausar o timer",
+            }
+            .into()
+        }),
         Parte::Mesa => Some("Área de trabalho".into()),
         Parte::Uso => Some(format!("Processador {}%, memória {}%", cento(s.uso.processador), cento(s.uso.memoria))),
         Parte::Rede => Some(match s.rede {
@@ -69,7 +92,7 @@ pub fn dica(p: Parte, s: &Status, musica: Option<&Musica>) -> Option<String> {
     }
 }
 
-pub fn status(q: &mut Painter, s: &Status, musica: Option<&Musica>, partes: &[(Parte, Rect)], p: &Palette) {
+pub fn status(q: &mut Painter, Canto { s, musica, timer }: Canto, partes: &[(Parte, Rect)], p: &Palette) {
     for (parte, a) in partes {
         match parte {
             Parte::Capa => {
@@ -84,6 +107,18 @@ pub fn status(q: &mut Painter, s: &Status, musica: Option<&Musica>, partes: &[(P
             }
             Parte::Tocar => q.icon(if musica.is_some_and(|m| m.tocando) { '\u{E769}' } else { '\u{E768}' }, *a, 14.0, p.text),
             Parte::Proxima => q.icon('\u{E893}', *a, 14.0, p.text.alpha(if musica.is_some_and(|m| m.pode_avancar) { 1.0 } else { 0.35 })),
+            Parte::Timer => {
+                let Some(t) = timer else { continue };
+                let cor = match t {
+                    Timer { acabou: true, .. } => p.bad,
+                    Timer { descanso: true, .. } => p.good,
+                    _ => p.text,
+                };
+                let cor = if t.pausado { cor.alpha(0.5) } else { cor };
+                let falta = if t.acabou { 1.0 } else { t.resta as f32 / t.total.max(1) as f32 };
+                q.ring(a.x + 16.0, a.cy(), 7.4, 2.2, falta, cor, p.text.alpha(0.18));
+                q.text(&format!("{}:{:02}", t.resta / 60, t.resta % 60), rect(a.x + 29.0, a.y, a.w - 31.0, a.h), TextStyle { size: RESTA.0, weight: RESTA.1, align: Align::Left, color: cor, wrap: false });
+            }
             Parte::Mesa => mesa(q, *a, p),
             Parte::Uso => uso(q, s.uso, *a, p),
             Parte::Rede => rede(q, s.rede, *a, p),
@@ -289,15 +324,20 @@ mod testes {
     fn partes_somem_sem_aparelho() {
         let letras = smooth_compose::Gfx::fonts().unwrap();
         let mut s = Status { hora: "14:32".into(), ..Default::default() };
-        assert_eq!(partes(&s, false, &letras).0.iter().map(|p| p.0).collect::<Vec<_>>(), [Parte::Uso, Parte::Rede, Parte::Relogio, Parte::Mesa]);
+        fn so(s: &Status) -> Canto<'_> {
+            Canto { s, musica: None, timer: None }
+        }
+        assert_eq!(partes(so(&s), &letras).0.iter().map(|p| p.0).collect::<Vec<_>>(), [Parte::Uso, Parte::Rede, Parte::Relogio, Parte::Mesa]);
         s.volume = Some(Volume { nivel: 0.5, mudo: false });
         s.bateria = Some(Bateria { carga: 0.5, carregando: false });
-        let (v, w) = partes(&s, true, &letras);
-        assert_eq!(v.len(), 9);
-        assert!(v.windows(2).all(|p| p[0].1.right() == p[1].1.x) && v[8].1.right() < w);
-        assert_eq!(dica(Parte::Som, &s, None).as_deref(), Some("Volume 50%"));
+        let musica = Musica { titulo: "a".into(), artista: String::new(), capa: None, tocando: true, posicao: 0.0, duracao: 0.0, pode_voltar: false, pode_avancar: false };
+        let timer = Timer { resta: 9, total: 60, pausado: false, acabou: false, descanso: false };
+        let (v, w) = partes(Canto { musica: Some(&musica), timer: Some(&timer), ..so(&s) }, &letras);
+        assert_eq!(v.len(), 10);
+        assert!(v.windows(2).all(|p| p[0].1.right() == p[1].1.x) && v[9].1.right() < w);
+        assert_eq!(dica(Parte::Som, so(&s)).as_deref(), Some("Volume 50%"));
         s.uso = Uso { processador: 0.12, memoria: 0.6 };
-        assert_eq!(dica(Parte::Uso, &s, None).as_deref(), Some("Processador 12%, memória 60%"));
+        assert_eq!(dica(Parte::Uso, so(&s)).as_deref(), Some("Processador 12%, memória 60%"));
     }
     #[test]
     fn so_a_figura_branca_ganha_placa() {

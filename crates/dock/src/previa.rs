@@ -53,7 +53,7 @@ pub struct Previa {
 impl Previa {
     pub fn nova(gfx: &Rc<Gfx>, m: &Medidas, amb: &Ambiente, lente: &CompositionPropertySet, estilo: &GlassStyle, p: Palette) -> Result<Previa> {
         let vidro = Vidro::novo(gfx, (m.largura, m.altura), amb.altura as f32, "0", "g.x", "g.w", lente, estilo, &p)?;
-        vidro.props.InsertScalar(h!("r"), (18.0 * amb.escala).round())?;
+        vidro.props.InsertScalar(h!("r"), amb.canto(18.0, 100.0))?;
         vidro.raiz.SetOpacity(0.0)?;
         let realce = Frame::new(gfx, (m.largura, m.altura), 0.0, p.text.alpha(0.11))?;
         let (camada, xis) = (gfx.layer()?, gfx.layer()?);
@@ -138,6 +138,11 @@ impl Previa {
     fn xis_em(c: &Rect, k: f32) -> Rect {
         let l = (XIS * k).round();
         rect(c.right() - (RECUO * k).round() - l, c.y + ((TITULO * k - l) / 2.0).round(), l, l)
+    }
+
+    /// O tamanho da janela, se há miniatura dela no cartão.
+    pub fn tem(&self, j: Janela) -> bool {
+        self.minis.iter().any(|m| m.janela == j && m.tamanho.is_some())
     }
 
     /// A janela sob o ponto, e se é no X dela; `Some(None)` na borda do cartão, `None` fora dele.

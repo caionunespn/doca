@@ -27,6 +27,8 @@ pub struct App {
 
 /// O que distingue uma pasta posta na dock de um programa, no começo do `id`.
 pub const PASTA: &str = "pasta:";
+/// O mesmo para uma pasta do launchpad, que abre todos os apps dela.
+pub const GRUPO: &str = "grupo:";
 /// O `id` da Lixeira na dock: o nome de análise dela no shell.
 pub const LIXEIRA: &str = "::{645FF040-5081-101B-9F08-00AA002F954E}";
 
@@ -38,6 +40,13 @@ impl App {
     }
     pub fn pasta(&self) -> Option<&Path> {
         self.id.strip_prefix(PASTA).map(Path::new)
+    }
+    /// A pasta do launchpad com este nome como ícone da dock.
+    pub fn de_grupo(nome: &str) -> App {
+        App { id: format!("{GRUPO}{nome}"), nome: nome.into(), exe: None }
+    }
+    pub fn grupo(&self) -> Option<&str> {
+        self.id.strip_prefix(GRUPO)
     }
     pub fn lixeira(&self) -> bool {
         self.id == LIXEIRA
@@ -179,6 +188,90 @@ pub struct Opcoes {
     pub tecla_windows: bool,
     pub iniciar_com_windows: bool,
     pub guardar_copiados: bool,
+    pub aparencia: Aparencia,
+}
+
+/// O jeito do vidro da dock.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Aparencia {
+    pub tema: Tema,
+    pub vidro: Vidro,
+    pub cor: Cor,
+    pub cantos: Cantos,
+    /// Quanto o ícone sob o ponteiro cresce, em por cento, até 90.
+    pub lupa: u8,
+}
+
+impl Default for Aparencia {
+    fn default() -> Self {
+        Aparencia { tema: Tema::Automatico, vidro: Vidro::Normal, cor: Cor::Nenhuma, cantos: Cantos::Normais, lupa: 60 }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Tema {
+    /// O do Windows.
+    Automatico,
+    Claro,
+    Escuro,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Vidro {
+    Transparente,
+    Normal,
+    Fosco,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Cor {
+    Nenhuma,
+    Azul,
+    Roxo,
+    Rosa,
+    Vermelho,
+    Laranja,
+    Verde,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Cantos {
+    Retos,
+    Normais,
+    Redondos,
+}
+
+/// O timer ao lado do relógio.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Timer {
+    /// Em segundos.
+    pub resta: u32,
+    pub total: u32,
+    pub pausado: bool,
+    /// Fica à mostra até a pessoa ver.
+    pub acabou: bool,
+    /// O intervalo entre dois pomodoros.
+    pub descanso: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PedidoTimer {
+    /// Em minutos.
+    Comecar(u32),
+    /// 25 minutos de trabalho e 5 de descanso, até parar.
+    Pomodoro,
+    PausarContinuar,
+    Parar,
+}
+
+/// Onde pôr uma janela.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Encaixe {
+    Esquerda,
+    Direita,
+    Maximizada,
+    OutroMonitor,
 }
 
 /// O menor e o maior tamanho da dock.
@@ -186,7 +279,7 @@ pub const TAMANHOS: std::ops::RangeInclusive<u8> = 60..=140;
 
 impl Default for Opcoes {
     fn default() -> Self {
-        Opcoes { no_lugar_da_barra: true, esconder_sozinha: false, so_o_primeiro: false, janelas_por_baixo: true, tamanho: 100, coluna: 0, linha: 0, tecla_windows: true, iniciar_com_windows: true, guardar_copiados: true }
+        Opcoes { no_lugar_da_barra: true, esconder_sozinha: false, so_o_primeiro: false, janelas_por_baixo: true, tamanho: 100, coluna: 0, linha: 0, tecla_windows: true, iniciar_com_windows: true, guardar_copiados: true, aparencia: Aparencia::default() }
     }
 }
 
@@ -320,6 +413,8 @@ pub enum AcaoDock {
     EsvaziarLixeira,
     /// Minimiza tudo, ou devolve o que estava aberto.
     AreaDeTrabalho,
+    Encaixar(Janela, Encaixe),
+    Timer(PedidoTimer),
     Musica(Controle),
     /// A nova ordem dos fixados, depois de arrastar.
     Reordenou(Vec<String>),
@@ -365,6 +460,8 @@ pub enum AcaoLaunchpad {
     Buscar(String),
     /// Abrir o arquivo ou a configuração; numa conta, copiar o resultado.
     AbrirAchado(Achado),
+    /// Pôr na dock a pasta com este nome.
+    FixarGrupo(String),
     /// As pastas mudaram; vem o conjunto inteiro.
     Pastas(Vec<PastaLaunchpad>),
     /// Já começou a fechar, por Esc, clique fora ou perda de foco.

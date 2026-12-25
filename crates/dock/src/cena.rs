@@ -2,16 +2,16 @@
 //! das janelas. Aqui só se dá destino às coisas; quem move é o compositor.
 use crate::conta;
 use crate::papel;
-use crate::pintura::{self, Parte};
+use crate::pintura::{self, Canto, Parte};
 use crate::previa::Previa;
 use crate::vidro::Vidro;
-use doca_tipos::{ItemDock, Marca, Musica, Status};
+use doca_tipos::{Aparencia, Cantos, Cor, ItemDock, Marca, Vidro as Jeito};
 use smooth_compose::glass::{fade, go, scale, span, ui_color};
 use smooth_compose::parts::{glide, Frame};
 use smooth_compose::play::hop;
 use smooth_compose::{Align, Backdrop, Gfx, GlassStyle, Layer, TextStyle};
 use smooth_motion::{Motion, Spring};
-use smooth_shapes::color::{Color, Palette};
+use smooth_shapes::color::{rgb, Color, Palette};
 use smooth_shapes::{rect, Rect};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -37,6 +37,7 @@ pub struct Ambiente {
     pub calmo: bool,
     /// Quanto a dock está acima do lugar normal, em pixels.
     pub sobe: i32,
+    pub jeito: Aparencia,
 }
 
 impl Ambiente {
@@ -44,9 +45,43 @@ impl Ambiente {
     pub fn topo(&self, folga: i32, m: &Medidas) -> i32 {
         self.fundo - self.sobe - folga - m.altura as i32
     }
+    fn lupa(&self) -> f32 {
+        f32::from(self.jeito.lupa.min(90)) / 100.0
+    }
+    /// O raio de um canto de `r` pixels lógicos numa placa com `alta` de altura.
+    pub fn canto(&self, r: f32, alta: f32) -> f32 {
+        let k = match self.jeito.cantos {
+            Cantos::Retos => 0.3,
+            Cantos::Normais => 1.0,
+            Cantos::Redondos => 1.6,
+        };
+        ((r * k).min(alta / 2.0) * self.escala).round()
+    }
+    /// As cores, com `mais` de corpo no vidro além do escolhido.
+    fn cores(&self, mais: f32) -> Palette {
+        let forca = match self.jeito.vidro {
+            Jeito::Transparente => 0.3,
+            Jeito::Normal => 0.44,
+            Jeito::Fosco => 0.82,
+        } + if self.escuro { 0.02 } else { -0.02 };
+        let mut p = Palette::new(self.escuro, self.destaque, forca + mais);
+        let cor = rgb(match self.jeito.cor {
+            Cor::Nenhuma => return p,
+            Cor::Azul => 0x2f7bff,
+            Cor::Roxo => 0x8a4dff,
+            Cor::Rosa => 0xff4f9a,
+            Cor::Vermelho => 0xf0383f,
+            Cor::Laranja => 0xff8a1f,
+            Cor::Verde => 0x1fb866,
+        });
+        // Pouco no claro e só até o meio no escuro, para o texto continuar legível.
+        let tinge = |c: Color| c.mix(cor.alpha(c.a), if self.escuro { 0.42 } else { 0.28 });
+        p.tint = (tinge(p.tint.0), tinge(p.tint.1));
+        p
+    }
     /// O mais que ela sobe sem os ícones crescidos nem a etiqueta saírem por cima.
     pub fn alto(&self) -> i32 {
-        let m = Medidas::novas(self.largura, self.escala);
+        let m = Medidas::novas(self.largura, self.escala, self.lupa());
         let precisa = m.altura - m.chao + m.maior + 40.0 * self.escala;
         (self.altura - precisa as i32).max(0)
     }
@@ -74,7 +109,8 @@ pub struct Medidas {
 }
 
 impl Medidas {
-    pub fn novas(largura: i32, k: f32) -> Medidas {
+    /// `lupa` é quanto o ícone sob o ponteiro cresce.
+    pub fn novas(largura: i32, k: f32, lupa: f32) -> Medidas {
         let q = |v: f32| (v * k).round();
         // Cabe a prévia das janelas, com a sombra.
         let altura = q(330.0);
@@ -90,7 +126,7 @@ impl Medidas {
             traco: q(18.0),
             recuo: q(6.0),
             pega: q(12.0),
-            maior: q(48.0 * (1.0 + conta::CRESCE)),
+            maior: q(48.0 * (1.0 + lupa)),
             chao: fundo - q(13.0),
             fundo,
         }
@@ -205,10 +241,10 @@ impl Cena {
     pub fn nova(gfx: &Rc<Gfx>, amb: Ambiente, papel: Option<CompositionBrush>) -> Result<Cena> {
         let c = &gfx.compositor;
         let k = amb.escala;
-        let m = Medidas::novas(amb.largura, k);
+        let m = Medidas::novas(amb.largura, k, amb.lupa());
         let area = (m.largura, m.altura);
         let mov = Motion { reduced: amb.calmo, ..Default::default() };
-        let p = Palette::new(amb.escuro, amb.destaque, if amb.escuro { 0.46 } else { 0.42 });
+        let p = amb.cores(0.0);
 
         let lente = c.CreatePropertySet()?;
         for (n, v) in [(h!("x"), 0.0), (h!("k"), 0.0), (h!("r"), conta::ALCANCE * m.celula), (h!("a"), m.largura / 2.0), (h!("b"), m.largura / 2.0), (h!("i"), 0.0), (h!("j"), 0.0), (h!("z"), m.icone), (h!("dx"), 0.0), (h!("dp"), 0.0), (h!("dm"), 0.0), (h!("t"), 0.0), (h!("s"), 1.0)] {
@@ -234,7 +270,7 @@ impl Cena {
         let tela = amb.altura as f32;
         let ilha = Vidro::novo(gfx, area, tela, "l.dx", "l.i", "(l.j - l.i)", &lente, &estilos[0], &p)?;
         let direita = Vidro::novo(gfx, area, tela, "0", "g.x", "g.w", &lente, &estilos[0], &p)?;
-        let forte = Palette::new(amb.escuro, amb.destaque, 0.66);
+        let forte = amb.cores(0.2);
         let folga = m.folga;
         let meio = format!("Clamp({} + l.dx * g.x - g.w / 2, {folga}, {} - {folga} - g.w)", conta::formula("g.c"), m.largura);
         let etiqueta = Vidro::novo(gfx, area, tela, "0", &meio, "g.w", &lente, &estilos[1], &forte)?;
@@ -242,12 +278,12 @@ impl Cena {
         for (v, n, x) in [
             (&ilha, h!("y"), m.fundo - m.ilha),
             (&ilha, h!("h"), m.ilha),
-            (&ilha, h!("r"), (22.0 * k).round()),
+            (&ilha, h!("r"), amb.canto(22.0, 70.0)),
             (&direita, h!("y"), m.fundo - (pintura::ALTURA_STATUS * k).round()),
             (&direita, h!("h"), (pintura::ALTURA_STATUS * k).round()),
-            (&direita, h!("r"), (17.0 * k).round()),
+            (&direita, h!("r"), amb.canto(17.0, pintura::ALTURA_STATUS)),
             (&etiqueta, h!("h"), (28.0 * k).round()),
-            (&etiqueta, h!("r"), (9.0 * k).round()),
+            (&etiqueta, h!("r"), amb.canto(9.0, 28.0)),
         ] {
             v.props.InsertScalar(n, x)?;
         }
@@ -638,11 +674,11 @@ impl Cena {
         self.arruma(if anima { self.mov.panel() } else { None })
     }
 
-    pub fn status(&mut self, s: &Status, musica: Option<&Musica>) -> Result<()> {
+    pub fn status(&mut self, s: Canto) -> Result<()> {
         let k = self.amb.escala;
-        let (partes, w) = pintura::partes(s, musica.is_some(), &self.gfx.shared);
+        let (partes, w) = pintura::partes(s, &self.gfx.shared);
         let (w, h) = ((w * k).ceil(), (pintura::ALTURA_STATUS * k).round());
-        self.camada_status.paint(w / k, h / k, k, |q| pintura::status(q, s, musica, &partes, &self.p))?;
+        self.camada_status.paint(w / k, h / k, k, |q| pintura::status(q, s, &partes, &self.p))?;
         let r = rect(self.m.largura - self.m.folga - w, self.m.fundo - h, w, h);
         self.partes = partes.into_iter().map(|(p, a)| (p, a.scale(k))).collect();
         if r != self.ret_status {
@@ -702,7 +738,7 @@ impl Cena {
             self.lente.StartAnimation(h!("x"), &anda)?;
         }
         if entrou {
-            go(&self.lente, h!("k"), None, conta::CRESCE, mola_lente(&self.mov), Duration::ZERO)?;
+            go(&self.lente, h!("k"), None, self.amb.lupa(), mola_lente(&self.mov), Duration::ZERO)?;
         }
         Ok(entrou)
     }
@@ -843,8 +879,8 @@ mod testes {
     #[test]
     fn cabe_em_monitores_de_origem_e_escala_diferentes() {
         for (x, fundo, largura, altura, escala) in [(0, 1080, 1920, 1080, 1.25), (-2560, 1240, 2560, 1440, 1.5), (1920, -40, 1280, 720, 1.0), (-1080, 1500, 1080, 1920, 2.0)] {
-            let amb = Ambiente { x, fundo, largura, altura, escala, escuro: true, transparente: false, destaque: Color::WHITE, calmo: false, sobe: 0 };
-            let m = Medidas::novas(largura, escala);
+            let amb = Ambiente { x, fundo, largura, altura, escala, escuro: true, transparente: false, destaque: Color::WHITE, calmo: false, sobe: 0, jeito: Aparencia::default() };
+            let m = Medidas::novas(largura, escala, conta::CRESCE);
             let y = amb.topo(48, &m);
             assert_eq!(y + m.altura as i32, fundo - 48);
             assert!(y >= fundo - altura && m.largura as i32 == largura);
@@ -852,9 +888,21 @@ mod testes {
         }
     }
     #[test]
+    fn o_texto_se_le_em_qualquer_cor_de_vidro() {
+        for escuro in [true, false] {
+            for cor in [Cor::Nenhuma, Cor::Azul, Cor::Roxo, Cor::Rosa, Cor::Vermelho, Cor::Laranja, Cor::Verde] {
+                let jeito = Aparencia { cor, vidro: Jeito::Fosco, ..Default::default() };
+                let p = Ambiente { x: 0, fundo: 1080, largura: 1920, altura: 1080, escala: 1.0, escuro, transparente: false, destaque: Color::WHITE, calmo: false, sobe: 0, jeito }.cores(0.0);
+                for c in [p.tint.0, p.tint.1] {
+                    assert!(p.text.contrast(c.alpha(1.0)) > 4.5, "{escuro} {cor:?} {}", p.text.contrast(c.alpha(1.0)));
+                }
+            }
+        }
+    }
+    #[test]
     fn sobe_ate_a_etiqueta_encostar_no_topo() {
-        let mut amb = Ambiente { x: 0, fundo: 1080, largura: 1920, altura: 1080, escala: 1.25, escuro: true, transparente: false, destaque: Color::WHITE, calmo: false, sobe: 0 };
-        let m = Medidas::novas(1920, 1.25);
+        let mut amb = Ambiente { x: 0, fundo: 1080, largura: 1920, altura: 1080, escala: 1.25, escuro: true, transparente: false, destaque: Color::WHITE, calmo: false, sobe: 0, jeito: Aparencia::default() };
+        let m = Medidas::novas(1920, 1.25, conta::CRESCE);
         amb.sobe = amb.alto();
         let etiqueta = amb.topo(0, &m) as f32 + m.chao - m.maior - 35.0 * 1.25;
         assert!((0.0..20.0).contains(&etiqueta), "{etiqueta}");

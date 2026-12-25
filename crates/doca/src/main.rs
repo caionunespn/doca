@@ -6,6 +6,7 @@ mod energia;
 mod estado;
 mod icones;
 mod inicio;
+mod timer;
 
 use config::Config;
 use doca_apps::Desinstalador;
@@ -18,7 +19,7 @@ use doca_painel::{Aba, Painel};
 use doca_tipos::*;
 use estado::{Estado, Fazer};
 use smooth_compose::Gfx;
-use std::cell::OnceCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::mpsc::{channel, Receiver, Sender};
@@ -28,6 +29,7 @@ use std::time::{Duration, Instant};
 use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, HMONITOR, MONITORINFO};
+use windows::Win32::System::Diagnostics::Debug::MessageBeep;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::CreateMutexW;
 use windows::Win32::System::WinRT::*;
@@ -63,6 +65,8 @@ enum Evento {
     Atalho(i32),
     /// Win+1 a Win+9.
     Numero(u8),
+    /// Mais um segundo do timer.
+    Segundo,
     Marcas(HashMap<Janela, Marca>),
     Musica(Option<Musica>),
     /// Se está vazia.
@@ -121,7 +125,14 @@ struct Doca {
     copiados: Copiados,
     gfx: Rc<Gfx>,
     pede_icone: Sender<App>,
-    pastas: Vec<PastaLaunchpad>,
+    /// O que os menus dos grupos mostram, lido pela dock na hora de abrir um.
+    grupos: Grupos,
+    timer: Option<timer::Contagem>,
+    /// Enquanto existir, chega um `Segundo` por segundo.
+    pulso: Option<Arc<()>>,
+    /// Parados em tela cheia, quando ninguém vê a dock.
+    vigia_status: Option<doca_status::Vigia>,
+    vigia_musica: Option<doca_controles::VigiaMusica>,
     musica: Option<Musica>,
     lixeira_vazia: Option<bool>,
     viu_lixeira: Option<Instant>,
@@ -148,6 +159,8 @@ struct Doca {
     avisos: Option<Avisos>,
 }
 
+type Grupos = Rc<RefCell<HashMap<String, Vec<Recente>>>>;
+
 impl Doca {
     fn tratar(&mut self, eventos: Vec<Evento>) -> bool {
         let (mut dock, mut launchpad, mut tela) = (false, false, false);
@@ -160,6 +173,7 @@ impl Doca {
                     self.docks.iter().for_each(|d| d.titulos(&self.titulos));
                     _ = self.docks.first().map(|d| d.mostrar(!cheia));
                     self.ver_lixeira();
+                    self.vigiar_ou_nao();
                     dock = true;
                 }
                 Evento::Status(s) => {
@@ -211,6 +225,7 @@ impl Doca {
                         self.acao_dock(0, AcaoDock::Clicou(id));
                     }
                 }
+                Evento::Segundo => self.segundo(),
                 Evento::Marcas(m) => {
                     self.estado.marcas = m;
                     dock = true;
@@ -238,6 +253,7 @@ impl Doca {
             self.acomodar(true);
         }
         if dock {
+            *self.grupos.borrow_mut() = self.estado.grupos();
             let itens = self.estado.dock();
             self.docks.iter().for_each(|d| d.itens(itens));
         }
@@ -255,7 +271,23 @@ impl Doca {
         if !matches!(a, AcaoDock::AbrirPainel | AcaoDock::AbrirAvisos | AcaoDock::Musica(_) | AcaoDock::MudarVolume(_) | AcaoDock::AlternarMudo) {
             self.painel.fechar();
         }
+        // Um grupo não tem janela própria: abre o que está fechado e traz o resto.
+        if let AcaoDock::Clicou(id) | AcaoDock::NovaJanela(id) = &a {
+            if let Some(nome) = id.strip_prefix(GRUPO) {
+                self.docks.iter().for_each(|d| d.abrindo(id));
+                for app in self.estado.do_grupo(nome) {
+                    match self.estado.clique(&app.id) {
+                        Fazer::Abrir(_) => self.abrir(&app.id),
+                        Fazer::Ativar(j) | Fazer::Minimizar(j) => doca_janelas::ativar(j),
+                        Fazer::Nada => {}
+                    }
+                }
+                return true;
+            }
+        }
         match a {
+            AcaoDock::Encaixar(j, onde) => _ = std::thread::spawn(move || doca_janelas::encaixar(j, onde)),
+            AcaoDock::Timer(p) => self.pedir_timer(p),
             AcaoDock::Clicou(id) => match self.estado.clique(&id) {
                 Fazer::Abrir(_) => self.abrir(&id),
                 Fazer::Ativar(j) => doca_janelas::ativar(j),
@@ -336,8 +368,14 @@ impl Doca {
             AcaoLaunchpad::ComoAdministrador(id) => _ = self.estado.app(&id).map(|a| em_outra_thread(move || doca_apps::abrir_como_administrador(&a))),
             AcaoLaunchpad::MostrarPasta(id) => _ = self.estado.app(&id).map(|a| em_outra_thread(move || doca_apps::mostrar_pasta(&a))),
             AcaoLaunchpad::Desinstalar(id) => _ = self.estado.app(&id).map(|a| em_outra_thread(move || desinstalar(&a))),
+            AcaoLaunchpad::FixarGrupo(nome) => {
+                let app = App::de_grupo(&nome);
+                if !self.estado.fixado(&app.id) {
+                    self.estado.fixados.push(app);
+                }
+            }
             AcaoLaunchpad::Pastas(p) => {
-                self.pastas = p;
+                self.estado.trocar_pastas(p);
                 self.gravar();
             }
             AcaoLaunchpad::Buscar(texto) => self.buscar(texto),
@@ -431,6 +469,63 @@ impl Doca {
         self.listar_apps();
     }
 
+    fn pedir_timer(&mut self, p: PedidoTimer) {
+        let agora = Instant::now();
+        match p {
+            PedidoTimer::Comecar(m) => self.timer = Some(timer::Contagem::nova(m, agora)),
+            PedidoTimer::Pomodoro => self.timer = Some(timer::Contagem::pomodoro(agora)),
+            PedidoTimer::PausarContinuar => _ = self.timer.as_mut().map(|t| t.pausar_continuar(agora)),
+            PedidoTimer::Parar => self.timer = None,
+        }
+        self.mostrar_timer();
+    }
+    fn segundo(&mut self) {
+        if self.timer.as_mut().is_some_and(|t| t.passo(Instant::now())) {
+            unsafe { _ = MessageBeep(MB_ICONWARNING) }
+        }
+        self.mostrar_timer();
+    }
+    fn mostrar_timer(&mut self) {
+        let t = self.timer.as_ref().map(|t| t.ver(Instant::now()));
+        self.docks.iter().for_each(|d| d.timer(t));
+        if !self.timer.as_ref().is_some_and(timer::Contagem::contando) {
+            self.pulso = None;
+        } else if self.pulso.is_none() {
+            let vive = Arc::new(());
+            let (olha, f) = (Arc::downgrade(&vive), self.fila.clone());
+            std::thread::spawn(move || loop {
+                std::thread::sleep(Duration::from_secs(1));
+                if olha.strong_count() == 0 {
+                    break;
+                }
+                f.por(Evento::Segundo);
+            });
+            self.pulso = Some(vive);
+        }
+    }
+
+    /// Num jogo ou vídeo em tela cheia a dock some, e o que ela mostra não precisa ser lido. Com outro monitor,
+    /// a de lá continua à vista.
+    fn vigiar_ou_nao(&mut self) {
+        let precisa = !self.cheia || self.docks.len() > 1;
+        if precisa == self.vigia_status.is_some() {
+            return;
+        }
+        if !precisa {
+            // Cada um espera a própria thread acabar; a interface não.
+            let v = (self.vigia_status.take(), self.vigia_musica.take());
+            std::thread::spawn(move || drop(v));
+            return;
+        }
+        let f = self.fila.clone();
+        self.vigia_status = Some(doca_status::vigiar(move |s| f.por(Evento::Status(s))));
+        let f = self.fila.clone();
+        self.vigia_musica = Some(doca_controles::vigiar_musica(move |m| f.por(Evento::Musica(m))));
+        // O vigia só fala quando algo muda, e o que está à mostra pode ser de antes do jogo.
+        let f = self.fila.clone();
+        std::thread::spawn(move || f.por(Evento::Status(doca_status::ler())));
+    }
+
     /// Só importa com ela na dock. shortcut: o ícone só se atualiza quando alguma janela muda; ouvir as mudanças
     /// do shell se isso incomodar.
     fn ver_lixeira(&mut self) {
@@ -511,7 +606,12 @@ impl Doca {
             dock.titulos(&self.titulos);
             dock.status(&self.status);
             dock.musica(self.musica.as_ref());
-            dock.recentes(recentes);
+            dock.timer(self.timer.as_ref().map(|t| t.ver(Instant::now())));
+            let grupos = self.grupos.clone();
+            dock.recentes(move |a| match a.grupo() {
+                Some(n) => grupos.borrow().get(n).cloned().unwrap_or_default(),
+                None => recentes(a),
+            });
             dock.itens(self.estado.dock());
             self.docks.push(dock);
         }
@@ -555,7 +655,7 @@ impl Doca {
     }
     fn gravar(&self) {
         if let Some(a) = &self.arquivo {
-            avisar_erro(config::gravar(a, &Config { fixados: self.estado.fixados.clone(), opcoes: self.opcoes, pastas: self.pastas.clone() }).map_err(|e| e.to_string()));
+            avisar_erro(config::gravar(a, &Config { fixados: self.estado.fixados.clone(), opcoes: self.opcoes, pastas: self.estado.pastas.clone() }).map_err(|e| e.to_string()));
         }
     }
 }
@@ -693,6 +793,7 @@ fn rodar(ao_lado: bool, segundos: Option<u32>) -> Result<()> {
         opcoes.no_lugar_da_barra &= !ao_lado;
         let mut estado = Estado::default();
         estado.fixados = fixados;
+        estado.pastas = pastas;
         estado.janelas(doca_janelas::listar());
         let mut doca = Doca {
             fila: fila.clone(),
@@ -704,7 +805,11 @@ fn rodar(ao_lado: bool, segundos: Option<u32>) -> Result<()> {
             copiados,
             gfx,
             pede_icone,
-            pastas,
+            grupos: Grupos::default(),
+            timer: None,
+            pulso: None,
+            vigia_status: None,
+            vigia_musica: None,
             musica: None,
             lixeira_vazia: None,
             viu_lixeira: None,
@@ -741,7 +846,7 @@ fn rodar(ao_lado: bool, segundos: Option<u32>) -> Result<()> {
             eprintln!("doca: Win+Alt+V já é de outro programa");
         }
         doca.criar_docks()?;
-        doca.launchpad.pastas(&doca.pastas);
+        doca.launchpad.pastas(&doca.estado.pastas);
         doca.aplicar(opcoes);
         doca.acomodar(true);
         doca.tratar(vec![Evento::Janelas(doca_janelas::listar(), doca.cheia)]);
@@ -749,10 +854,6 @@ fn rodar(ao_lado: bool, segundos: Option<u32>) -> Result<()> {
 
         let f = fila.clone();
         let _janelas = doca_janelas::vigiar(move || f.por(Evento::Janelas(doca_janelas::listar(), doca_janelas::tela_cheia())));
-        let f = fila.clone();
-        let _status = doca_status::vigiar(move |s| f.por(Evento::Status(s)));
-        let f = fila.clone();
-        let _musica = doca_controles::vigiar_musica(move |m| f.por(Evento::Musica(m)));
         if let Some(s) = segundos {
             std::thread::spawn(move || {
                 std::thread::sleep(std::time::Duration::from_secs(s as u64));

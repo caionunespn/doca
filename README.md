@@ -19,8 +19,8 @@ Ela passa a iniciar com o Windows; dá para desligar isso no menu do botão dire
 
 Para mover a dock, arraste pelos pontinhos à esquerda do primeiro ícone; solta, ela vai para o
 mais perto de 25 pontos da tela. As pontas e o separador mudam o
-tamanho. No menu do botão direito do fundo dá para escolher **Mostrar só o primeiro ícone** (abre quando o
-ponteiro chega) ou **Esconder sozinha**.
+tamanho. No menu do botão direito do fundo, em **Opções**, dá para escolher
+**Mostrar só o primeiro ícone** (abre quando o ponteiro chega) ou **Esconder sozinha**.
 
 - **Ícones:** arraste para mudar de lugar; um programa aberto, arrastado para o meio dos fixados, fica fixado. O
   botão direito mostra os arquivos recentes e, entre outras coisas, **Forçar fechamento**.
@@ -29,6 +29,12 @@ ponteiro chega) ou **Esconder sozinha**.
 - **Lixeira e Downloads:** ligue ou desligue no menu do fundo da dock.
 - **Área de trabalho:** o último botão, ao lado do relógio, minimiza tudo; de novo, traz de volta.
 - **Launchpad:** arraste um aplicativo sobre outro para criar uma pasta.
+- **Grupos:** botão direito numa pasta do launchpad, **Fixar na Doca**: um ícone que abre todos os programas dela.
+- **Prévias:** pare numa miniatura para ver a janela no tamanho dela. O botão direito na miniatura encaixa a janela
+  na metade esquerda ou direita, a maximiza ou a leva ao outro monitor.
+- **Timer:** botão direito no relógio, de 5 minutos a 1 hora ou pomodoro (25 de foco e 5 de descanso). Clique nele
+  para pausar.
+- **Aparência:** no menu do fundo da dock, tema, transparência e cor do vidro, cantos e força da lupa.
 - **Música:** o que está tocando aparece ao lado do relógio, com pausar e próxima.
 
 ## Voltar para a barra do Windows

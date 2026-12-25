@@ -842,10 +842,16 @@ impl Dentro {
         Ok(())
     }
     fn menu_da_pasta(&self, id: &str, p: (i32, i32)) -> Result<()> {
-        match self.escolher(p, &[(1, w!("Abrir")), (2, w!("Renomear")), (0, w!("")), (3, w!("Desfazer pasta"))])? {
+        match self.escolher(p, &[(1, w!("Abrir")), (2, w!("Renomear")), (4, w!("Fixar na Doca")), (0, w!("")), (3, w!("Desfazer pasta"))])? {
             1 => self.abrir_pasta(id, false, false),
             2 => self.abrir_pasta(id, false, true),
             3 => _ = self.mudar_pastas(|p| p.desfazer(id)),
+            4 => {
+                let nome = self.modelo.borrow().pastas.uma(id).map(|p| p.dados.nome.clone());
+                if let Some(n) = nome {
+                    self.agir(AcaoLaunchpad::FixarGrupo(n));
+                }
+            }
             _ => {}
         }
         Ok(())

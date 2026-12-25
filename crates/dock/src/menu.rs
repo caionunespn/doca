@@ -10,6 +10,7 @@ pub enum Linha<T> {
     Marca(String, bool, T),
     /// Só para ler.
     Titulo(String),
+    Sub(String, Vec<Linha<T>>),
     Traco,
 }
 
@@ -35,18 +36,30 @@ fn rotulo(s: &str) -> HSTRING {
     t.replace('&', "&&").replace('\t', " ").into()
 }
 
+/// O número de cada opção é a posição dela em `valores`, contando de 1; os submenus entram na mesma conta.
+unsafe fn monta<T>(linhas: Vec<Linha<T>>, valores: &mut Vec<T>) -> Result<HMENU> {
+    let m = CreatePopupMenu()?;
+    for l in linhas {
+        let mut poe = |estilo, nome: &str, v| {
+            valores.push(v);
+            AppendMenuW(m, MF_STRING | estilo, valores.len(), &rotulo(nome))
+        };
+        let _ = match l {
+            Linha::Opcao(s, v) => poe(MENU_ITEM_FLAGS(0), &s, v),
+            Linha::Marca(s, sim, v) => poe(if sim { MF_CHECKED } else { MENU_ITEM_FLAGS(0) }, &s, v),
+            Linha::Titulo(s) => AppendMenuW(m, MF_STRING | MF_GRAYED, 0, &rotulo(&s)),
+            Linha::Sub(s, dentro) => monta(dentro, valores).and_then(|sub| AppendMenuW(m, MF_POPUP, sub.0 as usize, &rotulo(&s))),
+            Linha::Traco => AppendMenuW(m, MF_SEPARATOR, 0, None),
+        };
+    }
+    Ok(m)
+}
+
 /// Bloqueia até a escolha, com o meio da base do menu em `x`, `y` da tela.
 pub fn abrir<T>(dono: HWND, linhas: Vec<Linha<T>>, x: i32, y: i32, escuro: bool) -> Option<T> {
     unsafe {
-        let m = CreatePopupMenu().ok()?;
-        for (i, l) in linhas.iter().enumerate() {
-            let _ = match l {
-                Linha::Opcao(s, _) => AppendMenuW(m, MF_STRING, i + 1, &rotulo(s)),
-                Linha::Marca(s, sim, _) => AppendMenuW(m, if *sim { MF_STRING | MF_CHECKED } else { MF_STRING }, i + 1, &rotulo(s)),
-                Linha::Titulo(s) => AppendMenuW(m, MF_STRING | MF_GRAYED, i + 1, &rotulo(s)),
-                Linha::Traco => AppendMenuW(m, MF_SEPARATOR, 0, None),
-            };
-        }
+        let mut valores = vec![];
+        let m = monta(linhas, &mut valores).ok()?;
         tema(escuro);
         // Um menu só fecha com clique fora se o dono estiver na frente; depois o foco volta a quem o tinha.
         let antes = GetForegroundWindow();
@@ -56,10 +69,7 @@ pub fn abrir<T>(dono: HWND, linhas: Vec<Linha<T>>, x: i32, y: i32, escuro: bool)
             let _ = SetForegroundWindow(antes);
         }
         let _ = DestroyMenu(m);
-        match linhas.into_iter().nth((n as usize).checked_sub(1)?)? {
-            Linha::Opcao(_, v) | Linha::Marca(_, _, v) => Some(v),
-            Linha::Titulo(_) | Linha::Traco => None,
-        }
+        valores.into_iter().nth((n as usize).checked_sub(1)?)
     }
 }
 

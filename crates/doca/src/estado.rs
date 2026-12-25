@@ -1,5 +1,5 @@
 //! O que está fixado, aberto e em uso, e o que cada clique quer dizer. Sem nada de Windows aqui.
-use doca_tipos::{agrupar, App, Imagem, ItemDock, ItemLaunchpad, Janela, JanelaInfo, Marca, LIXEIRA};
+use doca_tipos::{agrupar, App, Imagem, ItemDock, ItemLaunchpad, Janela, JanelaInfo, Marca, PastaLaunchpad, Recente, LIXEIRA};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -12,6 +12,10 @@ pub struct Estado {
     pub icones: HashMap<String, Option<Arc<Imagem>>>,
     /// O que os programas puseram nos botões das janelas deles.
     pub marcas: HashMap<Janela, Marca>,
+    /// As do launchpad, que podem estar na dock como grupos.
+    pub pastas: Vec<PastaLaunchpad>,
+    /// O desenho de cada grupo e os ícones de que foi feito.
+    mosaicos: HashMap<String, (Vec<Arc<Imagem>>, Arc<Imagem>)>,
     itens: Vec<ItemDock>,
     /// As janelas por ordem de uso, a mais recente primeiro.
     recentes: Vec<Janela>,
@@ -39,6 +43,15 @@ impl Estado {
         self.itens = agrupar(&self.fixados, &self.instalados, &self.janelas);
         for i in &mut self.itens {
             i.icone = self.icones.get(&i.app.id).cloned().flatten();
+            if let Some(p) = i.app.grupo().and_then(|n| self.pastas.iter().find(|p| p.nome == n)) {
+                let partes: Vec<Arc<Imagem>> = p.apps.iter().filter_map(|a| self.icones.get(a).cloned().flatten()).take(4).collect();
+                let feito = self.mosaicos.get(&p.nome).filter(|(de, _)| de.len() == partes.len() && de.iter().zip(&partes).all(|(a, b)| Arc::ptr_eq(a, b))).map(|m| m.1.clone());
+                i.icone = Some(feito.unwrap_or_else(|| {
+                    let m = Arc::new(mosaico(&partes));
+                    self.mosaicos.insert(p.nome.clone(), (partes, m.clone()));
+                    m
+                }));
+            }
             let marcas = || i.janelas.iter().filter_map(|j| self.marcas.get(j));
             let titulos = self.janelas.iter().filter(|j| i.janelas.contains(&j.id)).map(|j| j.titulo.as_str());
             i.marca = Marca { contagem: titulos.filter_map(contagem).max(), selo: marcas().find_map(|m| m.selo.clone()), progresso: marcas().find_map(|m| m.progresso) };
@@ -57,7 +70,7 @@ impl Estado {
     pub fn faltam_icones(&mut self) -> Vec<App> {
         let mut v = vec![];
         for a in self.itens.iter().map(|i| &i.app).chain(&self.instalados) {
-            if !self.icones.contains_key(&a.id) {
+            if a.grupo().is_none() && !self.icones.contains_key(&a.id) {
                 self.icones.insert(a.id.clone(), None);
                 v.push(a.clone());
             }
@@ -99,6 +112,30 @@ impl Estado {
     pub fn desafixar(&mut self, id: &str) {
         self.fixados.retain(|a| a.id != id);
     }
+    /// Os apps de um grupo da dock que ainda estão instalados.
+    pub fn do_grupo(&self, nome: &str) -> Vec<App> {
+        let ids = self.pastas.iter().find(|p| p.nome == nome).map(|p| p.apps.as_slice()).unwrap_or_default();
+        ids.iter().filter_map(|id| self.app(id)).collect()
+    }
+    /// O que o menu de cada grupo mostra.
+    pub fn grupos(&self) -> HashMap<String, Vec<Recente>> {
+        let nomes = self.fixados.iter().filter_map(App::grupo);
+        nomes.map(|n| (n.to_string(), self.do_grupo(n).into_iter().map(|a| Recente { nome: a.nome, alvo: a.id }).collect())).collect()
+    }
+    /// As pastas do launchpad mudaram: o grupo renomeado continua na dock, o desfeito sai.
+    pub fn trocar_pastas(&mut self, novas: Vec<PastaLaunchpad>) {
+        let antes = std::mem::replace(&mut self.pastas, novas);
+        let novas = &self.pastas;
+        let fixados = std::mem::take(&mut self.fixados).into_iter().filter_map(|a| {
+            let Some(nome) = a.grupo() else { return Some(a) };
+            if novas.iter().any(|p| p.nome == nome) {
+                return Some(a);
+            }
+            let era = antes.iter().find(|p| p.nome == nome)?;
+            novas.iter().find(|p| p.apps == era.apps).map(|p| App::de_grupo(&p.nome))
+        });
+        self.fixados = fixados.collect();
+    }
     /// O app no lugar `n` da dock, contando de 1.
     pub fn numero(&self, n: u8) -> Option<String> {
         self.itens.get(usize::from(n).checked_sub(1)?).map(|i| i.app.id.clone())
@@ -120,6 +157,35 @@ impl Estado {
 
 pub fn lixeira() -> App {
     App { id: LIXEIRA.into(), nome: "Lixeira".into(), exe: None }
+}
+
+const LADO: usize = 128;
+
+/// Até quatro ícones de `LADO` pixels sobre uma placa clara de cantos redondos.
+fn mosaico(partes: &[Arc<Imagem>]) -> Imagem {
+    // Um pixel em cada três de cada ícone vira a média do quadrado em volta.
+    const PEQUENO: usize = 42;
+    let mut bgra = vec![0u8; LADO * LADO * 4];
+    for y in 0..LADO {
+        for x in 0..LADO {
+            let fora = |v: usize| ((v as f32 + 0.5 - 64.0).abs() - 58.0 + 27.0).max(0.0);
+            let a = (27.5 - fora(x).hypot(fora(y))).clamp(0.0, 1.0) * 0.30;
+            bgra[(y * LADO + x) * 4..][..4].fill((a * 255.0) as u8);
+        }
+    }
+    for (i, p) in partes.iter().enumerate().filter(|(_, p)| p.bgra.len() == LADO * LADO * 4) {
+        let (x0, y0) = (18 + i % 2 * 50, 18 + i / 2 * 50);
+        for y in 0..PEQUENO {
+            for x in 0..PEQUENO {
+                let em = |c: usize| (0..9).map(|k| u32::from(p.bgra[((y * 3 + k / 3) * LADO + x * 3 + k % 3) * 4 + c])).sum::<u32>() / 9;
+                let (d, a) = (((y0 + y) * LADO + x0 + x) * 4, em(3));
+                for c in 0..4 {
+                    bgra[d + c] = (em(c) + u32::from(bgra[d + c]) * (255 - a) / 255).min(255) as u8;
+                }
+            }
+        }
+    }
+    Imagem { largura: LADO as u32, altura: LADO as u32, bgra }
 }
 
 /// O "(3)" que programas de conversa e páginas põem no começo do título.
@@ -162,6 +228,29 @@ mod testes {
         let marcas: Vec<Marca> = e.dock().iter().map(|i| i.marca.clone()).collect();
         assert_eq!(marcas, [Marca { contagem: Some(2), selo: None, progresso: Some(doca_tipos::Progresso::Normal(0.5)) }, Marca::default()]);
         assert_eq!((e.numero(2).as_deref(), e.numero(3), e.numero(0)), (Some("b"), None, None));
+    }
+
+    #[test]
+    fn grupo_segue_a_pasta_do_launchpad() {
+        let pasta = |nome: &str, apps: &[&str]| PastaLaunchpad { nome: nome.into(), apps: apps.iter().map(|a| a.to_string()).collect() };
+        let mut e = Estado { fixados: vec![App::de_grupo("Jogos"), app("z")], instalados: vec![app("a"), app("b")], pastas: vec![pasta("Jogos", &["a", "sumido", "b"])], ..Default::default() };
+        assert_eq!(e.do_grupo("Jogos"), [app("a"), app("b")]);
+        assert!(e.dock()[0].icone.is_some() && !e.faltam_icones().iter().any(|a| a.grupo().is_some()));
+        e.trocar_pastas(vec![pasta("Diversão", &["a", "sumido", "b"])]);
+        assert_eq!(e.fixados, [App::de_grupo("Diversão"), app("z")]);
+        e.trocar_pastas(vec![pasta("Diversão", &["a", "b"])]);
+        assert_eq!(e.grupos()["Diversão"].len(), 2);
+        e.trocar_pastas(vec![]);
+        assert_eq!(e.fixados, [app("z")]);
+    }
+
+    #[test]
+    fn o_mosaico_poe_cada_icone_no_seu_canto() {
+        let cheia = |cor: [u8; 4]| Arc::new(Imagem { largura: 128, altura: 128, bgra: cor.repeat(128 * 128) });
+        let m = mosaico(&[cheia([255, 0, 0, 255]), cheia([0, 255, 0, 255])]);
+        let em = |x: usize, y: usize| &m.bgra[(y * LADO + x) * 4..][..4];
+        assert_eq!((em(30, 30), em(90, 30), em(0, 0)), (&[255, 0, 0, 255][..], &[0, 255, 0, 255][..], &[0; 4][..]));
+        assert!(em(90, 90)[3] > 50 && em(90, 90)[3] < 100);
     }
 
     #[test]

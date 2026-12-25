@@ -1,5 +1,5 @@
 //! As janelas abertas: lista, ações e aviso de mudanças.
-use doca_tipos::{Janela, JanelaInfo};
+use doca_tipos::{Encaixe, Janela, JanelaInfo};
 use std::{cell::Cell, ffi::c_void, path::PathBuf, sync::Mutex, thread::JoinHandle};
 use windows::core::{w, BOOL, BSTR, PWSTR};
 use windows::Win32::Foundation::*;
@@ -204,6 +204,89 @@ pub fn fechar(j: Janela) {
     // SC_CLOSE, e não WM_CLOSE: respeita a janela desativada por um diálogo modal.
     // SAFETY: só enfileira o pedido.
     let _ = unsafe { PostMessageW(Some(hwnd(j)), WM_SYSCOMMAND, WPARAM(SC_CLOSE as usize), LPARAM(0)) };
+}
+
+/// Põe a janela numa metade da área livre do monitor dela, a maximiza ou a leva ao próximo monitor. Espera por
+/// ela: chamar fora da thread da interface.
+pub fn encaixar(j: Janela, onde: Encaixe) {
+    let h = hwnd(j);
+    // SAFETY: consultas e pedidos por HWND, com saídas locais.
+    unsafe {
+        let de = MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST);
+        let Some(aqui) = area_livre(de) else { return };
+        let maximizada = IsZoomed(h).as_bool();
+        if onde == Encaixe::Maximizada {
+            let _ = ShowWindowAsync(h, SW_MAXIMIZE);
+            return ativar(j);
+        }
+        if maximizada || IsIconic(h).as_bool() {
+            let _ = ShowWindowAsync(h, SW_RESTORE);
+            // As bordas de uma maximizada são outras; só valem as de depois.
+            for _ in 0..25 {
+                std::thread::sleep(std::time::Duration::from_millis(20));
+                if !IsZoomed(h).as_bool() && !IsIconic(h).as_bool() {
+                    break;
+                }
+            }
+        }
+        let mut fora = RECT::default();
+        if GetWindowRect(h, &mut fora).is_err() {
+            return;
+        }
+        let mut vista = fora;
+        let _ = DwmGetWindowAttribute(h, DWMWA_EXTENDED_FRAME_BOUNDS, (&raw mut vista).cast(), size_of::<RECT>() as u32);
+        let alvo = match onde {
+            Encaixe::OutroMonitor => match proximo(de).and_then(area_livre) {
+                Some(la) => levar(vista, aqui, la),
+                None => return,
+            },
+            _ => metade(aqui, onde == Encaixe::Direita),
+        };
+        let r = com_bordas(alvo, fora, vista);
+        let _ = SetWindowPos(h, None, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+        if maximizada && onde == Encaixe::OutroMonitor {
+            let _ = ShowWindowAsync(h, SW_MAXIMIZE);
+        }
+    }
+    ativar(j);
+}
+
+fn area_livre(m: HMONITOR) -> Option<RECT> {
+    let mut i = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+    // SAFETY: `i` é local, com o tamanho certo.
+    unsafe { GetMonitorInfoW(m, &mut i) }.as_bool().then_some(i.rcWork)
+}
+
+/// O monitor depois deste, dando a volta; `None` se só há um.
+fn proximo(m: HMONITOR) -> Option<HMONITOR> {
+    unsafe extern "system" fn junta(m: HMONITOR, _: HDC, _: *mut RECT, v: LPARAM) -> BOOL {
+        // SAFETY: quem enumera passa o endereço de um Vec vivo.
+        unsafe { &mut *(v.0 as *mut Vec<HMONITOR>) }.push(m);
+        TRUE
+    }
+    let mut v: Vec<HMONITOR> = vec![];
+    // SAFETY: `junta` só usa o ponteiro durante a chamada.
+    let _ = unsafe { EnumDisplayMonitors(None, None, Some(junta), LPARAM(&raw mut v as isize)) };
+    let i = v.iter().position(|x| *x == m)?;
+    (v.len() > 1).then(|| v[(i + 1) % v.len()])
+}
+
+fn metade(a: RECT, direita: bool) -> RECT {
+    let meio = (a.left + a.right) / 2;
+    if direita { RECT { left: meio, ..a } } else { RECT { right: meio, ..a } }
+}
+
+/// Mesmo lugar em relação ao canto, encolhendo e puxando para dentro o que não cabe.
+fn levar(r: RECT, de: RECT, para: RECT) -> RECT {
+    let (w, h) = ((r.right - r.left).min(para.right - para.left), (r.bottom - r.top).min(para.bottom - para.top));
+    let x = (para.left + r.left - de.left).clamp(para.left, para.right - w);
+    let y = (para.top + r.top - de.top).clamp(para.top, para.bottom - h);
+    RECT { left: x, top: y, right: x + w, bottom: y + h }
+}
+
+/// O retângulo da janela é maior do que o que se vê: em volta há bordas invisíveis.
+fn com_bordas(alvo: RECT, fora: RECT, vista: RECT) -> RECT {
+    RECT { left: alvo.left - (vista.left - fora.left), top: alvo.top - (vista.top - fora.top), right: alvo.right + (fora.right - vista.right), bottom: alvo.bottom + (fora.bottom - vista.bottom) }
 }
 
 /// Encerra na hora o programa da janela, sem que ele possa salvar nada.
@@ -467,6 +550,17 @@ mod testes {
         ] {
             assert!(!merece_botao(&d), "{porque}");
         }
+    }
+
+    #[test]
+    fn encaixes_por_retangulos() {
+        let r = |left, top, right, bottom| RECT { left, top, right, bottom };
+        let (a, b) = (r(0, 0, 1920, 1040), r(1920, 100, 3200, 820));
+        assert_eq!((metade(a, false), metade(a, true)), (r(0, 0, 960, 1040), r(960, 0, 1920, 1040)));
+        assert_eq!(com_bordas(metade(a, true), r(93, 50, 507, 407), r(100, 50, 500, 400)), r(953, 0, 1927, 1047));
+        assert_eq!(levar(r(100, 100, 500, 400), a, b), r(2020, 200, 2420, 500));
+        assert_eq!(levar(r(1400, 500, 1900, 1000), a, b), r(2700, 320, 3200, 820));
+        assert_eq!(levar(a, a, b), b);
     }
 
     #[test]

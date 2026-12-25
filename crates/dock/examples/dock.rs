@@ -160,7 +160,7 @@ fn main() -> Result<()> {
         let acao = Rc::new(|a| println!("{a:?}"));
         let dock = if cena == "monitor" { Dock::no_monitor(&gfx, doca_dock::monitores()[0], acao)? } else { Dock::nova(&gfx, acao)? };
         println!("nova em {:?}", inicio.elapsed());
-        if let Some(t) = arg(3) {
+        if let Some(t) = arg(3).filter(|t| t != "auto") {
             dock.forcar_tema(t == "escuro");
         }
         let mut m = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
@@ -183,7 +183,7 @@ fn main() -> Result<()> {
             dock.opcoes(&Opcoes { no_lugar_da_barra: false, esconder_sozinha: true, tecla_windows: true, iniciar_com_windows: false, guardar_copiados: true, ..Default::default() });
         }
         // Acima da dock de verdade, se ela estiver aberta.
-        if ["leva", "compacta", "tamanho", "fixa", "lente", "leva-compacta", "marcas", "solta"].contains(&cena.as_str()) {
+        if ["leva", "compacta", "tamanho", "fixa", "lente", "leva-compacta", "marcas", "solta", "espia"].contains(&cena.as_str()) {
             dock.opcoes(&Opcoes { so_o_primeiro: cena.ends_with("compacta"), coluna: -1, linha: 1, ..Default::default() });
             dock.refazer();
         }
@@ -199,6 +199,23 @@ fn main() -> Result<()> {
             }
             dock.itens(&lista);
             dock.musica(Some(&Musica { titulo: "Canção".into(), artista: "Alguém".into(), capa: lista[0].icone.clone(), tocando: true, posicao: 0.0, duracao: 0.0, pode_voltar: true, pode_avancar: true }));
+        }
+        // `vidro-0` a `vidro-3`: jeitos diferentes, com o timer à mostra e o ponteiro num ícone.
+        if let Some(n) = cena.strip_prefix("vidro-").and_then(|n| n.parse::<usize>().ok()) {
+            let n0 = Aparencia::default();
+            let jeito = [
+                Aparencia { tema: Tema::Escuro, vidro: Vidro::Transparente, cantos: Cantos::Redondos, lupa: 90, ..n0 },
+                Aparencia { tema: Tema::Escuro, vidro: Vidro::Fosco, cor: Cor::Roxo, cantos: Cantos::Retos, lupa: 0, ..n0 },
+                Aparencia { tema: Tema::Claro, cor: Cor::Rosa, lupa: 30, ..n0 },
+                Aparencia { tema: Tema::Claro, vidro: Vidro::Fosco, cor: Cor::Verde, cantos: Cantos::Redondos, ..n0 },
+            ][n];
+            dock.timer(Some([
+                Timer { resta: 754, total: 1500, pausado: false, acabou: false, descanso: false },
+                Timer { resta: 61, total: 300, pausado: false, acabou: false, descanso: true },
+                Timer { resta: 1200, total: 3600, pausado: true, acabou: false, descanso: false },
+                Timer { resta: 0, total: 300, pausado: false, acabou: true, descanso: false },
+            ][n]));
+            dock.opcoes(&Opcoes { aparencia: jeito, coluna: -1, linha: 1, ..Default::default() });
         }
         if cena == "solta" {
             solta(&dock)?;
@@ -365,6 +382,12 @@ fn roteiro(cena: &str, janela: HWND, meio: impl Fn(&str) -> (i32, i32)) -> Vec<P
             }
             v.extend([120i16, 120, -120, 60].map(|d| (100, WM_MOUSEWHEEL, (d as u16 as usize) << 16, p.x, p.y)));
         }
+        // Pára num app, entra na primeira miniatura e fica; depois sai do cartão.
+        "espia" => {
+            v.extend(vai(meio(""), meio("app0"), 20));
+            v.push((700, COMANDO, 20, 250, 600));
+            v.push((1500, WM_MOUSEMOVE, 0, 900, 0));
+        }
         // Pára num app de duas janelas; vai a um de quatro; entra no cartão; aponta o X.
         "previa" => v.extend(vai(meio(""), meio("app0"), 20)),
         "previas" | "xis" | "fecha" => {
@@ -393,8 +416,8 @@ fn roteiro(cena: &str, janela: HWND, meio: impl Fn(&str) -> (i32, i32)) -> Vec<P
         "esconde" => v.extend([(1200, WM_MOUSEMOVE, 0, 300, meio("").1 * 2), (1200, WM_MOUSELEAVE, 1, 0, 0)]),
         "fundo" => {
             v.extend(clique((meio("").0 - 38, meio("").1), WM_RBUTTONDOWN));
-            // Desce duas vezes e escolhe: troca "Esconder sozinha".
-            v.extend([(1500, WM_KEYDOWN, 0x28, 1, 0), (50, WM_KEYDOWN, 0x28, 1, 0), (50, WM_KEYDOWN, 0x0D, 1, 0)]);
+            // Desce até "Aparência" e abre o submenu.
+            v.extend([(700, WM_KEYDOWN, 0x28, 1, 0), (50, WM_KEYDOWN, 0x27, 1, 0)]);
         }
         // Recolhida, com um programa em tela cheia nem a faixa fica; depois ela volta.
         "esconde-cheia" => v.extend([comando(1200, 4), comando(800, 5)]),
@@ -425,6 +448,7 @@ fn roteiro(cena: &str, janela: HWND, meio: impl Fn(&str) -> (i32, i32)) -> Vec<P
         // Encolhe sozinha, abre com o ponteiro e encolhe quando ele sai.
         "compacta" => v.extend([(1500, WM_MOUSEMOVE, 0, meio("").0, meio("").1), (1500, WM_MOUSELEAVE, 1, 0, 0)]),
         // O ponteiro atravessa a ilha depressa.
+        c if c.starts_with("vidro") => v.extend(vai(meio(""), meio("app2"), 20)),
         "marcas" => v.extend(vai(meio(""), meio("#0"), 1)),
         "lente" => v.extend(vai(meio(""), meio("app7"), 60)),
         "some" => v.extend([comando(0, 4), comando(1500, 5)]),
