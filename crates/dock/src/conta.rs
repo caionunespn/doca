@@ -69,6 +69,23 @@ pub fn puxado(de: u8, andou: f32, medida: f32) -> u8 {
     ((t / 5.0).round() * 5.0).clamp(menor, maior) as u8
 }
 
+/// Onde fica a coluna `i`, de -2 a 2: o meio é `normal`, e as pontas, os limites.
+pub fn coluna(i: i8, menor: f32, normal: f32, maior: f32) -> f32 {
+    let ponta = if i < 0 { menor } else { maior };
+    normal + (ponta - normal) * f32::from(i.unsigned_abs().min(2)) / 2.0
+}
+
+/// A altura da linha `i`, de 0 a 4.
+pub fn linha(i: u8, maior: i32) -> i32 {
+    maior * i32::from(i.min(4)) / 4
+}
+
+/// Os pontos mais perto de onde a dock foi solta. No empate vale o lugar normal.
+pub fn mais_perto(x: f32, sobe: i32, (menor, normal, maior): (f32, f32, f32), alto: i32) -> (i8, u8) {
+    let c = [0, -1, 1, -2, 2].into_iter().min_by(|a, b| (coluna(*a, menor, normal, maior) - x).abs().total_cmp(&(coluna(*b, menor, normal, maior) - x).abs()));
+    (c.unwrap_or(0), (0..=4).min_by_key(|i| (linha(*i, alto) - sobe).abs()).unwrap_or(0))
+}
+
 pub fn mover<T>(v: &mut Vec<T>, de: usize, para: usize) {
     let e = v.remove(de);
     v.insert(para, e);
@@ -86,6 +103,18 @@ mod testes {
         assert_eq!(puxado(100, 55.0, 500.0), 110);
         assert_eq!(puxado(100, -9000.0, 500.0), 60);
         assert_eq!(puxado(100, 9000.0, 0.0), 140);
+    }
+
+    #[test]
+    fn cai_no_ponto_mais_perto() {
+        let l = (400.0, 960.0, 1200.0);
+        assert_eq!([-2, -1, 0, 1, 2].map(|i| coluna(i, l.0, l.1, l.2)), [400.0, 680.0, 960.0, 1080.0, 1200.0]);
+        assert_eq!([0, 1, 2, 3, 4].map(|i| linha(i, 800)), [0, 200, 400, 600, 800]);
+        assert_eq!(mais_perto(970.0, 90, l, 800), (0, 0));
+        assert_eq!(mais_perto(500.0, 110, l, 800), (-2, 1));
+        assert_eq!(mais_perto(1100.0, 9000, l, 800), (1, 4));
+        // Sem espaço para os lados, todas as colunas são o meio.
+        assert_eq!(mais_perto(300.0, 0, (960.0, 960.0, 960.0), 0), (0, 0));
     }
 
     #[test]

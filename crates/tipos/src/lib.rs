@@ -25,6 +25,14 @@ pub struct App {
     pub exe: Option<PathBuf>,
 }
 
+impl App {
+    /// Vem com o Windows, como o Explorador: não há o que desinstalar.
+    pub fn do_windows(&self) -> bool {
+        let pasta = std::env::var_os("windir").map(|p| p.to_string_lossy().to_lowercase() + "\\");
+        self.exe.as_ref().zip(pasta).is_some_and(|(e, p)| e.to_string_lossy().to_lowercase().starts_with(&p))
+    }
+}
+
 /// Uma janela que mereceria um botão na barra.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct JanelaInfo {
@@ -110,10 +118,10 @@ pub struct Opcoes {
     pub janelas_por_baixo: bool,
     /// Em por cento, dentro de `TAMANHOS`.
     pub tamanho: u8,
-    /// Quanto a pessoa afastou a dock do meio, em milésimos da largura do monitor.
-    pub lado: i16,
-    /// E da borda de baixo, em milésimos da altura.
-    pub sobe: i16,
+    /// O ponto da tela em que a dock fica: de -2, na esquerda, a 2, com 0 no meio.
+    pub coluna: i8,
+    /// E de 0, embaixo, a 4, no alto.
+    pub linha: u8,
     /// A tecla Windows abre o launchpad.
     pub tecla_windows: bool,
     pub iniciar_com_windows: bool,
@@ -125,7 +133,7 @@ pub const TAMANHOS: std::ops::RangeInclusive<u8> = 60..=140;
 
 impl Default for Opcoes {
     fn default() -> Self {
-        Opcoes { no_lugar_da_barra: true, esconder_sozinha: false, so_o_primeiro: false, janelas_por_baixo: true, tamanho: 100, lado: 0, sobe: 0, tecla_windows: true, iniciar_com_windows: true, guardar_copiados: true }
+        Opcoes { no_lugar_da_barra: true, esconder_sozinha: false, so_o_primeiro: false, janelas_por_baixo: true, tamanho: 100, coluna: 0, linha: 0, tecla_windows: true, iniciar_com_windows: true, guardar_copiados: true }
     }
 }
 
@@ -243,6 +251,9 @@ pub enum AcaoDock {
     FecharJanelas(String),
     Fixar(String),
     Desafixar(String),
+    ComoAdministrador(String),
+    MostrarPasta(String),
+    Desinstalar(String),
     /// A nova ordem dos fixados, depois de arrastar.
     Reordenou(Vec<String>),
     AbrirLaunchpad,
@@ -254,6 +265,9 @@ pub enum AcaoDock {
     AbrirCopiados,
     /// Abre o Gerenciador de Tarefas.
     AbrirTarefas,
+    /// Um endereço `ms-settings:` fixo no código.
+    AbrirConfiguracao(&'static str),
+    Energia(Energia),
     /// O X na prévia de uma janela.
     FecharJanela(Janela),
     /// Uma opção mudou no menu do fundo; vem o conjunto inteiro, já com a mudança.
@@ -264,6 +278,14 @@ pub enum AcaoDock {
     Sair,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Energia {
+    Bloquear,
+    Suspender,
+    Reiniciar,
+    Desligar,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum AcaoLaunchpad {
     Abrir(String),
@@ -271,6 +293,7 @@ pub enum AcaoLaunchpad {
     Desafixar(String),
     ComoAdministrador(String),
     MostrarPasta(String),
+    Desinstalar(String),
     /// O texto mudou; os achados dele voltam por `achados`. Vazio quando a busca foi limpa.
     Buscar(String),
     /// Abrir o arquivo ou a configuração; numa conta, copiar o resultado.

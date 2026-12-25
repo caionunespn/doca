@@ -7,8 +7,8 @@ mod pintura;
 mod previa;
 mod vidro;
 
-use cena::{mesmo_icone, Ambiente, Cena, Tipo};
-use doca_tipos::{AcaoDock, ItemDock, Janela, Opcoes, TAMANHOS, Status};
+use cena::{mesmo_icone, Ambiente, Cena, Onde, Tipo};
+use doca_tipos::{AcaoDock, Energia, ItemDock, Janela, Opcoes, TAMANHOS, Status};
 use menu::Linha;
 use pintura::Parte;
 use previa::Mini;
@@ -42,6 +42,9 @@ const RECOLHE: usize = 6;
 const FAIXA: f32 = 2.0;
 const ENTRE_PULOS: u32 = 640;
 const PEGA: i8 = 2;
+/// Um quadro da dock a caminho do ponto dela.
+const QUADRO: u32 = WM_APP + 1;
+const CAMINHO: Duration = Duration::from_millis(240);
 const DESISTE: Duration = Duration::from_secs(8);
 
 pub struct Dock {
@@ -98,14 +101,23 @@ struct Puxada {
     x: f32,
     y: f32,
     antes: Opcoes,
-    /// O lado e a altura da dock quando começou, em pixels.
-    lugar: (i32, i32),
+    /// O meio da ilha e a altura da dock quando começou, em pixels.
+    lugar: (f32, i32),
     /// A largura, ou a altura para o separador, quando começou.
     medida: f32,
 }
 
+/// A dock solta indo para o ponto mais perto.
+struct Caminho {
+    de: (f32, i32),
+    ate: (f32, i32),
+    desde: Instant,
+    mudou: bool,
+}
+
 struct Estado {
     puxada: Option<Puxada>,
+    caminho: Option<Caminho>,
     cena: Cena,
     /// Fora da cena porque a janela só aceita um dono de miniaturas por vez.
     miniaturas: Thumbs,
@@ -191,7 +203,6 @@ fn ambiente(tema: Option<bool>, monitor: Option<isize>) -> Result<Ambiente> {
             transparente: numero(cores, h!("EnableTransparency")) != Some(0),
             destaque: vivid(rgb((c & 0xff) << 16 | (c & 0xff00) | (c >> 16 & 0xff))),
             calmo: !anima.as_bool(),
-            lado: 0,
             sobe: 0,
         })
     }
@@ -243,6 +254,7 @@ impl Dock {
                 raiz.Children()?.InsertAtTop(&cena.palco)?;
                 let est = Estado {
                     puxada: None,
+                    caminho: None,
                     cena,
                     miniaturas: Thumbs::new(vista.0 as isize),
                     dispensada: false,
@@ -619,8 +631,8 @@ impl Estado {
             v.extend(tamanho("Maior", (o.tamanho + 10).min(*TAMANHOS.end())));
             v.extend(tamanho("Menor", o.tamanho.saturating_sub(10).max(*TAMANHOS.start())));
             v.extend(tamanho("Tamanho normal", 100));
-            if (o.lado, o.sobe) != (0, 0) {
-                v.push(Linha::Opcao("Voltar ao lugar normal".into(), AcaoDock::Opcoes(Opcoes { lado: 0, sobe: 0, ..o })));
+            if (o.coluna, o.linha) != (0, 0) {
+                v.push(Linha::Opcao("Voltar ao lugar normal".into(), AcaoDock::Opcoes(Opcoes { coluna: 0, linha: 0, ..o })));
             }
             v.push(Linha::Traco);
             v.extend([
@@ -648,7 +660,21 @@ impl Estado {
             return v;
         };
         let Some(i) = self.itens.iter().find(|i| i.app.id == *id) else {
-            return vec![Linha::Opcao("Abrir Launchpad".into(), AcaoDock::AbrirLaunchpad), Linha::Traco, Linha::Opcao("Sair da Doca".into(), AcaoDock::Sair)];
+            let op = |nome: &str, a| Linha::Opcao(nome.into(), a);
+            return vec![
+                op("Abrir Launchpad", AcaoDock::AbrirLaunchpad),
+                Linha::Traco,
+                op("Configurações", AcaoDock::AbrirConfiguracao("ms-settings:")),
+                op("Aplicativos instalados", AcaoDock::AbrirConfiguracao("ms-settings:appsfeatures")),
+                op("Gerenciador de Tarefas", AcaoDock::AbrirTarefas),
+                Linha::Traco,
+                op("Bloquear", AcaoDock::Energia(Energia::Bloquear)),
+                op("Suspender", AcaoDock::Energia(Energia::Suspender)),
+                op("Reiniciar…", AcaoDock::Energia(Energia::Reiniciar)),
+                op("Desligar…", AcaoDock::Energia(Energia::Desligar)),
+                Linha::Traco,
+                op("Sair da Doca", AcaoDock::Sair),
+            ];
         };
         for j in &i.janelas {
             let t = self.titulos.iter().find(|t| t.0 == *j).map(|t| t.1.trim()).filter(|t| !t.is_empty());
@@ -659,6 +685,14 @@ impl Estado {
         }
         v.push(Linha::Opcao("Nova janela".into(), AcaoDock::NovaJanela(id.clone())));
         v.push(if i.fixado { Linha::Opcao("Desafixar".into(), AcaoDock::Desafixar(id.clone())) } else { Linha::Opcao("Fixar".into(), AcaoDock::Fixar(id.clone())) });
+        v.push(Linha::Traco);
+        if i.app.exe.is_some() {
+            v.push(Linha::Opcao("Executar como administrador".into(), AcaoDock::ComoAdministrador(id.clone())));
+            v.push(Linha::Opcao("Mostrar na pasta".into(), AcaoDock::MostrarPasta(id.clone())));
+        }
+        if !i.app.do_windows() {
+            v.push(Linha::Opcao("Desinstalar…".into(), AcaoDock::Desinstalar(id.clone())));
+        }
         if !i.janelas.is_empty() {
             v.push(Linha::Traco);
             let t = if i.janelas.len() > 1 { "Fechar janelas" } else { "Fechar janela" };
@@ -693,8 +727,9 @@ impl Interno {
             let nova = (|| -> Result<Cena> {
                 let mut amb = ambiente(d.tema.get(), d.monitor)?;
                 amb.escala *= f32::from(e.opcoes.tamanho) / 100.0;
-                amb.leva(i32::from(e.opcoes.lado) * amb.largura / 1000, i32::from(e.opcoes.sobe) * amb.altura / 1000);
+                amb.sobe = conta::linha(e.opcoes.linha, amb.alto());
                 let mut c = Cena::nova(&d.gfx, amb)?;
+                c.onde = Onde::Coluna(e.opcoes.coluna);
                 c.status(&e.status)?;
                 c.itens(&[], &e.itens, false)?;
                 if e.cena.compacta {
@@ -909,15 +944,10 @@ impl Interno {
             let topo = e.cena.amb.topo(self.folga.get(), &e.cena.m) as f32;
             let leva = p.lado == PEGA;
             if leva {
-                let (lado, sobe) = (p.lugar.0 + (x - p.x) as i32, p.lugar.1 + (p.y - (y + topo)) as i32);
-                // Perto do lugar normal, encaixa nele.
-                let c = &mut e.cena;
-                let perto = 14.0 * c.amb.escala;
-                let ima = |v: i32| if (v as f32).abs() < perto { 0 } else { v };
-                c.amb.leva(ima(lado), ima(sobe));
-                let _ = c.arruma(None, None);
-                e.opcoes.lado = (c.desvio * 1000 / c.amb.largura) as i16;
-                e.opcoes.sobe = (c.amb.sobe * 1000 / c.amb.altura) as i16;
+                let (meio, sobe) = (p.lugar.0 + x - p.x, p.lugar.1 + (p.y - (y + topo)) as i32);
+                e.cena.onde = Onde::Solta(meio);
+                e.cena.amb.sobe = sobe.clamp(0, e.cena.amb.alto());
+                let _ = e.cena.arruma(None, None);
             } else {
                 // A ilha fica no meio: puxar uma ponta anda com as duas.
                 let andou = if p.lado == 0 { p.y - (y + topo) } else { (x - p.x) * f32::from(p.lado) * 2.0 };
@@ -937,11 +967,40 @@ impl Interno {
         true
     }
 
+    /// Um quadro do caminho até o ponto. Cada um é uma mensagem, porque o compositor só mostra o que mudou
+    /// quando a thread volta ao laço.
+    fn anda(&self) {
+        let fim = {
+            let e = &mut *self.est.borrow_mut();
+            let Some(c) = &e.caminho else { return };
+            let t = (c.desde.elapsed().as_secs_f32() / CAMINHO.as_secs_f32()).min(1.0);
+            let k = 1.0 - (1.0 - t).powi(3);
+            let (de, ate) = (c.de, c.ate);
+            e.cena.amb.sobe = de.1 + ((ate.1 - de.1) as f32 * k).round() as i32;
+            e.cena.onde = if t < 1.0 { Onde::Solta(de.0 + (ate.0 - de.0) * k) } else { Onde::Coluna(e.opcoes.coluna) };
+            let _ = e.cena.arruma(None, None);
+            let mudou = if t < 1.0 { None } else { e.caminho.take().map(|c| c.mudou) };
+            mudou.map(|m| (m, e.opcoes))
+        };
+        self.posiciona();
+        let Some((mudou, opcoes)) = fim else {
+            unsafe {
+                let _ = DwmFlush();
+                let _ = PostMessageW(Some(self.entrada), QUADRO, WPARAM(0), LPARAM(0));
+            }
+            return;
+        };
+        self.regiao();
+        if mudou {
+            (self.acao)(AcaoDock::Opcoes(opcoes));
+        }
+    }
+
     /// Esquece o ponteiro: nada sob ele, nada apertado, nada na mão.
     fn larga(&self) {
         let desiste = {
             let e = &mut *self.est.borrow_mut();
-            e.puxada.take().is_some_and(|p| std::mem::replace(&mut e.opcoes, p.antes) != p.antes)
+            e.puxada.take().is_some_and(|p| std::mem::replace(&mut e.opcoes, p.antes) != p.antes || p.lado == PEGA)
         };
         if desiste {
             self.refaz();
@@ -1032,7 +1091,7 @@ impl Interno {
     fn aperta(&self, x: f32, y: f32, botao: u32) {
         {
             let e = &mut *self.est.borrow_mut();
-            if e.apertado.is_some() || e.no_menu {
+            if e.apertado.is_some() || e.no_menu || e.caminho.is_some() {
                 return;
             }
             let Some(alvo) = e.alvo_em(x, y) else { return };
@@ -1047,7 +1106,7 @@ impl Interno {
             if let (Alvo::Borda(lado), WM_LBUTTONDOWN) = (&alvo, botao) {
                 let c = &e.cena;
                 let medida = if *lado == 0 { c.m.ilha } else { c.alvo().w };
-                e.puxada = Some(Puxada { lado: *lado, x, y: y + c.amb.topo(self.folga.get(), &c.m) as f32, antes: e.opcoes, lugar: (c.desvio, c.amb.sobe), medida });
+                e.puxada = Some(Puxada { lado: *lado, x, y: y + c.amb.topo(self.folga.get(), &c.m) as f32, antes: e.opcoes, lugar: (c.centro_da_ilha, c.amb.sobe), medida });
             }
             e.apertado = Some((alvo, x, botao));
         }
@@ -1063,10 +1122,24 @@ impl Interno {
             if e.apertado.as_ref().is_none_or(|a| a.2 != botao) {
                 return;
             }
-            e.puxada.take().map(|p| (p.antes != e.opcoes, e.opcoes))
+            e.puxada.take().map(|p| {
+                if p.lado == PEGA {
+                    let c = &e.cena;
+                    let (de, alto, normal) = ((c.centro_da_ilha, c.amb.sobe), c.amb.alto(), c.m.largura / 2.0);
+                    let l = (c.limites.0, normal, c.limites.1);
+                    (e.opcoes.coluna, e.opcoes.linha) = conta::mais_perto(de.0, de.1, l, alto);
+                    let ate = (conta::coluna(e.opcoes.coluna, l.0, l.1, l.2), conta::linha(e.opcoes.linha, alto));
+                    let desde = if c.mov.reduced { Instant::now().checked_sub(CAMINHO) } else { None };
+                    e.caminho = Some(Caminho { de, ate, desde: desde.unwrap_or_else(Instant::now), mudou: p.antes != e.opcoes });
+                }
+                (p.antes != e.opcoes, e.opcoes)
+            })
         };
         if let Some((mudou, opcoes)) = puxou {
             self.larga();
+            if self.est.borrow().caminho.is_some() {
+                return self.anda();
+            }
             if mudou {
                 (self.acao)(AcaoDock::Opcoes(opcoes));
             }
@@ -1287,6 +1360,7 @@ unsafe extern "system" fn recebe(w: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRE
             let _ = ScreenToClient(w, &mut p);
             d.roda(p.x as f32, p.y as f32, (wp.0 >> 16 & 0xffff) as i16 as f32 / WHEEL_DELTA as f32);
         }
+        QUADRO => d.anda(),
         WM_TIMER => d.tempo(wp.0),
         _ => return DefWindowProcW(w, m, wp, lp),
     }

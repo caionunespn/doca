@@ -16,7 +16,8 @@ Ela passa a iniciar com o Windows; dá para desligar isso no menu do botão dire
 | Ctrl+Alt+Espaço | launchpad |
 | Win+Alt+V | copiados |
 
-Para mover a dock, arraste pelos pontinhos à esquerda do primeiro ícone. As pontas e o separador mudam o
+Para mover a dock, arraste pelos pontinhos à esquerda do primeiro ícone; solta, ela vai para o
+mais perto de 25 pontos da tela. As pontas e o separador mudam o
 tamanho. No menu do botão direito do fundo dá para escolher **Mostrar só o primeiro ícone** (abre quando o
 ponteiro chega) ou **Esconder sozinha**.
 

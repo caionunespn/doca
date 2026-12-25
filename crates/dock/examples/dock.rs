@@ -183,7 +183,7 @@ fn main() -> Result<()> {
         }
         // Acima da dock de verdade, se ela estiver aberta.
         if cena == "leva" || cena == "compacta" {
-            dock.opcoes(&Opcoes { so_o_primeiro: cena == "compacta", lado: -100, sobe: 250, ..Default::default() });
+            dock.opcoes(&Opcoes { so_o_primeiro: cena == "compacta", coluna: -1, linha: 1, ..Default::default() });
             dock.refazer();
         }
         println!("altura {} folga {}", dock.altura(), m.rcMonitor.bottom - m.rcWork.bottom);

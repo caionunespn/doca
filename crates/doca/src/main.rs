@@ -2,11 +2,13 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod alivio;
 mod config;
+mod energia;
 mod estado;
 mod icones;
 mod inicio;
 
 use config::Config;
+use doca_apps::Desinstalador;
 use doca_avisos::Avisos;
 use doca_bandeja::Bandeja;
 use doca_copiados::Copiados;
@@ -234,6 +236,11 @@ impl Doca {
             AcaoDock::FecharJanelas(id) => self.estado.janelas_de(&id).into_iter().for_each(doca_janelas::fechar),
             AcaoDock::Fixar(id) => self.estado.fixar(&id),
             AcaoDock::Desafixar(id) => self.estado.desafixar(&id),
+            AcaoDock::ComoAdministrador(id) => self.acao_launchpad(AcaoLaunchpad::ComoAdministrador(id)),
+            AcaoDock::MostrarPasta(id) => self.acao_launchpad(AcaoLaunchpad::MostrarPasta(id)),
+            AcaoDock::Desinstalar(id) => self.acao_launchpad(AcaoLaunchpad::Desinstalar(id)),
+            AcaoDock::AbrirConfiguracao(uri) => endereco(uri),
+            AcaoDock::Energia(e) => em_outra_thread(move || energia::fazer(e)),
             AcaoDock::Reordenou(ids) => self.estado.reordenar(&ids),
             AcaoDock::AbrirLaunchpad => self.alternar_launchpad(),
             AcaoDock::AbrirRede => endereco("ms-availablenetworks:"),
@@ -259,6 +266,7 @@ impl Doca {
             AcaoLaunchpad::Desafixar(id) => self.estado.desafixar(&id),
             AcaoLaunchpad::ComoAdministrador(id) => _ = self.estado.app(&id).map(|a| em_outra_thread(move || doca_apps::abrir_como_administrador(&a))),
             AcaoLaunchpad::MostrarPasta(id) => _ = self.estado.app(&id).map(|a| em_outra_thread(move || doca_apps::mostrar_pasta(&a))),
+            AcaoLaunchpad::Desinstalar(id) => _ = self.estado.app(&id).map(|a| em_outra_thread(move || desinstalar(&a))),
             AcaoLaunchpad::Buscar(texto) => self.buscar(texto),
             AcaoLaunchpad::AbrirAchado(a) => em_outra_thread(move || doca_busca::abrir(&a)),
             AcaoLaunchpad::Fechou => _ = self.busca.fetch_add(1, Ordering::Relaxed),
@@ -429,7 +437,7 @@ impl Doca {
             avisar_erro(doca_barra::esconder());
         }
         for (d, &m) in self.docks.iter().zip(&self.monitores) {
-            let reserva = self.escondendo && !self.opcoes.esconder_sozinha && !self.opcoes.janelas_por_baixo && self.opcoes.sobe == 0;
+            let reserva = self.escondendo && !self.opcoes.esconder_sozinha && !self.opcoes.janelas_por_baixo && self.opcoes.linha == 0;
             if !reserva {
                 doca_barra::liberar(d.janela());
             }
@@ -493,6 +501,25 @@ fn avisar_erro(r: std::result::Result<(), String>) {
         eprintln!("doca: {e}");
     }
 }
+/// `false` se a pessoa desistiu. O botão marcado é o Não.
+fn confirma(texto: &str) -> bool {
+    let estilo = MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2 | MB_TOPMOST | MB_SETFOREGROUND;
+    unsafe { MessageBoxW(None, &HSTRING::from(texto), w!("Doca"), estilo) == IDYES }
+}
+
+/// Abre o desinstalador do próprio programa; sem achar um só que seja dele, a lista do Windows.
+fn desinstalar(app: &App) -> std::result::Result<(), String> {
+    match doca_apps::desinstalador(app) {
+        Desinstalador::Programa { nome, comando } => {
+            if !confirma(&format!("Desinstalar {nome}?")) {
+                return Ok(());
+            }
+            doca_apps::executar_desinstalador(&comando)
+        }
+        Desinstalador::Pagina(uri) => doca_apps::abrir_endereco(&uri),
+    }
+}
+
 fn endereco(uri: &'static str) {
     em_outra_thread(move || doca_apps::abrir_endereco(uri));
 }

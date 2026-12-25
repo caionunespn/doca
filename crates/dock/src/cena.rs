@@ -35,8 +35,7 @@ pub struct Ambiente {
     pub transparente: bool,
     pub destaque: Color,
     pub calmo: bool,
-    /// Para onde a pessoa levou a dock, em pixels: do meio para a direita e da borda de baixo para cima.
-    pub lado: i32,
+    /// Quanto a dock está acima do lugar normal, em pixels.
     pub sobe: i32,
 }
 
@@ -45,12 +44,11 @@ impl Ambiente {
     pub fn topo(&self, folga: i32, m: &Medidas) -> i32 {
         self.fundo - self.sobe - folga - m.altura as i32
     }
-    /// Põe a dock em `lado` e `sobe` sem deixar os ícones crescidos nem a etiqueta saírem por cima.
-    pub fn leva(&mut self, lado: i32, sobe: i32) {
+    /// O mais que ela sobe sem os ícones crescidos nem a etiqueta saírem por cima.
+    pub fn alto(&self) -> i32 {
         let m = Medidas::novas(self.largura, self.escala);
         let precisa = m.altura - m.chao + m.maior + 40.0 * self.escala;
-        self.lado = lado;
-        self.sobe = sobe.min(self.altura - precisa as i32).max(0);
+        (self.altura - precisa as i32).max(0)
     }
 }
 
@@ -106,6 +104,12 @@ pub enum Tipo {
     Traco,
 }
 
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Onde {
+    Coluna(i8),
+    Solta(f32),
+}
+
 pub struct Elem {
     pub chave: String,
     pub tipo: Tipo,
@@ -154,8 +158,11 @@ pub struct Cena {
     pub compacta: bool,
     pub partes: Vec<(Parte, Rect)>,
     pub ret_status: Rect,
-    /// Quanto a ilha está de fato para o lado, depois de parar nas bordas.
-    pub desvio: i32,
+    /// O ponto em que a ilha fica, ou o meio dela enquanto está na mão ou a caminho de um.
+    pub onde: Onde,
+    /// O meio da ilha aberta: agora, e o menor e o maior que cabem na tela.
+    pub centro_da_ilha: f32,
+    pub limites: (f32, f32),
     sobre: bool,
     x: Animated,
     dica: Option<(String, f32)>,
@@ -277,7 +284,9 @@ impl Cena {
             compacta: false,
             partes: vec![],
             ret_status: Rect::default(),
-            desvio: 0,
+            onde: Onde::Coluna(0),
+            centro_da_ilha: m.largura / 2.0,
+            limites: (m.largura / 2.0, m.largura / 2.0),
             sobre: false,
             x: Animated::new(0.0),
             dica: None,
@@ -441,9 +450,14 @@ impl Cena {
             })
             .collect();
         let metade = (larguras.iter().sum::<f32>() + 2.0 * m.recuo + m.pega) / 2.0;
-        // Quem leva a dock para o lado para na borda da tela ou na outra ilha.
-        let meio = (m.largura / 2.0 + self.amb.lado as f32).min(self.ret_status.x - m.folga - metade).max(m.folga + metade);
-        self.desvio = (meio - m.largura / 2.0) as i32;
+        // Para os lados, ela para na borda da tela ou na outra ilha.
+        let normal = m.largura / 2.0;
+        self.limites = ((m.folga + metade).min(normal), (self.ret_status.x - m.folga - metade).max(normal));
+        let meio = match self.onde {
+            Onde::Coluna(i) => conta::coluna(i, self.limites.0, normal, self.limites.1),
+            Onde::Solta(x) => x.clamp(self.limites.0, self.limites.1),
+        };
+        self.centro_da_ilha = meio;
         let (mut centros, a, mut b) = conta::lugares(&larguras, meio, m.recuo, m.pega);
         if self.compacta {
             // O primeiro não sai do lugar, para o ponteiro que chama a dock continuar nele.
@@ -705,7 +719,7 @@ mod testes {
     #[test]
     fn cabe_em_monitores_de_origem_e_escala_diferentes() {
         for (x, fundo, largura, altura, escala) in [(0, 1080, 1920, 1080, 1.25), (-2560, 1240, 2560, 1440, 1.5), (1920, -40, 1280, 720, 1.0), (-1080, 1500, 1080, 1920, 2.0)] {
-            let amb = Ambiente { x, fundo, largura, altura, escala, escuro: true, transparente: false, destaque: Color::WHITE, calmo: false, lado: 0, sobe: 0 };
+            let amb = Ambiente { x, fundo, largura, altura, escala, escuro: true, transparente: false, destaque: Color::WHITE, calmo: false, sobe: 0 };
             let m = Medidas::novas(largura, escala);
             let y = amb.topo(48, &m);
             assert_eq!(y + m.altura as i32, fundo - 48);
@@ -715,14 +729,10 @@ mod testes {
     }
     #[test]
     fn sobe_ate_a_etiqueta_encostar_no_topo() {
-        let mut amb = Ambiente { x: 0, fundo: 1080, largura: 1920, altura: 1080, escala: 1.25, escuro: true, transparente: false, destaque: Color::WHITE, calmo: false, lado: 0, sobe: 0 };
+        let mut amb = Ambiente { x: 0, fundo: 1080, largura: 1920, altura: 1080, escala: 1.25, escuro: true, transparente: false, destaque: Color::WHITE, calmo: false, sobe: 0 };
         let m = Medidas::novas(1920, 1.25);
-        amb.leva(300, 200);
-        assert_eq!((amb.lado, amb.sobe, amb.topo(0, &m)), (300, 200, 1080 - 200 - m.altura as i32));
-        amb.leva(0, 5000);
+        amb.sobe = amb.alto();
         let etiqueta = amb.topo(0, &m) as f32 + m.chao - m.maior - 35.0 * 1.25;
         assert!((0.0..20.0).contains(&etiqueta), "{etiqueta}");
-        amb.leva(0, -30);
-        assert_eq!(amb.sobe, 0);
     }
 }

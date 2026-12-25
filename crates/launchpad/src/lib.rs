@@ -433,8 +433,9 @@ impl Dentro {
         const FIXAR: usize = 2;
         const ADMINISTRADOR: usize = 3;
         const PASTA: usize = 4;
+        const DESINSTALAR: usize = 5;
         let Alvo::App(id) = self.em(p) else { return Ok(()) };
-        let (fixado, tem_exe) = self.modelo.borrow().itens.iter().find(|i| i.app.id == id).map_or((false, false), |i| (i.fixado, i.app.exe.is_some()));
+        let (fixado, tem_exe, do_windows) = self.modelo.borrow().itens.iter().find(|i| i.app.id == id).map_or((false, false, true), |i| (i.fixado, i.app.exe.is_some(), i.app.do_windows()));
         let escolha = unsafe {
             let m = CreatePopupMenu()?;
             let montado = AppendMenuW(m, MF_STRING, ABRIR, w!("Abrir")).and_then(|_| {
@@ -444,6 +445,10 @@ impl Dentro {
                     AppendMenuW(m, MF_SEPARATOR, 0, None)?;
                     AppendMenuW(m, MF_STRING, ADMINISTRADOR, w!("Executar como administrador"))?;
                     AppendMenuW(m, MF_STRING, PASTA, w!("Mostrar na pasta"))?;
+                }
+                if !do_windows {
+                    AppendMenuW(m, MF_SEPARATOR, 0, None)?;
+                    AppendMenuW(m, MF_STRING, DESINSTALAR, w!("Desinstalar…"))?;
                 }
                 Ok(())
             });
@@ -464,6 +469,10 @@ impl Dentro {
             }
             PASTA => {
                 self.agir(AcaoLaunchpad::MostrarPasta(id));
+                self.fechar(None);
+            }
+            DESINSTALAR => {
+                self.agir(AcaoLaunchpad::Desinstalar(id));
                 self.fechar(None);
             }
             _ => {}

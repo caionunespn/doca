@@ -15,6 +15,9 @@ use windows::Win32::UI::Shell::{
 use windows::Win32::UI::WindowsAndMessaging::{AllowSetForegroundWindow, ASFW_ANY, SW_SHOWNORMAL};
 use windows_core::{w, Interface, GUID, HSTRING, PCWSTR, PWSTR};
 
+mod desinstalar;
+pub use desinstalar::{desinstalador, executar_desinstalador, Desinstalador};
+
 /// COM ligado nesta thread enquanto existir. Se a thread já tinha outro modo, usa o dela.
 struct Com(bool);
 impl Com {
