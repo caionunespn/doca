@@ -1,0 +1,116 @@
+//! A matemática da ilha: onde cada ícone fica, quanto cresce e quem está sob o ponteiro.
+//!
+//! `espalha` leva uma posição em repouso à posição na tela. A derivada dela é o crescimento, então as
+//! bordas vizinhas continuam coladas, nada se sobrepõe, e o ponto sob o ponteiro não sai do lugar: o
+//! ícone acertado é o mesmo com ou sem crescimento.
+use std::f32::consts::PI;
+
+/// Quanto o ícone sob o ponteiro ganha.
+pub const CRESCE: f32 = 0.6;
+/// Até onde o ponteiro alcança, em células.
+pub const ALCANCE: f32 = 2.6;
+
+/// Conta de referência da fórmula que o compositor roda; os testes valem para as duas.
+#[cfg(test)]
+pub fn espalha(u: f32, x: f32, forca: f32, alcance: f32) -> f32 {
+    let t = (u - x).clamp(-alcance, alcance);
+    u + forca * 0.5 * (t + alcance / PI * (PI * t / alcance).sin())
+}
+
+/// `espalha` na língua do compositor, com `l` sendo a lente (x, k, r).
+pub fn formula(u: &str) -> String {
+    let t = format!("Clamp({u} - l.x, -l.r, l.r)");
+    format!("({u} + l.k * 0.5 * ({t} + l.r / {PI} * Sin({PI} * {t} / l.r)))")
+}
+
+/// Os centros em repouso e as bordas da ilha, em pixels inteiros à esquerda.
+pub fn lugares(larguras: &[f32], meio: f32, recuo: f32) -> (Vec<f32>, f32, f32) {
+    let total = larguras.iter().sum::<f32>() + 2.0 * recuo;
+    let a = (meio - total / 2.0).round();
+    let mut x = a + recuo;
+    let centros = larguras
+        .iter()
+        .map(|w| {
+            x += w;
+            x - w / 2.0
+        })
+        .collect();
+    (centros, a, a + total)
+}
+
+/// A célula cheia, ou a maior que faz `n` ícones caberem em `livre`.
+pub fn celula(n: usize, livre: f32, cheia: f32) -> f32 {
+    cheia.min((livre / n.max(1) as f32).floor()).max(8.0)
+}
+
+pub fn acerto(x: f32, lugares: impl Iterator<Item = (f32, f32)>) -> Option<usize> {
+    lugares.enumerate().find(|(_, (c, w))| *w > 0.0 && x >= c - w / 2.0 && x < c + w / 2.0).map(|(i, _)| i)
+}
+
+/// Em que posição entre `n` fixados cai um ícone solto em `x`.
+pub fn destino(x: f32, inicio: f32, celula: f32, n: usize) -> usize {
+    (((x - inicio) / celula).floor().max(0.0) as usize).min(n.saturating_sub(1))
+}
+
+pub fn mover<T>(v: &mut Vec<T>, de: usize, para: usize) {
+    let e = v.remove(de);
+    v.insert(para, e);
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    const R: f32 = 180.0;
+
+    #[test]
+    fn cresce_no_ponteiro_e_cai_suave() {
+        let cresce = |d: f32| (espalha(d + 0.5, 0.0, CRESCE, R) - espalha(d - 0.5, 0.0, CRESCE, R)) - 1.0;
+        assert!((cresce(0.0) - CRESCE).abs() < 1e-3);
+        assert!((cresce(R / 2.0) - CRESCE / 2.0).abs() < 1e-3);
+        assert!(cresce(R + 1.0).abs() < 1e-3);
+        for d in 0..200 {
+            assert!(cresce(d as f32) >= cresce(d as f32 + 1.0) - 1e-3, "{d}");
+            assert!((cresce(d as f32) - cresce(-(d as f32))).abs() < 1e-3);
+        }
+    }
+
+    #[test]
+    fn ponto_sob_o_ponteiro_fica_parado_e_ninguem_se_sobrepoe() {
+        let (c, a, b) = lugares(&[70.0, 70.0, 70.0, 22.0, 70.0], 960.0, 8.0);
+        assert_eq!(b - a, 318.0);
+        for x in a as i32..b as i32 {
+            let x = x as f32;
+            assert_eq!(espalha(x, x, CRESCE, R), x);
+            for w in c.windows(2) {
+                assert!(espalha(w[1], x, CRESCE, R) - espalha(w[0], x, CRESCE, R) >= w[1] - w[0] - 1e-2);
+            }
+        }
+        // O vidro alarga e continua em volta dos ícones.
+        assert!(espalha(a, c[2], CRESCE, R) < a && espalha(b, c[2], CRESCE, R) > b);
+    }
+
+    #[test]
+    fn acerta_as_celulas_e_ignora_quem_sai() {
+        let l = [(35.0, 70.0), (70.0, 0.0), (105.0, 70.0)];
+        let em = |x| acerto(x, l.iter().copied());
+        assert_eq!((em(-1.0), em(0.0), em(69.9), em(70.0), em(139.9), em(140.0)), (None, Some(0), Some(0), Some(2), Some(2), None));
+    }
+
+    #[test]
+    fn reordena_e_prende_nas_pontas() {
+        assert_eq!([-50.0, 10.0, 75.0, 500.0].map(|x| destino(x, 0.0, 70.0, 3)), [0, 0, 1, 2]);
+        let mut v = vec!['a', 'b', 'c', 'd'];
+        mover(&mut v, 0, 2);
+        assert_eq!(v, ['b', 'c', 'a', 'd']);
+        mover(&mut v, 3, 0);
+        assert_eq!(v, ['d', 'b', 'c', 'a']);
+    }
+
+    #[test]
+    fn encolhe_so_quando_nao_cabe() {
+        assert_eq!(celula(10, 1000.0, 70.0), 70.0);
+        assert_eq!(celula(20, 1000.0, 70.0), 50.0);
+        assert_eq!(celula(0, 1000.0, 70.0), 70.0);
+    }
+}

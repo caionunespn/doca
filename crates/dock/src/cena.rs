@@ -1,0 +1,623 @@
+//! Tudo o que se vê: as ilhas, os ícones e a etiqueta. Medidas em pixels físicos, com origem no canto
+//! das janelas. Aqui só se dá destino às coisas; quem move é o compositor.
+use crate::conta;
+use crate::papel;
+use crate::pintura::{self, Parte};
+use crate::vidro::Vidro;
+use doca_tipos::{ItemDock, Status};
+use smooth_compose::glass::{fade, go, scale, single, span, ui_color};
+use smooth_compose::parts::{glide, Frame};
+use smooth_compose::play::hop;
+use smooth_compose::{Align, Backdrop, Gfx, GlassStyle, Layer, TextStyle};
+use smooth_motion::{Animated, Motion, Spring};
+use smooth_shapes::color::{Color, Palette};
+use smooth_shapes::{rect, Rect};
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+use windows::core::*;
+use windows::UI::Composition::*;
+use windows_numerics::{Vector2, Vector3};
+
+pub const LANCADOR: &str = "\u{1}lancador";
+const TRACO: &str = "\u{1}traco";
+
+/// O que muda quando muda o monitor ou o tema.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Ambiente {
+    /// Do monitor, em coordenadas da tela.
+    pub x: i32,
+    pub fundo: i32,
+    pub largura: i32,
+    pub altura: i32,
+    pub escala: f32,
+    pub escuro: bool,
+    pub transparente: bool,
+    pub destaque: Color,
+    pub calmo: bool,
+}
+
+/// Medidas em pixels físicos, inteiros para as bordas saírem nítidas.
+#[derive(Clone, Copy)]
+pub struct Medidas {
+    pub largura: f32,
+    pub altura: f32,
+    pub folga: f32,
+    pub ilha: f32,
+    icone: f32,
+    celula: f32,
+    traco: f32,
+    recuo: f32,
+    /// Lado em que os ícones são pintados: o do ícone mais crescido.
+    maior: f32,
+    /// Onde os ícones pisam.
+    chao: f32,
+    /// Fundo das ilhas.
+    fundo: f32,
+}
+
+impl Medidas {
+    pub fn novas(largura: i32, k: f32) -> Medidas {
+        let q = |v: f32| (v * k).round();
+        let altura = q(200.0);
+        let folga = q(11.0);
+        let fundo = altura - folga;
+        Medidas {
+            largura: largura as f32,
+            altura,
+            folga,
+            ilha: q(70.0),
+            icone: q(48.0),
+            celula: q(48.0) + q(8.0),
+            traco: q(18.0),
+            recuo: q(6.0),
+            maior: q(48.0 * (1.0 + conta::CRESCE)),
+            chao: fundo - q(13.0),
+            fundo,
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Tipo {
+    Lancador,
+    App,
+    Traco,
+}
+
+pub struct Elem {
+    pub chave: String,
+    pub tipo: Tipo,
+    props: CompositionPropertySet,
+    casa: ContainerVisual,
+    dentro: ContainerVisual,
+    camada: Option<Layer>,
+    ponto: Option<SpriteVisual>,
+    /// A silhueta em preto, que escurece o ícone apertado.
+    escuro: Option<SpriteVisual>,
+    /// Para onde vão, em repouso.
+    c: f32,
+    w: f32,
+    saindo: Option<Instant>,
+}
+
+pub struct Cena {
+    gfx: Rc<Gfx>,
+    pub m: Medidas,
+    pub amb: Ambiente,
+    pub mov: Motion,
+    p: Palette,
+    /// Desliza para fora da tela com tudo dentro.
+    pub palco: ContainerVisual,
+    lente: CompositionPropertySet,
+    mola_x: SpringScalarNaturalMotionAnimation,
+    icones: ContainerVisual,
+    pontos: ContainerVisual,
+    marca: Layer,
+    ilha: Vidro,
+    direita: Vidro,
+    camada_status: Layer,
+    realce: Frame,
+    etiqueta: Vidro,
+    camada_etiqueta: Layer,
+    _estilos: [GlassStyle; 2],
+    pub elems: Vec<Elem>,
+    /// Bordas da ilha central em repouso.
+    a: f32,
+    b: f32,
+    /// Quanto os ícones encolheram para caber; 1 é o normal.
+    cabe: f32,
+    pub partes: Vec<(Parte, Rect)>,
+    pub ret_status: Rect,
+    sobre: bool,
+    x: Animated,
+    dica: Option<(String, f32)>,
+}
+
+/// Preenche os quadros entre um aviso do mouse e outro, sem atraso que se note.
+const SEGUE: Spring = Spring::new(110.0, 1.0);
+const FAXINA: Duration = Duration::from_millis(500);
+
+fn v3(x: f32, y: f32) -> Vector3 {
+    Vector3 { X: x, Y: y, Z: 0.0 }
+}
+
+impl Cena {
+    pub fn nova(gfx: &Rc<Gfx>, amb: Ambiente) -> Result<Cena> {
+        let c = &gfx.compositor;
+        let k = amb.escala;
+        let m = Medidas::novas(amb.largura, k);
+        let area = (m.largura, m.altura);
+        let mov = Motion { reduced: amb.calmo, ..Default::default() };
+        let p = Palette::new(amb.escuro, amb.destaque, if amb.escuro { 0.46 } else { 0.42 });
+
+        let lente = c.CreatePropertySet()?;
+        for (n, v) in [(h!("x"), 0.0), (h!("k"), 0.0), (h!("r"), conta::ALCANCE * m.celula), (h!("a"), m.largura / 2.0), (h!("b"), m.largura / 2.0), (h!("i"), 0.0), (h!("j"), 0.0), (h!("z"), m.icone)] {
+            lente.InsertScalar(n, v)?;
+        }
+        for (n, u) in [(h!("i"), "l.a"), (h!("j"), "l.b")] {
+            let e = c.CreateExpressionAnimationWithExpression(&HSTRING::from(conta::formula(u)))?;
+            e.SetReferenceParameter(h!("l"), &lente)?;
+            lente.StartAnimation(n, &e)?;
+        }
+        let mola_x = c.CreateSpringScalarAnimation()?;
+        mola_x.SetDampingRatio(SEGUE.zeta)?;
+        mola_x.SetPeriod(span(SEGUE.period()))?;
+
+        let papel = if amb.transparente { None } else { papel::faixa(gfx, m.largura, amb.altura as f32, m.altura).and_then(|l| l.brush().cast::<CompositionBrush>()).ok() };
+        let fundo = || match &papel {
+            _ if amb.transparente => Backdrop::Live,
+            Some(b) => Backdrop::Wallpaper(b.clone()),
+            None => Backdrop::Solid,
+        };
+        let forca = if amb.escuro { 0.85 } else { 0.5 };
+        // A sombra da etiqueta é menor: ela tem a altura de uma linha.
+        let estilos = [GlassStyle::new(gfx, fundo(), k, forca)?, GlassStyle::new(gfx, fundo(), k * 0.4, forca)?];
+        let ilha = Vidro::novo(gfx, area, "l.i", "(l.j - l.i)", &lente, &estilos[0], &p)?;
+        let direita = Vidro::novo(gfx, area, "g.x", "g.w", &lente, &estilos[0], &p)?;
+        let forte = Palette::new(amb.escuro, amb.destaque, 0.66);
+        let folga = m.folga;
+        let meio = format!("Clamp({} - g.w / 2, {folga}, {} - {folga} - g.w)", conta::formula("g.c"), m.largura);
+        let etiqueta = Vidro::novo(gfx, area, &meio, "g.w", &lente, &estilos[1], &forte)?;
+        for (v, n, x) in [
+            (&ilha, h!("y"), m.fundo - m.ilha),
+            (&ilha, h!("h"), m.ilha),
+            (&ilha, h!("r"), (22.0 * k).round()),
+            (&direita, h!("y"), m.fundo - (pintura::ALTURA_STATUS * k).round()),
+            (&direita, h!("h"), (pintura::ALTURA_STATUS * k).round()),
+            (&direita, h!("r"), (17.0 * k).round()),
+            (&etiqueta, h!("h"), (28.0 * k).round()),
+            (&etiqueta, h!("r"), (9.0 * k).round()),
+        ] {
+            v.props.InsertScalar(n, x)?;
+        }
+        etiqueta.raiz.SetOpacity(0.0)?;
+
+        let marca = gfx.layer()?;
+        let d = (5.0 * k).round();
+        marca.paint(d, d, 1.0, |q| q.circle(d / 2.0, d / 2.0, d / 2.0, p.text))?;
+
+        let realce = Frame::new(gfx, (m.largura, m.ilha), 0.0, p.text.alpha(0.10))?;
+        let (camada_status, camada_etiqueta) = (gfx.layer()?, gfx.layer()?);
+        direita.conteudo.Children()?.InsertAtTop(&realce.visual)?;
+        direita.conteudo.Children()?.InsertAtTop(&camada_status.visual)?;
+        etiqueta.conteudo.Children()?.InsertAtTop(&camada_etiqueta.visual)?;
+
+        let palco = c.CreateContainerVisual()?;
+        let (icones, pontos) = (c.CreateContainerVisual()?, c.CreateContainerVisual()?);
+        for v in [&ilha.raiz, &direita.raiz, &pontos, &icones, &etiqueta.raiz] {
+            palco.Children()?.InsertAtTop(v)?;
+        }
+        Ok(Cena {
+            gfx: gfx.clone(),
+            m,
+            amb,
+            mov,
+            p,
+            palco,
+            lente,
+            mola_x,
+            icones,
+            pontos,
+            marca,
+            ilha,
+            direita,
+            camada_status,
+            realce,
+            etiqueta,
+            camada_etiqueta,
+            _estilos: estilos,
+            elems: vec![],
+            a: m.largura / 2.0,
+            b: m.largura / 2.0,
+            cabe: 1.0,
+            partes: vec![],
+            ret_status: Rect::default(),
+            sobre: false,
+            x: Animated::new(0.0),
+            dica: None,
+        })
+    }
+
+    fn elem(&self, chave: &str, tipo: Tipo, c0: f32) -> Result<Elem> {
+        let c = &self.gfx.compositor;
+        let m = &self.m;
+        let props = c.CreatePropertySet()?;
+        for (n, v) in [(h!("c"), c0), (h!("w"), 0.0), (h!("i"), 0.0), (h!("j"), 0.0)] {
+            props.InsertScalar(n, v)?;
+        }
+        let liga = |o: &CompositionObject, nome: &HSTRING, f: &str| -> Result<()> {
+            let e = c.CreateExpressionAnimationWithExpression(&HSTRING::from(f))?;
+            e.SetReferenceParameter(h!("e"), &props)?;
+            e.SetReferenceParameter(h!("l"), &self.lente)?;
+            o.StartAnimation(nome, &e)
+        };
+        for (n, u) in [(h!("i"), "(e.c - e.w / 2)"), (h!("j"), "(e.c + e.w / 2)")] {
+            liga(&props.cast()?, n, &conta::formula(u))?;
+        }
+        let (casa, dentro) = (c.CreateContainerVisual()?, c.CreateContainerVisual()?);
+        casa.Children()?.InsertAtTop(&dentro)?;
+        let mut feito = Elem { chave: chave.into(), tipo, props: props.clone(), casa: casa.clone(), dentro: dentro.clone(), camada: None, ponto: None, escuro: None, c: c0, w: 0.0, saindo: None };
+        if tipo == Tipo::Traco {
+            let (w, h) = ((1.0 * self.amb.escala).round(), (34.0 * self.amb.escala).round());
+            let v = c.CreateSpriteVisual()?;
+            v.SetSize(Vector2 { X: w, Y: h })?;
+            v.SetBrush(&c.CreateColorBrushWithColor(ui_color(self.p.text.alpha(0.20)))?)?;
+            dentro.Children()?.InsertAtTop(&v)?;
+            liga(&casa.cast()?, h!("Offset"), &format!("Vector3((e.i + e.j) / 2 - {}, {} - l.z / 2, 0)", (w / 2.0).floor(), m.chao - (h / 2.0).round()))?;
+            casa.SetCenterPoint(v3(0.0, h / 2.0))?;
+            liga(&casa.cast()?, h!("Scale"), &format!("Vector3(1, l.z / {}, 1)", m.icone))?;
+        } else {
+            let s = m.maior;
+            for v in [&casa, &dentro] {
+                v.SetSize(Vector2 { X: s, Y: s })?;
+                v.SetCenterPoint(v3(s / 2.0, s))?;
+            }
+            liga(&casa.cast()?, h!("Offset"), &format!("Vector3((e.i + e.j) / 2 - {}, {}, 0)", s / 2.0, m.chao - s))?;
+            let f = m.icone / m.celula / s;
+            liga(&casa.cast()?, h!("Scale"), &format!("Vector3((e.j - e.i) * {f}, (e.j - e.i) * {f}, 1)"))?;
+            let l = self.gfx.layer()?;
+            dentro.Children()?.InsertAtTop(&l.visual)?;
+            let preto = c.CreateMaskBrush()?;
+            preto.SetMask(l.brush())?;
+            preto.SetSource(&c.CreateColorBrushWithColor(ui_color(Color::BLACK.alpha(0.34)))?)?;
+            let v = c.CreateSpriteVisual()?;
+            v.SetSize(Vector2 { X: s, Y: s })?;
+            v.SetBrush(&preto)?;
+            v.SetOpacity(0.0)?;
+            dentro.Children()?.InsertAtTop(&v)?;
+            feito.escuro = Some(v);
+            let d = (5.0 * self.amb.escala).round();
+            let v = c.CreateSpriteVisual()?;
+            v.SetSize(Vector2 { X: d, Y: d })?;
+            v.SetCenterPoint(v3(d / 2.0, d / 2.0))?;
+            v.SetBrush(self.marca.brush())?;
+            v.SetOpacity(0.0)?;
+            liga(&v.cast()?, h!("Offset"), &format!("Vector3((e.i + e.j) / 2 - {}, {}, 0)", d / 2.0, (m.fundo - 6.5 * self.amb.escala - d / 2.0).round()))?;
+            self.pontos.Children()?.InsertAtTop(&v)?;
+            feito.camada = Some(l);
+            feito.ponto = Some(v);
+        }
+        self.icones.Children()?.InsertAtTop(&casa)?;
+        Ok(feito)
+    }
+
+    /// Leva a ilha à lista nova. `antes` é a lista que está na tela.
+    pub fn itens(&mut self, antes: &[ItemDock], itens: &[ItemDock], anima: bool) -> Result<()> {
+        let mut quer: Vec<(&str, Tipo, Option<&ItemDock>)> = vec![(LANCADOR, Tipo::Lancador, None)];
+        for (i, it) in itens.iter().enumerate() {
+            if !it.fixado && itens[..i].iter().all(|a| a.fixado) {
+                quer.push((TRACO, Tipo::Traco, None));
+            }
+            quer.push((&it.app.id, Tipo::App, Some(it)));
+        }
+        let ordem: Vec<String> = self.elems.iter().map(|e| e.chave.clone()).collect();
+        let mut velhos = std::mem::take(&mut self.elems);
+        let mut novos: Vec<Elem> = Vec::with_capacity(quer.len());
+        for (chave, tipo, item) in quer {
+            let e = match velhos.iter().position(|e| e.chave == chave) {
+                Some(i) => {
+                    let mut e = velhos.remove(i);
+                    if e.saindo.take().is_some() {
+                        fade(&e.casa, None, 1.0, self.mov.content_in(), Duration::ZERO)?;
+                    }
+                    let era = antes.iter().find(|a| a.app.id == chave);
+                    if let (Some(l), Some(it)) = (&e.camada, item) {
+                        if !era.is_some_and(|a| a.app.nome == it.app.nome && mesmo_icone(a, it)) {
+                            self.pinta(l, it)?;
+                        }
+                        if era.map(aceso) != Some(aceso(it)) {
+                            self.acende(&e, aceso(it), anima)?;
+                        }
+                    }
+                    e
+                }
+                None => {
+                    let c0 = novos.last().map_or(self.a + self.m.recuo, |e| e.c + e.w / 2.0);
+                    let e = self.elem(chave, tipo, c0)?;
+                    match (&e.camada, item) {
+                        (Some(l), Some(it)) => {
+                            self.pinta(l, it)?;
+                            self.acende(&e, aceso(it), anima)?;
+                        }
+                        (Some(l), None) => l.paint(self.m.maior, self.m.maior, 1.0, |q| pintura::lancador(q, self.amb.escuro))?,
+                        _ => {}
+                    }
+                    if anima {
+                        fade(&e.casa, Some(0.0), 1.0, self.mov.content_in(), Duration::ZERO)?;
+                    }
+                    e
+                }
+            };
+            novos.push(e);
+        }
+        // Quem saiu fica no lugar, encolhendo, até a faxina.
+        for mut e in velhos {
+            let i = ordem.iter().position(|c| *c == e.chave).unwrap_or(0);
+            let depois = ordem[..i].iter().rev().find_map(|c| novos.iter().position(|n| n.chave == *c)).map_or(0, |n| n + 1);
+            if e.saindo.is_none() {
+                e.saindo = Some(Instant::now() + FAXINA);
+                fade(&e.casa, None, 0.0, self.mov.content_in(), Duration::ZERO)?;
+                self.acende(&e, 0, true)?;
+            }
+            novos.insert(depois, e);
+        }
+        self.elems = novos;
+        self.arruma(if anima { self.mov.panel() } else { None }, None)
+    }
+
+    fn pinta(&self, l: &Layer, it: &ItemDock) -> Result<()> {
+        l.paint(self.m.maior, self.m.maior, 1.0, |q| pintura::icone(q, &it.app, it.icone.as_deref()))
+    }
+
+    fn acende(&self, e: &Elem, estado: u8, anima: bool) -> Result<()> {
+        let Some(v) = &e.ponto else { return Ok(()) };
+        let t = if anima { self.mov.content_in() } else { Duration::ZERO };
+        fade(v, None, [0.0, 0.6, 1.0][estado as usize], t, Duration::ZERO)?;
+        scale(v, None, [0.2, 0.8, 1.0][estado as usize], if anima { self.mov.follow() } else { None }, Duration::ZERO)
+    }
+
+    /// Dá a cada um o seu lugar em repouso; só anima quem muda. `solto` está na mão da pessoa.
+    pub fn arruma(&mut self, mola: Option<Spring>, solto: Option<&str>) -> Result<()> {
+        let m = self.m;
+        let fica = |e: &&Elem| e.saindo.is_none();
+        let tracos = self.elems.iter().filter(fica).filter(|e| e.tipo == Tipo::Traco).count() as f32 * m.traco;
+        let n = self.elems.iter().filter(fica).filter(|e| e.tipo != Tipo::Traco).count();
+        // A ilha é centrada: o que a da direita toma falta dos dois lados.
+        let livre = m.largura - 2.0 * (m.largura - self.ret_status.x + m.folga) - 2.0 * m.recuo - tracos;
+        let celula = conta::celula(n, livre, m.celula);
+        let larguras: Vec<f32> = self
+            .elems
+            .iter()
+            .map(|e| match e.tipo {
+                _ if e.saindo.is_some() => 0.0,
+                Tipo::Traco => m.traco,
+                _ => celula,
+            })
+            .collect();
+        let (centros, a, b) = conta::lugares(&larguras, m.largura / 2.0, m.recuo);
+        for ((e, c), w) in self.elems.iter_mut().zip(centros).zip(larguras) {
+            if e.c != c && solto != Some(&e.chave) {
+                go(&e.props, h!("c"), None, c, mola, Duration::ZERO)?;
+            }
+            e.c = c;
+            if e.w != w {
+                go(&e.props, h!("w"), None, w, mola, Duration::ZERO)?;
+                e.w = w;
+            }
+        }
+        for (n, era, v) in [(h!("a"), &mut self.a, a), (h!("b"), &mut self.b, b)] {
+            if *era != v {
+                go(&self.lente, n, None, v, mola, Duration::ZERO)?;
+                *era = v;
+            }
+        }
+        let cabe = celula / m.celula;
+        if std::mem::replace(&mut self.cabe, cabe) != cabe {
+            let z = (m.icone * cabe).round();
+            let h = m.ilha - m.icone + z;
+            self.lente.InsertScalar(h!("r"), conta::ALCANCE * celula)?;
+            for (o, n, v) in [(&self.lente, h!("z"), z), (&self.ilha.props, h!("y"), m.fundo - h), (&self.ilha.props, h!("h"), h)] {
+                go(o, n, None, v, mola, Duration::ZERO)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Tira da árvore quem acabou de sair. Devolve se ainda falta alguém.
+    pub fn faxina(&mut self) -> Result<bool> {
+        let agora = Instant::now();
+        let mut falta = false;
+        for e in self.elems.extract_if(.., |e| {
+            falta |= e.saindo.is_some_and(|t| t > agora);
+            e.saindo.is_some_and(|t| t <= agora)
+        }) {
+            self.icones.Children()?.Remove(&e.casa)?;
+            if let Some(p) = &e.ponto {
+                self.pontos.Children()?.Remove(p)?;
+            }
+        }
+        Ok(falta)
+    }
+    pub fn tem_saindo(&self) -> bool {
+        self.elems.iter().any(|e| e.saindo.is_some())
+    }
+
+    pub fn status(&mut self, s: &Status) -> Result<()> {
+        let k = self.amb.escala;
+        let (partes, w) = pintura::partes(s, &self.gfx.shared);
+        let (w, h) = ((w * k).ceil(), (pintura::ALTURA_STATUS * k).round());
+        self.camada_status.paint(w / k, h / k, k, |q| pintura::status(q, s, &partes, &self.p))?;
+        let r = rect(self.m.largura - self.m.folga - w, self.m.fundo - h, w, h);
+        self.partes = partes.into_iter().map(|(p, a)| (p, a.scale(k))).collect();
+        if r != self.ret_status {
+            self.ret_status = r;
+            self.direita.props.InsertScalar(h!("x"), r.x)?;
+            self.direita.props.InsertScalar(h!("w"), r.w)?;
+            if !self.elems.is_empty() {
+                self.arruma(self.mov.panel(), None)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// A ilha central que recebe o ponteiro. Com o ponteiro nela, sobe até o topo do ícone crescido.
+    pub fn alvo(&self) -> Rect {
+        let y = if self.sobre { self.topo_crescido() } else { self.m.fundo - self.m.ilha + self.m.icone * (1.0 - self.cabe) };
+        rect(self.a, y, self.b - self.a, self.m.fundo - y)
+    }
+    fn topo_crescido(&self) -> f32 {
+        self.m.chao - self.m.maior * self.cabe
+    }
+    pub fn elem_em(&self, x: f32) -> Option<usize> {
+        conta::acerto(x, self.elems.iter().map(|e| (e.c, e.w)))
+    }
+    pub fn parte_em(&self, x: f32) -> Option<Parte> {
+        let x = x - self.ret_status.x;
+        self.partes.iter().find(|(_, r)| x >= r.x && x < r.right()).map(|p| p.0)
+    }
+    /// Meio e topo do ícone crescido, para o menu.
+    pub fn topo(&self, i: usize) -> (f32, f32) {
+        (self.elems[i].c, self.topo_crescido() - 10.0 * self.amb.escala)
+    }
+
+    /// O ponteiro anda sobre a ilha central. Devolve se acabou de entrar.
+    pub fn lente(&mut self, x: f32) -> Result<bool> {
+        let entrou = !std::mem::replace(&mut self.sobre, true);
+        if entrou {
+            self.x.set(x);
+            go(&self.lente, h!("x"), None, x, None, Duration::ZERO)?;
+            go(&self.lente, h!("k"), None, conta::CRESCE, mola_lente(&self.mov), Duration::ZERO)?;
+        } else if x != self.x.target() {
+            // Nas propriedades a mola recomeça parada; sem dizer a velocidade, ela nunca alcança o mouse.
+            let agora = Instant::now();
+            let de = self.x.value(agora);
+            let v = self.x.go(agora, x, Some(SEGUE));
+            self.mola_x.SetInitialValue(&single(de)?)?;
+            self.mola_x.SetInitialVelocity(v)?;
+            self.mola_x.SetFinalValue(&single(x)?)?;
+            self.lente.StartAnimation(h!("x"), &self.mola_x)?;
+        }
+        Ok(entrou)
+    }
+    /// O ponteiro saiu, ou começou a arrastar. Devolve se estava lá.
+    pub fn solta_lente(&mut self) -> Result<bool> {
+        let estava = std::mem::replace(&mut self.sobre, false);
+        if estava {
+            go(&self.lente, h!("k"), None, 0.0, mola_lente(&self.mov), Duration::ZERO)?;
+        }
+        Ok(estava)
+    }
+
+    pub fn realca(&self, p: Option<Parte>) -> Result<()> {
+        match p.and_then(|p| self.partes.iter().find(|x| x.0 == p)) {
+            Some((_, r)) => self.realce.go(*r, 11.0 * self.amb.escala, self.mov.follow(), self.mov.content_in()),
+            None => self.realce.hide(self.mov.content_in()),
+        }
+    }
+    pub fn aperta_parte(&self, sim: bool) -> Result<()> {
+        self.realce.squeeze(if sim { 2.5 * self.amb.escala } else { 0.0 }, self.mov.feedback())
+    }
+
+    /// Mostra um nome sobre o ponto `c` em repouso, ou esconde a etiqueta.
+    pub fn dica(&mut self, nova: Option<(String, f32, bool)>) -> Result<()> {
+        let k = self.amb.escala;
+        let Some((texto, c, no_icone)) = nova else {
+            if self.dica.take().is_some() {
+                fade(&self.etiqueta.raiz, None, 0.0, self.mov.content_out(), Duration::ZERO)?;
+            }
+            return Ok(());
+        };
+        let era = self.dica.replace((texto.clone(), c));
+        if era.as_ref().is_some_and(|e| e.0 == texto && e.1 == c) {
+            return Ok(());
+        }
+        if era.as_ref().is_none_or(|e| e.0 != texto) {
+            let estilo = TextStyle { size: 13.0, weight: 500, align: Align::Center, color: self.p.text, wrap: false };
+            let w = (((self.gfx.shared.measure(&texto, estilo.size, estilo.weight, None).0 + 24.0).min(320.0) * k) / 2.0).ceil() * 2.0;
+            self.camada_etiqueta.paint(w / k, 28.0, k, |q| q.text(&texto, rect(8.0, 0.0, q.size.0 - 16.0, 27.0), estilo))?;
+            self.etiqueta.props.InsertScalar(h!("w"), w)?;
+        }
+        let base = if no_icone { self.topo_crescido() } else { self.ret_status.y };
+        self.etiqueta.props.InsertScalar(h!("y"), (base - 35.0 * k).round())?;
+        go(&self.etiqueta.props, h!("c"), None, c, (era.is_some() && !self.mov.reduced).then_some(SEGUE), Duration::ZERO)?;
+        if era.is_none() {
+            fade(&self.etiqueta.raiz, None, 1.0, self.mov.content_out(), Duration::ZERO)?;
+        }
+        Ok(())
+    }
+
+    pub fn aperta(&self, chave: &str, sim: bool) -> Result<()> {
+        let Some(e) = self.elems.iter().find(|e| e.chave == chave) else { return Ok(()) };
+        scale(&e.dentro, None, if sim { 0.88 } else { 1.0 }, if sim { self.mov.feedback() } else { self.mov.bounce() }, Duration::ZERO)?;
+        self.escurece(e, sim)
+    }
+    fn escurece(&self, e: &Elem, sim: bool) -> Result<()> {
+        let Some(v) = &e.escuro else { return Ok(()) };
+        fade(v, None, sim as u8 as f32, self.mov.content_out(), Duration::ZERO)
+    }
+    pub fn pula(&self, chave: &str) -> Result<()> {
+        let Some(e) = self.elems.iter().find(|e| e.chave == chave) else { return Ok(()) };
+        // `dentro` é medido no tamanho grande.
+        hop(&e.dentro.cast()?, 22.0 * self.amb.escala * self.m.maior / self.m.icone, self.mov.hop())
+    }
+
+    /// Ergue o ícone que vai ser arrastado.
+    pub fn ergue(&self, chave: &str, sim: bool) -> Result<()> {
+        let Some(e) = self.elems.iter().find(|e| e.chave == chave) else { return Ok(()) };
+        if sim {
+            let filhos = self.icones.Children()?;
+            filhos.Remove(&e.casa)?;
+            filhos.InsertAtTop(&e.casa)?;
+        }
+        self.escurece(e, false)?;
+        scale(&e.dentro, None, if sim { 1.14 } else { 1.0 }, self.mov.follow(), Duration::ZERO)?;
+        go(&e.dentro, h!("Offset.Y"), None, if sim { -10.0 * self.amb.escala } else { 0.0 }, self.mov.follow(), Duration::ZERO)
+    }
+    pub fn arrasta(&self, chave: &str, x: f32) -> Result<()> {
+        let Some(e) = self.elems.iter().find(|e| e.chave == chave) else { return Ok(()) };
+        go(&e.props, h!("c"), None, x.clamp(self.a, self.b), None, Duration::ZERO)
+    }
+    /// Solta o arrastado de volta no lugar que é dele agora.
+    pub fn assenta(&self, chave: &str) -> Result<()> {
+        let Some(e) = self.elems.iter().find(|e| e.chave == chave) else { return Ok(()) };
+        go(&e.props, h!("c"), None, e.c, self.mov.follow(), Duration::ZERO)?;
+        self.ergue(chave, false)
+    }
+    pub fn centro(&self, chave: &str) -> Option<f32> {
+        self.elems.iter().find(|e| e.chave == chave).map(|e| e.c)
+    }
+    /// Início e largura das células dos fixados, que vêm logo depois do lançador.
+    pub fn celulas(&self) -> (f32, f32) {
+        self.elems.first().map_or((0.0, 1.0), |e| (e.c + e.w / 2.0, e.w))
+    }
+
+    pub fn desliza(&self, visivel: bool) -> Result<()> {
+        let y = if visivel { 0.0 } else { self.m.ilha + self.m.folga + 40.0 * self.amb.escala };
+        go(&self.palco, h!("Offset.Y"), None, y, if visivel { self.mov.panel() } else { self.mov.retreat() }, Duration::ZERO)
+    }
+    pub fn fora(&self) -> Result<()> {
+        glide(&self.palco, 0.0, self.m.ilha + self.m.folga + 40.0 * self.amb.escala, None)
+    }
+}
+
+/// Sem passar do ponto: um crescimento que balança faz os vizinhos tremerem.
+fn mola_lente(m: &Motion) -> Option<Spring> {
+    (!m.reduced).then_some(Spring::new(24.0, 1.0))
+}
+
+/// 0 fechado, 1 aberto, 2 ativo.
+fn aceso(i: &ItemDock) -> u8 {
+    match (i.ativo, i.janelas.is_empty()) {
+        (true, _) => 2,
+        (_, false) => 1,
+        _ => 0,
+    }
+}
+
+pub fn mesmo_icone(a: &ItemDock, b: &ItemDock) -> bool {
+    match (&a.icone, &b.icone) {
+        (Some(x), Some(y)) => std::sync::Arc::ptr_eq(x, y) || x == y,
+        (None, None) => true,
+        _ => false,
+    }
+}

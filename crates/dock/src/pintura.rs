@@ -1,0 +1,207 @@
+//! O que é desenhado dentro das ilhas. Medidas em pixels lógicos.
+use doca_tipos::{App, Bateria, Imagem, Rede, Status, Volume};
+use smooth_compose::painter::Shared;
+use smooth_compose::{Align, Bitmap, Painter, TextStyle};
+use smooth_shapes::color::{rgb, Color, Palette};
+use smooth_shapes::{rect, Rect};
+
+pub const ALTURA_STATUS: f32 = 48.0;
+const FOLGA: f32 = 6.0;
+const BOTAO: f32 = 36.0;
+const HORA: (f32, u16) = (14.0, 600);
+const DATA: (f32, u16) = (11.5, 400);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Parte {
+    Rede,
+    Som,
+    Bateria,
+    Relogio,
+}
+
+/// Cada parte da ilha direita com seu lugar, e a largura da ilha.
+pub fn partes(s: &Status, letras: &Shared) -> (Vec<(Parte, Rect)>, f32) {
+    let relogio = letras.measure(&s.hora, HORA.0, HORA.1, None).0.max(letras.measure(&s.data, DATA.0, DATA.1, None).0).ceil() + 20.0;
+    let mut x = FOLGA;
+    let mut v = vec![];
+    for (p, tem, w) in [(Parte::Rede, true, BOTAO), (Parte::Som, s.volume.is_some(), BOTAO), (Parte::Bateria, s.bateria.is_some(), BOTAO + 6.0), (Parte::Relogio, true, relogio)] {
+        if tem {
+            v.push((p, rect(x, FOLGA, w, ALTURA_STATUS - 2.0 * FOLGA)));
+            x += w;
+        }
+    }
+    (v, x + FOLGA)
+}
+
+pub fn dica(p: Parte, s: &Status) -> Option<String> {
+    let cento = |v: f32| (v * 100.0).round() as i32;
+    match p {
+        Parte::Rede => Some(match s.rede {
+            Rede::Nenhuma => "Sem conexão".into(),
+            Rede::Cabo => "Rede cabeada".into(),
+            Rede::Wifi(_) => "Wi-Fi".into(),
+        }),
+        Parte::Som => s.volume.map(|v| if v.mudo { "Sem som".into() } else { format!("Volume {}%", cento(v.nivel)) }),
+        Parte::Bateria => s.bateria.map(|b| format!("Bateria {}%{}", cento(b.carga), if b.carregando { ", carregando" } else { "" })),
+        Parte::Relogio => None,
+    }
+}
+
+pub fn status(q: &mut Painter, s: &Status, partes: &[(Parte, Rect)], p: &Palette) {
+    for (parte, a) in partes {
+        match parte {
+            Parte::Rede => rede(q, s.rede, *a, p),
+            Parte::Som => som(q, s.volume.unwrap_or(Volume { nivel: 0.0, mudo: true }), *a, p),
+            Parte::Bateria => {
+                if let Some(b) = s.bateria {
+                    bateria(q, b, *a, p)
+                }
+            }
+            Parte::Relogio => {
+                let linha = |y, h| rect(a.x, a.y + y, a.w - 10.0, h);
+                q.text(&s.hora, linha(1.0, 18.0), TextStyle { size: HORA.0, weight: HORA.1, align: Align::Right, color: p.text, wrap: false });
+                q.text(&s.data, linha(18.0, 16.0), TextStyle { size: DATA.0, weight: DATA.1, align: Align::Right, color: p.dim, wrap: false });
+            }
+        }
+    }
+}
+
+fn rede(q: &Painter, r: Rede, a: Rect, p: &Palette) {
+    match r {
+        Rede::Cabo => q.icon('\u{E839}', a, 17.0, p.text),
+        _ => {
+            let barras = if let Rede::Wifi(n) = r { n.min(4) } else { 0 };
+            let (x, y) = (a.cx(), a.cy() + 5.8);
+            let cor = |n: u8| if barras >= n { p.text } else { p.text.alpha(0.28) };
+            q.circle(x, y - 0.6, 1.7, cor(1));
+            for (n, raio) in [(2, 5.0), (3, 9.0), (4, 13.0)] {
+                q.arc(x, y, raio, 1.7, -0.115, 0.115, cor(n));
+            }
+            if r == Rede::Nenhuma {
+                q.circle(x + 6.5, y - 1.5, 4.6, p.bad);
+                q.fill(rect(x + 4.2, y - 2.2, 4.6, 1.4), 0.7, Color::WHITE);
+            }
+        }
+    }
+}
+
+/// O cone é feito de colunas de um pixel: a borda de cima e a de baixo saem suavizadas.
+fn som(q: &Painter, v: Volume, a: Rect, p: &Palette) {
+    let px = 1.0 / q.scale;
+    let grade = |v: f32| (v * q.scale).round() * px;
+    let (x, y) = (grade(a.cx() - 9.0), a.cy());
+    let (caixa, cone) = (4.0, 5.5);
+    q.fill(rect(x, y - 2.7, caixa + 1.0, 5.4), 1.2, p.text);
+    let n = (cone * q.scale) as i32;
+    for i in 0..n {
+        let h = 2.7 + 3.8 * (i as f32 + 0.5) / n as f32;
+        // As duas últimas colunas arredondam a boca.
+        let h = h - (i + 2 - n).max(0) as f32 * 0.5;
+        q.fill(rect(grade(x + caixa) + i as f32 * px, y - h, px, 2.0 * h), 0.0, p.text);
+    }
+    let fonte = x + caixa + 2.5;
+    if v.mudo {
+        q.icon('\u{E711}', rect(x + 11.5, y - 5.0, 10.0, 10.0), 9.5, p.text);
+        return;
+    }
+    for (raio, de) in [(6.0, 0.005), (9.3, 0.34), (12.6, 0.67)] {
+        let cor = if v.nivel >= de { p.text } else { p.text.alpha(0.28) };
+        q.arc(fonte, y, raio, 1.6, 0.25 - 0.12, 0.25 + 0.12, cor);
+    }
+}
+
+fn bateria(q: &Painter, b: Bateria, a: Rect, p: &Palette) {
+    let c = rect(a.cx() - 14.0, a.cy() - 6.5, 25.0, 13.0);
+    q.stroke(c, 4.2, 1.3, p.text.alpha(0.5));
+    q.fill(rect(c.right() + 1.2, c.cy() - 2.2, 1.9, 4.4), 0.95, p.text.alpha(0.5));
+    let cor = match b {
+        Bateria { carregando: true, .. } => p.good,
+        Bateria { carga, .. } if carga <= 0.2 => p.bad,
+        _ => p.text,
+    };
+    let d = c.inset(2.4, 2.4);
+    q.fill(rect(d.x, d.y, (d.w * b.carga.clamp(0.0, 1.0)).max(2.0), d.h), 2.0, cor);
+    if b.carregando {
+        // Um contorno da cor do vidro separa o raio do preenchimento.
+        raio(q, c.cx(), c.cy(), 1.3, p.solid);
+        raio(q, c.cx(), c.cy(), 0.0, p.text);
+    }
+}
+
+/// O raio da bateria, em linhas de um pixel como o cone do som. `mais` engorda dos dois lados.
+fn raio(q: &Painter, x: f32, y: f32, mais: f32, cor: Color) {
+    let px = 1.0 / q.scale;
+    let y = (y * q.scale).round() * px;
+    let reta = |de: (f32, f32), ate: (f32, f32), t: f32| de.0 + (ate.0 - de.0) * (t - de.1) / (ate.1 - de.1);
+    let n = (6.5 * q.scale) as i32;
+    for i in -n..n {
+        let t = (i as f32 + 0.5) * px;
+        let esq = if t < 1.0 { reta((1.2, -6.5), (-3.6, 1.0), t) } else { reta((-0.5, 1.0), (-1.2, 6.5), t) };
+        let dir = if t < -1.0 { reta((1.2, -6.5), (0.5, -1.0), t) } else { reta((3.6, -1.0), (-1.2, 6.5), t) };
+        q.fill(rect(x + esq - mais, y + i as f32 * px, dir - esq + 2.0 * mais, px), 0.0, cor);
+    }
+}
+
+pub fn lancador(q: &mut Painter, escuro: bool) {
+    let l = q.size.0;
+    let a = placa(l);
+    let fundo = if escuro { [rgb(0x747a8a), rgb(0x3c404c)] } else { [rgb(0xffffff), rgb(0xd9dde6)] };
+    q.fill_gradient(a, canto(a), &[(0.0, fundo[0]), (1.0, fundo[1])], false);
+    q.stroke(a, canto(a), l / 48.0 * 0.8, if escuro { Color::WHITE.alpha(0.20) } else { Color::BLACK.alpha(0.10) });
+    let cores = [0xff5f57, 0xffa02e, 0xffd23f, 0x35c759, 0x2fc4b8, 0x32a5ff, 0x5b6cff, 0xb45cf0, 0xff5c9e];
+    let (lado, vao) = (a.w * 0.19, a.w * 0.085);
+    let i0 = (a.w - 3.0 * lado - 2.0 * vao) / 2.0;
+    for (i, c) in cores.into_iter().enumerate() {
+        let r = rect(a.x + i0 + (i % 3) as f32 * (lado + vao), a.y + i0 + (i / 3) as f32 * (lado + vao), lado, lado);
+        q.fill_gradient(r, lado * 0.3, &[(0.0, rgb(c).mix(Color::WHITE, 0.18)), (1.0, rgb(c))], false);
+    }
+}
+
+/// Um ícone desenhado ocupa um pouco menos que o quadro, como os do Windows.
+fn placa(l: f32) -> Rect {
+    rect(0.0, 0.0, l, l).inset(l * 0.045, l * 0.045)
+}
+fn canto(a: Rect) -> f32 {
+    a.w * 0.235
+}
+
+pub fn bitmap(i: &Imagem) -> Option<std::rc::Rc<Bitmap>> {
+    let certo = i.largura > 0 && i.altura > 0 && i.bgra.len() as u64 == i.largura as u64 * i.altura as u64 * 4;
+    certo.then(|| Bitmap::new(i.largura, i.altura, i.bgra.clone()))
+}
+
+pub fn icone(q: &mut Painter, app: &App, imagem: Option<&Imagem>) {
+    if let Some(b) = imagem.and_then(bitmap) {
+        return q.image_fit(&b, q.area(), 1.0);
+    }
+    let a = placa(q.size.0);
+    // O nome escolhe a cor, então ela é a mesma todo dia.
+    let h = app.nome.bytes().fold(7u32, |h, b| h.wrapping_mul(31).wrapping_add(b as u32)) % 360;
+    let cor = Color::from_hsl(h as f32, 0.62, 0.52);
+    q.fill_gradient(a, canto(a), &[(0.0, cor.mix(Color::WHITE, 0.22)), (1.0, cor.mix(Color::BLACK, 0.14))], false);
+    let letra: String = app.nome.chars().find(|c| c.is_alphanumeric()).unwrap_or('?').to_uppercase().collect();
+    q.text(&letra, a, TextStyle { size: a.w * 0.52, weight: 600, align: Align::Center, color: Color::WHITE, wrap: false });
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+    #[test]
+    fn imagem_quebrada_vira_inicial() {
+        assert!(bitmap(&Imagem { largura: 2, altura: 2, bgra: vec![0; 15] }).is_none());
+        assert!(bitmap(&Imagem { largura: 0, altura: 0, bgra: vec![] }).is_none());
+        assert!(bitmap(&Imagem { largura: 2, altura: 2, bgra: vec![0; 16] }).is_some());
+    }
+    #[test]
+    fn partes_somem_sem_aparelho() {
+        let letras = smooth_compose::Gfx::fonts().unwrap();
+        let mut s = Status { hora: "14:32".into(), ..Default::default() };
+        assert_eq!(partes(&s, &letras).0.iter().map(|p| p.0).collect::<Vec<_>>(), [Parte::Rede, Parte::Relogio]);
+        s.volume = Some(Volume { nivel: 0.5, mudo: false });
+        s.bateria = Some(Bateria { carga: 0.5, carregando: false });
+        let (v, w) = partes(&s, &letras);
+        assert_eq!(v.len(), 4);
+        assert!(v.windows(2).all(|p| p[0].1.right() == p[1].1.x) && v[3].1.right() < w);
+        assert_eq!(dica(Parte::Som, &s).as_deref(), Some("Volume 50%"));
+    }
+}
