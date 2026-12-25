@@ -3,6 +3,7 @@
 //! `espalha` leva uma posição em repouso à posição na tela. A derivada dela é o crescimento, então as
 //! bordas vizinhas continuam coladas, nada se sobrepõe, e o ponto sob o ponteiro não sai do lugar: o
 //! ícone acertado é o mesmo com ou sem crescimento.
+use doca_tipos::TAMANHOS;
 use std::f32::consts::PI;
 
 /// Quanto o ícone sob o ponteiro ganha.
@@ -60,6 +61,13 @@ pub fn destino(x: f32, inicio: f32, celula: f32, n: usize) -> usize {
     (((x - inicio) / celula).floor().max(0.0) as usize).min(n.saturating_sub(1))
 }
 
+/// O tamanho novo da dock, de 5 em 5%, para quem puxa a ponta (que leva a outra junto) ou o separador.
+pub fn puxado(de: u8, andou: f32, medida: f32) -> u8 {
+    let t = f32::from(de) * (1.0 + andou / medida.max(1.0));
+    let (menor, maior) = (f32::from(*TAMANHOS.start()), f32::from(*TAMANHOS.end()));
+    ((t / 5.0).round() * 5.0).clamp(menor, maior) as u8
+}
+
 pub fn mover<T>(v: &mut Vec<T>, de: usize, para: usize) {
     let e = v.remove(de);
     v.insert(para, e);
@@ -70,6 +78,14 @@ mod testes {
     use super::*;
 
     const R: f32 = 180.0;
+
+    #[test]
+    fn puxar_muda_em_degraus_e_dentro_do_limite() {
+        assert_eq!(puxado(100, 0.0, 500.0), 100);
+        assert_eq!(puxado(100, 55.0, 500.0), 110);
+        assert_eq!(puxado(100, -9000.0, 500.0), 60);
+        assert_eq!(puxado(100, 9000.0, 0.0), 140);
+    }
 
     #[test]
     fn cresce_no_ponteiro_e_cai_suave() {

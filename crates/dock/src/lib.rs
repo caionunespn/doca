@@ -8,7 +8,7 @@ mod previa;
 mod vidro;
 
 use cena::{mesmo_icone, Ambiente, Cena, Tipo};
-use doca_tipos::{AcaoDock, ItemDock, Janela, Opcoes, Status};
+use doca_tipos::{AcaoDock, ItemDock, Janela, Opcoes, TAMANHOS, Status};
 use menu::Linha;
 use pintura::Parte;
 use previa::Mini;
@@ -68,6 +68,8 @@ enum Alvo {
     Parte(Parte),
     /// O vidro entre os ícones.
     Fundo,
+    /// O que se puxa para mudar o tamanho: -1 e 1 são as pontas da ilha, 0 é o separador.
+    Borda(i8),
     /// Uma janela na prévia, e se é no X dela.
     Miniatura(Janela, bool),
     /// O vidro em volta das miniaturas.
@@ -88,7 +90,19 @@ struct Arraste {
     antes: Vec<ItemDock>,
 }
 
+/// A dock mudando de tamanho na mão.
+struct Puxada {
+    lado: i8,
+    /// Onde começou, na tela.
+    x: f32,
+    y: f32,
+    tamanho: u8,
+    /// A largura, ou a altura para o separador, quando começou.
+    medida: f32,
+}
+
 struct Estado {
+    puxada: Option<Puxada>,
     cena: Cena,
     /// Fora da cena porque a janela só aceita um dono de miniaturas por vez.
     miniaturas: Thumbs,
@@ -223,6 +237,7 @@ impl Dock {
                 cena.fora()?;
                 raiz.Children()?.InsertAtTop(&cena.palco)?;
                 let est = Estado {
+                    puxada: None,
                     cena,
                     miniaturas: Thumbs::new(vista.0 as isize),
                     dispensada: false,
@@ -348,30 +363,9 @@ impl Dock {
 
     /// O monitor, a escala ou o tema mudaram: refaz medidas, vidro e pintura.
     pub fn refazer(&self) {
-        let d = &self.d;
-        d.larga();
-        d.gfx.recover();
-        {
-            let e = &mut *d.est.borrow_mut();
-            // Se algo falhar, a cena antiga continua na tela.
-            let nova = (|| -> Result<Cena> {
-                let mut c = Cena::nova(&d.gfx, ambiente(d.tema.get(), d.monitor)?)?;
-                c.status(&e.status)?;
-                c.itens(&[], &e.itens, false)?;
-                if !e.visivel || e.recolhida {
-                    c.fora()?;
-                }
-                let filhos = d.raiz.Children()?;
-                filhos.RemoveAll()?;
-                filhos.InsertAtTop(&c.palco)?;
-                Ok(c)
-            })();
-            if let Ok(c) = nova {
-                e.cena = c;
-            }
-        }
-        d.posiciona();
-        d.regiao();
+        self.d.larga();
+        self.d.gfx.recover();
+        self.d.refaz();
     }
 
     /// O que está ligado, para o menu do fundo e para a dock se esconder sozinha.
@@ -470,7 +464,7 @@ impl Estado {
             Alvo::Elem(id) => c.aperta(id, sim),
             Alvo::Parte(_) => c.aperta_parte(sim),
             Alvo::Miniatura(..) => c.previa.aperta(sim, c.amb.escala, &c.mov),
-            Alvo::Fundo | Alvo::Cartao => Ok(()),
+            Alvo::Fundo | Alvo::Borda(_) | Alvo::Cartao => Ok(()),
         }
     }
 
@@ -531,7 +525,9 @@ impl Estado {
         }
         self.cena.alvo().contains(x, y).then(|| match self.cena.elem_em(x) {
             Some(i) if self.cena.elems[i].tipo != Tipo::Traco => Alvo::Elem(self.cena.elems[i].chave.clone()),
-            _ => Alvo::Fundo,
+            Some(_) => Alvo::Borda(0),
+            None if x < self.cena.meio() => Alvo::Borda(-1),
+            None => Alvo::Borda(1),
         })
     }
 
@@ -604,8 +600,14 @@ impl Estado {
                 *v = !*v;
                 Linha::Marca(nome.into(), !*v, AcaoDock::Opcoes(nova))
             };
+            let tamanho = |nome: &str, t: u8| (t != o.tamanho).then(|| Linha::Opcao(nome.into(), AcaoDock::Opcoes(Opcoes { tamanho: t, ..o })));
+            v.extend(tamanho("Maior", (o.tamanho + 10).min(*TAMANHOS.end())));
+            v.extend(tamanho("Menor", o.tamanho.saturating_sub(10).max(*TAMANHOS.start())));
+            v.extend(tamanho("Tamanho normal", 100));
+            v.push(Linha::Traco);
             v.extend([
                 marca("No lugar da barra do Windows", |o| &mut o.no_lugar_da_barra),
+                marca("Janelas por baixo da dock", |o| &mut o.janelas_por_baixo),
                 marca("Esconder sozinha", |o| &mut o.esconder_sozinha),
                 marca("Tecla Windows abre os aplicativos", |o| &mut o.tecla_windows),
                 marca("Iniciar com o Windows", |o| &mut o.iniciar_com_windows),
@@ -656,6 +658,34 @@ fn tamanho(vista: HWND, j: Janela) -> Option<(f32, f32)> {
 }
 
 impl Interno {
+    /// A cena de novo, com as medidas de agora, sem mexer no que o ponteiro está fazendo.
+    fn refaz(&self) {
+        let d = self;
+        {
+            let e = &mut *d.est.borrow_mut();
+            // Se algo falhar, a cena antiga continua na tela.
+            let nova = (|| -> Result<Cena> {
+                let mut amb = ambiente(d.tema.get(), d.monitor)?;
+                amb.escala *= f32::from(e.opcoes.tamanho) / 100.0;
+                let mut c = Cena::nova(&d.gfx, amb)?;
+                c.status(&e.status)?;
+                c.itens(&[], &e.itens, false)?;
+                if !e.visivel || e.recolhida {
+                    c.fora()?;
+                }
+                let filhos = d.raiz.Children()?;
+                filhos.RemoveAll()?;
+                filhos.InsertAtTop(&c.palco)?;
+                Ok(c)
+            })();
+            if let Ok(c) = nova {
+                e.cena = c;
+            }
+        }
+        d.posiciona();
+        d.regiao();
+    }
+
     fn para(&self, id: usize) {
         unsafe {
             let _ = KillTimer(Some(self.entrada), id);
@@ -695,7 +725,7 @@ impl Interno {
         {
             let e = &mut *self.est.borrow_mut();
             // Cada um destes, ao acabar, marca a hora de novo.
-            let ocupada = e.no_menu || e.apertado.is_some() || e.arraste.is_some() || e.cena.previa.dona.is_some() || e.ouvindo_saida;
+            let ocupada = e.puxada.is_some() || e.no_menu || e.apertado.is_some() || e.arraste.is_some() || e.cena.previa.dona.is_some() || e.ouvindo_saida;
             if ocupada || !e.opcoes.esconder_sozinha || !e.visivel || e.recolhida {
                 return;
             }
@@ -738,7 +768,7 @@ impl Interno {
                         }
                     }
                 }
-                Some(Alvo::Fundo) | None => {
+                Some(Alvo::Fundo | Alvo::Borda(_)) | None => {
                     self.para(ABRE_PREVIA);
                     if aberta.is_some() && mudou {
                         self.relogio(FECHA_PREVIA, 200);
@@ -825,8 +855,33 @@ impl Interno {
         self.regiao();
     }
 
+    /// Muda o tamanho na hora, conforme a mão; `false` se ninguém está puxando.
+    fn puxa(&self, x: f32, y: f32) -> bool {
+        {
+            let e = &mut *self.est.borrow_mut();
+            let Some(p) = &e.puxada else { return false };
+            let topo = e.cena.amb.topo(self.folga.get(), &e.cena.m) as f32;
+            // A ilha fica no meio: puxar uma ponta anda com as duas.
+            let andou = if p.lado == 0 { p.y - (y + topo) } else { (x - p.x) * f32::from(p.lado) * 2.0 };
+            let novo = conta::puxado(p.tamanho, andou, p.medida);
+            if novo == e.opcoes.tamanho {
+                return true;
+            }
+            e.opcoes.tamanho = novo;
+        }
+        self.refaz();
+        true
+    }
+
     /// Esquece o ponteiro: nada sob ele, nada apertado, nada na mão.
     fn larga(&self) {
+        let desiste = {
+            let e = &mut *self.est.borrow_mut();
+            e.puxada.take().is_some_and(|p| std::mem::replace(&mut e.opcoes.tamanho, p.tamanho) != p.tamanho)
+        };
+        if desiste {
+            self.refaz();
+        }
         let (solta, espera) = {
             let e = &mut *self.est.borrow_mut();
             let apertado = e.apertado.take();
@@ -858,6 +913,9 @@ impl Interno {
     }
 
     fn move_ponteiro(&self, x: f32, y: f32) {
+        if self.puxa(x, y) {
+            return;
+        }
         if self.est.borrow().recolhida {
             self.revela();
         }
@@ -915,6 +973,11 @@ impl Interno {
                 self.para(ABRE_PREVIA);
                 let _ = e.fecha_previa();
             }
+            if let (Alvo::Borda(lado), WM_LBUTTONDOWN) = (&alvo, botao) {
+                let c = &e.cena;
+                let medida = if *lado == 0 { c.m.ilha } else { c.alvo().w };
+                e.puxada = Some(Puxada { lado: *lado, x, y: y + c.amb.topo(self.folga.get(), &c.m) as f32, tamanho: e.opcoes.tamanho, medida });
+            }
             e.apertado = Some((alvo, x, botao));
         }
         unsafe {
@@ -924,11 +987,22 @@ impl Interno {
     }
 
     fn solta(self: &Rc<Self>, x: f32, y: f32, botao: u32) {
-        let (alvo, valeu, ordem, espera) = {
+        let puxou = {
             let e = &mut *self.est.borrow_mut();
             if e.apertado.as_ref().is_none_or(|a| a.2 != botao) {
                 return;
             }
+            e.puxada.take().map(|p| (p.tamanho != e.opcoes.tamanho, e.opcoes))
+        };
+        if let Some((mudou, opcoes)) = puxou {
+            self.larga();
+            if mudou {
+                (self.acao)(AcaoDock::Opcoes(opcoes));
+            }
+            return;
+        }
+        let (alvo, valeu, ordem, espera) = {
+            let e = &mut *self.est.borrow_mut();
             let Some((alvo, ..)) = e.apertado.take() else { return };
             let mut ordem = None;
             if let Some(a) = e.arraste.take() {
@@ -1103,6 +1177,11 @@ unsafe extern "system" fn recebe(w: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRE
     let (x, y) = ((lp.0 & 0xffff) as i16, (lp.0 >> 16 & 0xffff) as i16);
     let (fx, fy) = (x as f32, y as f32);
     match m {
+        WM_SETCURSOR => {
+            let Some(Alvo::Borda(lado)) = d.est.try_borrow().ok().and_then(|e| e.sob.clone()) else { return DefWindowProcW(w, m, wp, lp) };
+            let _ = LoadCursorW(None, if lado == 0 { IDC_SIZENS } else { IDC_SIZEWE }).map(|c| SetCursor(Some(c)));
+            return LRESULT(1);
+        }
         WM_MOUSEMOVE => d.move_ponteiro(fx, fy),
         WM_LBUTTONDOWN | WM_MBUTTONDOWN | WM_RBUTTONDOWN => d.aperta(fx, fy, m),
         WM_LBUTTONUP | WM_MBUTTONUP | WM_RBUTTONUP => {

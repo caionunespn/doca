@@ -478,6 +478,10 @@ impl Cena {
         let y = if self.sobre { self.topo_crescido() } else { self.topo_ilha() };
         rect(self.a, y, self.b - self.a, self.m.fundo - y)
     }
+    /// O meio da ilha central.
+    pub fn meio(&self) -> f32 {
+        (self.a + self.b) / 2.0
+    }
     pub fn topo_ilha(&self) -> f32 {
         self.m.fundo - self.m.ilha + self.m.icone * (1.0 - self.cabe)
     }

@@ -179,7 +179,7 @@ fn main() -> Result<()> {
         }
         println!("monitores {}; canto {:?} em {:?}", doca_dock::monitores().len(), dock.canto(), m.rcMonitor);
         if cena.starts_with("esconde") || cena == "fundo" {
-            dock.opcoes(&Opcoes { no_lugar_da_barra: false, esconder_sozinha: true, tecla_windows: true, iniciar_com_windows: false, guardar_copiados: true });
+            dock.opcoes(&Opcoes { no_lugar_da_barra: false, esconder_sozinha: true, tecla_windows: true, iniciar_com_windows: false, guardar_copiados: true, ..Default::default() });
         }
         println!("altura {} folga {}", dock.altura(), m.rcMonitor.bottom - m.rcWork.bottom);
 

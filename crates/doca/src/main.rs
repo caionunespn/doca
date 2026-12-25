@@ -34,6 +34,8 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 /// Cobre o ícone ampliado da dock e o do launchpad até uma escala de 150%.
 const LADO: u32 = 128;
+/// A classe da janela que recebe os avisos do sistema.
+const CENTRAL: PCWSTR = w!("DocaCentral");
 const ACORDA: u32 = WM_APP;
 
 /// Os atalhos: abrir o launchpad, o mesmo pela tecla Windows (veja `doca_teclas`) e os copiados.
@@ -427,7 +429,7 @@ impl Doca {
             avisar_erro(doca_barra::esconder());
         }
         for (d, &m) in self.docks.iter().zip(&self.monitores) {
-            let reserva = self.escondendo && !self.opcoes.esconder_sozinha;
+            let reserva = self.escondendo && !self.opcoes.esconder_sozinha && !self.opcoes.janelas_por_baixo;
             if !reserva {
                 doca_barra::liberar(d.janela());
             }
@@ -509,10 +511,10 @@ fn barra_real(monitor: isize) -> i32 {
 fn criar_central() -> Result<HWND> {
     unsafe {
         let inst = GetModuleHandleW(None)?;
-        let classe = WNDCLASSW { lpfnWndProc: Some(central), hInstance: inst.into(), lpszClassName: w!("DocaCentral"), ..Default::default() };
+        let classe = WNDCLASSW { lpfnWndProc: Some(central), hInstance: inst.into(), lpszClassName: CENTRAL, ..Default::default() };
         RegisterClassW(&classe);
         // De topo e escondida, não de mensagens: só assim recebe os avisos gerais do sistema.
-        CreateWindowExW(WS_EX_TOOLWINDOW, w!("DocaCentral"), w!("Doca"), WS_POPUP, 0, 0, 0, 0, None, None, Some(inst.into()), None)
+        CreateWindowExW(WS_EX_TOOLWINDOW, CENTRAL, w!("Doca"), WS_POPUP, 0, 0, 0, 0, None, None, Some(inst.into()), None)
     }
 }
 

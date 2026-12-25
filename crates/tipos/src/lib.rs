@@ -104,15 +104,22 @@ pub struct Opcoes {
     /// Esconde a barra do Windows e fica no lugar dela.
     pub no_lugar_da_barra: bool,
     pub esconder_sozinha: bool,
+    /// As janelas usam a tela toda e a dock fica por cima, em vez de parar acima dela.
+    pub janelas_por_baixo: bool,
+    /// Em por cento, dentro de `TAMANHOS`.
+    pub tamanho: u8,
     /// A tecla Windows abre o launchpad.
     pub tecla_windows: bool,
     pub iniciar_com_windows: bool,
     pub guardar_copiados: bool,
 }
 
+/// O menor e o maior tamanho da dock.
+pub const TAMANHOS: std::ops::RangeInclusive<u8> = 60..=140;
+
 impl Default for Opcoes {
     fn default() -> Self {
-        Opcoes { no_lugar_da_barra: true, esconder_sozinha: false, tecla_windows: true, iniciar_com_windows: true, guardar_copiados: true }
+        Opcoes { no_lugar_da_barra: true, esconder_sozinha: false, janelas_por_baixo: true, tamanho: 100, tecla_windows: true, iniciar_com_windows: true, guardar_copiados: true }
     }
 }
 
