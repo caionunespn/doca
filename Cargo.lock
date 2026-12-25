@@ -34,6 +34,7 @@ name = "doca-barra"
 version = "0.1.0"
 dependencies = [
  "doca-tipos",
+ "serde_json",
  "windows",
  "windows-core",
 ]

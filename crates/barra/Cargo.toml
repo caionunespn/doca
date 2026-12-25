@@ -9,3 +9,8 @@ license.workspace = true
 windows.workspace = true
 windows-core.workspace = true
 doca-tipos.workspace = true
+serde_json.workspace = true
+
+[[test]]
+name = "guarda"
+harness = false

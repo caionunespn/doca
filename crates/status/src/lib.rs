@@ -1,14 +1,345 @@
 //! Hora, rede, bateria e volume.
-use doca_tipos::Status;
+use doca_tipos::{Bateria, Rede, Status, Volume};
+use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
+use windows::Networking::Connectivity::{ConnectionProfile, NetworkConnectivityLevel, NetworkInformation};
+use windows::Win32::Foundation::{PROPERTYKEY, SYSTEMTIME};
+use windows::Win32::Globalization::{
+    GetDateFormatEx, GetLocaleInfoEx, GetTimeFormatEx, ENUM_DATE_FORMATS_FLAGS, LOCALE_SMONTHDAY, TIME_NOSECONDS,
+};
+use windows::Win32::Media::Audio::Endpoints::{
+    IAudioEndpointVolume, IAudioEndpointVolumeCallback, IAudioEndpointVolumeCallback_Impl,
+};
+use windows::Win32::Media::Audio::{
+    eConsole, eRender, EDataFlow, ERole, IMMDeviceEnumerator, IMMNotificationClient, IMMNotificationClient_Impl,
+    MMDeviceEnumerator, AUDIO_VOLUME_NOTIFICATION_DATA, DEVICE_STATE,
+};
+use windows::Win32::System::Com::{CoCreateInstance, CoIncrementMTAUsage, CLSCTX_ALL};
+use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
+use windows::Win32::System::SystemInformation::GetLocalTime;
+use windows_core::{implement, Result, HSTRING, PCWSTR};
+
+/// Rede e bateria são conferidas nesse passo; também é o máximo que o relógio fica errado se a hora mudar.
+const PASSO: Duration = Duration::from_secs(3);
 
 pub fn ler() -> Status {
-    Status::default()
+    ler_com(saida().ok().as_ref())
 }
-/// De 0 a 1.
-pub fn definir_volume(_nivel: f32) {}
-pub fn alternar_mudo() {}
+
+/// De 0 a 1. Com o som parado há um tempo, o Windows acorda o dispositivo e isto pode segurar quem chama por até 1/3 s.
+pub fn definir_volume(nivel: f32) {
+    if nivel.is_nan() {
+        return;
+    }
+    let nivel = nivel.clamp(0.0, 1.0);
+    let Ok(s) = saida() else { return };
+    unsafe {
+        // Sem dispositivo ou com ele sumindo agora não há o que mudar: o vigia conta o estado real.
+        if s.SetMasterVolumeLevelScalar(nivel, std::ptr::null()).is_ok() && nivel > 0.0 {
+            let _ = s.SetMute(false, std::ptr::null());
+        }
+    }
+}
+
+pub fn alternar_mudo() {
+    let Ok(s) = saida() else { return };
+    unsafe {
+        if let Ok(mudo) = s.GetMute() {
+            let _ = s.SetMute(!mudo.as_bool(), std::ptr::null());
+        }
+    }
+}
+
 /// Enquanto existir, `aviso` é chamado (de outra thread) com o estado novo, só quando ele muda.
-pub struct Vigia {}
-pub fn vigiar(_aviso: impl Fn(Status) + Send + 'static) -> Vigia {
-    Vigia {}
+/// Soltar espera o aviso em curso acabar, então `aviso` não pode esperar pela thread que solta.
+pub struct Vigia {
+    envio: Sender<Evento>,
+    thread: Option<JoinHandle<()>>,
+}
+
+pub fn vigiar(aviso: impl Fn(Status) + Send + 'static) -> Vigia {
+    // Lido aqui, e não na thread, para que nada mude sem aviso depois que esta função volta.
+    let inicial = ler();
+    let (envio, recebe) = channel();
+    let para_eventos = envio.clone();
+    let thread = std::thread::Builder::new().name("doca-status".into()).spawn(move || {
+        let mut atual = inicial;
+        let _dispositivos = Dispositivos::novo(para_eventos.clone());
+        let mut ouvido = Ouvido::novo(para_eventos.clone());
+        loop {
+            let novo = ler_com(ouvido.as_ref().map(|o| &o.saida));
+            // O dispositivo sumiu ou o serviço de áudio reiniciou: tenta de novo no próximo passo.
+            if novo.volume.is_none() {
+                ouvido = None;
+            }
+            if trocar(novo, &mut atual) {
+                aviso(atual.clone());
+            }
+            let agora = unsafe { GetLocalTime() };
+            let proxima = Instant::now() + PASSO.min(ate_o_minuto(agora.wSecond, agora.wMilliseconds));
+            let mut evento = recebe.recv_timeout(proxima.saturating_duration_since(Instant::now()));
+            // Arrastar o volume gera dezenas de eventos: só o volume é relido, sem tocar na rede nem adiar o relógio.
+            while matches!(evento, Ok(Evento::Volume)) && Instant::now() < proxima {
+                let volume = ouvido.as_ref().and_then(|o| ler_volume(&o.saida));
+                if volume.is_none() {
+                    break;
+                }
+                if trocar(Status { volume, ..atual.clone() }, &mut atual) {
+                    aviso(atual.clone());
+                }
+                evento = recebe.recv_timeout(proxima.saturating_duration_since(Instant::now()));
+            }
+            match evento {
+                Ok(Evento::Fim) | Err(RecvTimeoutError::Disconnected) => return,
+                Ok(Evento::Dispositivo) => ouvido = Ouvido::novo(para_eventos.clone()),
+                _ if ouvido.is_none() => ouvido = Ouvido::novo(para_eventos.clone()),
+                _ => {}
+            }
+        }
+    });
+    Vigia { envio, thread: thread.ok() }
+}
+
+impl Drop for Vigia {
+    fn drop(&mut self) {
+        let _ = self.envio.send(Evento::Fim);
+        if let Some(t) = self.thread.take() {
+            if t.thread().id() != std::thread::current().id() {
+                let _ = t.join();
+            }
+        }
+    }
+}
+
+enum Evento {
+    Volume,
+    Dispositivo,
+    Fim,
+}
+
+fn trocar(novo: Status, atual: &mut Status) -> bool {
+    let mudou = *atual != novo;
+    *atual = novo;
+    mudou
+}
+
+/// Os fusos são de minutos inteiros, então a virada local é a virada do relógio do sistema.
+fn ate_o_minuto(segundo: u16, milissegundo: u16) -> Duration {
+    let passou = u64::from(segundo) * 1000 + u64::from(milissegundo);
+    Duration::from_millis(60_000u64.saturating_sub(passou).max(1))
+}
+
+fn ler_com(saida: Option<&IAudioEndpointVolume>) -> Status {
+    let agora = unsafe { GetLocalTime() };
+    Status { hora: hora(&agora), data: data(&agora), rede: rede(), bateria: bateria(), volume: saida.and_then(ler_volume) }
+}
+
+fn texto(preencher: impl FnOnce(&mut [u16]) -> i32) -> String {
+    let mut b = [0u16; 128];
+    let n = preencher(&mut b);
+    // O total devolvido conta o zero final; 0 é erro.
+    String::from_utf16_lossy(&b[..(n.max(1) as usize - 1).min(b.len())])
+}
+
+fn hora(t: &SYSTEMTIME) -> String {
+    texto(|b| unsafe { GetTimeFormatEx(PCWSTR::null(), TIME_NOSECONDS, Some(t), PCWSTR::null(), Some(b)) })
+}
+
+fn data(t: &SYSTEMTIME) -> String {
+    let dia_e_mes = texto(|b| unsafe { GetLocaleInfoEx(PCWSTR::null(), LOCALE_SMONTHDAY, Some(b)) });
+    let formato = HSTRING::from(formato_da_data(&dia_e_mes));
+    texto(|b| unsafe { GetDateFormatEx(PCWSTR::null(), ENUM_DATE_FORMATS_FLAGS(0), Some(t), &formato, Some(b), PCWSTR::null()) })
+}
+
+/// O "dia e mês" do idioma ("d 'de' MMMM") com o mês curto e o dia da semana na frente.
+fn formato_da_data(dia_e_mes: &str) -> String {
+    let dia_e_mes = if dia_e_mes.is_empty() { "d MMM" } else { dia_e_mes };
+    format!("ddd, {}", dia_e_mes.replace("MMMM", "MMM"))
+}
+
+fn rede() -> Rede {
+    com();
+    let internet = NetworkInformation::GetInternetConnectionProfile().ok();
+    if let Some(r) = internet.as_ref().and_then(tipo) {
+        return r;
+    }
+    // Sem internet, ou por VPN: vale a ligação física que estiver de pé.
+    let fisica = NetworkInformation::GetConnectionProfiles().ok().and_then(|perfis| {
+        perfis
+            .into_iter()
+            .filter(|p| p.GetNetworkConnectivityLevel().is_ok_and(|n| n != NetworkConnectivityLevel::None))
+            .find_map(|p| tipo(&p))
+    });
+    fisica.unwrap_or(if internet.is_some() { Rede::Cabo } else { Rede::Nenhuma })
+}
+
+fn tipo(p: &ConnectionProfile) -> Option<Rede> {
+    const ETHERNET: u32 = 6;
+    if p.IsWlanConnectionProfile().unwrap_or(false) {
+        return Some(Rede::Wifi(barras(p.GetSignalBars().and_then(|b| b.Value()).unwrap_or(0))));
+    }
+    (p.NetworkAdapter().and_then(|a| a.IanaInterfaceType()).ok()? == ETHERNET).then_some(Rede::Cabo)
+}
+
+/// O Windows dá de 0 a 5; qualquer sinal mostra ao menos uma barra.
+fn barras(windows: u8) -> u8 {
+    (windows.min(5) * 4 + 2) / 5
+}
+
+fn bateria() -> Option<Bateria> {
+    let mut s = SYSTEM_POWER_STATUS::default();
+    unsafe { GetSystemPowerStatus(&mut s) }.ok()?;
+    bateria_de(s.BatteryFlag, s.BatteryLifePercent)
+}
+
+fn bateria_de(sinais: u8, porcento: u8) -> Option<Bateria> {
+    const CARREGANDO: u8 = 8;
+    const SEM_BATERIA: u8 = 128;
+    // 255 é "não sei", nos dois campos.
+    if sinais & SEM_BATERIA != 0 || porcento > 100 {
+        return None;
+    }
+    Some(Bateria { carga: f32::from(porcento) / 100.0, carregando: sinais & CARREGANDO != 0 })
+}
+
+/// Deixa o COM pronto para qualquer thread do processo, sem mudar o modo da thread de quem chama.
+fn com() {
+    static UMA_VEZ: std::sync::Once = std::sync::Once::new();
+    UMA_VEZ.call_once(|| {
+        // Se falhar, as chamadas seguintes devolvem erro e o campo fica vazio.
+        let _ = unsafe { CoIncrementMTAUsage() };
+    });
+}
+
+fn enumerador() -> Result<IMMDeviceEnumerator> {
+    com();
+    unsafe { CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL) }
+}
+
+fn saida() -> Result<IAudioEndpointVolume> {
+    unsafe { enumerador()?.GetDefaultAudioEndpoint(eRender, eConsole)?.Activate(CLSCTX_ALL, None) }
+}
+
+fn ler_volume(s: &IAudioEndpointVolume) -> Option<Volume> {
+    unsafe { Some(Volume { nivel: s.GetMasterVolumeLevelScalar().ok()?, mudo: s.GetMute().ok()?.as_bool() }) }
+}
+
+/// O registro no volume do dispositivo padrão, desfeito ao soltar.
+struct Ouvido {
+    saida: IAudioEndpointVolume,
+    retorno: IAudioEndpointVolumeCallback,
+}
+
+impl Ouvido {
+    fn novo(envio: Sender<Evento>) -> Option<Self> {
+        let saida = saida().ok()?;
+        let retorno: IAudioEndpointVolumeCallback = AoMudarVolume(envio).into();
+        unsafe { saida.RegisterControlChangeNotify(&retorno) }.ok()?;
+        Some(Self { saida, retorno })
+    }
+}
+
+impl Drop for Ouvido {
+    fn drop(&mut self) {
+        let _ = unsafe { self.saida.UnregisterControlChangeNotify(&self.retorno) };
+    }
+}
+
+/// O registro na troca de dispositivo padrão, desfeito ao soltar.
+struct Dispositivos {
+    enumerador: IMMDeviceEnumerator,
+    retorno: IMMNotificationClient,
+}
+
+impl Dispositivos {
+    fn novo(envio: Sender<Evento>) -> Option<Self> {
+        let enumerador = enumerador().ok()?;
+        let retorno: IMMNotificationClient = AoTrocarDispositivo(envio).into();
+        unsafe { enumerador.RegisterEndpointNotificationCallback(&retorno) }.ok()?;
+        Some(Self { enumerador, retorno })
+    }
+}
+
+impl Drop for Dispositivos {
+    fn drop(&mut self) {
+        let _ = unsafe { self.enumerador.UnregisterEndpointNotificationCallback(&self.retorno) };
+    }
+}
+
+#[implement(IAudioEndpointVolumeCallback)]
+struct AoMudarVolume(Sender<Evento>);
+
+impl IAudioEndpointVolumeCallback_Impl for AoMudarVolume_Impl {
+    fn OnNotify(&self, _: *mut AUDIO_VOLUME_NOTIFICATION_DATA) -> Result<()> {
+        let _ = self.0.send(Evento::Volume);
+        Ok(())
+    }
+}
+
+#[implement(IMMNotificationClient)]
+struct AoTrocarDispositivo(Sender<Evento>);
+
+impl IMMNotificationClient_Impl for AoTrocarDispositivo_Impl {
+    fn OnDeviceStateChanged(&self, _: &PCWSTR, _: DEVICE_STATE) -> Result<()> {
+        Ok(())
+    }
+    fn OnDeviceAdded(&self, _: &PCWSTR) -> Result<()> {
+        Ok(())
+    }
+    fn OnDeviceRemoved(&self, _: &PCWSTR) -> Result<()> {
+        Ok(())
+    }
+    fn OnDefaultDeviceChanged(&self, fluxo: EDataFlow, papel: ERole, _: &PCWSTR) -> Result<()> {
+        if fluxo == eRender && papel == eConsole {
+            let _ = self.0.send(Evento::Dispositivo);
+        }
+        Ok(())
+    }
+    fn OnPropertyValueChanged(&self, _: &PCWSTR, _: &PROPERTYKEY) -> Result<()> {
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    #[test]
+    fn espera_ate_o_minuto() {
+        assert_eq!(ate_o_minuto(0, 0), Duration::from_secs(60));
+        assert_eq!(ate_o_minuto(59, 250), Duration::from_millis(750));
+        // Nunca zero, nem no segundo bissexto: o laço não pode girar em falso.
+        assert_eq!(ate_o_minuto(60, 5), Duration::from_millis(1));
+    }
+
+    #[test]
+    fn barras_de_sinal() {
+        assert_eq!([0, 1, 2, 3, 4, 5, 200].map(barras), [0, 1, 2, 2, 3, 4, 4]);
+    }
+
+    #[test]
+    fn bateria_ausente_ou_desconhecida() {
+        assert_eq!(bateria_de(128, 255), None);
+        assert_eq!(bateria_de(255, 50), None);
+        assert_eq!(bateria_de(1, 255), None);
+        assert_eq!(bateria_de(9, 80), Some(Bateria { carga: 0.8, carregando: true }));
+        assert_eq!(bateria_de(0, 50), Some(Bateria { carga: 0.5, carregando: false }));
+    }
+
+    #[test]
+    fn data_curta_em_cada_idioma() {
+        assert_eq!(formato_da_data("d 'de' MMMM"), "ddd, d 'de' MMM");
+        assert_eq!(formato_da_data("MMMM d"), "ddd, MMM d");
+        assert_eq!(formato_da_data(""), "ddd, d MMM");
+    }
+
+    #[test]
+    fn so_troca_quando_muda() {
+        let mut s = Status { hora: "14:32".into(), ..Default::default() };
+        assert!(!trocar(s.clone(), &mut s));
+        let novo = Status { volume: Some(Volume { nivel: 0.5, mudo: false }), ..s.clone() };
+        assert!(trocar(novo.clone(), &mut s));
+        assert_eq!(s, novo);
+    }
 }
