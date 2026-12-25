@@ -4,6 +4,7 @@ mod cena;
 mod fundo;
 mod grade;
 mod modelo;
+mod roda;
 
 use ambiente::{em_pixels, Ambiente};
 use cena::Cena;
@@ -12,7 +13,6 @@ use modelo::{Modelo, Seta};
 use smooth_compose::Gfx;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::time::{Duration, Instant};
 use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Dwm::*;
@@ -28,8 +28,6 @@ const CLASSE: PCWSTR = w!("DocaLaunchpad");
 const ESCONDER: usize = 1;
 const VARRER: usize = 2;
 const AVISAR: u32 = WM_APP + 1;
-/// Uma roda solta ou um touchpad com inércia não atravessam todas as páginas de uma vez.
-const ENTRE_PAGINAS: Duration = Duration::from_millis(200);
 
 pub struct Launchpad {
     dentro: Rc<Dentro>,
@@ -59,7 +57,7 @@ struct Dentro {
     apertado: RefCell<Option<Alvo>>,
     /// A primeira metade de um caractere que chega em duas mensagens.
     metade: Cell<u16>,
-    roda: Cell<(i32, Option<Instant>)>,
+    roda: Cell<roda::Roda>,
     /// Enter antes de os achados chegarem: abre o primeiro assim que vierem.
     enter: Cell<bool>,
 }
@@ -366,17 +364,13 @@ impl Dentro {
         true
     }
     fn rolar(&self, delta: i32) {
-        let (soma, ultima) = self.roda.get();
-        if ultima.is_some_and(|t| t.elapsed() < ENTRE_PAGINAS) {
-            return;
+        let mut roda = self.roda.get();
+        // A hora da mensagem, e não a de agora: virar a página pode atrasar as seguintes.
+        let vira = roda.girar(delta, unsafe { GetMessageTime() } as u32);
+        self.roda.set(roda);
+        if let Some(lado) = vira {
+            self.andar(lado > 0);
         }
-        // Inverter o sentido começa a conta de novo.
-        let soma = if soma.signum() == -delta.signum() { delta } else { soma + delta };
-        if soma.abs() < WHEEL_DELTA as i32 {
-            return self.roda.set((soma, None));
-        }
-        self.roda.set((0, Some(Instant::now())));
-        self.andar(soma < 0);
     }
     fn em(&self, p: (i32, i32)) -> Alvo {
         let (c, m) = (self.cena.borrow(), self.modelo.borrow());

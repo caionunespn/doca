@@ -35,12 +35,22 @@ pub struct Ambiente {
     pub transparente: bool,
     pub destaque: Color,
     pub calmo: bool,
+    /// Para onde a pessoa levou a dock, em pixels: do meio para a direita e da borda de baixo para cima.
+    pub lado: i32,
+    pub sobe: i32,
 }
 
 impl Ambiente {
     /// O topo das janelas da dock, com `folga` pixels livres embaixo delas.
     pub fn topo(&self, folga: i32, m: &Medidas) -> i32 {
-        self.fundo - folga - m.altura as i32
+        self.fundo - self.sobe - folga - m.altura as i32
+    }
+    /// Põe a dock em `lado` e `sobe` sem deixar os ícones crescidos nem a etiqueta saírem por cima.
+    pub fn leva(&mut self, lado: i32, sobe: i32) {
+        let m = Medidas::novas(self.largura, self.escala);
+        let precisa = m.altura - m.chao + m.maior + 40.0 * self.escala;
+        self.lado = lado;
+        self.sobe = sobe.min(self.altura - precisa as i32).max(0);
     }
 }
 
@@ -54,7 +64,9 @@ pub struct Medidas {
     icone: f32,
     celula: f32,
     traco: f32,
-    recuo: f32,
+    pub recuo: f32,
+    /// O espaço de pegar a dock, antes do primeiro ícone.
+    pega: f32,
     /// Lado em que os ícones são pintados: o do ícone mais crescido.
     maior: f32,
     /// Onde os ícones pisam.
@@ -79,6 +91,7 @@ impl Medidas {
             celula: q(48.0) + q(8.0),
             traco: q(18.0),
             recuo: q(6.0),
+            pega: q(12.0),
             maior: q(48.0 * (1.0 + conta::CRESCE)),
             chao: fundo - q(13.0),
             fundo,
@@ -126,6 +139,7 @@ pub struct Cena {
     direita: Vidro,
     camada_status: Layer,
     realce: Frame,
+    _pega: Layer,
     etiqueta: Vidro,
     camada_etiqueta: Layer,
     pub previa: Previa,
@@ -136,8 +150,12 @@ pub struct Cena {
     b: f32,
     /// Quanto os ícones encolheram para caber; 1 é o normal.
     cabe: f32,
+    /// Só o primeiro ícone à vista.
+    pub compacta: bool,
     pub partes: Vec<(Parte, Rect)>,
     pub ret_status: Rect,
+    /// Quanto a ilha está de fato para o lado, depois de parar nas bordas.
+    pub desvio: i32,
     sobre: bool,
     x: Animated,
     dica: Option<(String, f32)>,
@@ -173,7 +191,7 @@ impl Cena {
         mola_x.SetDampingRatio(SEGUE.zeta)?;
         mola_x.SetPeriod(span(SEGUE.period()))?;
 
-        let papel = if amb.transparente { None } else { papel::faixa(gfx, m.largura, amb.altura as f32, m.altura).and_then(|l| l.brush().cast::<CompositionBrush>()).ok() };
+        let papel = if amb.transparente { None } else { papel::faixa(gfx, m.largura, amb.altura as f32, m.altura, amb.sobe as f32).and_then(|l| l.brush().cast::<CompositionBrush>()).ok() };
         let fundo = || match &papel {
             _ if amb.transparente => Backdrop::Live,
             Some(b) => Backdrop::Wallpaper(b.clone()),
@@ -207,6 +225,17 @@ impl Cena {
         let d = (5.0 * k).round();
         marca.paint(d, d, 1.0, |q| q.circle(d / 2.0, d / 2.0, d / 2.0, p.text))?;
 
+        let pega = gfx.layer()?;
+        let (w, h) = (m.pega, (18.0 * k).round());
+        pega.paint(w / k, h / k, k, |q| {
+            for i in 0..6 {
+                q.circle(3.5 + (i % 2) as f32 * 5.0, 3.0 + (i / 2) as f32 * 6.0, 1.25, p.text.alpha(0.45));
+            }
+        })?;
+        let e = c.CreateExpressionAnimationWithExpression(&HSTRING::from(format!("Vector3({}, {}, 0)", conta::formula(&format!("(l.a + {})", m.recuo)), (m.fundo - (m.ilha + h) / 2.0).round())))?;
+        e.SetReferenceParameter(h!("l"), &lente)?;
+        pega.visual.StartAnimation(h!("Offset"), &e)?;
+
         let realce = Frame::new(gfx, (m.largura, m.ilha), 0.0, p.text.alpha(0.10))?;
         let (camada_status, camada_etiqueta) = (gfx.layer()?, gfx.layer()?);
         direita.conteudo.Children()?.InsertAtTop(&realce.visual)?;
@@ -219,6 +248,7 @@ impl Cena {
         for v in [previa.raiz(), &ilha.raiz, &direita.raiz, &pontos, &icones, &etiqueta.raiz] {
             palco.Children()?.InsertAtTop(v)?;
         }
+        palco.Children()?.InsertAbove(&pega.visual, &ilha.raiz)?;
         Ok(Cena {
             gfx: gfx.clone(),
             m,
@@ -235,6 +265,7 @@ impl Cena {
             direita,
             camada_status,
             realce,
+            _pega: pega,
             etiqueta,
             camada_etiqueta,
             previa,
@@ -243,8 +274,10 @@ impl Cena {
             a: m.largura / 2.0,
             b: m.largura / 2.0,
             cabe: 1.0,
+            compacta: false,
             partes: vec![],
             ret_status: Rect::default(),
+            desvio: 0,
             sobre: false,
             x: Animated::new(0.0),
             dica: None,
@@ -278,7 +311,7 @@ impl Cena {
             dentro.Children()?.InsertAtTop(&v)?;
             liga(&casa.cast()?, h!("Offset"), &format!("Vector3((e.i + e.j) / 2 - {}, {} - l.z / 2, 0)", (w / 2.0).floor(), m.chao - (h / 2.0).round()))?;
             casa.SetCenterPoint(v3(0.0, h / 2.0))?;
-            liga(&casa.cast()?, h!("Scale"), &format!("Vector3(1, l.z / {}, 1)", m.icone))?;
+            liga(&casa.cast()?, h!("Scale"), &format!("Vector3(Min(e.j - e.i, 1), l.z / {}, 1)", m.icone))?;
         } else {
             let s = m.maior;
             for v in [&casa, &dentro] {
@@ -345,7 +378,7 @@ impl Cena {
                     e
                 }
                 None => {
-                    let c0 = novos.last().map_or(self.a + self.m.recuo, |e| e.c + e.w / 2.0);
+                    let c0 = novos.last().map_or(self.a + self.m.recuo + self.m.pega, |e| e.c + e.w / 2.0);
                     let e = self.elem(chave, tipo, c0)?;
                     match (&e.camada, item) {
                         (Some(l), Some(it)) => {
@@ -396,9 +429,9 @@ impl Cena {
         let tracos = self.elems.iter().filter(fica).filter(|e| e.tipo == Tipo::Traco).count() as f32 * m.traco;
         let n = self.elems.iter().filter(fica).filter(|e| e.tipo != Tipo::Traco).count();
         // A ilha é centrada: o que a da direita toma falta dos dois lados.
-        let livre = m.largura - 2.0 * (m.largura - self.ret_status.x + m.folga) - 2.0 * m.recuo - tracos;
+        let livre = m.largura - 2.0 * (m.largura - self.ret_status.x + m.folga) - 2.0 * m.recuo - m.pega - tracos;
         let celula = conta::celula(n, livre, m.celula);
-        let larguras: Vec<f32> = self
+        let mut larguras: Vec<f32> = self
             .elems
             .iter()
             .map(|e| match e.tipo {
@@ -407,7 +440,17 @@ impl Cena {
                 _ => celula,
             })
             .collect();
-        let (centros, a, b) = conta::lugares(&larguras, m.largura / 2.0, m.recuo);
+        let metade = (larguras.iter().sum::<f32>() + 2.0 * m.recuo + m.pega) / 2.0;
+        // Quem leva a dock para o lado para na borda da tela ou na outra ilha.
+        let meio = (m.largura / 2.0 + self.amb.lado as f32).min(self.ret_status.x - m.folga - metade).max(m.folga + metade);
+        self.desvio = (meio - m.largura / 2.0) as i32;
+        let (mut centros, a, mut b) = conta::lugares(&larguras, meio, m.recuo, m.pega);
+        if self.compacta {
+            // O primeiro não sai do lugar, para o ponteiro que chama a dock continuar nele.
+            larguras.iter_mut().zip(&self.elems).filter(|(_, e)| e.tipo != Tipo::Lancador).for_each(|(w, _)| *w = 0.0);
+            let metade = (larguras.iter().sum::<f32>() + 2.0 * m.recuo + m.pega) / 2.0;
+            (centros, _, b) = conta::lugares(&larguras, a + metade, m.recuo, m.pega);
+        }
         for ((e, c), w) in self.elems.iter_mut().zip(centros).zip(larguras) {
             if e.c != c && solto != Some(&e.chave) {
                 go(&e.props, h!("c"), None, c, mola, Duration::ZERO)?;
@@ -455,6 +498,16 @@ impl Cena {
         self.elems.iter().any(|e| e.saindo.is_some())
     }
 
+    /// Encolhe a dock até o primeiro ícone, ou a abre de novo. Com largura zero os outros somem.
+    pub fn compacta(&mut self, sim: bool, anima: bool) -> Result<()> {
+        self.compacta = sim;
+        let t = if anima { self.mov.content_in() } else { Duration::ZERO };
+        for v in [&self.pontos, &self.direita.raiz] {
+            fade(v, None, f32::from(!sim), t, Duration::ZERO)?;
+        }
+        self.arruma(if anima { self.mov.panel() } else { None }, None)
+    }
+
     pub fn status(&mut self, s: &Status) -> Result<()> {
         let k = self.amb.escala;
         let (partes, w) = pintura::partes(s, &self.gfx.shared);
@@ -481,6 +534,10 @@ impl Cena {
     /// O meio da ilha central.
     pub fn meio(&self) -> f32 {
         (self.a + self.b) / 2.0
+    }
+    /// O ponto está no espaço de pegar a dock.
+    pub fn na_pega(&self, x: f32) -> bool {
+        (self.a + self.m.recuo..self.a + self.m.recuo + self.m.pega).contains(&x)
     }
     pub fn topo_ilha(&self) -> f32 {
         self.m.fundo - self.m.ilha + self.m.icone * (1.0 - self.cabe)
@@ -648,12 +705,24 @@ mod testes {
     #[test]
     fn cabe_em_monitores_de_origem_e_escala_diferentes() {
         for (x, fundo, largura, altura, escala) in [(0, 1080, 1920, 1080, 1.25), (-2560, 1240, 2560, 1440, 1.5), (1920, -40, 1280, 720, 1.0), (-1080, 1500, 1080, 1920, 2.0)] {
-            let amb = Ambiente { x, fundo, largura, altura, escala, escuro: true, transparente: false, destaque: Color::WHITE, calmo: false };
+            let amb = Ambiente { x, fundo, largura, altura, escala, escuro: true, transparente: false, destaque: Color::WHITE, calmo: false, lado: 0, sobe: 0 };
             let m = Medidas::novas(largura, escala);
             let y = amb.topo(48, &m);
             assert_eq!(y + m.altura as i32, fundo - 48);
             assert!(y >= fundo - altura && m.largura as i32 == largura);
             assert_eq!(m.ilha, (70.0 * escala).round());
         }
+    }
+    #[test]
+    fn sobe_ate_a_etiqueta_encostar_no_topo() {
+        let mut amb = Ambiente { x: 0, fundo: 1080, largura: 1920, altura: 1080, escala: 1.25, escuro: true, transparente: false, destaque: Color::WHITE, calmo: false, lado: 0, sobe: 0 };
+        let m = Medidas::novas(1920, 1.25);
+        amb.leva(300, 200);
+        assert_eq!((amb.lado, amb.sobe, amb.topo(0, &m)), (300, 200, 1080 - 200 - m.altura as i32));
+        amb.leva(0, 5000);
+        let etiqueta = amb.topo(0, &m) as f32 + m.chao - m.maior - 35.0 * 1.25;
+        assert!((0.0..20.0).contains(&etiqueta), "{etiqueta}");
+        amb.leva(0, -30);
+        assert_eq!(amb.sobe, 0);
     }
 }

@@ -45,8 +45,8 @@ fn borra(px: &[u8], n: usize, passo: usize, raio: isize) -> Vec<u8> {
         .collect()
 }
 
-/// A faixa de baixo do papel de parede, do tamanho da janela da dock.
-pub fn faixa(gfx: &Rc<Gfx>, largura: f32, tela: f32, altura: f32) -> Result<Layer> {
+/// A faixa do papel de parede atrás da janela da dock, que está `sobe` pixels acima da borda de baixo.
+pub fn faixa(gfx: &Rc<Gfx>, largura: f32, tela: f32, altura: f32, sobe: f32) -> Result<Layer> {
     let (w, h, mut px) = ler(largura, tela)?;
     for _ in 0..3 {
         px = borra(&px, w, 1, 2);
@@ -61,7 +61,7 @@ pub fn faixa(gfx: &Rc<Gfx>, largura: f32, tela: f32, altura: f32) -> Result<Laye
     let b = Bitmap::new(w as u32, h as u32, px);
     let l = gfx.layer()?;
     // Um quarto do tamanho basta para algo tão liso.
-    l.paint(largura, altura, 0.25, |q| q.image(&b, rect(0.0, altura - tela, largura, tela), 0.0, 1.0))?;
+    l.paint(largura, altura, 0.25, |q| q.image(&b, rect(0.0, altura - tela + sobe, largura, tela), 0.0, 1.0))?;
     l.stretch()?;
     Ok(l)
 }

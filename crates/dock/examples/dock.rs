@@ -181,6 +181,11 @@ fn main() -> Result<()> {
         if cena.starts_with("esconde") || cena == "fundo" {
             dock.opcoes(&Opcoes { no_lugar_da_barra: false, esconder_sozinha: true, tecla_windows: true, iniciar_com_windows: false, guardar_copiados: true, ..Default::default() });
         }
+        // Acima da dock de verdade, se ela estiver aberta.
+        if cena == "leva" || cena == "compacta" {
+            dock.opcoes(&Opcoes { so_o_primeiro: cena == "compacta", lado: -100, sobe: 250, ..Default::default() });
+            dock.refazer();
+        }
         println!("altura {} folga {}", dock.altura(), m.rcMonitor.bottom - m.rcWork.bottom);
 
         let (janela, thread) = (dock.janela(), GetCurrentThreadId());
@@ -350,6 +355,16 @@ fn roteiro(cena: &str, janela: HWND, meio: impl Fn(&str) -> (i32, i32)) -> Vec<P
         }
         // Recolhida, com um programa em tela cheia nem a faixa fica; depois ela volta.
         "esconde-cheia" => v.extend([comando(1200, 4), comando(800, 5)]),
+        // Pega pelos pontinhos: desce para a esquerda, sobe até passar do limite e solta à direita.
+        "leva" => {
+            let p = (meio("").0 - 40, meio("").1);
+            v.extend(vai(meio(""), p, 5));
+            v.push((100, WM_LBUTTONDOWN, 0, p.0, p.1));
+            v.extend((0..20).map(|_| (16, WM_MOUSEMOVE, 0, p.0 + 200, p.1 - 10)));
+            v.push((1500, WM_LBUTTONUP, 0, p.0 + 200, p.1));
+        }
+        // Encolhe sozinha, abre com o ponteiro e encolhe quando ele sai.
+        "compacta" => v.extend([(1500, WM_MOUSEMOVE, 0, meio("").0, meio("").1), (1500, WM_MOUSELEAVE, 1, 0, 0)]),
         "some" => v.extend([comando(0, 4), comando(1500, 5)]),
         "menu" => {
             v.extend(clique(meio("app0"), WM_RBUTTONDOWN));
