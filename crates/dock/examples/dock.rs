@@ -109,7 +109,7 @@ fn main() -> Result<()> {
         dock.folga(0);
         dock.folga(m.rcMonitor.bottom - m.rcWork.bottom);
         let mut lista = itens();
-        dock.status(&Status { hora: "14:32".into(), data: "sex., 25 de dez.".into(), rede: Rede::Wifi(3), bateria: Some(Bateria { carga: 0.72, carregando: false }), volume: Some(Volume { nivel: 0.5, mudo: false }) });
+        dock.status(&Status { hora: "14:32".into(), data: "sex., 25 de dez.".into(), rede: Rede::Wifi(3), bateria: Some(Bateria { carga: 0.72, carregando: false }), volume: Some(Volume { nivel: 0.5, mudo: false }), uso: Default::default() });
         dock.itens(&lista);
         dock.titulos(&[(100, "Notícias & mapas".into()), (200, "Outra guia".into())]);
         if let Some(w) = faixa {
@@ -165,8 +165,8 @@ fn main() -> Result<()> {
                         (0..200).for_each(|_| dock.itens(&lista));
                     }
                     7 => dock.itens(&(0..40).map(|i| ItemDock { app: App { id: format!("m{i}"), nome: format!("{}", (b'A' + i % 26) as char), exe: None }, fixado: i < 20, janelas: vec![1], ativo: false, icone: None }).collect::<Vec<_>>()),
-                    8 => dock.status(&Status { hora: "14:33".into(), data: "sex., 25 de dez.".into(), rede: Rede::Nenhuma, bateria: Some(Bateria { carga: 0.15, carregando: false }), volume: Some(Volume { nivel: 0.3, mudo: true }) }),
-                    9 => dock.status(&Status { hora: "14:34".into(), data: "sex., 25 de dez.".into(), rede: Rede::Cabo, bateria: Some(Bateria { carga: 0.6, carregando: true }), volume: Some(Volume { nivel: 0.9, mudo: false }) }),
+                    8 => dock.status(&Status { hora: "14:33".into(), data: "sex., 25 de dez.".into(), rede: Rede::Nenhuma, bateria: Some(Bateria { carga: 0.15, carregando: false }), volume: Some(Volume { nivel: 0.3, mudo: true }), uso: Default::default() }),
+                    9 => dock.status(&Status { hora: "14:34".into(), data: "sex., 25 de dez.".into(), rede: Rede::Cabo, bateria: Some(Bateria { carga: 0.6, carregando: true }), volume: Some(Volume { nivel: 0.9, mudo: false }), uso: Default::default() }),
                     _ => {}
                 }
                 continue;

@@ -28,7 +28,10 @@ pub fn vigiar() -> Result<Vigia, String> {
         let gancho = GetModuleHandleW(None).and_then(|m| SetWindowsHookExW(WH_KEYBOARD_LL, Some(gancho), Some(m.into()), 0));
         let gancho = match gancho {
             Ok(g) => g,
-            Err(e) => return _ = diz.send(Err(format!("não deu para ver a tecla Windows: {e}"))),
+            Err(e) => {
+                _ = diz.send(Err(format!("não deu para ver a tecla Windows: {e}")));
+                return;
+            }
         };
         let mut m = MSG::default();
         // Cria a fila desta thread antes de alguém poder mandar o WM_QUIT.
