@@ -1,4 +1,4 @@
-//! A tecla Windows sozinha vira Win+F24, que a Doca registra como atalho. O gancho vê as teclas passarem,
+//! A tecla Windows sozinha vira Win+`TECLA`, que a Doca registra como atalho. O gancho vê as teclas passarem,
 //! mas só compara se é a tecla Windows: nada é guardado, enviado ou mudado além dela.
 use std::cell::Cell;
 use std::sync::mpsc::channel;
@@ -9,6 +9,9 @@ use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
+/// Um código que nenhum teclado manda. As F mais altas não servem: o Windows já usa várias com a tecla dele.
+pub const TECLA: VIRTUAL_KEY = VIRTUAL_KEY(0xE8);
+
 /// O que vem de nós, para o gancho não tratar de novo.
 const NOSSO: usize = 0x0D0C_A001;
 
@@ -16,7 +19,7 @@ thread_local! {
     static SOZINHA: Cell<bool> = const { Cell::new(false) };
 }
 
-/// Enquanto existir, um toque na tecla Windows vira Win+F24 no lugar do menu Iniciar.
+/// Enquanto existir, um toque na tecla Windows vira Win+`TECLA` no lugar do menu Iniciar.
 pub struct Vigia {
     thread: u32,
     fim: Option<JoinHandle<()>>,
@@ -86,10 +89,10 @@ fn outra_segura() -> bool {
     [VK_CONTROL, VK_MENU, VK_SHIFT, VK_LWIN, VK_RWIN].into_iter().any(segura)
 }
 
-/// Engole o soltar da tecla e o repõe depois do F24: com outra tecla no meio, o Iniciar não abre.
+/// Engole o soltar da tecla e o repõe depois da nossa: com outra tecla no meio, o Iniciar não abre.
 fn trocar(windows: VIRTUAL_KEY) -> bool {
     let tecla = |vk, flags| INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: vk, dwFlags: flags, dwExtraInfo: NOSSO, ..Default::default() } } };
-    let todas = [tecla(VK_F24, KEYBD_EVENT_FLAGS(0)), tecla(VK_F24, KEYEVENTF_KEYUP), tecla(windows, KEYEVENTF_KEYUP | KEYEVENTF_EXTENDEDKEY)];
+    let todas = [tecla(TECLA, KEYBD_EVENT_FLAGS(0)), tecla(TECLA, KEYEVENTF_KEYUP), tecla(windows, KEYEVENTF_KEYUP | KEYEVENTF_EXTENDEDKEY)];
     unsafe { SendInput(&todas, size_of::<INPUT>() as i32) == todas.len() as u32 }
 }
 

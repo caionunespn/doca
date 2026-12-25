@@ -1,6 +1,7 @@
 //! A barra de tarefas do Windows: esconder, e sempre conseguir devolver.
 mod guarda;
 mod sistema;
+mod vigia;
 
 use doca_tipos::Janela;
 use sistema::{Trava, Windows};
@@ -65,6 +66,8 @@ pub fn guardar(pid: u32) {
 pub fn reservar(janela: Janela, altura: i32) {
     sistema::reservar(janela, altura);
 }
+
+pub use vigia::{vigiar, Vigia};
 
 pub fn liberar(janela: Janela) {
     sistema::liberar(janela);

@@ -126,6 +126,8 @@ struct Doca {
     tecla: Option<doca_teclas::Vigia>,
     bandeja: Option<Bandeja>,
     alivio: Option<alivio::Alivio>,
+    /// Esconde de novo a barra que o Explorer mostra por conta própria.
+    vigia_da_barra: Option<doca_barra::Vigia>,
     /// Só com o painel aberto: fechado, ninguém fica olhando som, música e avisos.
     controles: Option<doca_controles::Vigia>,
     avisos: Option<Avisos>,
@@ -377,6 +379,7 @@ impl Doca {
                 Ok(()) => {
                     self.escondendo = true;
                     self.alivio = Some(alivio::comecar());
+                    self.vigia_da_barra = Some(doca_barra::vigiar());
                     let f = self.fila.clone();
                     self.bandeja = Bandeja::nova(move |v| f.por(Evento::Bandeja(v))).map_err(|e| eprintln!("doca: {e}")).ok();
                     return;
@@ -388,6 +391,8 @@ impl Doca {
         self.opcoes.no_lugar_da_barra = false;
         self.bandeja = None;
         self.alivio = None;
+        // Antes de devolver, ou ela seria escondida outra vez.
+        self.vigia_da_barra = None;
         self.painel.bandeja(&[]);
         self.docks.iter().for_each(|d| doca_barra::liberar(d.janela()));
         doca_barra::restaurar();
@@ -577,6 +582,7 @@ fn rodar(ao_lado: bool, segundos: Option<u32>) -> Result<()> {
             tecla: None,
             bandeja: None,
             alivio: None,
+            vigia_da_barra: None,
             controles: None,
             avisos: None,
         };
@@ -586,7 +592,10 @@ fn rodar(ao_lado: bool, segundos: Option<u32>) -> Result<()> {
             eprintln!("doca: Ctrl+Alt+Espaço e Win+Alt+Espaço já são de outros programas");
         }
         // Sem este, a tecla Windows não abriria nada: melhor deixá-la com o Windows.
-        opcoes.tecla_windows &= atalho(TECLA_WINDOWS, MOD_WIN, VK_F24);
+        if !atalho(TECLA_WINDOWS, MOD_WIN, doca_teclas::TECLA) {
+            opcoes.tecla_windows = false;
+            eprintln!("doca: a tecla Windows ficou com o Windows");
+        }
         if !atalho(COPIADOS, MOD_WIN | MOD_ALT, VK_V) {
             eprintln!("doca: Win+Alt+V já é de outro programa");
         }
