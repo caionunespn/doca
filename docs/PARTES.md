@@ -13,8 +13,9 @@ rodando; a barra dele fica escondida e a nossa ocupa o lugar.
 - O mínimo que funciona por inteiro. Sem opção, camada ou recurso que ninguém pediu.
 - `compose`, `motion` e `shapes` vêm do Smooth (MIT/Apache) e podem ser usadas e lidas. O resto do Smooth é
   GPL: não abra, não procure e não copie, nem do GitHub nem da pasta temporária.
-- Sem rede, sem gancho de teclado ou mouse (`SetWindowsHookEx`), sem injetar em outros processos, sem admin,
-  sem ler área de transferência ou notificações.
+- Sem rede, sem injetar em outros processos, sem admin. Gancho de teclado só em `teclas`; área de transferência
+  só em `copiados`; notificações só em `avisos`; cada um com o consentimento da pessoa. Nada disso vai para
+  log, saída, print ou relatório: teste com dados que você mesmo criou.
 - Nunca esconda a barra de tarefas real, nunca encerre processo que você não iniciou, nunca feche, minimize ou
   mova janelas do usuário: há alguém usando o computador. Teste só com janelas que você criou.
 - Toda chamada ao Windows que pode falhar é tratada; nada de `unwrap` em resultado do sistema.
@@ -25,10 +26,18 @@ rodando; a barra dele fica escondida e a nossa ocupa o lugar.
   encerra sozinho em poucos segundos.
 - Não faça commit.
 
+## O que já existe para reaproveitar
+- `dock` e `launchpad` já resolvem janela sem cópia, DPI, tema, vidro com os "Efeitos de transparência"
+  desligados (que é o caso desta máquina: o desfoque ao vivo sai preto), menu nativo escuro e molas. Veja como
+  fazem e siga o mesmo desenho visual: `crates/dock/src/{vidro,pintura,papel,menu}.rs`,
+  `crates/launchpad/src/{fundo,ambiente}.rs`. Precisando do mesmo código, copie o mínimo para a sua crate.
+- Prints das telas prontas em `%TEMP%/doca-dock/*.png` e `%TEMP%/doca-launchpad/*.png`.
+- `crates/doca` é o programa que junta tudo; é de quem coordena.
+
 ## Máquina
 Windows 11 26300, um monitor de 1920x1080 a 144 Hz com escala de 125%, Rust gnullvm sem SDK da Microsoft,
 crate `windows` 0.62.2 (fonte em `~/.cargo/registry/src/*/windows-0.62.2`).
 
-## Relatório final, no máximo 25 linhas
+## Relatório final, no máximo 20 linhas
 O que funciona e como foi verificado (comando e resultado), o que não foi testado, limites e riscos,
 e o que você precisaria mudar no contrato.

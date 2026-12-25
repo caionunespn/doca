@@ -61,7 +61,7 @@ pub fn guardar(pid: u32) {
     });
 }
 
-/// Reserva `altura` pixels físicos embaixo do monitor principal, para as janelas maximizadas.
+/// Reserva `altura` pixels físicos embaixo do monitor da janela, para as janelas maximizadas.
 pub fn reservar(janela: Janela, altura: i32) {
     sistema::reservar(janela, altura);
 }

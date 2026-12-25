@@ -1,9 +1,13 @@
 //! Hora, rede, bateria e volume.
-use doca_tipos::{Bateria, Rede, Status, Volume};
+use doca_tipos::{Bateria, Rede, Status, Uso, Volume};
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
+use std::sync::{Mutex, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 use windows::Networking::Connectivity::{ConnectionProfile, NetworkConnectivityLevel, NetworkInformation};
+use windows::Win32::Foundation::FILETIME;
+use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+use windows::Win32::System::Threading::GetSystemTimes;
 use windows::Win32::Foundation::{PROPERTYKEY, SYSTEMTIME};
 use windows::Win32::Globalization::{
     GetDateFormatEx, GetLocaleInfoEx, GetTimeFormatEx, ENUM_DATE_FORMATS_FLAGS, LOCALE_SMONTHDAY, TIME_NOSECONDS,
@@ -132,7 +136,34 @@ fn ate_o_minuto(segundo: u16, milissegundo: u16) -> Duration {
 
 fn ler_com(saida: Option<&IAudioEndpointVolume>) -> Status {
     let agora = unsafe { GetLocalTime() };
-    Status { hora: hora(&agora), data: data(&agora), rede: rede(), bateria: bateria(), volume: saida.and_then(ler_volume) }
+    Status { hora: hora(&agora), data: data(&agora), rede: rede(), bateria: bateria(), volume: saida.and_then(ler_volume), uso: uso() }
+}
+
+/// O processador desde a leitura anterior, e a memória agora.
+fn uso() -> Uso {
+    // Ocupado e total na leitura anterior, e o resultado dela.
+    static ANTES: Mutex<(u64, u64, f32)> = Mutex::new((0, 0, 0.0));
+    let mut antes = ANTES.lock().unwrap_or_else(PoisonError::into_inner);
+    let (mut ocioso, mut nucleo, mut usuario) = Default::default();
+    if unsafe { GetSystemTimes(Some(&mut ocioso), Some(&mut nucleo), Some(&mut usuario)) }.is_ok() {
+        let n = |t: FILETIME| u64::from(t.dwHighDateTime) << 32 | u64::from(t.dwLowDateTime);
+        // O tempo de núcleo já inclui o ocioso.
+        let total = n(nucleo) + n(usuario);
+        let ocupado = total.saturating_sub(n(ocioso));
+        // Meio segundo por núcleo não dá uma média que preste.
+        if total.saturating_sub(antes.1) > 5_000_000 {
+            let parte = ocupado.saturating_sub(antes.0) as f32 / (total - antes.1) as f32;
+            *antes = (ocupado, total, if antes.1 == 0 { 0.0 } else { parte });
+        }
+    }
+    let mut m = MEMORYSTATUSEX { dwLength: size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };
+    let memoria = unsafe { GlobalMemoryStatusEx(&mut m) }.map_or(0.0, |()| m.dwMemoryLoad as f32 / 100.0);
+    Uso { processador: degrau(antes.2), memoria: degrau(memoria) }
+}
+
+/// De 2 em 2%, para o computador parado não ficar redesenhando a dock.
+fn degrau(v: f32) -> f32 {
+    (v.clamp(0.0, 1.0) * 50.0).round() / 50.0
 }
 
 fn texto(preencher: impl FnOnce(&mut [u16]) -> i32) -> String {

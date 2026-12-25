@@ -1,0 +1,15 @@
+[package]
+name = "doca-copiados"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+windows.workspace = true
+windows-core.workspace = true
+windows-numerics.workspace = true
+smooth-compose.workspace = true
+smooth-motion.workspace = true
+smooth-shapes.workspace = true
+doca-tipos.workspace = true

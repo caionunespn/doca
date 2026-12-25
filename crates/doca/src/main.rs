@@ -131,7 +131,7 @@ impl Doca {
                         AcaoLaunchpad::Abrir(id) => self.abrir(&id),
                         AcaoLaunchpad::Fixar(id) => self.estado.fixar(&id),
                         AcaoLaunchpad::Desafixar(id) => self.estado.desafixar(&id),
-                        AcaoLaunchpad::Fechou => {}
+                        _ => {}
                     }
                     if self.salvar_se_mudou(&fixados) {
                         (dock, launchpad) = (true, true);
@@ -174,9 +174,7 @@ impl Doca {
             AcaoDock::Reordenou(ids) => self.estado.reordenar(&ids),
             AcaoDock::AbrirLaunchpad => self.alternar_launchpad(),
             AcaoDock::AbrirRede => endereco("ms-availablenetworks:"),
-            AcaoDock::AbrirSom => endereco("ms-settings:sound"),
-            AcaoDock::AbrirBateria => endereco("ms-settings:powersleep"),
-            AcaoDock::AbrirCalendario => endereco("ms-actioncenter:"),
+            _ => {}
             // Com o som parado o Windows leva até um terço de segundo para acordá-lo.
             AcaoDock::MudarVolume(v) => _ = std::thread::spawn(move || doca_status::definir_volume(v)),
             AcaoDock::AlternarMudo => _ = std::thread::spawn(doca_status::alternar_mudo),

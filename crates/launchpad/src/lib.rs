@@ -101,6 +101,8 @@ impl Launchpad {
         drop(cena);
         d.varrer_logo();
     }
+    /// Os achados para `texto`; ignora se a busca já é outra.
+    pub fn achados(&self, _texto: &str, _achados: &[doca_tipos::Achado]) {}
     pub fn abrir(&self) {
         let d = &self.dentro;
         if d.aberto.get() {

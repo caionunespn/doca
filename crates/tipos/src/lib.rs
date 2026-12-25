@@ -1,6 +1,7 @@
 //! O que as partes trocam entre si. Sem nada de Windows aqui.
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
+use std::sync::Arc;
 
 /// Um HWND. Número simples para poder atravessar threads.
 pub type Janela = isize;
@@ -43,7 +44,7 @@ pub struct ItemDock {
     pub fixado: bool,
     pub janelas: Vec<Janela>,
     pub ativo: bool,
-    pub icone: Option<std::sync::Arc<Imagem>>,
+    pub icone: Option<Arc<Imagem>>,
 }
 
 /// Um ícone do launchpad.
@@ -51,7 +52,7 @@ pub struct ItemDock {
 pub struct ItemLaunchpad {
     pub app: App,
     pub fixado: bool,
-    pub icone: Option<std::sync::Arc<Imagem>>,
+    pub icone: Option<Arc<Imagem>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -86,6 +87,130 @@ pub struct Status {
     pub rede: Rede,
     pub bateria: Option<Bateria>,
     pub volume: Option<Volume>,
+    pub uso: Uso,
+}
+
+/// De 0 a 1, arredondado para não avisar a cada tremida.
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub struct Uso {
+    pub processador: f32,
+    pub memoria: f32,
+}
+
+/// O que a pessoa liga e desliga no menu do fundo da dock.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Opcoes {
+    /// Esconde a barra do Windows e fica no lugar dela.
+    pub no_lugar_da_barra: bool,
+    pub esconder_sozinha: bool,
+    /// A tecla Windows abre o launchpad.
+    pub tecla_windows: bool,
+    pub iniciar_com_windows: bool,
+    pub guardar_copiados: bool,
+}
+
+/// Uma saída de som.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Saida {
+    pub id: String,
+    pub nome: String,
+    pub ativa: bool,
+}
+
+/// O volume de um programa que está usando o som.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SomPrograma {
+    pub id: String,
+    pub nome: String,
+    pub icone: Option<Arc<Imagem>>,
+    pub nivel: f32,
+    pub mudo: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Musica {
+    pub titulo: String,
+    pub artista: String,
+    pub capa: Option<Arc<Imagem>>,
+    pub tocando: bool,
+    /// Em segundos, no instante do aviso.
+    pub posicao: f32,
+    /// Zero quando o programa não diz.
+    pub duracao: f32,
+    pub pode_voltar: bool,
+    pub pode_avancar: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Controles {
+    pub saidas: Vec<Saida>,
+    pub programas: Vec<SomPrograma>,
+    pub volume: Option<Volume>,
+    /// De 0 a 1; `None` se nenhuma tela deixa mudar.
+    pub brilho: Option<f32>,
+    pub musica: Option<Musica>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Controle {
+    Volume(f32),
+    AlternarMudo,
+    UsarSaida(String),
+    VolumePrograma(String, f32),
+    MudoPrograma(String),
+    Brilho(f32),
+    TocarPausar,
+    Anterior,
+    Proxima,
+    /// Em segundos.
+    IrPara(f32),
+}
+
+/// Um ícone de programa em segundo plano, dos que ficam perto do relógio.
+#[derive(Clone, Debug, PartialEq)]
+pub struct IconeBandeja {
+    pub id: String,
+    pub dica: String,
+    pub icone: Option<Arc<Imagem>>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Botao {
+    Esquerdo,
+    Duplo,
+    Direito,
+}
+
+/// Uma notificação do Windows.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Aviso {
+    pub id: u32,
+    /// O AUMID de quem avisou, para abrir ao clicar.
+    pub app: String,
+    pub nome: String,
+    pub titulo: String,
+    pub texto: String,
+    /// "14:32", ou a data curta se não foi hoje.
+    pub hora: String,
+}
+
+/// Um resultado da busca que não é um aplicativo.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Achado {
+    pub id: String,
+    pub titulo: String,
+    /// O caminho do arquivo, a conta digitada ou onde fica nas Configurações.
+    pub detalhe: String,
+    pub tipo: TipoAchado,
+    pub icone: Option<Arc<Imagem>>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TipoAchado {
+    Conta,
+    Configuracao,
+    Arquivo,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -103,9 +228,17 @@ pub enum AcaoDock {
     Reordenou(Vec<String>),
     AbrirLaunchpad,
     AbrirRede,
-    AbrirSom,
-    AbrirBateria,
-    AbrirCalendario,
+    /// Clique no volume, na bateria ou no uso.
+    AbrirPainel,
+    /// Clique no relógio.
+    AbrirAvisos,
+    AbrirCopiados,
+    /// Abre o Gerenciador de Tarefas.
+    AbrirTarefas,
+    /// O X na prévia de uma janela.
+    FecharJanela(Janela),
+    /// Uma opção mudou no menu do fundo; vem o conjunto inteiro, já com a mudança.
+    Opcoes(Opcoes),
     MudarVolume(f32),
     AlternarMudo,
     /// "Sair da Doca", no menu do fundo.
@@ -117,7 +250,26 @@ pub enum AcaoLaunchpad {
     Abrir(String),
     Fixar(String),
     Desafixar(String),
+    ComoAdministrador(String),
+    MostrarPasta(String),
+    /// O texto mudou; os achados dele voltam por `achados`. Vazio quando a busca foi limpa.
+    Buscar(String),
+    /// Abrir o arquivo ou a configuração; numa conta, copiar o resultado.
+    AbrirAchado(Achado),
     /// Já começou a fechar, por Esc, clique fora ou perda de foco.
+    Fechou,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum AcaoPainel {
+    Controle(Controle),
+    /// Com o ponto da tela, em pixels físicos, onde o menu do programa deve aparecer.
+    Bandeja(String, Botao, i32, i32),
+    AbrirAviso(Aviso),
+    TirarAviso(u32),
+    LimparAvisos,
+    /// Um endereço `ms-settings:` fixo no código.
+    AbrirConfiguracao(&'static str),
     Fechou,
 }
 

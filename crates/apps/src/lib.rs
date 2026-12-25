@@ -266,6 +266,14 @@ pub fn abrir(app: &App) -> Result<(), String> {
     }
 }
 
+/// O Windows pede a confirmação à pessoa.
+pub fn abrir_como_administrador(_app: &App) -> Result<(), String> {
+    Err("ainda não".into())
+}
+/// Abre o Explorador na pasta do programa, com ele selecionado.
+pub fn mostrar_pasta(_app: &App) -> Result<(), String> {
+    Err("ainda não".into())
+}
 /// Abre um endereço do Windows, como `ms-settings:network`.
 pub fn abrir_endereco(uri: &str) -> Result<(), String> {
     if !endereco_valido(uri) {

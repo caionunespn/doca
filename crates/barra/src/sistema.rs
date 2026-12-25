@@ -3,11 +3,11 @@ use crate::Sistema;
 use doca_tipos::Janela;
 use std::time::Duration;
 use windows::core::{w, PCWSTR};
-use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND, LPARAM, POINT, WAIT_ABANDONED, WAIT_OBJECT_0, WPARAM};
-use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromPoint, MONITORINFO, MONITOR_DEFAULTTOPRIMARY};
+use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND, LPARAM, WAIT_ABANDONED, WAIT_OBJECT_0, WPARAM};
+use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTOPRIMARY};
 use windows::Win32::System::Threading::{CreateMutexW, ReleaseMutex, WaitForSingleObject};
 use windows::Win32::UI::Shell::{SHAppBarMessage, ABE_BOTTOM, ABM_GETSTATE, ABM_NEW, ABM_QUERYPOS, ABM_REMOVE, ABM_SETPOS, ABM_SETSTATE, APPBARDATA};
-use windows::Win32::UI::WindowsAndMessaging::{FindWindowExW, IsWindowVisible, SendMessageTimeoutW, ShowWindowAsync, SMTO_ABORTIFHUNG, SW_HIDE, SW_SHOWNA, WM_NULL};
+use windows::Win32::UI::WindowsAndMessaging::{FindWindowExW, InternalGetWindowText, IsWindowVisible, SendMessageTimeoutW, ShowWindowAsync, SMTO_ABORTIFHUNG, SW_HIDE, SW_SHOWNA, WM_NULL};
 
 pub struct Windows;
 
@@ -48,8 +48,22 @@ impl Sistema for Windows {
     }
 }
 
-fn proxima(classe: PCWSTR, anterior: Option<HWND>) -> Option<HWND> {
-    unsafe { FindWindowExW(None, anterior, classe, PCWSTR::null()) }.ok().filter(|b| !b.is_invalid())
+/// A próxima com esta classe, pulando a janela que a bandeja da Doca cria com o mesmo nome.
+fn proxima(classe: PCWSTR, mut anterior: Option<HWND>) -> Option<HWND> {
+    loop {
+        let achada = unsafe { FindWindowExW(None, anterior, classe, PCWSTR::null()) }.ok().filter(|b| !b.is_invalid())?;
+        if !nossa(achada) {
+            return Some(achada);
+        }
+        anterior = Some(achada);
+    }
+}
+
+/// Pelo título, porque o guarda, que é outro processo, também procura a barra.
+fn nossa(janela: HWND) -> bool {
+    let mut titulo = [0u16; 32];
+    let n = unsafe { InternalGetWindowText(janela, &mut titulo) };
+    String::from_utf16_lossy(&titulo[..n.max(0) as usize]) == "DocaBandeja"
 }
 
 /// A barra principal, se o Explorer está atendendo: `SHAppBarMessage` travaria junto com ele.
@@ -75,7 +89,7 @@ pub fn reservar(janela: Janela, altura: i32) {
         return;
     }
     let mut monitor = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
-    if !unsafe { GetMonitorInfoW(MonitorFromPoint(POINT::default(), MONITOR_DEFAULTTOPRIMARY), &mut monitor) }.as_bool() {
+    if !unsafe { GetMonitorInfoW(MonitorFromWindow(HWND(janela as _), MONITOR_DEFAULTTOPRIMARY), &mut monitor) }.as_bool() {
         return;
     }
     let mut d = dados(HWND(janela as _));

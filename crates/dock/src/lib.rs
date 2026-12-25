@@ -7,7 +7,7 @@ mod pintura;
 mod vidro;
 
 use cena::{mesmo_icone, Ambiente, Cena, Tipo};
-use doca_tipos::{AcaoDock, ItemDock, Janela, Status};
+use doca_tipos::{Opcoes, AcaoDock, ItemDock, Janela, Status};
 use menu::Linha;
 use pintura::Parte;
 use smooth_compose::Gfx;
@@ -307,6 +307,11 @@ impl Dock {
     }
 
     /// O HWND que recebe o ponteiro.
+    pub fn opcoes(&self, _o: &Opcoes) {}
+    /// O canto da ilha da direita: a borda direita e o topo dela, em pixels físicos da tela.
+    pub fn canto(&self) -> (i32, i32) {
+        (0, 0)
+    }
     pub fn janela(&self) -> Janela {
         self.d.entrada.0 as Janela
     }
@@ -653,9 +658,9 @@ impl Interno {
             (WM_MBUTTONDOWN, Alvo::Parte(Parte::Som)) => AcaoDock::AlternarMudo,
             (WM_LBUTTONDOWN, Alvo::Parte(p)) => match p {
                 Parte::Rede => AcaoDock::AbrirRede,
-                Parte::Som => AcaoDock::AbrirSom,
-                Parte::Bateria => AcaoDock::AbrirBateria,
-                Parte::Relogio => AcaoDock::AbrirCalendario,
+                Parte::Som => AcaoDock::AbrirPainel,
+                Parte::Bateria => AcaoDock::AbrirPainel,
+                Parte::Relogio => AcaoDock::AbrirAvisos,
             },
             _ => return,
         };

@@ -30,6 +30,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "doca-avisos"
+version = "0.1.0"
+dependencies = [
+ "doca-tipos",
+ "windows",
+ "windows-core",
+]
+
+[[package]]
+name = "doca-bandeja"
+version = "0.1.0"
+dependencies = [
+ "doca-tipos",
+ "windows",
+ "windows-core",
+]
+
+[[package]]
 name = "doca-barra"
 version = "0.1.0"
 dependencies = [
@@ -37,6 +55,37 @@ dependencies = [
  "serde_json",
  "windows",
  "windows-core",
+]
+
+[[package]]
+name = "doca-busca"
+version = "0.1.0"
+dependencies = [
+ "doca-tipos",
+ "windows",
+ "windows-core",
+]
+
+[[package]]
+name = "doca-controles"
+version = "0.1.0"
+dependencies = [
+ "doca-tipos",
+ "windows",
+ "windows-core",
+]
+
+[[package]]
+name = "doca-copiados"
+version = "0.1.0"
+dependencies = [
+ "doca-tipos",
+ "smooth-compose",
+ "smooth-motion",
+ "smooth-shapes",
+ "windows",
+ "windows-core",
+ "windows-numerics",
 ]
 
 [[package]]
@@ -75,10 +124,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "doca-painel"
+version = "0.1.0"
+dependencies = [
+ "doca-tipos",
+ "smooth-compose",
+ "smooth-motion",
+ "smooth-shapes",
+ "windows",
+ "windows-core",
+ "windows-numerics",
+]
+
+[[package]]
 name = "doca-status"
 version = "0.1.0"
 dependencies = [
  "doca-tipos",
+ "windows",
+ "windows-core",
+]
+
+[[package]]
+name = "doca-teclas"
+version = "0.1.0"
+dependencies = [
  "windows",
  "windows-core",
 ]
