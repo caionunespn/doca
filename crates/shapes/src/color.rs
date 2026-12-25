@@ -75,11 +75,22 @@ impl Color {
 /// The hue covering the most of an image, weighted towards colours that read as colours.
 /// `None` for a grey image.
 pub fn accent(rgba: &[u8]) -> Option<Color> {
+    accent_colors(rgba.as_chunks::<4>().0.iter().filter(|p| p[3] > 128).map(|p| Color { r: p[0] as f32 / 255.0, g: p[1] as f32 / 255.0, b: p[2] as f32 / 255.0, a: 1.0 }))
+}
+
+/// Same as `accent`, for premultiplied BGRA pixels.
+pub fn accent_bgra(bgra: &[u8]) -> Option<Color> {
+    accent_colors(bgra.as_chunks::<4>().0.iter().filter(|p| p[3] > 128).map(|p| {
+        let a = p[3] as f32;
+        Color { r: (p[2] as f32 / a).min(1.0), g: (p[1] as f32 / a).min(1.0), b: (p[0] as f32 / a).min(1.0), a: 1.0 }
+    }))
+}
+
+fn accent_colors(pixels: impl Iterator<Item = Color>) -> Option<Color> {
     let mut w = [0f32; 36];
     let mut sum = [(0f32, 0f32, 0f32); 36];
     let mut n = 0f32;
-    for p in rgba.as_chunks::<4>().0.iter().filter(|p| p[3] > 128) {
-        let c = Color { r: p[0] as f32 / 255.0, g: p[1] as f32 / 255.0, b: p[2] as f32 / 255.0, a: 1.0 };
+    for c in pixels {
         let (h, s, l) = c.hsl();
         n += 1.0;
         let k = s * (1.0 - (2.0 * l - 1.0).abs()).powf(0.7);
@@ -222,6 +233,11 @@ mod tests {
         assert!(!(20.0..=330.0).contains(&h), "{h}");
         assert_eq!(accent(&img(0x404040, 100)), None);
         assert_eq!(accent(&[]), None);
+        // Premultiplied BGRA: pure red at ~78% alpha must still read as red, not blue.
+        let red_bgra = [0, 0, 180, 200].repeat(100);
+        let (h, ..) = accent_bgra(&red_bgra).unwrap().hsl();
+        assert!(h < 15.0 || h > 345.0, "{h}");
+        assert_eq!(accent_bgra(&[80, 80, 80, 255].repeat(100)), None);
     }
     #[test]
     fn text_is_readable_on_every_accent() {

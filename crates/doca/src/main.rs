@@ -379,6 +379,13 @@ impl Doca {
                 self.gravar();
             }
             AcaoLaunchpad::Buscar(texto) => self.buscar(texto),
+            AcaoLaunchpad::AbrirAchado(a) if a.tipo == TipoAchado::Timer => {
+                if a.id == "timer:pomodoro" {
+                    self.pedir_timer(PedidoTimer::Pomodoro);
+                } else if let Some(s) = a.id.strip_prefix("timer:").and_then(|s| s.parse().ok()) {
+                    self.pedir_timer(PedidoTimer::Comecar(s));
+                }
+            }
             AcaoLaunchpad::AbrirAchado(a) => em_outra_thread(move || doca_busca::abrir(&a)),
             AcaoLaunchpad::Fechou => _ = self.busca.fetch_add(1, Ordering::Relaxed),
         }
@@ -472,7 +479,7 @@ impl Doca {
     fn pedir_timer(&mut self, p: PedidoTimer) {
         let agora = Instant::now();
         match p {
-            PedidoTimer::Comecar(m) => self.timer = Some(timer::Contagem::nova(m, agora)),
+            PedidoTimer::Comecar(s) => self.timer = Some(timer::Contagem::nova(s, agora)),
             PedidoTimer::Pomodoro => self.timer = Some(timer::Contagem::pomodoro(agora)),
             PedidoTimer::PausarContinuar => _ = self.timer.as_mut().map(|t| t.pausar_continuar(agora)),
             PedidoTimer::Parar => self.timer = None,
@@ -663,7 +670,7 @@ impl Doca {
 /// Quem arrasta um controle manda valores mais rápido do que o Windows os aplica: só o mais novo interessa.
 fn so_os_ultimos(cs: Vec<Controle>) -> Vec<Controle> {
     let mesmo = |a: &Controle, b: &Controle| match (a, b) {
-        (Controle::Volume(_), Controle::Volume(_)) | (Controle::Brilho(_), Controle::Brilho(_)) | (Controle::IrPara(_), Controle::IrPara(_)) => true,
+        (Controle::Volume(_), Controle::Volume(_)) | (Controle::Microfone(_), Controle::Microfone(_)) | (Controle::Brilho(_), Controle::Brilho(_)) | (Controle::IrPara(_), Controle::IrPara(_)) => true,
         (Controle::VolumePrograma(x, _), Controle::VolumePrograma(y, _)) => x == y,
         _ => false,
     };
@@ -918,7 +925,7 @@ mod testes {
     fn arrastar_so_aplica_o_ultimo_e_guarda_a_ordem() {
         use Controle::*;
         let p = |i: &str, v| VolumePrograma(i.into(), v);
-        let r = so_os_ultimos(vec![Volume(0.1), Volume(0.2), AlternarMudo, AlternarMudo, Volume(0.3), p("a", 0.1), p("b", 0.1), p("b", 0.2)]);
-        assert_eq!(r, [Volume(0.2), AlternarMudo, AlternarMudo, Volume(0.3), p("a", 0.1), p("b", 0.2)]);
+        let r = so_os_ultimos(vec![Volume(0.1), Volume(0.2), AlternarMudo, AlternarMudo, Volume(0.3), Microfone(0.4), Microfone(0.9), p("a", 0.1), p("b", 0.1), p("b", 0.2)]);
+        assert_eq!(r, [Volume(0.2), AlternarMudo, AlternarMudo, Volume(0.3), Microfone(0.9), p("a", 0.1), p("b", 0.2)]);
     }
 }

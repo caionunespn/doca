@@ -14,6 +14,18 @@ pub enum Linha<T> {
     Traco,
 }
 
+impl<T> Linha<T> {
+    pub fn map<U>(self, f: &impl Fn(T) -> U) -> Linha<U> {
+        match self {
+            Linha::Opcao(s, v) => Linha::Opcao(s, f(v)),
+            Linha::Marca(s, m, v) => Linha::Marca(s, m, f(v)),
+            Linha::Titulo(s) => Linha::Titulo(s),
+            Linha::Sub(s, v) => Linha::Sub(s, v.into_iter().map(|l| l.map(f)).collect()),
+            Linha::Traco => Linha::Traco,
+        }
+    }
+}
+
 /// Sem isto o menu sai branco ao lado de uma dock escura. Não documentado: se sumir, só volta a ser branco.
 fn tema(escuro: bool) {
     unsafe {

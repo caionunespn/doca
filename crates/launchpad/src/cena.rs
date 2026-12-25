@@ -620,18 +620,20 @@ pub fn texto(size: f32, weight: u16, align: Align, color: Color) -> TextStyle {
 impl Cartao {
     fn pintar(&mut self, k: f32, r: Rect, a: &Achado) -> Result<()> {
         let branco = |alfa| Color::WHITE.alpha(alfa);
-        let conta = a.tipo == TipoAchado::Conta;
-        let lado = if conta { 48.0 } else { ICONE_ACHADO };
-        let margem = if conta { 24.0 } else { 14.0 };
-        let x = margem + lado + if conta { 20.0 } else { 12.0 };
+        let grande = matches!(a.tipo, TipoAchado::Conta | TipoAchado::Timer);
+        let lado = if grande { 48.0 } else { ICONE_ACHADO };
+        let margem = if grande { 24.0 } else { 14.0 };
+        let x = margem + lado + if grande { 20.0 } else { 12.0 };
         self.vidro.paint(r.w, r.h, k, |p| {
             p.fill(p.area(), CANTO, branco(0.08));
             p.stroke(p.area(), CANTO, 1.0, branco(0.16));
             let w = r.w - x - 14.0;
-            if conta {
-                p.text(&format!("{} =", a.detalhe), rect(x, 14.0, w, 20.0), texto(14.0, 400, Align::Left, branco(0.78)));
+            if grande {
+                let cima = if a.tipo == TipoAchado::Conta { format!("{} =", a.detalhe) } else { a.detalhe.clone() };
+                let dica = if a.tipo == TipoAchado::Conta { "Copiar o resultado" } else { "Iniciar timer" };
+                p.text(&cima, rect(x, 14.0, w, 20.0), texto(14.0, 400, Align::Left, branco(0.78)));
                 p.text(&a.titulo, rect(x, 34.0, w - 120.0, 46.0), texto(34.0, 600, Align::Left, Color::WHITE));
-                p.text("Copiar o resultado", rect(r.w - 164.0, 0.0, 140.0, r.h), texto(12.0, 400, Align::Right, branco(0.60)));
+                p.text(dica, rect(r.w - 164.0, 0.0, 140.0, r.h), texto(12.0, 400, Align::Right, branco(0.60)));
             } else {
                 p.text(&a.titulo, rect(x, 10.0, w, 20.0), texto(14.0, 600, Align::Left, Color::WHITE));
                 p.text(&detalhe(a), rect(x, 30.0, w, 18.0), texto(12.0, 400, Align::Left, branco(0.78)));
@@ -642,6 +644,7 @@ impl Cartao {
             (None, t) => {
                 let (glifo, de, ate) = match t {
                     TipoAchado::Conta => ('\u{e8ef}', rgb(0xffb340), rgb(0xf07f13)),
+                    TipoAchado::Timer => ('\u{e916}', rgb(0x38bdf8), rgb(0x0284c7)),
                     TipoAchado::Configuracao => ('\u{e713}', rgb(0x9aa3b2), rgb(0x5d6677)),
                     TipoAchado::Arquivo => ('\u{e8a5}', rgb(0x6fb1ff), rgb(0x2f6fe0)),
                 };

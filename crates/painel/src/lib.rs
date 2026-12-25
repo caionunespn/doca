@@ -81,11 +81,14 @@ struct Estado {
     /// Um pulo pedido há pouco: até lá, a posição velha não vale.
     pulou: Option<Instant>,
     saidas: bool,
+    entradas: bool,
     /// Meses a partir do atual.
     mes: i32,
     inicio: u32,
     plano: Plano,
     rol: plano::Rolagem,
+    /// Último aviso de touchpad ou roda fina, que já vem suavizado pelo Windows.
+    fino: Option<Instant>,
     maos: Maos,
     ponteiro: Option<(f32, f32)>,
     apertado: Option<(Id, u32)>,
@@ -107,7 +110,7 @@ impl Estado {
     }
     fn planejar(&self) -> Plano {
         let hoje = calendario::hoje();
-        let modo = Modo { saidas: self.saidas, mes: hoje.0.andar(self.mes), hoje, inicio: self.inicio, posicao: self.posicao(Instant::now()) };
+        let modo = Modo { saidas: self.saidas, entradas: self.entradas, mes: hoje.0.andar(self.mes), hoje, inicio: self.inicio, posicao: self.posicao(Instant::now()) };
         match self.aba {
             Aba::Controles => plano::controles(&self.dados, &modo, &|c| self.maos.valor(c), self.cena.maximo()),
             Aba::Avisos => plano::avisos(&self.dados, &modo, &self.cena.gfx.shared, self.cena.maximo()),
@@ -138,7 +141,7 @@ impl Estado {
         });
         self.cena.dica(dica)
     }
-    fn rola(&mut self, z: Zona, por: f32) -> Result<()> {
+    fn rola(&mut self, z: Zona, por: f32, anima: bool) -> Result<()> {
         let (c, l) = (self.plano.corpo, self.plano.lista);
         // No fim da lista, a roda passa a mexer no miolo.
         let antes = self.rol;
@@ -148,10 +151,15 @@ impl Estado {
         if self.rol == antes {
             self.rol.0 = (self.rol.0 + por).clamp(0.0, c.sobra());
         }
-        self.mostra_rolagem()
+        if self.rol == antes {
+            return Ok(());
+        }
+        // Enquanto a lista anda sob o ponteiro parado, o realce não deve correr de cartão em cartão.
+        self.ponteiro = None;
+        self.mostra_rolagem(anima)
     }
-    fn mostra_rolagem(&mut self) -> Result<()> {
-        self.cena.rolar(&self.plano, self.rol, self.cena.mov.follow())?;
+    fn mostra_rolagem(&mut self, anima: bool) -> Result<()> {
+        self.cena.rolar(&self.plano, self.rol, if anima { cena::mola_rolagem(&self.cena.mov) } else { None })?;
         self.cena.pecas(&self.plano, self.rol, None, false)?;
         self.aponta()
     }
@@ -169,7 +177,7 @@ impl Estado {
         }
         self.ponteiro = None;
         self.foco = Some(id);
-        self.mostra_rolagem()
+        self.mostra_rolagem(true)
     }
     /// O valor que está à mostra.
     fn valor(&self, c: &Ctl) -> Option<f32> {
@@ -182,6 +190,7 @@ impl Estado {
     fn pedido(&mut self, c: Ctl, v: f32) -> AcaoPainel {
         AcaoPainel::Controle(match c {
             Ctl::Volume => Controle::Volume(v),
+            Ctl::Microfone => Controle::Microfone(v),
             Ctl::Brilho => Controle::Brilho(v),
             Ctl::Programa(id) => Controle::VolumePrograma(id, v),
             Ctl::Tempo => {
@@ -236,10 +245,12 @@ impl Painel {
                     musica: (0.0, Instant::now()),
                     pulou: None,
                     saidas: false,
+                    entradas: false,
                     mes: 0,
                     inicio: 0,
                     plano: Plano::default(),
                     rol: (0.0, 0.0),
+                    fino: None,
                     maos: Maos::default(),
                     ponteiro: None,
                     apertado: None,
@@ -292,6 +303,9 @@ impl Painel {
             if let Some(v) = c.volume {
                 e.maos.chegou(&Ctl::Volume, v.nivel);
             }
+            if let Some(m) = c.microfone {
+                e.maos.chegou(&Ctl::Microfone, m.nivel);
+            }
             if let Some(b) = c.brilho {
                 e.maos.chegou(&Ctl::Brilho, b);
             }
@@ -335,7 +349,7 @@ impl Painel {
             let e = &mut *d.est.borrow_mut();
             e.canto = (direita, fundo);
             if !ja {
-                (e.saidas, e.mes, e.rol, e.foco, e.ponteiro) = (false, 0, (0.0, 0.0), None, None);
+                (e.saidas, e.entradas, e.mes, e.rol, e.foco, e.ponteiro) = (false, false, 0, (0.0, 0.0), None, None);
                 e.inicio = calendario::inicio();
             }
             if e.aba != aba {
@@ -510,7 +524,7 @@ impl Interno {
         self.larga();
         {
             let e = &mut *self.est.borrow_mut();
-            (e.aba, e.rol, e.saidas, e.mes) = (aba, (0.0, 0.0), false, 0);
+            (e.aba, e.rol, e.saidas, e.entradas, e.mes) = (aba, (0.0, 0.0), false, false, 0);
             // As abas existem nas duas folhas; o resto, não.
             e.foco = e.foco.take().filter(|f| matches!(f, Id::Aba(_)));
         }
@@ -604,7 +618,7 @@ impl Interno {
     fn arrasta(&self, c: &Ctl, x: f32) {
         let v = {
             let e = self.est.borrow();
-            let fino = !matches!(c, Ctl::Volume | Ctl::Brilho);
+            let fino = !matches!(c, Ctl::Volume | Ctl::Microfone | Ctl::Brilho);
             e.plano.peca(&Id::Ctl(c.clone())).map(|p| plano::valor_em(p.area, fino, x))
         };
         if let Some(v) = v {
@@ -712,6 +726,7 @@ impl Interno {
             Id::Tocar => controle(Controle::TocarPausar),
             Id::Proxima => controle(Controle::Proxima),
             Id::Mudo => controle(Controle::AlternarMudo),
+            Id::MudoMicrofone => controle(Controle::AlternarMudoMicrofone),
             Id::MudoPrograma(p) => controle(Controle::MudoPrograma(p)),
             Id::SaidaAtual => {
                 let e = &mut *self.est.borrow_mut();
@@ -724,6 +739,18 @@ impl Interno {
                     e.foco = e.foco.take().map(|_| Id::SaidaAtual);
                 }
                 controle(Controle::UsarSaida(s));
+            }
+            Id::EntradaAtual => {
+                let e = &mut *self.est.borrow_mut();
+                e.entradas = !e.entradas;
+            }
+            Id::Entrada(s) => {
+                {
+                    let e = &mut *self.est.borrow_mut();
+                    e.entradas = false;
+                    e.foco = e.foco.take().map(|_| Id::EntradaAtual);
+                }
+                controle(Controle::UsarEntrada(s));
             }
             Id::Mes | Id::MesAntes | Id::MesDepois => {
                 let e = &mut *self.est.borrow_mut();
@@ -792,10 +819,16 @@ impl Interno {
                 }
             }
             VK_PRIOR | VK_NEXT => {
-                let e = &mut *self.est.borrow_mut();
-                let z = if e.plano.lista.sobra() > 0.0 { Zona::Lista } else { Zona::Corpo };
-                let por = if z == Zona::Lista { e.plano.lista.h } else { e.plano.corpo.h } * 0.85;
-                let _ = e.rola(z, if vk == VK_PRIOR { -por } else { por });
+                let falta = {
+                    let e = &mut *self.est.borrow_mut();
+                    let z = if e.plano.lista.sobra() > 0.0 { Zona::Lista } else { Zona::Corpo };
+                    let por = if z == Zona::Lista { e.plano.lista.h } else { e.plano.corpo.h } * 0.85;
+                    let _ = e.rola(z, if vk == VK_PRIOR { -por } else { por }, true);
+                    e.cena.tem_restos()
+                };
+                if falta {
+                    self.relogio(FAXINA, Some(300));
+                }
             }
             VK_RETURN | VK_SPACE | VK_APPS => {
                 let Some(f) = foco else { return true };
@@ -823,27 +856,38 @@ impl Interno {
         true
     }
 
-    fn roda(&self, tela: (i32, i32), n: f32) {
+    fn roda(&self, tela: (i32, i32), delta: i32) {
+        let n = delta as f32 / WHEEL_DELTA as f32;
         let mut p = POINT { x: tela.0, y: tela.1 };
         unsafe {
             let _ = ScreenToClient(self.entrada, &mut p);
         }
         let (x, y) = self.logico((p.x, p.y));
-        let ctl = {
+        let (ctl, falta) = {
             let e = &mut *self.est.borrow_mut();
             if e.apertado.is_some() {
                 return;
             }
             match e.plano.em(x, y, e.rol).map(|p| &p.id) {
-                Some(Id::Ctl(c)) => c.clone(),
+                Some(Id::Ctl(c)) => (Some(c.clone()), false),
                 _ => {
+                    let agora = Instant::now();
+                    if delta % WHEEL_DELTA as i32 != 0 {
+                        e.fino = Some(agora);
+                    }
+                    let fino = e.fino.is_some_and(|t| agora.saturating_duration_since(t) < Duration::from_millis(150));
                     let z = e.plano.zona_em(y, e.rol);
-                    let _ = e.rola(z, -n * ROLA);
-                    return;
+                    let _ = e.rola(z, -n * ROLA, !fino);
+                    (None, e.cena.tem_restos())
                 }
             }
         };
-        self.passo(&ctl, n);
+        if falta {
+            self.relogio(FAXINA, Some(300));
+        }
+        if let Some(ctl) = ctl {
+            self.passo(&ctl, n);
+        }
     }
 
     fn tempo(&self, id: usize) {
@@ -916,7 +960,7 @@ impl Interno {
                     self.larga();
                 }
             }
-            WM_MOUSEWHEEL => self.roda(ponto, (wp.0 >> 16) as i16 as f32 / WHEEL_DELTA as f32),
+            WM_MOUSEWHEEL => self.roda(ponto, (wp.0 >> 16) as i16 as i32),
             _ => return None,
         }
         Some(LRESULT(0))

@@ -5,6 +5,7 @@ use crate::Aba;
 use doca_tipos::{Aviso, Controles, IconeBandeja, Imagem};
 use smooth_compose::painter::Shared;
 use smooth_compose::Align;
+use smooth_shapes::color::{accent_bgra, Color};
 use smooth_shapes::{rect, Rect};
 use std::sync::Arc;
 
@@ -19,8 +20,8 @@ const RODAPE: f32 = 54.0;
 const PROGRAMA: f32 = 46.0;
 /// Meia linha a mais mostra que há o que rolar.
 const PROGRAMAS: f32 = 5.0;
-const CELULA: f32 = 40.0;
-const POR_LINHA: usize = 8;
+const CELULA: f32 = 30.0;
+const POR_LINHA: usize = 10;
 pub const TEXTO_AVISO: f32 = 12.5;
 
 pub const ATALHOS: [(char, &str, &str); 4] = [
@@ -33,6 +34,7 @@ pub const ATALHOS: [(char, &str, &str); 4] = [
 #[derive(Clone, Debug, PartialEq)]
 pub enum Ctl {
     Volume,
+    Microfone,
     Brilho,
     Tempo,
     Programa(String),
@@ -54,6 +56,9 @@ pub enum Id {
     Mudo,
     SaidaAtual,
     Saida(String),
+    MudoMicrofone,
+    EntradaAtual,
+    Entrada(String),
     Sol,
     Programa(String),
     MudoPrograma(String),
@@ -98,13 +103,14 @@ pub enum Desenho {
     /// Só recebe o ponteiro; quem pinta é a cena.
     Nada,
     Cartao,
+    CartaoCor(Color),
     Secao(String),
     Texto(String, Align, Tom),
     Glifo(char, f32, Tom),
     Musica { titulo: String, artista: String, capa: Foto },
-    Deslizante { valor: f32, apagado: bool, fino: bool },
+    Deslizante { valor: f32, apagado: bool, fino: bool, cor: Option<Color> },
     /// `None` é a linha que abre a lista.
-    Saida { nome: String, ativa: Option<bool>, aberta: bool },
+    Saida { nome: String, ativa: Option<bool>, aberta: bool, entrada: bool },
     Programa { nome: String, icone: Foto },
     Icone { nome: String, icone: Foto },
     Atalho(usize),
@@ -269,6 +275,7 @@ pub struct Dados {
 /// O que não vem de fora: o que a pessoa abriu e o relógio.
 pub struct Modo {
     pub saidas: bool,
+    pub entradas: bool,
     pub mes: Mes,
     pub hoje: (Mes, u32),
     pub inicio: u32,
@@ -289,8 +296,11 @@ impl Obra {
         self.pecas.push(Peca { id, zona: self.zona, area, desenho, alvo: Some(raio) });
     }
     fn cartao(&mut self, n: u8, h: f32) -> f32 {
+        self.cartao_cor(n, h, None)
+    }
+    fn cartao_cor(&mut self, n: u8, h: f32, cor: Option<Color>) -> f32 {
         let y = self.y;
-        self.poe(Id::Cartao(n), rect(M, y, W, h), Desenho::Cartao);
+        self.poe(Id::Cartao(n), rect(M, y, W, h), cor.map_or(Desenho::Cartao, Desenho::CartaoCor));
         self.y += h + VAO;
         y
     }
@@ -348,6 +358,9 @@ pub fn controles(d: &Dados, m: &Modo, mao: &dyn Fn(&Ctl) -> Option<f32>, maximo:
         if c.volume.is_some() || !c.saidas.is_empty() {
             volume(&mut o, c, m, mao);
         }
+        if c.microfone.is_some() || !c.entradas.is_empty() {
+            microfone(&mut o, c, m, mao);
+        }
         if let Some(b) = c.brilho {
             let v = mao(&Ctl::Brilho).unwrap_or(b);
             let y = o.cartao(3, 48.0);
@@ -373,9 +386,9 @@ pub fn controles(d: &Dados, m: &Modo, mao: &dyn Fn(&Ctl) -> Option<f32>, maximo:
             let y = o.cartao(5, linhas as f32 * CELULA + 8.0) + 4.0;
             let w = (W - 8.0) / POR_LINHA as f32;
             for (i, b) in d.bandeja.iter().enumerate() {
-                let a = rect(M + 4.0 + (i % POR_LINHA) as f32 * w, y + (i / POR_LINHA) as f32 * CELULA, w, CELULA).center(36.0, 36.0);
+                let a = rect(M + 4.0 + (i % POR_LINHA) as f32 * w, y + (i / POR_LINHA) as f32 * CELULA, w, CELULA).center(28.0, 28.0);
                 // O primeiro nome da dica serve de letra quando não há ícone.
-                o.alvo(Id::Icone(b.id.clone()), a, 10.0, Desenho::Icone { nome: b.dica.clone(), icone: Foto(b.icone.clone()) });
+                o.alvo(Id::Icone(b.id.clone()), a, 8.0, Desenho::Icone { nome: b.dica.clone(), icone: Foto(b.icone.clone()) });
             }
         }
         (o, lista)
@@ -391,12 +404,13 @@ pub fn controles(d: &Dados, m: &Modo, mao: &dyn Fn(&Ctl) -> Option<f32>, maximo:
 
 fn deslizante(o: &mut Obra, c: Ctl, y: f32, v: f32, apagado: bool) {
     o.cento(c.clone(), v, M + W - 14.0, y, 48.0);
-    o.alvo(Id::Ctl(c), rect(M + 46.0, y + 12.0, W - 46.0 - 58.0, 24.0), 12.0, Desenho::Deslizante { valor: v, apagado, fino: false });
+    o.alvo(Id::Ctl(c), rect(M + 46.0, y + 12.0, W - 46.0 - 58.0, 24.0), 12.0, Desenho::Deslizante { valor: v, apagado, fino: false, cor: None });
 }
 
 fn musica(o: &mut Obra, mu: &doca_tipos::Musica, m: &Modo, mao: &dyn Fn(&Ctl) -> Option<f32>) {
     let tem_tempo = mu.duracao > 0.0;
-    let y = o.cartao(1, if tem_tempo { 124.0 } else { 96.0 });
+    let cor = mu.capa.as_deref().and_then(|i| accent_bgra(&i.bgra));
+    let y = o.cartao_cor(1, if tem_tempo { 124.0 } else { 96.0 }, cor);
     o.poe(Id::Musica, rect(M + 12.0, y + 12.0, W - 24.0, 72.0), Desenho::Musica { titulo: mu.titulo.clone(), artista: mu.artista.clone(), capa: Foto(mu.capa.clone()) });
     // O desenho do botão, e não a borda dele, alinha com o título.
     let mut x = M + 84.0;
@@ -416,30 +430,54 @@ fn musica(o: &mut Obra, mu: &doca_tipos::Musica, m: &Modo, mao: &dyn Fn(&Ctl) ->
         let (y, w) = (y + 92.0, if mu.duracao >= 3600.0 { 50.0 } else { 38.0 });
         o.poe(Id::Valor(Ctl::Tempo), rect(M + 12.0, y, w, 20.0), Desenho::Texto(relogio(v * mu.duracao), Align::Left, Tom::Suave));
         o.poe(Id::Duracao, rect(M + W - 12.0 - w, y, w, 20.0), Desenho::Texto(relogio(mu.duracao), Align::Right, Tom::Suave));
-        o.alvo(Id::Ctl(Ctl::Tempo), rect(M + 12.0 + w, y, W - 24.0 - 2.0 * w, 20.0), 10.0, Desenho::Deslizante { valor: v, apagado: false, fino: true });
+        o.alvo(Id::Ctl(Ctl::Tempo), rect(M + 12.0 + w, y, W - 24.0 - 2.0 * w, 20.0), 10.0, Desenho::Deslizante { valor: v, apagado: false, fino: true, cor });
     }
 }
 
 fn volume(o: &mut Obra, c: &Controles, m: &Modo, mao: &dyn Fn(&Ctl) -> Option<f32>) {
+    dispositivo(o, 2, c.volume, &c.saidas, m.saidas, false, Ctl::Volume, Id::Mudo, Id::SaidaAtual, Id::Saida, "Escolher a saída de som", som, mao);
+}
+
+fn microfone(o: &mut Obra, c: &Controles, m: &Modo, mao: &dyn Fn(&Ctl) -> Option<f32>) {
+    let glifo = |_: f32, mudo: bool| if mudo { '\u{EC54}' } else { '\u{E720}' };
+    dispositivo(o, 6, c.microfone, &c.entradas, m.entradas, true, Ctl::Microfone, Id::MudoMicrofone, Id::EntradaAtual, Id::Entrada, "Escolher o microfone", glifo, mao);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn dispositivo(
+    o: &mut Obra,
+    cartao: u8,
+    vol: Option<doca_tipos::Volume>,
+    lista: &[doca_tipos::Saida],
+    aberta: bool,
+    entrada: bool,
+    ctl: Ctl,
+    mudo: Id,
+    atual_id: Id,
+    item_id: fn(String) -> Id,
+    vazio: &str,
+    glifo: fn(f32, bool) -> char,
+    mao: &dyn Fn(&Ctl) -> Option<f32>,
+) {
     const LINHA: f32 = 34.0;
-    let abertas = if m.saidas { c.saidas.len() as f32 } else { 0.0 };
-    let (som_h, saida_h) = (if c.volume.is_some() { 48.0 } else { 6.0 }, if c.saidas.is_empty() { 0.0 } else { LINHA * (1.0 + abertas) + 6.0 });
-    let y = o.cartao(2, som_h + saida_h);
-    if let Some(v) = c.volume {
-        let nivel = mao(&Ctl::Volume).unwrap_or(v.nivel);
-        o.alvo(Id::Mudo, rect(M + 7.0, y + 7.0, 34.0, 34.0), 10.0, Desenho::Glifo(som(nivel, v.mudo), 17.0, Tom::Texto));
-        deslizante(o, Ctl::Volume, y, nivel, v.mudo);
+    let abertas = if aberta { lista.len() as f32 } else { 0.0 };
+    let (som_h, lista_h) = (if vol.is_some() { 48.0 } else { 6.0 }, if lista.is_empty() { 0.0 } else { LINHA * (1.0 + abertas) + 6.0 });
+    let y = o.cartao(cartao, som_h + lista_h);
+    if let Some(v) = vol {
+        let nivel = mao(&ctl).unwrap_or(v.nivel);
+        o.alvo(mudo, rect(M + 7.0, y + 7.0, 34.0, 34.0), 10.0, Desenho::Glifo(glifo(nivel, v.mudo), 17.0, Tom::Texto));
+        deslizante(o, ctl, y, nivel, v.mudo);
     }
-    if c.saidas.is_empty() {
+    if lista.is_empty() {
         return;
     }
     let mut linha = rect(M + 6.0, y + som_h, W - 12.0, LINHA);
-    let atual = c.saidas.iter().find(|s| s.ativa).map_or("Escolher a saída de som", |s| &s.nome);
-    o.alvo(Id::SaidaAtual, linha, 10.0, Desenho::Saida { nome: atual.into(), ativa: None, aberta: m.saidas });
-    if m.saidas {
-        for s in &c.saidas {
+    let atual = lista.iter().find(|s| s.ativa).map_or(vazio, |s| &s.nome);
+    o.alvo(atual_id, linha, 10.0, Desenho::Saida { nome: atual.into(), ativa: None, aberta, entrada });
+    if aberta {
+        for s in lista {
             linha.y += LINHA;
-            o.alvo(Id::Saida(s.id.clone()), linha, 10.0, Desenho::Saida { nome: s.nome.clone(), ativa: Some(s.ativa), aberta: false });
+            o.alvo(item_id(s.id.clone()), linha, 10.0, Desenho::Saida { nome: s.nome.clone(), ativa: Some(s.ativa), aberta: false, entrada });
         }
     }
 }
@@ -450,7 +488,7 @@ fn programa(o: &mut Obra, p: &doca_tipos::SomPrograma, mao: &dyn Fn(&Ctl) -> Opt
     let direita = M + W - 52.0;
     o.poe(Id::Programa(p.id.clone()), rect(M + 12.0, y + 3.0, direita - 40.0 - M - 12.0, 40.0), Desenho::Programa { nome: p.nome.clone(), icone: Foto(p.icone.clone()) });
     o.cento(c.clone(), v, direita, y + 4.0, 18.0);
-    o.alvo(Id::Ctl(c), rect(M + 47.0, y + 22.0, direita + 5.0 - M - 47.0, 18.0), 9.0, Desenho::Deslizante { valor: v, apagado: p.mudo, fino: true });
+    o.alvo(Id::Ctl(c), rect(M + 47.0, y + 22.0, direita + 5.0 - M - 47.0, 18.0), 9.0, Desenho::Deslizante { valor: v, apagado: p.mudo, fino: true, cor: None });
     o.alvo(Id::MudoPrograma(p.id.clone()), rect(M + W - 42.0, y + 8.0, 30.0, 30.0), 9.0, Desenho::Glifo(som(v, p.mudo), 15.0, if p.mudo { Tom::Fraco } else { Tom::Texto }));
     o.y += PROGRAMA;
 }
@@ -535,15 +573,24 @@ mod testes {
 
     fn modo() -> Modo {
         let mes = Mes { ano: 2026, mes: 12 };
-        Modo { saidas: false, mes, hoje: (mes, 25), inicio: 0, posicao: 30.0 }
+        Modo { saidas: false, entradas: false, mes, hoje: (mes, 25), inicio: 0, posicao: 30.0 }
     }
     fn dados(programas: usize) -> Dados {
         let programas = (0..programas).map(|i| SomPrograma { id: i.to_string(), nome: "P".into(), icone: None, nivel: 0.5, mudo: false }).collect();
         let musica = Musica { titulo: "T".into(), artista: "A".into(), capa: None, tocando: true, posicao: 30.0, duracao: 120.0, pode_voltar: false, pode_avancar: true };
         let saidas = ["a", "b", "c"].map(|s| Saida { id: s.into(), nome: s.into(), ativa: s == "a" }).into();
+        let entradas = ["m1", "m2"].map(|s| Saida { id: s.into(), nome: s.into(), ativa: s == "m1" }).into();
         Dados {
-            controles: Controles { saidas, programas, volume: Some(Volume { nivel: 0.4, mudo: false }), brilho: Some(0.7), musica: Some(musica) },
-            bandeja: (0..10).map(|i| IconeBandeja { id: i.to_string(), dica: "D".into(), icone: None }).collect(),
+            controles: Controles {
+                saidas,
+                entradas,
+                programas,
+                volume: Some(Volume { nivel: 0.4, mudo: false }),
+                microfone: Some(Volume { nivel: 0.8, mudo: false }),
+                brilho: Some(0.7),
+                musica: Some(musica),
+            },
+            bandeja: (0..POR_LINHA + 2).map(|i| IconeBandeja { id: i.to_string(), dica: "D".into(), icone: None }).collect(),
             avisos: Some(vec![]),
         }
     }
@@ -600,7 +647,12 @@ mod testes {
         m.saidas = true;
         let p = controles(&d, &m, NADA, 2000.0);
         assert_eq!(p.altura - antes, 3.0 * 34.0);
-        assert_eq!(p.peca(&Id::Saida("b".into())).unwrap().desenho, Desenho::Saida { nome: "b".into(), ativa: Some(false), aberta: false });
+        assert_eq!(p.peca(&Id::Saida("b".into())).unwrap().desenho, Desenho::Saida { nome: "b".into(), ativa: Some(false), aberta: false, entrada: false });
+        m.entradas = true;
+        let q = controles(&d, &m, NADA, 2000.0);
+        assert_eq!(q.altura - p.altura, 2.0 * 34.0);
+        assert_eq!(q.peca(&Id::Entrada("m2".into())).unwrap().desenho, Desenho::Saida { nome: "m2".into(), ativa: Some(false), aberta: false, entrada: true });
+        assert!(q.peca(&Id::Ctl(Ctl::Microfone)).unwrap().area.y > q.peca(&Id::Ctl(Ctl::Volume)).unwrap().area.y);
     }
     #[test]
     fn controle_ida_e_volta() {
@@ -654,7 +706,7 @@ mod testes {
         assert_eq!(p.seguinte(Some(&vistos[0]), true).as_ref(), vistos.last());
         let icone = |i: u32| Id::Icone(i.to_string());
         assert_eq!(p.vizinho(&icone(0), 1.0, 0.0), Some(icone(1)));
-        assert_eq!(p.vizinho(&icone(0), 0.0, 1.0), Some(icone(8)));
+        assert_eq!(p.vizinho(&icone(0), 0.0, 1.0), Some(icone(POR_LINHA as u32)));
         assert_eq!(p.vizinho(&Id::Atalho(0), 0.0, 1.0), None);
     }
     #[test]
@@ -682,5 +734,12 @@ mod testes {
     #[test]
     fn relogio_da_musica() {
         assert_eq!([0.0, 61.9, 3725.0].map(relogio), ["0:00", "1:01", "1:02:05"]);
+    }
+    #[test]
+    fn capa_colorida_tinge_cartao_da_musica() {
+        let mut d = dados(1);
+        assert_eq!(controles(&d, &modo(), NADA, 2000.0).peca(&Id::Cartao(1)).unwrap().desenho, Desenho::Cartao);
+        d.controles.musica.as_mut().unwrap().capa = Some(Arc::new(Imagem { largura: 10, altura: 10, bgra: [40, 200, 30, 255].repeat(100) }));
+        assert!(matches!(controles(&d, &modo(), NADA, 2000.0).peca(&Id::Cartao(1)).unwrap().desenho, Desenho::CartaoCor(_)));
     }
 }

@@ -67,6 +67,10 @@ impl Previa {
     pub fn raiz(&self) -> &windows::UI::Composition::ContainerVisual {
         &self.vidro.raiz
     }
+    pub fn tingir(&mut self, c: &windows::UI::Composition::Compositor, p: Palette) -> Result<()> {
+        self.p = p;
+        self.vidro.tingir(c, &p)
+    }
 
     /// Mostra as janelas de `item` com a base do cartão em `base`. Devolve o lugar de cada miniatura, ou
     /// `None` se nada mudou.

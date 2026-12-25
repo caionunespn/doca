@@ -32,10 +32,9 @@ tamanho. No menu do botão direito do fundo, em **Opções**, dá para escolher
 - **Grupos:** botão direito numa pasta do launchpad, **Fixar na Doca**: um ícone que abre todos os programas dela.
 - **Prévias:** pare numa miniatura para ver a janela no tamanho dela. O botão direito na miniatura encaixa a janela
   na metade esquerda ou direita, a maximiza ou a leva ao outro monitor.
-- **Timer:** botão direito no relógio, de 5 minutos a 1 hora ou pomodoro (25 de foco e 5 de descanso). Clique nele
-  para pausar.
-- **Aparência:** no menu do fundo da dock, tema, transparência e cor do vidro, cantos e força da lupa.
-- **Música:** o que está tocando aparece ao lado do relógio, com pausar e próxima.
+- **Timer:** botão direito no relógio, de 5 minutos a 1 hora, **Outro tempo…** (ex.: `12`, `1h30`, `90s`), pomodoro (25 de foco e 5 de descanso) ou pela busca do launchpad (`timer 15`). Clique nele para pausar.
+- **Aparência:** no menu do fundo da dock, tema, transparência e cor do vidro (inclusive pela **Capa da música**), cantos e força da lupa.
+- **Música:** o que está tocando aparece ao lado do relógio, com capa, pausar e próxima; no painel de controles o cartão acompanha a cor da capa, e há também controle e troca de microfone ao lado do som.
 
 ## Voltar para a barra do Windows
 

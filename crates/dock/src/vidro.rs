@@ -16,6 +16,7 @@ pub struct Vidro {
     pub conteudo: ContainerVisual,
     /// Os números dela: x, y, w, h, r e c, que as fórmulas chamam de `g`.
     pub props: CompositionPropertySet,
+    tinta: SpriteVisual,
 }
 
 fn degrade(c: &Compositor, cores: [Color; 2]) -> Result<CompositionLinearGradientBrush> {
@@ -78,10 +79,14 @@ impl Vidro {
         };
         // O papel de parede não anda com a placa: ela é que passa por cima dele.
         let parado = matches!(estilo.backdrop, Backdrop::Wallpaper(_));
-        for (b, parado) in [(atras, parado), (degrade(c, [p.tint.0, p.tint.1])?.cast()?, false)] {
+        let mut tinta = None;
+        for (i, (b, parado)) in [(atras, parado), (degrade(c, [p.tint.0, p.tint.1])?.cast()?, false)].into_iter().enumerate() {
             let v = c.CreateSpriteVisual()?;
             v.SetBrush(&b)?;
             corpo.Children()?.InsertAtTop(&v)?;
+            if i == 1 {
+                tinta = Some(v.clone());
+            }
             if parado {
                 v.SetSize(Vector2 { X: area.0, Y: tela })?;
                 liga(&v.cast()?, h!("Offset"), format!("Vector3(-{dx}, -l.t, 0)"))?;
@@ -90,6 +95,7 @@ impl Vidro {
             liga(&v.cast()?, h!("Offset"), format!("Vector3({x}, g.y, 0)"))?;
             liga(&v.cast()?, h!("Size"), format!("Vector2({w}, g.h)"))?;
         }
+        let tinta = tinta.expect("camada de tinta criada");
 
         let borda = c.CreateShapeVisual()?;
         borda.SetSize(tudo)?;
@@ -105,6 +111,10 @@ impl Vidro {
         for v in [&sombra.cast::<Visual>()?, &corpo.cast()?, &borda.cast()?, &conteudo.cast()?] {
             filhos.InsertAtTop(v)?;
         }
-        Ok(Vidro { raiz, conteudo, props })
+        Ok(Vidro { raiz, conteudo, props, tinta })
+    }
+
+    pub fn tingir(&self, c: &Compositor, p: &Palette) -> Result<()> {
+        self.tinta.SetBrush(&degrade(c, [p.tint.0, p.tint.1])?)
     }
 }

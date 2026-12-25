@@ -11,7 +11,7 @@ use smooth_compose::parts::{glide, Frame};
 use smooth_compose::play::hop;
 use smooth_compose::{Align, Backdrop, Gfx, GlassStyle, Layer, TextStyle};
 use smooth_motion::{Motion, Spring};
-use smooth_shapes::color::{rgb, Color, Palette};
+use smooth_shapes::color::{accent_bgra, rgb, Color, Palette};
 use smooth_shapes::{rect, Rect};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -58,22 +58,26 @@ impl Ambiente {
         ((r * k).min(alta / 2.0) * self.escala).round()
     }
     /// As cores, com `mais` de corpo no vidro além do escolhido.
-    fn cores(&self, mais: f32) -> Palette {
+    pub(crate) fn cores(&self, mais: f32, capa: Option<Color>) -> Palette {
         let forca = match self.jeito.vidro {
             Jeito::Transparente => 0.3,
             Jeito::Normal => 0.44,
             Jeito::Fosco => 0.82,
         } + if self.escuro { 0.02 } else { -0.02 };
         let mut p = Palette::new(self.escuro, self.destaque, forca + mais);
-        let cor = rgb(match self.jeito.cor {
+        let cor = match self.jeito.cor {
             Cor::Nenhuma => return p,
-            Cor::Azul => 0x2f7bff,
-            Cor::Roxo => 0x8a4dff,
-            Cor::Rosa => 0xff4f9a,
-            Cor::Vermelho => 0xf0383f,
-            Cor::Laranja => 0xff8a1f,
-            Cor::Verde => 0x1fb866,
-        });
+            Cor::Capa => match capa {
+                Some(c) => c,
+                None => return p,
+            },
+            Cor::Azul => rgb(0x2f7bff),
+            Cor::Roxo => rgb(0x8a4dff),
+            Cor::Rosa => rgb(0xff4f9a),
+            Cor::Vermelho => rgb(0xf0383f),
+            Cor::Laranja => rgb(0xff8a1f),
+            Cor::Verde => rgb(0x1fb866),
+        };
         // Pouco no claro e só até o meio no escuro, para o texto continuar legível.
         let tinge = |c: Color| c.mix(cor.alpha(c.a), if self.escuro { 0.42 } else { 0.28 });
         p.tint = (tinge(p.tint.0), tinge(p.tint.1));
@@ -170,6 +174,8 @@ pub struct Cena {
     pub amb: Ambiente,
     pub mov: Motion,
     p: Palette,
+    /// Cor predominante da capa da música que está tocando.
+    cor_capa: Option<Color>,
     /// Desliza para fora da tela com tudo dentro.
     pub palco: ContainerVisual,
     /// O que as fórmulas chamam de `l`: a lente (x, k, r), a ilha (a, b), quanto ela está para o lado (dx),
@@ -244,7 +250,7 @@ impl Cena {
         let m = Medidas::novas(amb.largura, k, amb.lupa());
         let area = (m.largura, m.altura);
         let mov = Motion { reduced: amb.calmo, ..Default::default() };
-        let p = amb.cores(0.0);
+        let p = amb.cores(0.0, None);
 
         let lente = c.CreatePropertySet()?;
         for (n, v) in [(h!("x"), 0.0), (h!("k"), 0.0), (h!("r"), conta::ALCANCE * m.celula), (h!("a"), m.largura / 2.0), (h!("b"), m.largura / 2.0), (h!("i"), 0.0), (h!("j"), 0.0), (h!("z"), m.icone), (h!("dx"), 0.0), (h!("dp"), 0.0), (h!("dm"), 0.0), (h!("t"), 0.0), (h!("s"), 1.0)] {
@@ -270,7 +276,7 @@ impl Cena {
         let tela = amb.altura as f32;
         let ilha = Vidro::novo(gfx, area, tela, "l.dx", "l.i", "(l.j - l.i)", &lente, &estilos[0], &p)?;
         let direita = Vidro::novo(gfx, area, tela, "0", "g.x", "g.w", &lente, &estilos[0], &p)?;
-        let forte = amb.cores(0.2);
+        let forte = amb.cores(0.2, None);
         let folga = m.folga;
         let meio = format!("Clamp({} + l.dx * g.x - g.w / 2, {folga}, {} - {folga} - g.w)", conta::formula("g.c"), m.largura);
         let etiqueta = Vidro::novo(gfx, area, tela, "0", &meio, "g.w", &lente, &estilos[1], &forte)?;
@@ -338,6 +344,7 @@ impl Cena {
             amb,
             mov,
             p,
+            cor_capa: None,
             palco,
             lente,
             papel,
@@ -674,11 +681,28 @@ impl Cena {
         self.arruma(if anima { self.mov.panel() } else { None })
     }
 
+    pub(crate) fn cores_fortes(&self) -> Palette {
+        self.amb.cores(0.2, self.cor_capa)
+    }
+
     pub fn status(&mut self, s: Canto) -> Result<()> {
+        let cor_capa = s.musica.and_then(|m| m.capa.as_deref()).and_then(|i| accent_bgra(&i.bgra));
+        if self.cor_capa != cor_capa {
+            self.cor_capa = cor_capa;
+            if self.amb.jeito.cor == Cor::Capa {
+                self.p = self.amb.cores(0.0, cor_capa);
+                let forte = self.amb.cores(0.2, cor_capa);
+                let c = &self.gfx.compositor;
+                self.ilha.tingir(c, &self.p)?;
+                self.direita.tingir(c, &self.p)?;
+                self.etiqueta.tingir(c, &forte)?;
+                self.previa.tingir(c, forte)?;
+            }
+        }
         let k = self.amb.escala;
         let (partes, w) = pintura::partes(s, &self.gfx.shared);
         let (w, h) = ((w * k).ceil(), (pintura::ALTURA_STATUS * k).round());
-        self.camada_status.paint(w / k, h / k, k, |q| pintura::status(q, s, &partes, &self.p))?;
+        self.camada_status.paint(w / k, h / k, k, |q| pintura::status(q, s, &partes, &self.p, cor_capa))?;
         let r = rect(self.m.largura - self.m.folga - w, self.m.fundo - h, w, h);
         self.partes = partes.into_iter().map(|(p, a)| (p, a.scale(k))).collect();
         if r != self.ret_status {
@@ -890,11 +914,14 @@ mod testes {
     #[test]
     fn o_texto_se_le_em_qualquer_cor_de_vidro() {
         for escuro in [true, false] {
-            for cor in [Cor::Nenhuma, Cor::Azul, Cor::Roxo, Cor::Rosa, Cor::Vermelho, Cor::Laranja, Cor::Verde] {
+            for cor in [Cor::Nenhuma, Cor::Capa, Cor::Azul, Cor::Roxo, Cor::Rosa, Cor::Vermelho, Cor::Laranja, Cor::Verde] {
                 let jeito = Aparencia { cor, vidro: Jeito::Fosco, ..Default::default() };
-                let p = Ambiente { x: 0, fundo: 1080, largura: 1920, altura: 1080, escala: 1.0, escuro, transparente: false, destaque: Color::WHITE, calmo: false, sobe: 0, jeito }.cores(0.0);
-                for c in [p.tint.0, p.tint.1] {
-                    assert!(p.text.contrast(c.alpha(1.0)) > 4.5, "{escuro} {cor:?} {}", p.text.contrast(c.alpha(1.0)));
+                let amb = Ambiente { x: 0, fundo: 1080, largura: 1920, altura: 1080, escala: 1.0, escuro, transparente: false, destaque: Color::WHITE, calmo: false, sobe: 0, jeito };
+                for capa in [None, Some(Color::from_hsl(210.0, 0.8, 0.6)), Some(Color::from_hsl(45.0, 0.85, 0.65))] {
+                    let p = amb.cores(0.0, capa);
+                    for c in [p.tint.0, p.tint.1] {
+                        assert!(p.text.contrast(c.alpha(1.0)) > 4.5, "{escuro} {cor:?} {}", p.text.contrast(c.alpha(1.0)));
+                    }
                 }
             }
         }

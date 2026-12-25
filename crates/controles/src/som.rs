@@ -9,9 +9,9 @@ use std::time::Duration;
 use windows::Win32::Foundation::{CloseHandle, ERROR_SUCCESS, PROPERTYKEY, S_OK};
 use windows::Win32::Media::Audio::Endpoints::{IAudioEndpointVolume, IAudioEndpointVolumeCallback, IAudioEndpointVolumeCallback_Impl};
 use windows::Win32::Media::Audio::{
-    eCommunications, eConsole, eMultimedia, eRender, AudioSessionDisconnectReason, AudioSessionState, AudioSessionStateActive, AudioSessionStateExpired, EDataFlow, ERole, IAudioSessionControl,
-    IAudioSessionControl2, IAudioSessionEvents, IAudioSessionEvents_Impl, IAudioSessionManager2, IAudioSessionNotification, IAudioSessionNotification_Impl, IMMDevice, IMMDeviceEnumerator,
-    IMMNotificationClient, IMMNotificationClient_Impl, ISimpleAudioVolume, MMDeviceEnumerator, AUDIO_VOLUME_NOTIFICATION_DATA, DEVICE_STATE, DEVICE_STATE_ACTIVE,
+    eCapture, eCommunications, eConsole, eMultimedia, eRender, AudioSessionDisconnectReason, AudioSessionState, AudioSessionStateActive, AudioSessionStateExpired, EDataFlow, ERole,
+    IAudioSessionControl, IAudioSessionControl2, IAudioSessionEvents, IAudioSessionEvents_Impl, IAudioSessionManager2, IAudioSessionNotification, IAudioSessionNotification_Impl, IMMDevice,
+    IMMDeviceEnumerator, IMMNotificationClient, IMMNotificationClient_Impl, ISimpleAudioVolume, MMDeviceEnumerator, AUDIO_VOLUME_NOTIFICATION_DATA, DEVICE_STATE, DEVICE_STATE_ACTIVE,
 };
 use windows::Win32::Storage::EnhancedStorage::PKEY_FileDescription;
 use windows::Win32::Storage::Packaging::Appx::GetApplicationUserModelId;
@@ -24,7 +24,14 @@ use windows_core::{implement, interface, Interface, Ref, Result, BOOL, GUID, HRE
 const SISTEMA: &str = "sistema";
 const LADO_DO_ICONE: u32 = 48;
 
-pub type Leitura = (Vec<Saida>, Vec<SomPrograma>, Option<Volume>);
+#[derive(Default)]
+pub struct Leitura {
+    pub saidas: Vec<Saida>,
+    pub entradas: Vec<Saida>,
+    pub programas: Vec<SomPrograma>,
+    pub volume: Option<Volume>,
+    pub microfone: Option<Volume>,
+}
 
 pub fn ler() -> Leitura {
     let mut fichas = Fichas::default();
@@ -40,7 +47,7 @@ pub fn vigiar(sinal: &Arc<Sinal>, quadro: &Quadro) {
     loop {
         let leitura = som.as_ref().map(|s| s.ler(&mut fichas)).unwrap_or_default();
         // Sem saída, ou com o serviço de som reiniciado, que não avisa quando volta.
-        let falhou = leitura.2.is_none();
+        let falhou = leitura.volume.is_none();
         quadro.som(leitura);
         let mut bits = sinal.esperar(Some(Duration::ZERO));
         // Os ícones entram um a um, depois do que já dá para mostrar: a primeira busca no shell é lenta.
@@ -111,14 +118,52 @@ mod politica {
 const POLICY_CONFIG_CLIENT: GUID = GUID::from_u128(0x870af99c_171d_4f9e_af0d_e63df40c2bc9);
 
 pub fn usar_saida(id: &str) -> Result<()> {
-    // Só um dispositivo ligado e de saída chega à interface sem documentação.
-    let (saidas, _) = saidas(&enumerador()?)?;
-    let Some((s, _)) = saidas.iter().find(|(s, _)| s.id == id) else { return Ok(()) };
-    let id = HSTRING::from(&s.id);
+    usar_dispositivo(eRender, id)
+}
+
+pub fn usar_entrada(id: &str) -> Result<()> {
+    usar_dispositivo(eCapture, id)
+}
+
+fn usar_dispositivo(fluxo: EDataFlow, id: &str) -> Result<()> {
+    // Só um dispositivo ligado deste lado chega à interface sem documentação.
+    let (lista, _) = dispositivos(&enumerador()?, fluxo)?;
+    let Some((d, _)) = lista.iter().find(|(d, _)| d.id == id) else { return Ok(()) };
+    let id = HSTRING::from(&d.id);
     unsafe {
         let politica: politica::IPolicyConfig = CoCreateInstance(&POLICY_CONFIG_CLIENT, None, CLSCTX_ALL)?;
         [eConsole, eMultimedia, eCommunications].into_iter().try_for_each(|papel| politica.SetDefaultEndpoint(PCWSTR(id.as_ptr()), papel).ok())
     }
+}
+
+pub fn definir_microfone(nivel: f32) {
+    if nivel.is_nan() {
+        return;
+    }
+    let nivel = nivel.clamp(0.0, 1.0);
+    let Ok(m) = microfone_padrao() else { return };
+    unsafe {
+        if m.SetMasterVolumeLevelScalar(nivel, std::ptr::null()).is_ok() && nivel > 0.0 {
+            let _ = m.SetMute(false, std::ptr::null());
+        }
+    }
+}
+
+pub fn alternar_mudo_microfone() {
+    let Ok(m) = microfone_padrao() else { return };
+    unsafe {
+        if let Ok(mudo) = m.GetMute() {
+            let _ = m.SetMute(!mudo.as_bool(), std::ptr::null());
+        }
+    }
+}
+
+fn microfone_padrao() -> Result<IAudioEndpointVolume> {
+    unsafe { enumerador()?.GetDefaultAudioEndpoint(eCapture, eConsole)?.Activate(CLSCTX_ALL, None) }
+}
+
+fn ler_volume(g: &IAudioEndpointVolume) -> Option<Volume> {
+    unsafe { Some(Volume { nivel: g.GetMasterVolumeLevelScalar().ok()?, mudo: g.GetMute().ok()?.as_bool() }) }
 }
 
 /// O que uma sessão diz agora.
@@ -161,20 +206,20 @@ fn texto(p: PWSTR) -> String {
     }
 }
 
-/// As saídas ligadas, e a padrão entre elas.
-fn saidas(e: &IMMDeviceEnumerator) -> Result<(Vec<(Saida, IMMDevice)>, Option<IMMDevice>)> {
+/// Os dispositivos ligados de um lado (saída ou microfone), e o padrão entre eles.
+fn dispositivos(e: &IMMDeviceEnumerator, fluxo: EDataFlow) -> Result<(Vec<(Saida, IMMDevice)>, Option<IMMDevice>)> {
     const NOME: PROPERTYKEY = PROPERTYKEY { fmtid: GUID::from_u128(0xa45c254e_df1c_4efd_8020_67d146a850e0), pid: 14 };
     unsafe {
-        let padrao = e.GetDefaultAudioEndpoint(eRender, eConsole).ok();
+        let padrao = e.GetDefaultAudioEndpoint(fluxo, eConsole).ok();
         let id_padrao = padrao.as_ref().and_then(|d| d.GetId().ok()).map(texto);
-        let lista = e.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE)?;
-        let saidas = (0..lista.GetCount()?).filter_map(|i| {
+        let lista = e.EnumAudioEndpoints(fluxo, DEVICE_STATE_ACTIVE)?;
+        let todos = (0..lista.GetCount()?).filter_map(|i| {
             let d = lista.Item(i).ok()?;
             let id = texto(d.GetId().ok()?);
             let nome = d.OpenPropertyStore(STGM_READ).and_then(|p| p.GetValue(&NOME)).map(|n| n.to_string()).unwrap_or_default();
             Some((Saida { ativa: id_padrao.as_ref() == Some(&id), id, nome }, d))
         });
-        Ok((saidas.collect(), padrao))
+        Ok((todos.collect(), padrao))
     }
 }
 
@@ -182,7 +227,7 @@ type Levantado = (Vec<Saida>, Option<IMMDevice>, Vec<Sessao>);
 
 /// As saídas e as sessões vivas de todas elas. `antes` recebe o gerente de cada saída antes de listar as sessões.
 fn levantar(e: &IMMDeviceEnumerator, mut antes: impl FnMut(IAudioSessionManager2)) -> Result<Levantado> {
-    let (com_dispositivo, padrao) = saidas(e)?;
+    let (com_dispositivo, padrao) = dispositivos(e, eRender)?;
     let (mut saidas, mut sessoes) = (vec![], vec![]);
     for (saida, dispositivo) in com_dispositivo {
         // Uma saída que sumiu no meio não derruba as outras.
@@ -284,8 +329,11 @@ struct Som {
     enumerador: IMMDeviceEnumerator,
     ao_trocar: IMMNotificationClient,
     saidas: Vec<Saida>,
+    entradas: Vec<Saida>,
     geral: Option<IAudioEndpointVolume>,
+    microfone: Option<IAudioEndpointVolume>,
     ao_mudar_geral: IAudioEndpointVolumeCallback,
+    ao_mudar_mic: IAudioEndpointVolumeCallback,
     gerentes: Vec<IAudioSessionManager2>,
     ao_criar: IAudioSessionNotification,
     sessoes: Vec<Sessao>,
@@ -299,8 +347,11 @@ impl Som {
             enumerador: enumerador()?,
             ao_trocar: AoTrocarDispositivo(sinal.clone()).into(),
             saidas: vec![],
+            entradas: vec![],
             geral: None,
+            microfone: None,
             ao_mudar_geral: AoMudarGeral(sinal.clone()).into(),
+            ao_mudar_mic: AoMudarGeral(sinal.clone()).into(),
             gerentes: vec![],
             ao_criar: AoCriarSessao(sinal.clone()).into(),
             sessoes: vec![],
@@ -322,12 +373,21 @@ impl Som {
             if let Some(g) = &som.geral {
                 g.RegisterControlChangeNotify(&som.ao_mudar_geral)?;
             }
+            // Sem microfone conectado não impede o som de funcionar.
+            if let Ok((entradas, padrao_mic)) = dispositivos(&som.enumerador, eCapture) {
+                som.entradas = entradas.into_iter().map(|(e, _)| e).collect();
+                som.microfone = padrao_mic.and_then(|d| d.Activate(CLSCTX_ALL, None).ok());
+                if let Some(m) = &som.microfone {
+                    let _ = m.RegisterControlChangeNotify(&som.ao_mudar_mic);
+                }
+            }
         }
         Ok(som)
     }
 
     fn ler(&self, fichas: &mut Fichas) -> Leitura {
-        let volume = self.geral.as_ref().and_then(|g| unsafe { Some(Volume { nivel: g.GetMasterVolumeLevelScalar().ok()?, mudo: g.GetMute().ok()?.as_bool() }) });
+        let volume = self.geral.as_ref().and_then(ler_volume);
+        let microfone = self.microfone.as_ref().and_then(ler_volume);
         let programas = agrupar(self.sessoes.iter().filter_map(Sessao::ler)).into_iter().map(|l| {
             let (nome, icone) = fichas.de(&l.id);
             SomPrograma { id: l.id, nome, icone, nivel: l.nivel, mudo: l.mudo }
@@ -335,7 +395,7 @@ impl Som {
         let mut programas: Vec<_> = programas.collect();
         // A ordem do Windows muda quando uma sessão nasce; a da tela não deve pular.
         programas.sort_by_cached_key(|p| (p.nome.to_lowercase(), p.id.clone()));
-        (self.saidas.clone(), programas, volume)
+        Leitura { saidas: self.saidas.clone(), entradas: self.entradas.clone(), programas, volume, microfone }
     }
 }
 
@@ -345,6 +405,9 @@ impl Drop for Som {
             let _ = self.enumerador.UnregisterEndpointNotificationCallback(&self.ao_trocar);
             if let Some(g) = &self.geral {
                 let _ = g.UnregisterControlChangeNotify(&self.ao_mudar_geral);
+            }
+            if let Some(m) = &self.microfone {
+                let _ = m.UnregisterControlChangeNotify(&self.ao_mudar_mic);
             }
             for g in &self.gerentes {
                 let _ = g.UnregisterSessionNotification(&self.ao_criar);
@@ -426,7 +489,7 @@ impl IMMNotificationClient_Impl for AoTrocarDispositivo_Impl {
         Ok(())
     }
     fn OnDefaultDeviceChanged(&self, fluxo: EDataFlow, papel: ERole, _: &PCWSTR) -> Result<()> {
-        if fluxo == eRender && papel == eConsole {
+        if (fluxo == eRender || fluxo == eCapture) && papel == eConsole {
             self.0.avisar(DISPOSITIVO);
         }
         Ok(())

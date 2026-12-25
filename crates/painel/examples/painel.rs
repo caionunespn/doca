@@ -43,10 +43,12 @@ fn controles(programas: usize, musica: bool) -> Controles {
     let nomes = ["Navegador", "Tocador de música", "Chamada de vídeo", "Jogo de corrida", "Mensagens", "Editor com um nome bem comprido que não cabe", "Sons do sistema", "Rádio"];
     Controles {
         saidas: ["Alto-falantes (Realtek Audio)", "Fones sem fio", "Monitor HDMI"].iter().enumerate().map(|(i, n)| Saida { id: format!("s{i}"), nome: n.to_string(), ativa: i == 0 }).collect(),
+        entradas: ["Microfone (Headset)", "Microfone da webcam"].iter().enumerate().map(|(i, n)| Saida { id: format!("e{i}"), nome: n.to_string(), ativa: i == 0 }).collect(),
         programas: (0..programas)
             .map(|i| SomPrograma { id: format!("p{i}"), nome: nomes[i % 8].into(), icone: (i % 4 != 3).then(|| figura(CORES[i % 6], 48, 11.0)), nivel: [1.0, 0.62, 0.35, 0.8][i % 4], mudo: i == 2 })
             .collect(),
         volume: Some(Volume { nivel: 0.64, mudo: false }),
+        microfone: Some(Volume { nivel: 0.78, mudo: false }),
         brilho: Some(0.8),
         musica: musica.then(|| Musica { titulo: "Uma canção com um título bem comprido".into(), artista: "Banda Inventada".into(), capa: Some(figura([0.75, 0.3, 0.55], 200, 0.0)), tocando: true, posicao: 74.0, duracao: 215.0, pode_voltar: true, pode_avancar: true }),
     }
@@ -102,6 +104,8 @@ enum Passo {
     Espera(u64),
     /// Mensagem com o ponto no meio de uma peça, deslocado na horizontal.
     Em(u32, usize, &'static str, i32),
+    /// Aponta e gira num lugar fixo da tela, no meio da lista de avisos.
+    Roda(i16),
     Tecla(VIRTUAL_KEY),
     Print(&'static str),
     Faz(fn(&Painel, (i32, i32))),
@@ -151,6 +155,16 @@ fn roteiro(cena: &str) -> Vec<Passo> {
             v.extend([Faz(|p, _| p.avisos(Some(&[]))), Espera(700), Print("avisos-vazio"), Faz(|p, _| p.avisos(None)), Espera(700), Print("avisos-negado")]);
             v.extend(clique("Permitir"));
             v.push(Espera(500));
+        }
+        // Dois dentes da roda separados, seis seguidos, e um deslize de touchpad com a inércia; o ponteiro não sai do lugar.
+        "rola" => {
+            v.extend([avisos_aberto(), Espera(1000), Roda(0), Espera(300)]);
+            let roda = Roda;
+            v.extend([roda(-120), Espera(500), roda(-120), Espera(500)]);
+            (0..6).for_each(|_| v.extend([roda(-120), Espera(60)]));
+            v.push(Espera(600));
+            (0..60).for_each(|i| v.extend([roda(((40.0 * 0.94f32.powi(i)) as i16).max(1)), Espera(5)]));
+            v.push(Espera(700));
         }
         "troca" => {
             v.extend([controles_aberto(), Espera(700)]);
@@ -288,6 +302,16 @@ fn main() -> Result<()> {
                         let (x, y) = if msg == WM_MOUSEWHEEL { (x + dx + r.left, y + r.top) } else { (x + dx, y) };
                         PostMessageW(w, msg, WPARAM(wp), LPARAM((x as u16 as isize) | (y as u16 as isize) << 16))?;
                         livre = Instant::now() + Duration::from_millis(5);
+                    }
+                    Roda(d) => {
+                        let Some((x, y)) = painel.meio("Limpar") else { continue };
+                        let ponto = |x: i32, y: i32| LPARAM((x as u16 as isize) | (y as u16 as isize) << 16);
+                        let (x, y) = (x - 60, y + 160);
+                        if d == 0 {
+                            PostMessageW(w, WM_MOUSEMOVE, WPARAM(0), ponto(x, y))?;
+                        } else {
+                            PostMessageW(w, WM_MOUSEWHEEL, WPARAM((d as u16 as usize) << 16), ponto(x + r.left, y + r.top))?;
+                        }
                     }
                     Tecla(k) => {
                         PostMessageW(w, WM_KEYDOWN, WPARAM(k.0 as usize), LPARAM(0))?;

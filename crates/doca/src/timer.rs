@@ -15,8 +15,8 @@ pub struct Contagem {
 }
 
 impl Contagem {
-    pub fn nova(minutos: u32, agora: Instant) -> Contagem {
-        let total = Duration::from_secs(u64::from(minutos) * 60);
+    pub fn nova(segundos: u32, agora: Instant) -> Contagem {
+        let total = Duration::from_secs(u64::from(segundos.max(1)));
         Contagem { total, resta: total, desde: Some(agora), pomodoro: false, descanso: false }
     }
     pub fn pomodoro(agora: Instant) -> Contagem {
@@ -62,7 +62,7 @@ mod testes {
     fn conta_pausa_e_acaba() {
         let t0 = Instant::now();
         let em = |s| t0 + Duration::from_secs(s);
-        let mut c = Contagem::nova(1, t0);
+        let mut c = Contagem::nova(60, t0);
         assert_eq!((c.ver(t0).resta, c.ver(em(20)).resta), (60, 40));
         c.pausar_continuar(em(20));
         assert!(!c.passo(em(500)) && c.ver(em(500)).pausado && c.ver(em(500)).resta == 40);

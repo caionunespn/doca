@@ -39,7 +39,14 @@ pub enum Parte {
 pub fn partes(Canto { s, musica, timer }: Canto, letras: &Shared) -> (Vec<(Parte, Rect)>, f32) {
     let musica = musica.is_some();
     // Largura fixa: com a de cada segundo, a ilha tremeria.
-    let resta = timer.map_or(0.0, |t| letras.measure(if t.total >= 6000 { "000:00" } else { "00:00" }, RESTA.0, RESTA.1, None).0.ceil() + 38.0);
+    let resta = timer.map_or(0.0, |t| {
+        let modelo = match t.total {
+            36000.. => "00:00:00",
+            3600.. => "0:00:00",
+            _ => "00:00",
+        };
+        letras.measure(modelo, RESTA.0, RESTA.1, None).0.ceil() + 38.0
+    });
     let relogio = letras.measure(&s.hora, HORA.0, HORA.1, None).0.max(letras.measure(&s.data, DATA.0, DATA.1, None).0).ceil() + 20.0;
     let mut x = FOLGA;
     let mut v = vec![];
@@ -92,13 +99,22 @@ pub fn dica(p: Parte, Canto { s, musica, timer }: Canto) -> Option<String> {
     }
 }
 
-pub fn status(q: &mut Painter, Canto { s, musica, timer }: Canto, partes: &[(Parte, Rect)], p: &Palette) {
+pub fn status(q: &mut Painter, Canto { s, musica, timer }: Canto, partes: &[(Parte, Rect)], p: &Palette, cor_capa: Option<Color>) {
+    if let (Some(cor), Some((_, a)), Some((_, b))) = (cor_capa, partes.iter().find(|p| p.0 == Parte::Capa), partes.iter().find(|p| p.0 == Parte::Proxima)) {
+        let faixa = rect(a.x, a.y, b.right() - a.x, a.h);
+        let (esq, dir, borda) = if p.dark { (0.30, 0.08, 0.22) } else { (0.24, 0.06, 0.20) };
+        q.fill_gradient(faixa, 11.0, &[(0.0, cor.alpha(esq)), (1.0, cor.alpha(dir))], true);
+        q.stroke(faixa, 11.0, 1.0, cor.alpha(borda));
+    }
     for (parte, a) in partes {
         match parte {
             Parte::Capa => {
                 let c = rect(a.cx() - 14.0, a.cy() - 14.0, 28.0, 28.0);
                 match musica.and_then(|m| bitmap(m.capa.as_deref()?)) {
-                    Some(b) => q.image(&b, c, 7.0, 1.0),
+                    Some(b) => {
+                        q.image(&b, c, 7.0, 1.0);
+                        q.stroke(c, 7.0, 1.0, if p.dark { Color::WHITE.alpha(0.16) } else { Color::BLACK.alpha(0.10) });
+                    }
                     None => {
                         q.fill(c, 7.0, p.text.alpha(0.14));
                         q.icon('\u{E8D6}', c, 14.0, p.text);
@@ -117,7 +133,7 @@ pub fn status(q: &mut Painter, Canto { s, musica, timer }: Canto, partes: &[(Par
                 let cor = if t.pausado { cor.alpha(0.5) } else { cor };
                 let falta = if t.acabou { 1.0 } else { t.resta as f32 / t.total.max(1) as f32 };
                 q.ring(a.x + 16.0, a.cy(), 7.4, 2.2, falta, cor, p.text.alpha(0.18));
-                q.text(&format!("{}:{:02}", t.resta / 60, t.resta % 60), rect(a.x + 29.0, a.y, a.w - 31.0, a.h), TextStyle { size: RESTA.0, weight: RESTA.1, align: Align::Left, color: cor, wrap: false });
+                q.text(&doca_tipos::formatar_tempo(t.resta), rect(a.x + 29.0, a.y, a.w - 31.0, a.h), TextStyle { size: RESTA.0, weight: RESTA.1, align: Align::Left, color: cor, wrap: false });
             }
             Parte::Mesa => mesa(q, *a, p),
             Parte::Uso => uso(q, s.uso, *a, p),

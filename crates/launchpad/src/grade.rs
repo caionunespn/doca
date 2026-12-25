@@ -107,7 +107,7 @@ impl Grade {
         let mut coluna = 0;
         let mut v = vec![];
         for t in tipos {
-            let r = if t == TipoAchado::Conta {
+            let r = if matches!(t, TipoAchado::Conta | TipoAchado::Timer) {
                 let r = rect(x0, y, largura, CONTA);
                 y += CONTA + VAO;
                 r

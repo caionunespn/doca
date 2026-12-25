@@ -5,14 +5,14 @@ use crate::papel;
 use crate::pintura;
 use crate::plano::*;
 use crate::Aba;
-use smooth_compose::glass::{fade, go, scale};
+use smooth_compose::glass::{fade, go, put, scale, single, span};
 use smooth_compose::parts::{glide, soft_edges, Frame};
 use smooth_compose::{Align, Backdrop, Gfx, Glass, GlassStyle, Layer, Shape, TextStyle};
-use smooth_motion::{Motion, Spring};
+use smooth_motion::{Animated, Motion, Spring};
 use smooth_shapes::color::Palette;
 use smooth_shapes::{rect, Rect};
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use windows::core::*;
 use windows::UI::Composition::*;
 use windows_numerics::{Vector2, Vector3};
@@ -25,10 +25,41 @@ struct Zoninha {
     /// Corta o que rola para fora.
     base: ContainerVisual,
     corre: ContainerVisual,
+    rol: Animated,
     realce: Frame,
     pecas: ContainerVisual,
     anel: Frame,
     barra: Frame,
+    /// Vista, total e escala ligados à fórmula da barra.
+    barra_medida: Option<(f32, f32, f32)>,
+}
+
+/// Sem passar do ponto: uma lista que quica no fim ou a cada dente parece solta.
+pub fn mola_rolagem(m: &Motion) -> Option<Spring> {
+    (!m.reduced).then_some(Spring::new(24.0, 1.0))
+}
+
+fn rolar_visual(v: &Visual, a: &mut Animated, alvo: f32, mola: Option<Spring>, agora: Instant) -> Result<()> {
+    if a.target() == alvo && (mola.is_some() || a.settled(agora)) {
+        return Ok(());
+    }
+    let de = a.value(agora);
+    let vel = a.glide(agora, alvo, mola);
+    match mola {
+        Some(s) if !a.settled(agora) => {
+            let x = v.Compositor()?.CreateSpringScalarAnimation()?;
+            x.SetDampingRatio(s.zeta)?;
+            x.SetPeriod(span(s.period()))?;
+            x.SetInitialValue(&single(de)?)?;
+            x.SetInitialVelocity(vel)?;
+            x.SetFinalValue(&single(alvo)?)?;
+            v.StartAnimation(h!("Offset.Y"), &x)
+        }
+        _ => {
+            v.SetOffset(Vector3 { X: 0.0, Y: alvo, Z: 0.0 })?;
+            put(v, h!("Offset.Y"), alvo)
+        }
+    }
 }
 
 struct Viva {
@@ -161,10 +192,12 @@ impl Cena {
         let z = Zoninha {
             base: c.CreateContainerVisual()?,
             corre: c.CreateContainerVisual()?,
+            rol: Animated::new(0.0),
             realce: quadro(0.0, self.p.text.alpha(if self.p.dark { 0.10 } else { 0.07 }))?,
             pecas: c.CreateContainerVisual()?,
             anel: quadro((2.0 * k).round(), self.p.accent)?,
             barra: quadro(0.0, self.p.text.alpha(0.28))?,
+            barra_medida: None,
         };
         z.base.SetClip(&c.CreateInsetClip()?)?;
         for v in [&z.realce.visual.cast::<Visual>()?, &z.pecas.cast()?, &z.anel.visual.cast()?] {
@@ -227,19 +260,36 @@ impl Cena {
             }
             z.barra.visual.SetSize(v2(largura, (j.h * k).round()))?;
         }
-        self.rolar(plano, rol, None)?;
+        self.rolar(plano, rol, if anima { mola_rolagem(&self.mov) } else { None })?;
         self.pecas(plano, rol, mola, anima)
     }
 
     /// Só a rolagem mudou.
-    pub fn rolar(&self, plano: &Plano, rol: Rolagem, mola: Option<Spring>) -> Result<()> {
+    pub fn rolar(&mut self, plano: &Plano, rol: Rolagem, mola: Option<Spring>) -> Result<()> {
         let k = self.amb.escala;
-        let Some(f) = &self.folha else { return Ok(()) };
-        for (z, j, r) in [(&f.zonas[1], plano.corpo, rol.0), (&f.zonas[2], plano.lista, rol.1)] {
-            glide(&z.corre, 0.0, -(r * k).round(), mola)?;
+        let agora = Instant::now();
+        let Some(f) = &mut self.folha else { return Ok(()) };
+        let [_, corpo, lista] = &mut f.zonas;
+        for (z, j, r) in [(corpo, plano.corpo, rol.0), (lista, plano.lista, rol.1)] {
+            rolar_visual(&z.corre.cast()?, &mut z.rol, -(r * k).round(), mola, agora)?;
             match j.barra(r) {
-                Some((y, h)) => z.barra.go(rect(LARGURA - 8.5, y, 3.0, h).scale(k), 1.5 * k, mola, self.mov.content_in())?,
-                None => z.barra.hide(JA)?,
+                Some((_, t)) => {
+                    z.barra.go(rect(LARGURA - 8.5, 4.0, 3.0, t).scale(k), 1.5 * k, None, self.mov.content_in())?;
+                    let medida = Some((j.h, j.total, k));
+                    if z.barra_medida != medida {
+                        // A barra segue o mesmo movimento da lista, quadro a quadro, sem mola própria.
+                        let sobra = (j.sobra() * k).max(1.0);
+                        let curso = (j.h - 8.0 - t).max(0.0) * k;
+                        let e = self.gfx.compositor.CreateExpressionAnimationWithExpression(&HSTRING::from(format!("Clamp(-s.Offset.Y / {sobra}, 0, 1) * {curso}")))?;
+                        e.SetReferenceParameter(h!("s"), &z.corre)?;
+                        z.barra.visual.StartAnimation(h!("Offset.Y"), &e)?;
+                        z.barra_medida = medida;
+                    }
+                }
+                None => {
+                    z.barra.hide(JA)?;
+                    z.barra_medida = None;
+                }
             }
         }
         Ok(())
@@ -278,7 +328,7 @@ impl Cena {
                     glide(&camada.visual, x, y, None)?;
                     let filhos = f.zonas[p.zona as usize].pecas.Children()?;
                     // Um cartão que chega depois não cobre o que já está lá.
-                    if p.desenho == Desenho::Cartao {
+                    if matches!(p.desenho, Desenho::Cartao | Desenho::CartaoCor(_)) {
                         filhos.InsertAtBottom(&camada.visual)?;
                     } else {
                         filhos.InsertAtTop(&camada.visual)?;

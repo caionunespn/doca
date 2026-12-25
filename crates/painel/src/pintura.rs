@@ -42,15 +42,25 @@ pub fn peca(q: &mut Painter, d: &Desenho, p: &Palette) {
     match d {
         Desenho::Nada => {}
         Desenho::Cartao => q.fill(a, 14.0, p.card),
+        Desenho::CartaoCor(cor) => {
+            q.fill(a, 14.0, p.card);
+            let stops = if p.dark {
+                [(0.0, cor.mix(Color::BLACK, 0.35).alpha(0.36)), (0.55, cor.mix(Color::BLACK, 0.55).alpha(0.16)), (1.0, cor.alpha(0.03))]
+            } else {
+                [(0.0, cor.mix(Color::WHITE, 0.25).alpha(0.30)), (0.55, cor.mix(Color::WHITE, 0.55).alpha(0.14)), (1.0, cor.alpha(0.02))]
+            };
+            q.fill_gradient(a, 14.0, &stops, true);
+            q.stroke(a, 14.0, 1.0, cor.alpha(if p.dark { 0.24 } else { 0.26 }));
+        }
         Desenho::Secao(t) => q.text(t, a, estilo(12.0, 600, p.dim)),
         Desenho::Titulo(t) => q.text(t, a.inset(9.0, 0.0), estilo(14.0, 600, p.text)),
         Desenho::Texto(t, align, c) => q.text(t, a, TextStyle { align: *align, ..estilo(12.0, if *align == Align::Center { 600 } else { 400 }, tom(*c, p)) }),
         Desenho::Glifo(g, t, c) => q.icon(*g, a, *t, tom(*c, p)),
         Desenho::Musica { titulo, artista, capa } => musica(q, titulo, artista, capa, p),
-        Desenho::Deslizante { valor, apagado, fino } => deslizante(q, *valor, *apagado, *fino, p),
-        Desenho::Saida { nome, ativa, aberta } => {
+        Desenho::Deslizante { valor, apagado, fino, cor } => deslizante(q, *valor, *apagado, *fino, *cor, p),
+        Desenho::Saida { nome, ativa, aberta, entrada } => {
             let (g, t) = match ativa {
-                None => ('\u{E7F5}', 15.0),
+                None => (if *entrada { '\u{E720}' } else { '\u{E7F5}' }, 15.0),
                 Some(true) => ('\u{E73E}', 13.0),
                 Some(false) => (' ', 13.0),
             };
@@ -64,7 +74,7 @@ pub fn peca(q: &mut Painter, d: &Desenho, p: &Palette) {
             icone(q, i, nome, rect(0.0, 7.0, 26.0, 26.0));
             q.text(nome, rect(36.0, 1.0, a.w - 40.0, 18.0), estilo(12.5, 500, p.text));
         }
-        Desenho::Icone { nome, icone: i } => icone(q, i, nome, a.center(24.0, 24.0)),
+        Desenho::Icone { nome, icone: i } => icone(q, i, nome, a.center(16.0, 16.0)),
         Desenho::Atalho(i) => {
             let (g, nome, _) = ATALHOS[*i];
             q.fill(a, 12.0, p.card);
@@ -135,13 +145,22 @@ fn musica(q: &Painter, titulo: &str, artista: &str, capa: &Foto, p: &Palette) {
     q.text(artista, rect(84.0, 19.0, w, 17.0), estilo(12.5, 400, p.dim));
 }
 
-fn deslizante(q: &Painter, valor: f32, apagado: bool, fino: bool, p: &Palette) {
+fn deslizante(q: &Painter, valor: f32, apagado: bool, fino: bool, cor: Option<Color>, p: &Palette) {
     let a = q.area();
     let (r, h) = (botao(fino), if fino { 4.0 } else { 6.0 });
     let x = x_de(a, fino, valor);
     let trilho = rect(a.x + 1.0, a.cy() - h / 2.0, a.w - 2.0, h);
+    let mut cheia = cor.unwrap_or(p.accent);
+    if !p.dark && cor.is_some() {
+        for _ in 0..10 {
+            if cheia.contrast(Color::WHITE) >= 3.5 {
+                break;
+            }
+            cheia = cheia.mix(Color::BLACK, 0.08);
+        }
+    }
     q.fill(trilho, h / 2.0, p.text.alpha(if p.dark { 0.17 } else { 0.13 }));
-    q.fill(rect(trilho.x, trilho.y, x - trilho.x, h), h / 2.0, if apagado { p.faint } else { p.accent });
+    q.fill(rect(trilho.x, trilho.y, x - trilho.x, h), h / 2.0, if apagado { p.faint } else { cheia });
     // Um halo escuro no lugar da sombra solta o botão do trilho.
     q.circle(x, a.cy(), r, Color::BLACK.alpha(if p.dark { 0.30 } else { 0.22 }));
     q.circle(x, a.cy(), r - 1.0, Color::WHITE.mix(Color::BLACK, if apagado && p.dark { 0.25 } else { 0.0 }));

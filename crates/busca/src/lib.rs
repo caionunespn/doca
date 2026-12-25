@@ -15,8 +15,9 @@ use windows::Win32::System::Ole::CF_UNICODETEXT;
 /// Pode demorar: chamar fora da thread da interface. `ainda` diz se o texto continua valendo.
 pub fn buscar(texto: &str, ainda: &dyn Fn() -> bool) -> Vec<Achado> {
     let texto = texto.trim();
+    let timer = timer(texto);
     let conta = conta::calcular(texto).map(|r| Achado { id: "conta".into(), titulo: r, detalhe: texto.into(), tipo: TipoAchado::Conta, icone: None });
-    let mut v: Vec<Achado> = conta.into_iter().chain(configuracoes::procurar(texto)).collect();
+    let mut v: Vec<Achado> = timer.into_iter().chain(conta).chain(configuracoes::procurar(texto)).collect();
     v.extend(arquivos::procurar(texto, ainda));
     if ainda() {
         v
@@ -25,10 +26,21 @@ pub fn buscar(texto: &str, ainda: &dyn Fn() -> bool) -> Vec<Achado> {
     }
 }
 
+fn timer(texto: &str) -> Option<Achado> {
+    let limpa = texto.trim().to_lowercase();
+    if limpa == "pomodoro" {
+        return Some(Achado { id: "timer:pomodoro".into(), titulo: "25:00 · 5:00".into(), detalhe: "Pomodoro".into(), tipo: TipoAchado::Timer, icone: None });
+    }
+    let resto = ["timer ", "temporizador ", "cronometro ", "cronômetro "].into_iter().find_map(|p| limpa.strip_prefix(p))?;
+    let seg = doca_tipos::ler_tempo(resto)?;
+    Some(Achado { id: format!("timer:{seg}"), titulo: doca_tipos::formatar_tempo(seg), detalhe: "Timer".into(), tipo: TipoAchado::Timer, icone: None })
+}
+
 /// Abre o arquivo ou a configuração; numa conta, copia o resultado.
 pub fn abrir(a: &Achado) -> Result<(), String> {
     match a.tipo {
         TipoAchado::Conta => copiar(&a.titulo),
+        TipoAchado::Timer => Ok(()),
         TipoAchado::Configuracao if configuracoes::existe(&a.id) => doca_apps::abrir_endereco(&a.id),
         TipoAchado::Configuracao => Err(format!("configuração desconhecida: {}", a.id)),
         // Sem isto, um id qualquer abriria um programa do menu Iniciar.
@@ -89,7 +101,11 @@ mod testes {
     fn conta_primeiro_e_nada_se_o_texto_mudou() {
         let v = buscar("15% de 300", &|| true);
         assert_eq!((v[0].titulo.as_str(), v[0].detalhe.as_str(), v[0].tipo), ("45", "15% de 300", TipoAchado::Conta));
-        let ordem = |t| [TipoAchado::Conta, TipoAchado::Configuracao, TipoAchado::Arquivo].iter().position(|x| *x == t).unwrap();
+        let t = buscar("timer 1h30", &|| true);
+        assert_eq!((t[0].id.as_str(), t[0].titulo.as_str(), t[0].tipo), ("timer:5400", "1:30:00", TipoAchado::Timer));
+        assert_eq!(buscar("pomodoro", &|| true)[0].id, "timer:pomodoro");
+        assert!(buscar("timer", &|| true).iter().all(|a| a.tipo != TipoAchado::Timer));
+        let ordem = |t| [TipoAchado::Timer, TipoAchado::Conta, TipoAchado::Configuracao, TipoAchado::Arquivo].iter().position(|x| *x == t).unwrap();
         for texto in ["15% de 300", "som", "rede"] {
             let v = buscar(texto, &|| true);
             assert!(v.is_sorted_by_key(|a| ordem(a.tipo)));

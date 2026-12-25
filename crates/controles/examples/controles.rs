@@ -64,8 +64,9 @@ fn main() -> Result<()> {
     let c = ler();
     println!("ler: {:?}", t.elapsed());
     println!("saidas {} (ativas {}, com nome {})", c.saidas.len(), c.saidas.iter().filter(|s| s.ativa).count(), c.saidas.iter().filter(|s| !s.nome.is_empty()).count());
+    println!("entradas {} (ativas {}, com nome {})", c.entradas.len(), c.entradas.iter().filter(|s| s.ativa).count(), c.entradas.iter().filter(|s| !s.nome.is_empty()).count());
     println!("programas {} (com icone {}, com nome que nao e o id {})", c.programas.len(), c.programas.iter().filter(|p| p.icone.is_some()).count(), c.programas.iter().filter(|p| p.nome != p.id).count());
-    println!("volume {} | brilho {} | musica {} (capa {})", c.volume.is_some(), c.brilho.is_some(), c.musica.is_some(), c.musica.as_ref().is_some_and(|m| m.capa.is_some()));
+    println!("volume {} | microfone {} | brilho {} | musica {} (capa {})", c.volume.is_some(), c.microfone.is_some(), c.brilho.is_some(), c.musica.is_some(), c.musica.as_ref().is_some_and(|m| m.capa.is_some()));
 
     let lento = Arc::new(AtomicBool::new(false));
     let quantos = Arc::new(AtomicU32::new(0));

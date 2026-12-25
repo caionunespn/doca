@@ -14,8 +14,8 @@ use windows::Win32::System::Com::CoIncrementMTAUsage;
 /// Pode demorar: chamar fora da thread da interface.
 pub fn ler() -> Controles {
     com();
-    let (saidas, programas, volume) = som::ler();
-    Controles { saidas, programas, volume, brilho: brilho::ler(), musica: musica::ler() }
+    let l = som::ler();
+    Controles { saidas: l.saidas, entradas: l.entradas, programas: l.programas, volume: l.volume, microfone: l.microfone, brilho: brilho::ler(), musica: musica::ler() }
 }
 
 /// Pode demorar: chamar fora da thread da interface.
@@ -26,6 +26,9 @@ pub fn agir(c: Controle) {
         Controle::Volume(n) => doca_status::definir_volume(n),
         Controle::AlternarMudo => doca_status::alternar_mudo(),
         Controle::UsarSaida(id) => drop(som::usar_saida(&id)),
+        Controle::Microfone(n) => som::definir_microfone(n),
+        Controle::AlternarMudoMicrofone => som::alternar_mudo_microfone(),
+        Controle::UsarEntrada(id) => drop(som::usar_entrada(&id)),
         Controle::VolumePrograma(id, n) => drop(som::volume_programa(&id, n)),
         Controle::MudoPrograma(id) => drop(som::mudo_programa(&id)),
         Controle::Brilho(n) => brilho::definir(n),
@@ -89,9 +92,9 @@ impl Drop for Vigia {
 struct Quadro(Mutex<(Controles, Instant, Box<dyn Fn(Controles) + Send>)>);
 
 impl Quadro {
-    fn som(&self, (saidas, programas, volume): som::Leitura) {
+    fn som(&self, l: som::Leitura) {
         self.trocar(|c, _| {
-            let novo = Controles { saidas, programas, volume, ..c.clone() };
+            let novo = Controles { saidas: l.saidas, entradas: l.entradas, programas: l.programas, volume: l.volume, microfone: l.microfone, ..c.clone() };
             let mudou = *c != novo;
             *c = novo;
             mudou
@@ -150,9 +153,9 @@ mod testes {
         q.0.lock().unwrap().1 -= std::time::Duration::from_secs(5);
         q.musica(Some(Musica { posicao: 15.1, ..m }));
         assert!(recebe.try_recv().is_err());
-        q.som((vec![], vec![], Some(Volume { nivel: 0.5, mudo: false })));
+        q.som(som::Leitura { volume: Some(Volume { nivel: 0.5, mudo: false }), ..Default::default() });
         assert!((recebe.try_recv().unwrap().musica.unwrap().posicao - 15.).abs() < 0.2);
-        q.som((vec![], vec![], Some(Volume { nivel: 0.5, mudo: false })));
+        q.som(som::Leitura { volume: Some(Volume { nivel: 0.5, mudo: false }), ..Default::default() });
         assert!(recebe.try_recv().is_err());
     }
 }

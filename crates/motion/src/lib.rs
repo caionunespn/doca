@@ -112,6 +112,21 @@ impl Animated {
         *self = Self { spring, from: x, velocity: v, target, start: now, instant: (x - target).abs() < 1e-4 && v.abs() < 1e-3 };
         v
     }
+    /// Like `go`, capping speed towards `target` so a critically damped spring never overshoots.
+    pub fn glide(&mut self, now: Instant, target: f32, spring: Option<Spring>) -> f32 {
+        let Some(spring) = spring else {
+            self.set(target);
+            return 0.0;
+        };
+        let (x, mut v) = self.at(now);
+        let d = target - x;
+        let lim = spring.omega * d.abs();
+        if spring.zeta >= 1.0 && v * d > 0.0 && v.abs() > lim {
+            v = v.clamp(-lim, lim);
+        }
+        *self = Self { spring, from: x, velocity: v, target, start: now, instant: d.abs() < 1e-4 && v.abs() < 1e-3 };
+        v
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -287,5 +302,26 @@ mod tests {
         assert_eq!(m.panel().unwrap().overshoot(), 0.0);
         assert_eq!(m.emerge(1.0).unwrap().overshoot(), 0.0);
         assert!(m.hop().is_zero());
+    }
+
+    #[test]
+    fn glide_keeps_momentum_and_never_overshoots() {
+        let s = Some(Spring::new(24.0, 1.0));
+        let mut t = Instant::now();
+        let mut a = Animated::new(0.0);
+        for i in 1..=6 {
+            let v = a.glide(t, -(i as f32) * 75.0, s);
+            if i > 1 {
+                assert!(v < -200.0, "step {i} lost velocity: {v}");
+            }
+            t += Duration::from_millis(60);
+        }
+        // Stopping abruptly near a boundary must not pass the target.
+        let edge = a.value(t) - 10.0;
+        a.glide(t, edge, s);
+        for ms in 0..400 {
+            let x = a.value(t + Duration::from_millis(ms));
+            assert!(x >= edge - 1e-3, "overshot at {ms}ms: {x} < {edge}");
+        }
     }
 }

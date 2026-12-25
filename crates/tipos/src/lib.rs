@@ -227,6 +227,7 @@ pub enum Vidro {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Cor {
     Nenhuma,
+    Capa,
     Azul,
     Roxo,
     Rosa,
@@ -257,7 +258,7 @@ pub struct Timer {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PedidoTimer {
-    /// Em minutos.
+    /// Em segundos.
     Comecar(u32),
     /// 25 minutos de trabalho e 5 de descanso, até parar.
     Pomodoro,
@@ -283,7 +284,7 @@ impl Default for Opcoes {
     }
 }
 
-/// Uma saída de som.
+/// Uma saída ou entrada de som.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Saida {
     pub id: String,
@@ -318,8 +319,10 @@ pub struct Musica {
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Controles {
     pub saidas: Vec<Saida>,
+    pub entradas: Vec<Saida>,
     pub programas: Vec<SomPrograma>,
     pub volume: Option<Volume>,
+    pub microfone: Option<Volume>,
     /// De 0 a 1; `None` se nenhuma tela deixa mudar.
     pub brilho: Option<f32>,
     pub musica: Option<Musica>,
@@ -330,6 +333,9 @@ pub enum Controle {
     Volume(f32),
     AlternarMudo,
     UsarSaida(String),
+    Microfone(f32),
+    AlternarMudoMicrofone,
+    UsarEntrada(String),
     VolumePrograma(String, f32),
     MudoPrograma(String),
     Brilho(f32),
@@ -382,6 +388,7 @@ pub struct Achado {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TipoAchado {
     Conta,
+    Timer,
     Configuracao,
     Arquivo,
 }
@@ -481,6 +488,95 @@ pub enum AcaoPainel {
     Fechou,
 }
 
+/// Lê um tempo livre (em segundos, de 1 s a 24 h): `15`, `2,5`, `90s`, `1h30`, `1:30`, `1:05:00`.
+pub fn ler_tempo(texto: &str) -> Option<u32> {
+    const MAXIMO: f64 = 24.0 * 3600.0;
+    let s = texto.trim().to_lowercase();
+    if s.is_empty() {
+        return None;
+    }
+    if s.contains(':') {
+        let partes: Vec<u32> = s.split(':').map(|p| (!p.is_empty()).then(|| p.parse().ok()).flatten()).collect::<Option<_>>()?;
+        let seg = match partes.as_slice() {
+            [m, s] => m.checked_mul(60)?.checked_add(*s)?,
+            [h, m, s] if *m < 60 && *s < 60 => h.checked_mul(3600)?.checked_add(m * 60)?.checked_add(*s)?,
+            _ => return None,
+        };
+        return (1..=MAXIMO as u32).contains(&seg).then_some(seg);
+    }
+    let bytes = s.as_bytes();
+    let mut i = 0;
+    let mut total = 0.0f64;
+    let mut partes = 0u32;
+    let mut ultima: Option<char> = None;
+    let mut explicita = false;
+    while i < bytes.len() {
+        while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if i >= bytes.len() {
+            break;
+        }
+        let ini = i;
+        let mut ponto = false;
+        while i < bytes.len() && (bytes[i].is_ascii_digit() || (!ponto && matches!(bytes[i], b'.' | b','))) {
+            ponto |= matches!(bytes[i], b'.' | b',');
+            i += 1;
+        }
+        if i == ini {
+            return None;
+        }
+        let num: f64 = s[ini..i].replace(',', ".").parse().ok()?;
+        if !num.is_finite() || num < 0.0 {
+            return None;
+        }
+        while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        let u_ini = i;
+        while i < bytes.len() && bytes[i].is_ascii_alphabetic() {
+            i += 1;
+        }
+        let u = &s[u_ini..i];
+        let (fator, prox) = match u {
+            "h" | "hr" | "hrs" | "hora" | "horas" => {
+                explicita = true;
+                (3600.0, 'h')
+            }
+            "m" | "min" | "mins" | "minuto" | "minutos" => {
+                explicita = true;
+                (60.0, 'm')
+            }
+            "s" | "seg" | "segs" | "segundo" | "segundos" => {
+                explicita = true;
+                (1.0, 's')
+            }
+            "" => match ultima {
+                None => (60.0, 'm'),
+                Some('h') if explicita => (60.0, 'm'),
+                Some('m') if explicita => (1.0, 's'),
+                _ => return None,
+            },
+            _ => return None,
+        };
+        total += num * fator;
+        ultima = Some(prox);
+        partes += 1;
+    }
+    if partes == 0 || !total.is_finite() {
+        return None;
+    }
+    let seg = total.round();
+    (1.0..=MAXIMO).contains(&seg).then_some(seg as u32)
+}
+
+pub fn formatar_tempo(segundos: u32) -> String {
+    match segundos / 3600 {
+        0 => format!("{}:{:02}", segundos / 60, segundos % 60),
+        h => format!("{h}:{:02}:{:02}", segundos / 60 % 60, segundos % 60),
+    }
+}
+
 /// Junta fixados e janelas abertas nos ícones da dock: primeiro os fixados, na ordem deles, depois
 /// os abertos, na ordem em que apareceram.
 pub fn agrupar(fixados: &[App], instalados: &[App], janelas: &[JanelaInfo]) -> Vec<ItemDock> {
@@ -535,5 +631,31 @@ mod testes {
         let r = agrupar(&fixados, &todos, &js);
         let v: Vec<_> = r.iter().map(|i| (i.app.nome.as_str(), i.fixado, i.janelas.clone(), i.ativo)).collect();
         assert_eq!(v, [("Edge", true, vec![2], true), ("Loja!App", true, vec![3], false), ("Bloco", false, vec![1, 5], false), ("Solto", false, vec![4], false)]);
+    }
+    #[test]
+    fn le_e_formata_tempo_livre() {
+        for (texto, seg) in [
+            ("15", Some(900)),
+            ("2,5", Some(150)),
+            ("45s", Some(45)),
+            ("15 min", Some(900)),
+            ("1h", Some(3600)),
+            ("1h30", Some(5400)),
+            ("1h 30m 15s", Some(5415)),
+            ("2m30", Some(150)),
+            ("1:30", Some(90)),
+            ("0:45", Some(45)),
+            ("1:05:00", Some(3900)),
+            ("24h", Some(86400)),
+            ("0", None),
+            ("", None),
+            ("10 20", None),
+            ("abc", None),
+            ("25h", None),
+            ("1:70:00", None),
+        ] {
+            assert_eq!(ler_tempo(texto), seg, "{texto}");
+        }
+        assert_eq!([45, 900, 3905].map(formatar_tempo), ["0:45", "15:00", "1:05:05"]);
     }
 }
