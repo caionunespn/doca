@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod config;
 mod estado;
+mod icones;
 
 use config::Config;
 use doca_dock::Dock;
@@ -284,9 +285,10 @@ fn rodar(esconder: bool, segundos: Option<u32>) -> Result<()> {
 
         let (pede_icone, pedidos) = channel::<App>();
         let f = fila.clone();
-        std::thread::spawn(move || pedidos.iter().for_each(|a| f.por(Evento::Icone(a.id.clone(), doca_apps::icone(&a, LADO)))));
-
         let arquivo = config::caminho();
+        let pasta = arquivo.as_ref().map_or_else(|| std::env::temp_dir().join("Doca"), |a| a.with_file_name("icones"));
+        std::thread::spawn(move || pedidos.iter().for_each(|a| f.por(Evento::Icone(a.id.clone(), icones::obter(&pasta, &a, LADO, doca_apps::icone)))));
+
         let lida = arquivo.as_deref().and_then(config::ler);
         let primeira_vez = lida.is_none();
         let mut estado = Estado::default();
