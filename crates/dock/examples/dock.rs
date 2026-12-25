@@ -112,6 +112,7 @@ fn itens(j: &[Janela]) -> Vec<ItemDock> {
             },
             ativo: i == 2,
             icone: if i == 7 { Some(figura_branca()) } else { cores.get(i).filter(|_| i != 4).map(|c| figura(*c, i)) },
+            marca: Default::default(),
         })
         .collect()
 }
@@ -242,7 +243,7 @@ fn main() -> Result<()> {
                         dock.itens(&lista);
                     }
                     3 => {
-                        lista.extend(itens(&falsas).into_iter().skip(7).chain((0..3).map(|i| ItemDock { app: App { id: format!("n{i}"), nome: ["Zebra", "Xadrez", "Editor"][i].into(), exe: None }, fixado: false, janelas: vec![1], ativo: false, icone: None })));
+                        lista.extend(itens(&falsas).into_iter().skip(7).chain((0..3).map(|i| ItemDock { app: App { id: format!("n{i}"), nome: ["Zebra", "Xadrez", "Editor"][i].into(), exe: None }, fixado: false, janelas: vec![1], ativo: false, icone: None, marca: Default::default() })));
                         dock.itens(&lista);
                     }
                     n @ 4..=5 => {
@@ -253,7 +254,7 @@ fn main() -> Result<()> {
                         // A mesma lista muitas vezes: nada pode mudar na tela.
                         (0..200).for_each(|_| dock.itens(&lista));
                     }
-                    7 => dock.itens(&(0..40).map(|i| ItemDock { app: App { id: format!("m{i}"), nome: format!("{}", (b'A' + i % 26) as char), exe: None }, fixado: i < 20, janelas: vec![1], ativo: false, icone: None }).collect::<Vec<_>>()),
+                    7 => dock.itens(&(0..40).map(|i| ItemDock { app: App { id: format!("m{i}"), nome: format!("{}", (b'A' + i % 26) as char), exe: None }, fixado: i < 20, janelas: vec![1], ativo: false, icone: None, marca: Default::default() }).collect::<Vec<_>>()),
                     8 => dock.status(&Status { hora: "14:33".into(), data: "sex., 25 de dez.".into(), rede: Rede::Nenhuma, bateria: Some(Bateria { carga: 0.15, carregando: false }), volume: Some(Volume { nivel: 0.3, mudo: true }), uso: Uso { processador: 0.27, memoria: 0.62 } }),
                     9 => dock.status(&Status { hora: "14:34".into(), data: "sex., 25 de dez.".into(), rede: Rede::Cabo, bateria: Some(Bateria { carga: 0.6, carregando: true }), volume: Some(Volume { nivel: 0.9, mudo: false }), uso: Uso { processador: 0.27, memoria: 0.62 } }),
                     _ => {}

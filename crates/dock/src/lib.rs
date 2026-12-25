@@ -1371,7 +1371,7 @@ unsafe extern "system" fn recebe(w: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRE
 mod testes {
     use super::*;
     fn item(id: &str, fixado: bool) -> ItemDock {
-        ItemDock { app: doca_tipos::App { id: id.into(), nome: id.into(), exe: None }, fixado, janelas: vec![], ativo: false, icone: None }
+        ItemDock { app: doca_tipos::App { id: id.into(), nome: id.into(), exe: None }, fixado, janelas: vec![], ativo: false, icone: None, marca: Default::default() }
     }
     #[test]
     fn reordena_so_quando_muda() {

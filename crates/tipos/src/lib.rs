@@ -1,6 +1,6 @@
 //! O que as partes trocam entre si. Sem nada de Windows aqui.
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 /// Um HWND. Número simples para poder atravessar threads.
@@ -25,7 +25,23 @@ pub struct App {
     pub exe: Option<PathBuf>,
 }
 
+/// O que distingue uma pasta posta na dock de um programa, no começo do `id`.
+pub const PASTA: &str = "pasta:";
+/// O `id` da Lixeira na dock: o nome de análise dela no shell.
+pub const LIXEIRA: &str = "::{645FF040-5081-101B-9F08-00AA002F954E}";
+
 impl App {
+    /// Uma pasta como ícone da dock.
+    pub fn de_pasta(caminho: &Path) -> App {
+        let nome = caminho.file_name().unwrap_or(caminho.as_os_str()).to_string_lossy().into_owned();
+        App { id: format!("{PASTA}{}", caminho.display()), nome, exe: None }
+    }
+    pub fn pasta(&self) -> Option<&Path> {
+        self.id.strip_prefix(PASTA).map(Path::new)
+    }
+    pub fn lixeira(&self) -> bool {
+        self.id == LIXEIRA
+    }
     /// Vem com o Windows, como o Explorador: não há o que desinstalar.
     pub fn do_windows(&self) -> bool {
         let pasta = std::env::var_os("windir").map(|p| p.to_string_lossy().to_lowercase() + "\\");
@@ -53,6 +69,43 @@ pub struct ItemDock {
     pub janelas: Vec<Janela>,
     pub ativo: bool,
     pub icone: Option<Arc<Imagem>>,
+    pub marca: Marca,
+}
+
+/// O que um programa põe por cima do próprio ícone na barra.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Marca {
+    /// Quantas coisas não lidas, quando dá para saber.
+    pub contagem: Option<u32>,
+    /// A figura pequena que o programa mandou.
+    pub selo: Option<Arc<Imagem>>,
+    pub progresso: Option<Progresso>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Progresso {
+    /// Andando sem dizer quanto falta.
+    Sem,
+    /// De 0 a 1.
+    Normal(f32),
+    Pausado(f32),
+    Erro(f32),
+}
+
+/// Um arquivo, pasta ou página que um app abriu há pouco, ou algo dentro de uma pasta.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Recente {
+    pub nome: String,
+    /// O nome de análise no shell: um caminho, quase sempre.
+    pub alvo: String,
+}
+
+/// Aplicativos juntos num ícone só do launchpad.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PastaLaunchpad {
+    pub nome: String,
+    /// Os `id` dos apps, na ordem.
+    pub apps: Vec<String>,
 }
 
 /// Um ícone do launchpad.
@@ -254,6 +307,20 @@ pub enum AcaoDock {
     ComoAdministrador(String),
     MostrarPasta(String),
     Desinstalar(String),
+    /// Encerra o app sem esperar por ele.
+    ForcarFechar(String),
+    AbrirRecente(String, Recente),
+    /// Arquivos soltos num ícone.
+    Soltou(String, Vec<PathBuf>),
+    /// Uma pasta solta na ilha, fora dos ícones.
+    FixarPasta(PathBuf),
+    /// Põe ou tira a Lixeira e os Downloads.
+    AlternarLixeira,
+    AlternarDownloads,
+    EsvaziarLixeira,
+    /// Minimiza tudo, ou devolve o que estava aberto.
+    AreaDeTrabalho,
+    Musica(Controle),
     /// A nova ordem dos fixados, depois de arrastar.
     Reordenou(Vec<String>),
     AbrirLaunchpad,
@@ -298,6 +365,8 @@ pub enum AcaoLaunchpad {
     Buscar(String),
     /// Abrir o arquivo ou a configuração; numa conta, copiar o resultado.
     AbrirAchado(Achado),
+    /// As pastas mudaram; vem o conjunto inteiro.
+    Pastas(Vec<PastaLaunchpad>),
     /// Já começou a fechar, por Esc, clique fora ou perda de foco.
     Fechou,
 }
@@ -318,7 +387,7 @@ pub enum AcaoPainel {
 /// Junta fixados e janelas abertas nos ícones da dock: primeiro os fixados, na ordem deles, depois
 /// os abertos, na ordem em que apareceram.
 pub fn agrupar(fixados: &[App], instalados: &[App], janelas: &[JanelaInfo]) -> Vec<ItemDock> {
-    let mut itens: Vec<ItemDock> = fixados.iter().map(|a| ItemDock { app: a.clone(), fixado: true, janelas: vec![], ativo: false, icone: None }).collect();
+    let mut itens: Vec<ItemDock> = fixados.iter().map(|a| ItemDock { app: a.clone(), fixado: true, janelas: vec![], ativo: false, icone: None, marca: Marca::default() }).collect();
     for j in janelas {
         let i = match itens.iter().position(|i| pertence(j, &i.app)) {
             Some(i) => i,
@@ -329,7 +398,7 @@ pub fn agrupar(fixados: &[App], instalados: &[App], janelas: &[JanelaInfo]) -> V
                     Some(App { id: exe.to_string_lossy().into_owned(), nome, exe: Some(exe) })
                 });
                 let Some(app) = app else { continue };
-                itens.push(ItemDock { app, fixado: false, janelas: vec![], ativo: false, icone: None });
+                itens.push(ItemDock { app, fixado: false, janelas: vec![], ativo: false, icone: None, marca: Marca::default() });
                 itens.len() - 1
             }
         };
