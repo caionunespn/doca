@@ -50,6 +50,7 @@ impl Drop for Evento {
 }
 
 /// Enquanto existir, `aviso` é chamado (de outra thread) com a lista nova, a mais recente primeiro.
+/// Soltar espera o aviso em curso acabar, então `aviso` não pode esperar pela thread que solta.
 pub struct Avisos {
     pedidos: Option<Sender<Pedido>>,
     acordar: Arc<Evento>,

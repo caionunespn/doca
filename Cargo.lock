@@ -78,6 +78,8 @@ dependencies = [
 name = "doca-controles"
 version = "0.1.0"
 dependencies = [
+ "doca-apps",
+ "doca-status",
  "doca-tipos",
  "windows",
  "windows-core",

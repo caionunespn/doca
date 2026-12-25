@@ -13,10 +13,12 @@ use std::sync::mpsc::sync_channel;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use windows::core::{w, BOOL, PCWSTR};
-use windows::Win32::Foundation::{GetLastError, ERROR_CLASS_ALREADY_EXISTS, HWND, LPARAM, LRESULT, RECT, WPARAM};
+use windows::Win32::Foundation::{GetHandleInformation, GetLastError, ERROR_CLASS_ALREADY_EXISTS, HANDLE, HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::System::DataExchange::COPYDATASTRUCT;
+use windows::Win32::System::Diagnostics::Debug::ReadProcessMemory;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::System::Threading::{GetCurrentProcessId, GetCurrentThreadId};
+use windows::Win32::System::Threading::{GetCurrentProcess, GetCurrentProcessId, GetCurrentThreadId};
+use windows::Win32::UI::Shell::{SHAllocShared, SHFreeShared, SHLockShared, SHUnlockShared};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 const TITULO: PCWSTR = w!("DocaBandeja");
@@ -267,6 +269,52 @@ fn repassar(msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     }
 }
 
+/// SHAppBarMessage chamada pela própria Doca: como a barra achada é do mesmo processo, o shlwapi manda um
+/// ponteiro no lugar da memória dividida, e o Explorer não o abre. Troca por memória dele e traz a resposta.
+/// `None` para todo o resto, que segue sem alteração.
+fn repassar_da_doca(w: WPARAM, copia: &COPYDATASTRUCT) -> Option<LRESULT> {
+    /// APPBARDATA de 32 bits, mensagem, memória e o processo dela, com os enchimentos.
+    const PEDIDO: usize = 64;
+    const DADOS: usize = 40;
+    const CABECALHO: usize = 16;
+    if copia.dwData != 0 || copia.cbData as usize != PEDIDO || copia.lpData.is_null() {
+        return None;
+    }
+    unsafe {
+        let mut pedido = [0u8; PEDIDO];
+        pedido.copy_from_slice(std::slice::from_raw_parts(copia.lpData as *const u8, PEDIDO));
+        let memoria = HANDLE(u64::from_le_bytes(pedido[48..56].try_into().ok()?) as _);
+        let dono = u32::from_le_bytes(pedido[56..60].try_into().ok()?);
+        if memoria.is_invalid() || dono != GetCurrentProcessId() || GetHandleInformation(memoria, &mut 0).is_ok() {
+            return None;
+        }
+        // O número veio de fora: confere que é memória nossa antes de alguém seguir o ponteiro.
+        let mut teste = [0u8; CABECALHO + DADOS];
+        ReadProcessMemory(GetCurrentProcess(), memoria.0, teste.as_mut_ptr() as _, teste.len(), None).ok()?;
+        let explorer = processo(VERDADEIRA.get());
+        let nossa = SHLockShared(memoria, dono);
+        if nossa.is_null() {
+            return None;
+        }
+        let dele = SHAllocShared(Some(nossa), DADOS as u32, explorer);
+        let resposta = (!dele.is_invalid()).then(|| {
+            pedido[48..56].copy_from_slice(&(dele.0 as u64).to_le_bytes());
+            pedido[56..60].copy_from_slice(&explorer.to_le_bytes());
+            let nova = COPYDATASTRUCT { lpData: pedido.as_mut_ptr() as _, ..*copia };
+            let resposta = repassar(WM_COPYDATA, w, LPARAM(&nova as *const _ as isize));
+            let volta = SHLockShared(dele, explorer);
+            if !volta.is_null() {
+                std::ptr::copy_nonoverlapping(volta as *const u8, nossa as *mut u8, DADOS);
+                _ = SHUnlockShared(volta);
+            }
+            _ = SHFreeShared(dele, explorer);
+            resposta
+        });
+        _ = SHUnlockShared(nossa);
+        resposta
+    }
+}
+
 unsafe extern "system" fn tratar(janela: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     match msg {
         WM_COPYDATA => {
@@ -275,7 +323,7 @@ unsafe extern "system" fn tratar(janela: HWND, msg: u32, w: WPARAM, l: LPARAM) -
             let pedido = copia.filter(|c| c.dwData == 1 && !c.lpData.is_null()).and_then(|c| modelo::decodificar(unsafe { std::slice::from_raw_parts(c.lpData as *const u8, c.cbData as usize) }));
             // Antes de repassar, porque o ícone só vale com certeza enquanto o dono espera.
             let imagem = pedido.as_ref().and_then(|p| p.hicon).and_then(icone::copiar).map(Arc::new);
-            let resposta = repassar(msg, w, l);
+            let resposta = copia.and_then(|c| repassar_da_doca(w, c)).unwrap_or_else(|| repassar(msg, w, l));
             if let Some(p) = pedido {
                 MODELO.with(|m| m.get().map(|m| trancar(m).aplicar(p, imagem, resposta.0 != 0, viva)));
                 pedir_aviso();
@@ -319,8 +367,6 @@ mod testes {
         let classe = classe.0 as usize;
         let t = std::thread::spawn(move || unsafe {
             VISTAS.with(|v| _ = v.set(vistas));
-            let falsa = WNDCLASSW { lpfnWndProc: Some(proc), lpszClassName: w!("DocaTesteFalsa"), ..Default::default() };
-            RegisterClassW(&falsa);
             // A classe precisa ter o mesmo nome, mas outro procedimento: troca depois de criada.
             registrar(PCWSTR(classe as _)).unwrap();
             let j = CreateWindowExW(WS_EX_TOOLWINDOW, PCWSTR(classe as _), w!(""), WS_POPUP, 3, 4, 50, 60, None, None, None, None).unwrap();
@@ -355,8 +401,10 @@ mod testes {
             GetWindowRect(nossa, &mut s).unwrap();
             assert_eq!(r, s, "mesmas medidas");
             let registrada = RegisterWindowMessageW(w!("DocaTesteMensagem"));
+            let copia = COPYDATASTRUCT { dwData: 1, cbData: 0, lpData: std::ptr::null_mut() };
             for m in [WM_COPYDATA, WM_COMMAND, WM_USER + 5, registrada] {
-                assert_eq!(SendMessageW(nossa, m, None, None).0, 7, "{m:x}");
+                let l = LPARAM(if m == WM_COPYDATA { &copia as *const _ as isize } else { 0 });
+                assert_eq!(SendMessageW(nossa, m, None, Some(l)).0, 7, "{m:x}");
                 assert_eq!(vistas.recv_timeout(Duration::from_secs(1)), Ok(m));
             }
             PostMessageW(Some(nossa), WM_USER + 6, WPARAM(0), LPARAM(0)).unwrap();

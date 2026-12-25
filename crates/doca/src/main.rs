@@ -109,6 +109,8 @@ struct Doca {
     copiados: Copiados,
     gfx: Rc<Gfx>,
     pede_icone: Sender<App>,
+    /// Para uma thread só, na ordem: com o som parado o Windows leva até um terço de segundo para acordá-lo.
+    age: Sender<Controle>,
     arquivo: Option<std::path::PathBuf>,
     primeira_vez: bool,
     escondendo: bool,
@@ -229,9 +231,8 @@ impl Doca {
             AcaoDock::AbrirAvisos => self.alternar_painel(i, Aba::Avisos),
             AcaoDock::AbrirCopiados => self.abrir_copiados(i),
             AcaoDock::AbrirTarefas => em_outra_thread(|| doca_apps::abrir(&gerenciador_de_tarefas())),
-            // Com o som parado o Windows leva até um terço de segundo para acordá-lo.
-            AcaoDock::MudarVolume(v) => _ = std::thread::spawn(move || doca_status::definir_volume(v)),
-            AcaoDock::AlternarMudo => _ = std::thread::spawn(doca_status::alternar_mudo),
+            AcaoDock::MudarVolume(v) => _ = self.age.send(Controle::Volume(v)),
+            AcaoDock::AlternarMudo => _ = self.age.send(Controle::AlternarMudo),
             AcaoDock::Opcoes(o) => {
                 self.aplicar(o);
                 self.gravar();
@@ -256,7 +257,7 @@ impl Doca {
 
     fn acao_painel(&mut self, a: AcaoPainel) {
         match a {
-            AcaoPainel::Controle(c) => _ = std::thread::spawn(move || doca_controles::agir(c)),
+            AcaoPainel::Controle(c) => _ = self.age.send(c),
             AcaoPainel::Bandeja(id, botao, x, y) => _ = self.bandeja.as_ref().map(|b| b.clicar(&id, botao, x, y)),
             AcaoPainel::AbrirAviso(a) => {
                 _ = self.avisos.as_ref().map(|v| v.tirar(a.id));
@@ -442,6 +443,23 @@ impl Doca {
     }
 }
 
+/// Quem arrasta um controle manda valores mais rápido do que o Windows os aplica: só o mais novo interessa.
+fn so_os_ultimos(cs: Vec<Controle>) -> Vec<Controle> {
+    let mesmo = |a: &Controle, b: &Controle| match (a, b) {
+        (Controle::Volume(_), Controle::Volume(_)) | (Controle::Brilho(_), Controle::Brilho(_)) | (Controle::IrPara(_), Controle::IrPara(_)) => true,
+        (Controle::VolumePrograma(x, _), Controle::VolumePrograma(y, _)) => x == y,
+        _ => false,
+    };
+    let mut v: Vec<Controle> = vec![];
+    for c in cs {
+        if v.last().is_some_and(|u| mesmo(u, &c)) {
+            v.pop();
+        }
+        v.push(c);
+    }
+    v
+}
+
 /// Entre a ilha e o que abre acima dela, em pixels físicos.
 const FOLGA: i32 = 10;
 
@@ -509,6 +527,12 @@ fn rodar(ao_lado: bool, segundos: Option<u32>) -> Result<()> {
 
         let (pede_icone, pedidos) = channel::<App>();
         let f = fila.clone();
+        let (age, controles) = channel::<Controle>();
+        std::thread::spawn(move || {
+            while let Ok(c) = controles.recv() {
+                so_os_ultimos(std::iter::once(c).chain(controles.try_iter()).collect()).into_iter().for_each(doca_controles::agir);
+            }
+        });
         let arquivo = config::caminho();
         let pasta = arquivo.as_ref().map_or_else(|| std::env::temp_dir().join("Doca"), |a| a.with_file_name("icones"));
         std::thread::spawn(move || pedidos.iter().for_each(|a| f.por(Evento::Icone(a.id.clone(), icones::obter(&pasta, &a, LADO, doca_apps::icone)))));
@@ -530,6 +554,7 @@ fn rodar(ao_lado: bool, segundos: Option<u32>) -> Result<()> {
             copiados,
             gfx,
             pede_icone,
+            age,
             // Ao lado é só para experimentar: não muda o que foi escolhido.
             arquivo: arquivo.filter(|_| !ao_lado),
             primeira_vez,
@@ -612,5 +637,18 @@ fn main() {
         eprintln!("doca: {e}");
         let texto = HSTRING::from(format!("A Doca não conseguiu iniciar.\n{e}"));
         unsafe { MessageBoxW(None, &texto, w!("Doca"), MB_ICONERROR) };
+    }
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    #[test]
+    fn arrastar_so_aplica_o_ultimo_e_guarda_a_ordem() {
+        use Controle::*;
+        let p = |i: &str, v| VolumePrograma(i.into(), v);
+        let r = so_os_ultimos(vec![Volume(0.1), Volume(0.2), AlternarMudo, AlternarMudo, Volume(0.3), p("a", 0.1), p("b", 0.1), p("b", 0.2)]);
+        assert_eq!(r, [Volume(0.2), AlternarMudo, AlternarMudo, Volume(0.3), p("a", 0.1), p("b", 0.2)]);
     }
 }
