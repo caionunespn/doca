@@ -3,20 +3,27 @@
 mod config;
 mod estado;
 mod icones;
+mod inicio;
 
 use config::Config;
+use doca_avisos::Avisos;
+use doca_bandeja::Bandeja;
+use doca_copiados::Copiados;
 use doca_dock::Dock;
 use doca_launchpad::Launchpad;
-use doca_tipos::{AcaoDock, AcaoLaunchpad, App, Imagem, Janela, JanelaInfo, Status};
+use doca_painel::{Aba, Painel};
+use doca_tipos::*;
 use estado::{Estado, Fazer};
 use smooth_compose::Gfx;
 use std::cell::OnceCell;
 use std::rc::Rc;
 use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 use windows::core::*;
 use windows::Win32::Foundation::*;
-use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromPoint, MONITORINFO, MONITOR_DEFAULTTOPRIMARY};
+use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, HMONITOR, MONITORINFO};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::CreateMutexW;
 use windows::Win32::System::WinRT::*;
@@ -28,14 +35,26 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 const LADO: u32 = 128;
 const ACORDA: u32 = WM_APP;
 
+/// Os atalhos: abrir o launchpad, o mesmo pela tecla Windows (veja `doca_teclas`) e os copiados.
+const LAUNCHPAD: i32 = 1;
+const TECLA_WINDOWS: i32 = 2;
+const COPIADOS: i32 = 3;
+
 enum Evento {
     Janelas(Vec<JanelaInfo>, bool),
     Status(Status),
     Apps(Vec<App>),
     Icone(String, Option<Imagem>),
-    Dock(AcaoDock),
+    /// Com a posição da dock de onde veio.
+    Dock(usize, AcaoDock),
     Launchpad(AcaoLaunchpad),
-    Atalho,
+    Painel(AcaoPainel),
+    Achados(String, Vec<Achado>),
+    Controles(Controles),
+    Bandeja(Vec<IconeBandeja>),
+    Avisos(Vec<Aviso>),
+    LeitorDeAvisos(std::result::Result<Avisos, String>),
+    Atalho(i32),
     TelaMudou,
     Sair,
 }
@@ -62,7 +81,7 @@ unsafe extern "system" fn central(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRES
     FILA.with(|f| {
         let Some((fila, voltou)) = f.get() else { return };
         match m {
-            WM_HOTKEY => fila.por(Evento::Atalho),
+            WM_HOTKEY => fila.por(Evento::Atalho(w.0 as i32)),
             WM_DISPLAYCHANGE | WM_DPICHANGED | WM_DWMCOLORIZATIONCOLORCHANGED => fila.por(Evento::TelaMudou),
             // A mudança de área útil, que a própria dock causa, também chega aqui e não interessa.
             WM_SETTINGCHANGE if w.0 as u32 == SPI_SETDESKWALLPAPER.0 || (l.0 != 0 && unsafe { PCWSTR(l.0 as _).as_wide() } == w!("ImmersiveColorSet").as_wide()) => fila.por(Evento::TelaMudou),
@@ -82,13 +101,30 @@ unsafe extern "system" fn central(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRES
 struct Doca {
     fila: Fila,
     estado: Estado,
-    dock: Dock,
+    /// Uma por monitor, a do principal primeiro.
+    docks: Vec<Dock>,
+    monitores: Vec<isize>,
     launchpad: Launchpad,
+    painel: Painel,
+    copiados: Copiados,
     gfx: Rc<Gfx>,
     pede_icone: Sender<App>,
     arquivo: Option<std::path::PathBuf>,
     primeira_vez: bool,
     escondendo: bool,
+    opcoes: Opcoes,
+    status: Status,
+    titulos: Vec<(Janela, String)>,
+    cheia: bool,
+    /// Cresce a cada letra: uma busca com número velho para.
+    busca: Arc<AtomicU64>,
+    /// O clique que abre o painel é o mesmo que acabou de fechá-lo, por ter sido fora dele.
+    painel_fechou: Option<Instant>,
+    tecla: Option<doca_teclas::Vigia>,
+    bandeja: Option<Bandeja>,
+    /// Só com o painel aberto: fechado, ninguém fica olhando som, música e avisos.
+    controles: Option<doca_controles::Vigia>,
+    avisos: Option<Avisos>,
 }
 
 impl Doca {
@@ -97,13 +133,17 @@ impl Doca {
         for e in eventos {
             match e {
                 Evento::Janelas(js, cheia) => {
-                    let titulos: Vec<_> = js.iter().map(|j| (j.id, j.titulo.clone())).collect();
+                    self.titulos = js.iter().map(|j| (j.id, j.titulo.clone())).collect();
+                    self.cheia = cheia;
                     self.estado.janelas(js);
-                    self.dock.titulos(&titulos);
-                    self.dock.mostrar(!cheia);
+                    self.docks.iter().for_each(|d| d.titulos(&self.titulos));
+                    _ = self.docks.first().map(|d| d.mostrar(!cheia));
                     dock = true;
                 }
-                Evento::Status(s) => self.dock.status(&s),
+                Evento::Status(s) => {
+                    self.docks.iter().for_each(|d| d.status(&s));
+                    self.status = s;
+                }
                 Evento::Apps(apps) if apps.is_empty() || apps == self.estado.instalados => {}
                 Evento::Apps(apps) => {
                     self.estado.instalados = apps;
@@ -117,9 +157,9 @@ impl Doca {
                     self.estado.icones.insert(id, imagem.map(Arc::new));
                     (dock, launchpad) = (true, true);
                 }
-                Evento::Dock(a) => {
+                Evento::Dock(i, a) => {
                     let fixados = self.estado.fixados.clone();
-                    if !self.acao_dock(a) {
+                    if !self.acao_dock(i, a) {
                         return false;
                     }
                     dock = true;
@@ -127,27 +167,37 @@ impl Doca {
                 }
                 Evento::Launchpad(a) => {
                     let fixados = self.estado.fixados.clone();
-                    match a {
-                        AcaoLaunchpad::Abrir(id) => self.abrir(&id),
-                        AcaoLaunchpad::Fixar(id) => self.estado.fixar(&id),
-                        AcaoLaunchpad::Desafixar(id) => self.estado.desafixar(&id),
-                        _ => {}
-                    }
+                    self.acao_launchpad(a);
                     if self.salvar_se_mudou(&fixados) {
                         (dock, launchpad) = (true, true);
                     }
                 }
-                Evento::Atalho => self.alternar_launchpad(),
+                Evento::Painel(a) => self.acao_painel(a),
+                Evento::Achados(texto, achados) => self.launchpad.achados(&texto, &achados),
+                Evento::Controles(c) => self.painel.controles(&c),
+                Evento::Bandeja(icones) => self.painel.bandeja(&icones),
+                Evento::Avisos(avisos) => self.painel.avisos(Some(&avisos)),
+                Evento::LeitorDeAvisos(Ok(a)) => self.avisos = self.painel.aberto().map(|_| a),
+                Evento::LeitorDeAvisos(Err(e)) => {
+                    eprintln!("doca: {e}");
+                    self.painel.avisos(None);
+                }
+                Evento::Atalho(COPIADOS) => self.abrir_copiados(0),
+                Evento::Atalho(_) => self.alternar_launchpad(),
                 Evento::TelaMudou => tela = true,
                 Evento::Sair => return false,
             }
         }
         if tela {
             self.gfx.recover();
+            if self.monitores != doca_dock::monitores() {
+                avisar_erro(self.criar_docks().map_err(|e| e.to_string()));
+            }
             self.acomodar();
         }
         if dock {
-            self.dock.itens(self.estado.dock());
+            let itens = self.estado.dock();
+            self.docks.iter().for_each(|d| d.itens(itens));
         }
         for a in self.estado.faltam_icones() {
             _ = self.pede_icone.send(a);
@@ -158,7 +208,7 @@ impl Doca {
         true
     }
 
-    fn acao_dock(&mut self, a: AcaoDock) -> bool {
+    fn acao_dock(&mut self, i: usize, a: AcaoDock) -> bool {
         match a {
             AcaoDock::Clicou(id) => match self.estado.clique(&id) {
                 Fazer::Abrir(_) => self.abrir(&id),
@@ -168,26 +218,116 @@ impl Doca {
             },
             AcaoDock::NovaJanela(id) => self.abrir(&id),
             AcaoDock::IrPara(j) => doca_janelas::ativar(j),
+            AcaoDock::FecharJanela(j) => doca_janelas::fechar(j),
             AcaoDock::FecharJanelas(id) => self.estado.janelas_de(&id).into_iter().for_each(doca_janelas::fechar),
             AcaoDock::Fixar(id) => self.estado.fixar(&id),
             AcaoDock::Desafixar(id) => self.estado.desafixar(&id),
             AcaoDock::Reordenou(ids) => self.estado.reordenar(&ids),
             AcaoDock::AbrirLaunchpad => self.alternar_launchpad(),
             AcaoDock::AbrirRede => endereco("ms-availablenetworks:"),
-            _ => {}
+            AcaoDock::AbrirPainel => self.alternar_painel(i, Aba::Controles),
+            AcaoDock::AbrirAvisos => self.alternar_painel(i, Aba::Avisos),
+            AcaoDock::AbrirCopiados => self.abrir_copiados(i),
+            AcaoDock::AbrirTarefas => em_outra_thread(|| doca_apps::abrir(&gerenciador_de_tarefas())),
             // Com o som parado o Windows leva até um terço de segundo para acordá-lo.
             AcaoDock::MudarVolume(v) => _ = std::thread::spawn(move || doca_status::definir_volume(v)),
             AcaoDock::AlternarMudo => _ = std::thread::spawn(doca_status::alternar_mudo),
+            AcaoDock::Opcoes(o) => {
+                self.aplicar(o);
+                self.gravar();
+            }
             AcaoDock::Sair => return false,
         }
         true
     }
 
+    fn acao_launchpad(&mut self, a: AcaoLaunchpad) {
+        match a {
+            AcaoLaunchpad::Abrir(id) => self.abrir(&id),
+            AcaoLaunchpad::Fixar(id) => self.estado.fixar(&id),
+            AcaoLaunchpad::Desafixar(id) => self.estado.desafixar(&id),
+            AcaoLaunchpad::ComoAdministrador(id) => _ = self.estado.app(&id).map(|a| em_outra_thread(move || doca_apps::abrir_como_administrador(&a))),
+            AcaoLaunchpad::MostrarPasta(id) => _ = self.estado.app(&id).map(|a| em_outra_thread(move || doca_apps::mostrar_pasta(&a))),
+            AcaoLaunchpad::Buscar(texto) => self.buscar(texto),
+            AcaoLaunchpad::AbrirAchado(a) => em_outra_thread(move || doca_busca::abrir(&a)),
+            AcaoLaunchpad::Fechou => _ = self.busca.fetch_add(1, Ordering::Relaxed),
+        }
+    }
+
+    fn acao_painel(&mut self, a: AcaoPainel) {
+        match a {
+            AcaoPainel::Controle(c) => _ = std::thread::spawn(move || doca_controles::agir(c)),
+            AcaoPainel::Bandeja(id, botao, x, y) => _ = self.bandeja.as_ref().map(|b| b.clicar(&id, botao, x, y)),
+            AcaoPainel::AbrirAviso(a) => {
+                _ = self.avisos.as_ref().map(|v| v.tirar(a.id));
+                em_outra_thread(move || doca_apps::abrir(&App { id: a.app, nome: a.nome, exe: None }));
+            }
+            AcaoPainel::TirarAviso(id) => _ = self.avisos.as_ref().map(|v| v.tirar(id)),
+            AcaoPainel::LimparAvisos => _ = self.avisos.as_ref().map(Avisos::limpar),
+            AcaoPainel::AbrirConfiguracao(uri) => endereco(uri),
+            AcaoPainel::Fechou => {
+                self.painel_fechou = Some(Instant::now());
+                // Cada um espera a própria thread acabar; a interface não.
+                let (c, a) = (self.controles.take(), self.avisos.take());
+                std::thread::spawn(move || drop((c, a)));
+            }
+        }
+    }
+
+    fn alternar_painel(&mut self, i: usize, aba: Aba) {
+        if self.painel.aberto() == Some(aba) {
+            return self.painel.fechar();
+        }
+        if self.painel_fechou.take().is_some_and(|t| t.elapsed() < Duration::from_millis(250)) {
+            return;
+        }
+        let Some((direita, topo)) = self.docks.get(i).map(Dock::canto) else { return };
+        self.painel.abrir(aba, direita, topo - FOLGA);
+        if self.controles.is_none() {
+            let f = self.fila.clone();
+            self.controles = Some(doca_controles::vigiar(move |c| f.por(Evento::Controles(c))));
+            let f = self.fila.clone();
+            std::thread::spawn(move || f.por(Evento::Controles(doca_controles::ler())));
+            // A primeira vez pode esperar a pessoa responder ao pedido do Windows.
+            let f = self.fila.clone();
+            std::thread::spawn(move || {
+                let g = f.clone();
+                f.por(Evento::LeitorDeAvisos(Avisos::novo(move |a| g.por(Evento::Avisos(a)))));
+            });
+        }
+    }
+
+    fn abrir_copiados(&self, i: usize) {
+        if self.copiados.aberto() {
+            self.copiados.fechar();
+        } else if let Some(d) = self.docks.get(i) {
+            self.copiados.abrir(d.canto().1 - FOLGA);
+        }
+    }
+
+    fn buscar(&self, texto: String) {
+        let vez = self.busca.fetch_add(1, Ordering::Relaxed) + 1;
+        if texto.is_empty() {
+            return;
+        }
+        let (busca, fila) = (self.busca.clone(), self.fila.clone());
+        std::thread::spawn(move || {
+            let ainda = || busca.load(Ordering::Relaxed) == vez;
+            // Quem digita rápido não paga uma busca por letra.
+            std::thread::sleep(Duration::from_millis(60));
+            if ainda() {
+                let achados = doca_busca::buscar(&texto, &ainda);
+                if ainda() {
+                    fila.por(Evento::Achados(texto, achados));
+                }
+            }
+        });
+    }
+
     fn abrir(&self, id: &str) {
         let Some(app) = self.estado.app(id) else { return };
-        self.dock.abrindo(id);
-        // Fora daqui porque um programa lento para abrir seguraria a dock.
-        std::thread::spawn(move || avisar_erro(doca_apps::abrir(&app)));
+        self.docks.iter().for_each(|d| d.abrindo(id));
+        em_outra_thread(move || doca_apps::abrir(&app));
     }
 
     fn alternar_launchpad(&mut self) {
@@ -204,16 +344,87 @@ impl Doca {
         std::thread::spawn(move || fila.por(Evento::Apps(doca_apps::listar())));
     }
 
-    /// Lugar e medidas, depois de criar ou de a tela mudar.
+    fn aplicar(&mut self, novas: Opcoes) {
+        let antes = std::mem::replace(&mut self.opcoes, novas);
+        if novas.iniciar_com_windows != antes.iniciar_com_windows {
+            avisar_erro(inicio::ligar(novas.iniciar_com_windows));
+        }
+        self.copiados.guardar(novas.guardar_copiados);
+        if !novas.tecla_windows {
+            self.tecla = None;
+        } else if self.tecla.is_none() {
+            self.tecla = doca_teclas::vigiar().map_err(|e| eprintln!("doca: {e}")).ok();
+        }
+        if novas.no_lugar_da_barra != self.escondendo {
+            self.tomar_o_lugar(novas.no_lugar_da_barra);
+        }
+        self.docks.iter().for_each(|d| d.opcoes(&self.opcoes));
+        self.acomodar();
+    }
+
+    fn tomar_o_lugar(&mut self, sim: bool) {
+        if sim {
+            // Sem guarda não se esconde nada.
+            match doca_barra::iniciar_guarda().and_then(|()| doca_barra::esconder()) {
+                Ok(()) => {
+                    self.escondendo = true;
+                    let f = self.fila.clone();
+                    self.bandeja = Bandeja::nova(move |v| f.por(Evento::Bandeja(v))).map_err(|e| eprintln!("doca: {e}")).ok();
+                    return;
+                }
+                Err(e) => eprintln!("doca: {e}"),
+            }
+        }
+        self.escondendo = false;
+        self.opcoes.no_lugar_da_barra = false;
+        self.bandeja = None;
+        self.painel.bandeja(&[]);
+        self.docks.iter().for_each(|d| doca_barra::liberar(d.janela()));
+        doca_barra::restaurar();
+    }
+
+    fn criar_docks(&mut self) -> Result<()> {
+        let monitores = doca_dock::monitores();
+        // Entre um monitor sair e outro entrar pode não haver nenhum; o próximo aviso chega em seguida.
+        if monitores.is_empty() {
+            return Ok(());
+        }
+        self.docks.iter().for_each(|d| doca_barra::liberar(d.janela()));
+        self.monitores = monitores;
+        self.docks.clear();
+        for (i, &m) in self.monitores.iter().enumerate() {
+            let f = self.fila.clone();
+            let dock = Dock::no_monitor(&self.gfx, m, Rc::new(move |a| f.por(Evento::Dock(i, a))))?;
+            dock.opcoes(&self.opcoes);
+            dock.titulos(&self.titulos);
+            dock.status(&self.status);
+            dock.itens(self.estado.dock());
+            self.docks.push(dock);
+        }
+        self.docks[0].mostrar(!self.cheia);
+        Ok(())
+    }
+
+    /// Lugar e medidas, depois de criar ou de algo na tela mudar.
     fn acomodar(&self) {
-        self.dock.folga(if self.escondendo { 0 } else { barra_real() });
-        self.dock.refazer();
-        self.launchpad.refazer();
         if self.escondendo {
             // De novo: o Explorer cria barras visíveis quando reinicia ou ganha um monitor.
             avisar_erro(doca_barra::esconder());
-            doca_barra::reservar(self.dock.janela(), self.dock.altura());
         }
+        for (d, &m) in self.docks.iter().zip(&self.monitores) {
+            let reserva = self.escondendo && !self.opcoes.esconder_sozinha;
+            if !reserva {
+                doca_barra::liberar(d.janela());
+            }
+            d.folga(if self.escondendo { 0 } else { barra_real(m) });
+            d.refazer();
+            if reserva {
+                doca_barra::reservar(d.janela(), d.altura());
+            }
+        }
+        self.launchpad.refazer();
+        self.painel.refazer();
+        self.copiados.refazer();
     }
 
     fn salvar_se_mudou(&self, antes: &[App]) -> bool {
@@ -225,9 +436,22 @@ impl Doca {
     }
     fn gravar(&self) {
         if let Some(a) = &self.arquivo {
-            avisar_erro(config::gravar(a, &Config { fixados: self.estado.fixados.clone() }).map_err(|e| e.to_string()));
+            avisar_erro(config::gravar(a, &Config { fixados: self.estado.fixados.clone(), opcoes: self.opcoes }).map_err(|e| e.to_string()));
         }
     }
+}
+
+/// Entre a ilha e o que abre acima dela, em pixels físicos.
+const FOLGA: i32 = 10;
+
+fn gerenciador_de_tarefas() -> App {
+    let exe = std::path::PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into())).join(r"System32\Taskmgr.exe");
+    App { id: exe.to_string_lossy().into_owned(), nome: "Gerenciador de Tarefas".into(), exe: Some(exe) }
+}
+
+/// Um programa lento para abrir seguraria a dock.
+fn em_outra_thread(f: impl FnOnce() -> std::result::Result<(), String> + Send + 'static) {
+    std::thread::spawn(move || avisar_erro(f()));
 }
 
 fn avisar_erro(r: std::result::Result<(), String>) {
@@ -236,14 +460,14 @@ fn avisar_erro(r: std::result::Result<(), String>) {
     }
 }
 fn endereco(uri: &'static str) {
-    std::thread::spawn(move || avisar_erro(doca_apps::abrir_endereco(uri)));
+    em_outra_thread(move || doca_apps::abrir_endereco(uri));
 }
 
-/// Quanto a barra do Windows ocupa embaixo do monitor principal.
-fn barra_real() -> i32 {
+/// Quanto a barra do Windows ocupa embaixo do monitor.
+fn barra_real(monitor: isize) -> i32 {
     let mut m = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
     unsafe {
-        if !GetMonitorInfoW(MonitorFromPoint(POINT::default(), MONITOR_DEFAULTTOPRIMARY), &mut m).as_bool() {
+        if !GetMonitorInfoW(HMONITOR(monitor as _), &mut m).as_bool() {
             return 0;
         }
     }
@@ -278,8 +502,9 @@ fn rodar(esconder: bool, segundos: Option<u32>) -> Result<()> {
 
         let gfx = Gfx::new()?;
         let (f, g) = (fila.clone(), fila.clone());
-        let dock = Dock::nova(&gfx, Rc::new(move |a| f.por(Evento::Dock(a))))?;
-        let launchpad = Launchpad::novo(&gfx, Rc::new(move |a| g.por(Evento::Launchpad(a))))?;
+        let launchpad = Launchpad::novo(&gfx, Rc::new(move |a| f.por(Evento::Launchpad(a))))?;
+        let painel = Painel::novo(&gfx, Rc::new(move |a| g.por(Evento::Painel(a))))?;
+        let copiados = Copiados::novo(&gfx)?;
 
         let (pede_icone, pedidos) = channel::<App>();
         let f = fila.clone();
@@ -289,43 +514,55 @@ fn rodar(esconder: bool, segundos: Option<u32>) -> Result<()> {
 
         let lida = arquivo.as_deref().and_then(config::ler);
         let primeira_vez = lida.is_none();
+        let Config { fixados, mut opcoes } = lida.unwrap_or_default();
+        opcoes.no_lugar_da_barra |= esconder;
         let mut estado = Estado::default();
-        estado.fixados = lida.unwrap_or_default().fixados;
+        estado.fixados = fixados;
+        estado.janelas(doca_janelas::listar());
         let mut doca = Doca {
-            primeira_vez,
-            estado,
             fila: fila.clone(),
-            dock,
+            estado,
+            docks: vec![],
+            monitores: vec![],
             launchpad,
+            painel,
+            copiados,
             gfx,
             pede_icone,
             arquivo,
+            primeira_vez,
             escondendo: false,
+            // `aplicar` só mexe no registro quando a opção muda, e aqui ela só foi lida.
+            opcoes,
+            status: doca_status::ler(),
+            titulos: vec![],
+            cheia: doca_janelas::tela_cheia(),
+            busca: Arc::default(),
+            painel_fechou: None,
+            tecla: None,
+            bandeja: None,
+            controles: None,
+            avisos: None,
         };
-        if esconder {
-            // Sem guarda não se esconde nada.
-            match doca_barra::iniciar_guarda().and_then(|()| doca_barra::esconder()) {
-                Ok(()) => doca.escondendo = true,
-                Err(e) => {
-                    eprintln!("doca: {e}");
-                    doca_barra::restaurar();
-                }
-            }
+        let atalho = |id, m: HOT_KEY_MODIFIERS, t: VIRTUAL_KEY| RegisterHotKey(Some(hwnd), id, m | MOD_NOREPEAT, t.0 as u32).is_ok();
+        // O primeiro costuma ser do aplicativo do Claude; vale o que estiver livre.
+        if !atalho(LAUNCHPAD, MOD_CONTROL | MOD_ALT, VK_SPACE) && !atalho(LAUNCHPAD, MOD_WIN | MOD_ALT, VK_SPACE) {
+            eprintln!("doca: Ctrl+Alt+Espaço e Win+Alt+Espaço já são de outros programas");
         }
-        doca.acomodar();
-        doca.dock.status(&doca_status::ler());
-        doca.tratar(vec![Evento::Janelas(doca_janelas::listar(), doca_janelas::tela_cheia())]);
+        // Sem este, a tecla Windows não abriria nada: melhor deixá-la com o Windows.
+        opcoes.tecla_windows &= atalho(TECLA_WINDOWS, MOD_WIN, VK_F24);
+        if !atalho(COPIADOS, MOD_WIN | MOD_ALT, VK_V) {
+            eprintln!("doca: Win+Alt+V já é de outro programa");
+        }
+        doca.criar_docks()?;
+        doca.aplicar(opcoes);
+        doca.tratar(vec![Evento::Janelas(doca_janelas::listar(), doca.cheia)]);
         doca.listar_apps();
 
         let f = fila.clone();
         let _janelas = doca_janelas::vigiar(move || f.por(Evento::Janelas(doca_janelas::listar(), doca_janelas::tela_cheia())));
         let f = fila.clone();
         let _status = doca_status::vigiar(move |s| f.por(Evento::Status(s)));
-        // O primeiro costuma ser do aplicativo do Claude; vale o que estiver livre.
-        let livre = [MOD_CONTROL | MOD_ALT, MOD_WIN | MOD_ALT].iter().any(|m| RegisterHotKey(Some(hwnd), 1, *m | MOD_NOREPEAT, VK_SPACE.0 as u32).is_ok());
-        if !livre {
-            eprintln!("doca: Ctrl+Alt+Espaço e Win+Alt+Espaço já são de outros programas");
-        }
         if let Some(s) = segundos {
             std::thread::spawn(move || {
                 std::thread::sleep(std::time::Duration::from_secs(s as u64));
@@ -335,9 +572,7 @@ fn rodar(esconder: bool, segundos: Option<u32>) -> Result<()> {
 
         laco(&mut doca, &recebe);
 
-        doca.dock.mostrar(false);
-        doca_barra::liberar(doca.dock.janela());
-        doca_barra::restaurar();
+        doca.tomar_o_lugar(false);
         Ok(())
     }
 }

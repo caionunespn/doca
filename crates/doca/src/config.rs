@@ -1,11 +1,13 @@
 //! O que a pessoa escolheu, em `%LOCALAPPDATA%\Doca\config.json`.
-use doca_tipos::App;
+use doca_tipos::{App, Opcoes};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 #[derive(Serialize, Deserialize, Default, Clone, Debug, PartialEq)]
+#[serde(default)]
 pub struct Config {
     pub fixados: Vec<App>,
+    pub opcoes: Opcoes,
 }
 
 pub fn caminho() -> Option<PathBuf> {
@@ -65,10 +67,12 @@ mod testes {
         let pasta = std::env::temp_dir().join(format!("doca-config-{}", std::process::id()));
         let arquivo = pasta.join("config.json");
         assert_eq!(ler(&arquivo), None);
-        let c = Config { fixados: vec![app("a", "Á")] };
+        let c = Config { fixados: vec![app("a", "Á")], opcoes: Opcoes { tecla_windows: true, ..Default::default() } };
         gravar(&arquivo, &c).unwrap();
         gravar(&arquivo, &c).unwrap();
         assert_eq!(ler(&arquivo), Some(c));
+        std::fs::write(&arquivo, r#"{"fixados":[]}"#).unwrap();
+        assert_eq!(ler(&arquivo), Some(Config::default()), "um arquivo de antes das opções");
         std::fs::write(&arquivo, "{").unwrap();
         assert_eq!(ler(&arquivo), None);
         assert!(pasta.join("config.estragado.json").exists());
