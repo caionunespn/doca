@@ -44,14 +44,32 @@ pub fn vigiar(aviso: impl Fn(Controles) + Send + 'static) -> Vigia {
     com();
     let quadro = Arc::new(Quadro(Mutex::new((Controles::default(), Instant::now(), Box::new(aviso)))));
     // Cada parte tem a sua thread: um monitor ou um tocador lento não segura o volume.
-    let partes: [(&str, fn(&Arc<Sinal>, &Quadro)); 3] = [("doca-som", som::vigiar), ("doca-musica", musica::vigiar), ("doca-brilho", brilho::vigiar)];
+    let partes: [(&str, fn(&Arc<Sinal>, &Quadro)); 3] = [("doca-som", som::vigiar), ("doca-musica", |s, q| musica::vigiar(s, true, |m| q.musica(m))), ("doca-brilho", brilho::vigiar)];
     let partes = partes.into_iter().filter_map(|(nome, laco)| {
-        let (sinal, quadro) = (Arc::new(Sinal::default()), quadro.clone());
-        let dela = sinal.clone();
-        let thread = std::thread::Builder::new().name(nome.into()).spawn(move || laco(&dela, &quadro)).ok()?;
-        Some((sinal, thread))
+        let quadro = quadro.clone();
+        parte(nome, move |sinal| laco(sinal, &quadro))
     });
     Vigia { partes: partes.collect() }
+}
+
+fn parte(nome: &str, laco: impl FnOnce(&Arc<Sinal>) + Send + 'static) -> Option<(Arc<Sinal>, JoinHandle<()>)> {
+    let sinal = Arc::new(Sinal::default());
+    let dela = sinal.clone();
+    let thread = std::thread::Builder::new().name(nome.into()).spawn(move || laco(&dela)).ok()?;
+    Some((sinal, thread))
+}
+
+/// Como o `Vigia`, só da música: soltar espera o aviso em curso acabar.
+pub struct VigiaMusica {
+    _vigia: Vigia,
+}
+
+/// `aviso` é chamado (de outra thread) uma vez no começo e quando muda a música, a capa ou se está tocando.
+/// `None` se nada diz o que toca. A posição é a do instante do aviso: mudança só nela não avisa.
+pub fn vigiar_musica(aviso: impl Fn(Option<Musica>) + Send + 'static) -> VigiaMusica {
+    com();
+    let partes = parte("doca-so-musica", |sinal| musica::vigiar(sinal, false, musica::so_ao_mudar(aviso)));
+    VigiaMusica { _vigia: Vigia { partes: partes.into_iter().collect() } }
 }
 
 impl Drop for Vigia {

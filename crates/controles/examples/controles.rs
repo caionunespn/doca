@@ -1,6 +1,7 @@
 //! Confere tudo no Windows de verdade. Só imprime quantidades: nada de nomes de programas, dispositivos ou músicas.
+//! Com `musica`, confere só ela, sem pedir nada a tocador nenhum nem mexer em som e brilho.
 //! Muda volume geral e brilho em 2 pontos e devolve; o resto mexe só no som e na música do próprio exemplo.
-use doca_controles::{agir, ler, vigiar};
+use doca_controles::{agir, ler, vigiar, vigiar_musica};
 use doca_tipos::{Controle, Controles, SomPrograma};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::SeqCst};
 use std::sync::mpsc::{channel, Receiver};
@@ -56,6 +57,9 @@ fn main() -> Result<()> {
         return Ok(());
     }
     unsafe { SetCurrentProcessExplicitAppUserModelID(&windows_core::HSTRING::from(EU))? };
+    if std::env::args().nth(1).as_deref() == Some("musica") {
+        return so_musica();
+    }
     let t = Instant::now();
     let c = ler();
     println!("ler: {:?}", t.elapsed());
@@ -161,7 +165,7 @@ fn main() -> Result<()> {
     if Gerente::RequestAsync()?.join()?.GetCurrentSession().is_ok() {
         println!("pulada: a pessoa tem uma sessao de musica aberta");
     } else {
-        musica(&avisos, &quantos)?;
+        musica(&avisos, &quantos, true)?;
     }
 
     let (n0, p0) = (quantos.load(SeqCst), processador());
@@ -176,8 +180,35 @@ fn main() -> Result<()> {
     Ok(())
 }
 
+fn so_musica() -> Result<()> {
+    let quantos = Arc::new(AtomicU32::new(0));
+    let (envia, avisos) = channel();
+    let (q, t) = (quantos.clone(), Instant::now());
+    let vigia = vigiar_musica(move |m| {
+        q.fetch_add(1, SeqCst);
+        let _ = envia.send((Instant::now(), Controles { musica: m, ..Default::default() }));
+    });
+    println!("primeiro aviso {:?} ms", esperar(&avisos, t, |_| true));
+    if Gerente::RequestAsync()?.join()?.GetCurrentSession().is_ok() {
+        println!("sessao propria pulada: a pessoa tem uma aberta");
+    } else {
+        musica(&avisos, &quantos, false)?;
+    }
+    let (n0, p0) = (quantos.load(SeqCst), processador());
+    std::thread::sleep(Duration::from_secs(3));
+    println!("parado 3 s: {} avisos, {} ms de processador", quantos.load(SeqCst) - n0, processador() - p0);
+    let t = Instant::now();
+    drop(vigia);
+    println!("soltar {:?}", t.elapsed());
+    let t = Instant::now();
+    drop(vigiar_musica(|_| ()));
+    println!("criar e soltar na hora {:?}", t.elapsed());
+    Ok(())
+}
+
 /// Uma sessão de música deste processo, que só responde a ela mesma.
-fn musica(avisos: &Avisos, quantos: &AtomicU32) -> Result<()> {
+/// Sem `completo` não confere o pulo de posição, que `vigiar_musica` não avisa, nem os pedidos.
+fn musica(avisos: &Avisos, quantos: &AtomicU32, completo: bool) -> Result<()> {
     let janela = unsafe { CreateWindowExW(WINDOW_EX_STYLE(0), w!("STATIC"), w!(""), WINDOW_STYLE(0), 0, 0, 0, 0, None, None, None, None)? };
     let interop: ISystemMediaTransportControlsInterop = windows_core::factory::<SystemMediaTransportControls, _>()?;
     let s: SystemMediaTransportControls = unsafe { interop.GetForWindow(janela)? };
@@ -230,8 +261,10 @@ fn musica(avisos: &Avisos, quantos: &AtomicU32) -> Result<()> {
     println!("4 atualizacoes de posicao: {} avisos", quantos.load(SeqCst) - n0);
     let t = Instant::now();
     tempo(100)?;
-    println!("pulo para 100: {:?} ms", esperar(avisos, t, |c| minha(c).is_some_and(|m| (m.posicao - 100.).abs() < 0.5)));
-    for c in [Controle::TocarPausar, Controle::Proxima, Controle::IrPara(42.), Controle::IrPara(900.)] {
+    if completo {
+        println!("pulo para 100: {:?} ms", esperar(avisos, t, |c| minha(c).is_some_and(|m| (m.posicao - 100.).abs() < 0.5)));
+    }
+    for c in [Controle::TocarPausar, Controle::Proxima, Controle::IrPara(42.), Controle::IrPara(900.)].into_iter().filter(|_| completo) {
         // Se a pessoa abriu um tocador agora, os pedidos iriam para ele.
         if Gerente::RequestAsync()?.join()?.GetCurrentSession()?.SourceAppUserModelId()? != EU {
             println!("parou: a sessao atual nao e a do exemplo");

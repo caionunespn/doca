@@ -1,5 +1,4 @@
 use crate::sinal::{resultado, Sinal, FIM, MIDIA, NIVEL, SESSAO, TEMPO};
-use crate::Quadro;
 use doca_tipos::{Controle, Imagem, Musica};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -49,11 +48,16 @@ fn destino(segundos: f32, inicio: i64, min: i64, max: i64) -> i64 {
     if max > min { alvo.clamp(min, max) } else { alvo }
 }
 
-pub fn vigiar(sinal: &Arc<Sinal>, quadro: &Quadro) {
+/// Chama `ao_ler` no começo e a cada evento, mude ou não a música. Sem `posicao`, os eventos dela nem são pedidos.
+pub fn vigiar(sinal: &Arc<Sinal>, posicao: bool, mut ao_ler: impl FnMut(Option<Musica>)) {
     let gerente = loop {
         if let Some(g) = Ouvinte::do_gerente(sinal) {
             break g;
         }
+        if sinal.acabou() {
+            return;
+        }
+        ao_ler(None);
         if sinal.esperar(Some(Duration::from_secs(30))) & FIM != 0 {
             return;
         }
@@ -62,12 +66,16 @@ pub fn vigiar(sinal: &Arc<Sinal>, quadro: &Quadro) {
     let mut bits = SESSAO;
     while bits & FIM == 0 {
         if bits & SESSAO != 0 {
-            atual = gerente.0.GetCurrentSession().ok().map(|s| Ouvinte::da_sessao(sinal, s));
+            atual = gerente.0.GetCurrentSession().ok().map(|s| Ouvinte::da_sessao(sinal, s, posicao));
         }
         if bits & (SESSAO | MIDIA) != 0 {
             da_vez = atual.as_ref().and_then(|s| ficha(sinal, &s.0));
         }
-        quadro.musica(atual.as_ref().zip(da_vez.clone()).and_then(|(s, f)| tocando(&s.0, f).ok()));
+        // Solto no meio da leitura, ela vem vazia sem a música ter parado.
+        if sinal.acabou() {
+            return;
+        }
+        ao_ler(atual.as_ref().zip(da_vez.clone()).and_then(|(s, f)| tocando(&s.0, f).ok()));
         bits = sinal.esperar(None);
     }
 }
@@ -93,12 +101,14 @@ impl Ouvinte<Gerente> {
 }
 
 impl Ouvinte<Sessao> {
-    fn da_sessao(sinal: &Arc<Sinal>, s: Sessao) -> Self {
-        let registros: [(Result<i64>, fn(&Sessao, i64) -> Result<()>); 3] = [
+    fn da_sessao(sinal: &Arc<Sinal>, s: Sessao, posicao: bool) -> Self {
+        let mut registros: Vec<(Result<i64>, fn(&Sessao, i64) -> Result<()>)> = vec![
             (s.MediaPropertiesChanged(&ao_mudar(sinal, MIDIA)), Sessao::RemoveMediaPropertiesChanged),
             (s.PlaybackInfoChanged(&ao_mudar(sinal, NIVEL)), Sessao::RemovePlaybackInfoChanged),
-            (s.TimelinePropertiesChanged(&ao_mudar(sinal, TEMPO)), Sessao::RemoveTimelinePropertiesChanged),
         ];
+        if posicao {
+            registros.push((s.TimelinePropertiesChanged(&ao_mudar(sinal, TEMPO)), Sessao::RemoveTimelinePropertiesChanged));
+        }
         let registros = registros.into_iter().filter_map(|(r, tirar)| Some((tirar, r.ok()?))).collect();
         Self(s, registros)
     }
@@ -219,6 +229,22 @@ pub fn mudou(antes: Option<&Musica>, agora: Option<&Musica>, passou: f32) -> boo
     }
 }
 
+/// Deixa passar a primeira leitura e as que mudam a música, a capa ou se está tocando.
+pub fn so_ao_mudar(aviso: impl Fn(Option<Musica>)) -> impl FnMut(Option<Musica>) {
+    let mut antes: Option<Option<Musica>> = None;
+    move |agora| {
+        let igual = match (&antes, &agora) {
+            (Some(Some(a)), Some(b)) => (&a.titulo, &a.artista, &a.capa, a.tocando) == (&b.titulo, &b.artista, &b.capa, b.tocando),
+            (Some(a), b) => a.is_none() && b.is_none(),
+            (None, _) => false,
+        };
+        if !igual {
+            antes = Some(agora.clone());
+            aviso(agora);
+        }
+    }
+}
+
 #[cfg(test)]
 mod testes {
     use super::*;
@@ -237,6 +263,31 @@ mod testes {
         assert!(!mudou(Some(&musica(10., false)), Some(&musica(10., false)), 500.));
         assert!(mudou(None, Some(&a), 0.) && mudou(Some(&a), None, 0.) && !mudou(None, None, 9.));
         assert_eq!(adiantada(&musica(99., true), 30.), 100.);
+    }
+
+    #[test]
+    fn avisa_a_primeira_e_so_o_que_importa() {
+        let vistas = std::cell::RefCell::new(Vec::new());
+        let mut ler = so_ao_mudar(|m| vistas.borrow_mut().push(m));
+        let capa = |cor| Some(Arc::new(Imagem { largura: 1, altura: 1, bgra: vec![cor; 4] }));
+        let a = musica(10., true);
+        let com_capa = Musica { capa: capa(1), ..a.clone() };
+        let outra_capa = Musica { capa: capa(2), ..a.clone() };
+        let pausada = Musica { tocando: false, ..outra_capa.clone() };
+        let outra = Musica { titulo: "c".into(), ..pausada.clone() };
+        ler(None);
+        ler(None);
+        ler(Some(a.clone()));
+        ler(Some(musica(90., true)));
+        ler(Some(Musica { duracao: 5., pode_voltar: false, ..a.clone() }));
+        ler(Some(com_capa.clone()));
+        ler(Some(Musica { capa: capa(1), ..a.clone() }));
+        for m in [&outra_capa, &pausada, &outra] {
+            ler(Some(m.clone()));
+        }
+        ler(None);
+        drop(ler);
+        assert_eq!(vistas.into_inner(), [None, Some(a), Some(com_capa), Some(outra_capa), Some(pausada), Some(outra), None]);
     }
 
     #[test]

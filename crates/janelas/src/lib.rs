@@ -206,6 +206,66 @@ pub fn fechar(j: Janela) {
     let _ = unsafe { PostMessageW(Some(hwnd(j)), WM_SYSCOMMAND, WPARAM(SC_CLOSE as usize), LPARAM(0)) };
 }
 
+/// Encerra na hora o programa da janela, sem que ele possa salvar nada.
+pub fn encerrar(j: Janela) -> Result<(), String> {
+    let h = hwnd(j);
+    // SAFETY: consultas por HWND; o handle do processo é fechado aqui.
+    unsafe {
+        if !IsWindow(Some(h)).as_bool() {
+            return Ok(());
+        }
+        // A moldura de um app da Loja é de um processo que serve a todos eles.
+        let pid = if classe(h) == "ApplicationFrameWindow" { processo_uwp(h, aumid_da_janela(h).as_deref()) } else { Some(processo(h)) };
+        let pid = pid.filter(|p| *p != 0).ok_or("não achei o processo da janela")?;
+        // Sem o Explorer o Windows fica sem área de trabalho.
+        if pid == processo(GetShellWindow()) || pid == GetCurrentProcessId() {
+            return Err("esta janela é do próprio Windows".into());
+        }
+        let p = OpenProcess(PROCESS_TERMINATE | PROCESS_SYNCHRONIZE, false, pid).map_err(|e| e.message())?;
+        let r = TerminateProcess(p, 1).map_err(|e| e.message());
+        // As outras janelas dele somem junto; quem pedir por elas em seguida já não as encontra.
+        let _ = WaitForSingleObject(p, 2000);
+        let _ = CloseHandle(p);
+        r
+    }
+}
+
+/// O que `area_de_trabalho` minimizou, a de cima primeiro, e o que não se deixou minimizar.
+static GUARDADAS: Mutex<(Vec<Janela>, Vec<Janela>)> = Mutex::new((Vec::new(), Vec::new()));
+
+/// Minimiza tudo ou, se nada foi aberto desde então, devolve o que minimizou. O pedido próprio do Windows não
+/// faz nada com a barra dele escondida.
+pub fn area_de_trabalho() {
+    let abertas: Vec<Janela> = listar().into_iter().filter(|j| !j.minimizada).map(|j| j.id).collect();
+    let mut guardadas = GUARDADAS.lock().unwrap_or_else(|e| e.into_inner());
+    if devolver(&guardadas, &abertas) {
+        let voltam = std::mem::take(&mut guardadas.0);
+        // De baixo para cima, para ficarem na ordem em que estavam.
+        for &j in voltam.iter().rev() {
+            // SAFETY: consulta e pedido por HWND; uma restaurada pela pessoa não muda.
+            unsafe {
+                if IsIconic(hwnd(j)).as_bool() {
+                    let _ = ShowWindowAsync(hwnd(j), SW_RESTORE);
+                }
+            }
+        }
+        if let Some(&j) = voltam.first() {
+            ativar(j);
+        }
+        return;
+    }
+    let mut topo: Vec<Janela> = vec![];
+    // SAFETY: como em `listar`.
+    let _ = unsafe { EnumWindows(Some(anotar), LPARAM(&raw mut topo as isize)) };
+    topo.retain(|j| abertas.contains(j));
+    // SAFETY: só enfileira o pedido; a de um administrador o recusa.
+    *guardadas = topo.into_iter().partition(|&j| unsafe { ShowWindowAsync(hwnd(j), SW_SHOWMINNOACTIVE) }.as_bool());
+}
+
+fn devolver((guardadas, ficaram): &(Vec<Janela>, Vec<Janela>), abertas: &[Janela]) -> bool {
+    !guardadas.is_empty() && abertas.iter().all(|j| ficaram.contains(j))
+}
+
 /// Há uma janela em tela cheia no monitor principal, em primeiro plano?
 pub fn tela_cheia() -> bool {
     // SAFETY: consultas por HWND com saídas locais.
@@ -378,6 +438,14 @@ mod testes {
         atualizar_ordem(&mut o, &[4, 3], |j| j != 1);
         atualizar_ordem(&mut o, &[2, 4, 3], |_| true);
         assert_eq!(o, [2, 3, 4]);
+    }
+
+    #[test]
+    fn a_area_de_trabalho_volta_so_se_nada_mudou() {
+        let g = (vec![1, 2], vec![9]);
+        assert!(devolver(&g, &[]) && devolver(&g, &[9]));
+        assert!(!devolver(&g, &[3]) && !devolver(&g, &[9, 1]));
+        assert!(!devolver(&(vec![], vec![9]), &[9]));
     }
 
     #[test]

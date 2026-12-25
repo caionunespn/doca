@@ -62,11 +62,11 @@ pub fn destino(x: f32, inicio: f32, celula: f32, n: usize) -> usize {
     (((x - inicio) / celula).floor().max(0.0) as usize).min(n.saturating_sub(1))
 }
 
-/// O tamanho novo da dock, de 5 em 5%, para quem puxa a ponta (que leva a outra junto) ou o separador.
+/// O tamanho novo da dock, em por cento, para quem puxa a ponta (que leva a outra junto) ou o separador.
 pub fn puxado(de: u8, andou: f32, medida: f32) -> u8 {
     let t = f32::from(de) * (1.0 + andou / medida.max(1.0));
     let (menor, maior) = (f32::from(*TAMANHOS.start()), f32::from(*TAMANHOS.end()));
-    ((t / 5.0).round() * 5.0).clamp(menor, maior) as u8
+    t.round().clamp(menor, maior) as u8
 }
 
 /// Onde fica a coluna `i`, de -2 a 2: o meio é `normal`, e as pontas, os limites.
@@ -98,9 +98,9 @@ mod testes {
     const R: f32 = 180.0;
 
     #[test]
-    fn puxar_muda_em_degraus_e_dentro_do_limite() {
+    fn puxar_muda_dentro_do_limite() {
         assert_eq!(puxado(100, 0.0, 500.0), 100);
-        assert_eq!(puxado(100, 55.0, 500.0), 110);
+        assert_eq!(puxado(100, 55.0, 500.0), 111);
         assert_eq!(puxado(100, -9000.0, 500.0), 60);
         assert_eq!(puxado(100, 9000.0, 0.0), 140);
     }

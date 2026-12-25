@@ -22,6 +22,9 @@ impl Sinal {
         *self.0.lock().unwrap_or_else(PoisonError::into_inner) |= bit;
         self.1.notify_all();
     }
+    pub fn acabou(&self) -> bool {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) & FIM != 0
+    }
     /// Espera e consome tudo, menos `PRONTO`. Zero se o prazo acabou; `FIM` nunca é consumido.
     pub fn esperar(&self, prazo: Option<Duration>) -> u32 {
         self.consumir(!PRONTO, prazo)

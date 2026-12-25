@@ -1,15 +1,18 @@
 //! A tela cheia de aplicativos, com busca.
 mod ambiente;
 mod cena;
+mod faixa;
 mod fundo;
 mod grade;
 mod modelo;
+mod pastas;
 mod roda;
 
 use ambiente::{em_pixels, Ambiente};
 use cena::Cena;
-use doca_tipos::{AcaoLaunchpad, Achado, ItemLaunchpad};
-use modelo::{Modelo, Seta};
+use doca_tipos::{AcaoLaunchpad, Achado, ItemLaunchpad, PastaLaunchpad};
+use modelo::{Coisa, Edicao, Modelo, Seta};
+use pastas::Pastas;
 use smooth_compose::Gfx;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -27,6 +30,15 @@ use windows::UI::Composition::Desktop::DesktopWindowTarget;
 const CLASSE: PCWSTR = w!("DocaLaunchpad");
 const ESCONDER: usize = 1;
 const VARRER: usize = 2;
+const PARADO: usize = 3;
+const POUSAR: usize = 4;
+/// Segurar um app sobre outro, ou na beira da tela, em ms.
+const SEGURAR: u32 = 350;
+const VIRAR: u32 = 600;
+/// Em pixels lógicos: a mão treme num clique, e treme parada.
+const COMECA_ARRASTE: f32 = 10.0;
+const TREMIDA: f32 = 6.0;
+const BEIRA: f32 = 28.0;
 const AVISAR: u32 = WM_APP + 1;
 
 pub struct Launchpad {
@@ -37,10 +49,36 @@ pub struct Launchpad {
 #[derive(Clone, Debug, PartialEq)]
 enum Alvo {
     App(String),
+    Pasta(String),
     Achado(String),
     Pagina(usize),
+    /// O nome da pasta aberta, o resto do cartão dela, e fora dele.
+    Nome,
+    Cartao,
+    Fora,
     Busca,
     Vazio,
+}
+
+/// Um app com o botão apertado em cima, e depois arrastado.
+struct Arraste {
+    id: String,
+    inicio: (i32, i32),
+    ponteiro: (i32, i32),
+    andando: bool,
+    sobre: Option<Sobre>,
+    /// Onde o ponteiro parou, e se já ficou lá o bastante.
+    parou: (i32, i32),
+    pronto: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+enum Sobre {
+    /// Outro app ou uma pasta.
+    Coisa(String),
+    /// Uma beira que vira a página; verdadeiro para a frente.
+    Beira(bool),
+    ForaDoCartao,
 }
 
 struct Dentro {
@@ -55,6 +93,7 @@ struct Dentro {
     /// Falta mandar o `Fechou`.
     avisar: Cell<bool>,
     apertado: RefCell<Option<Alvo>>,
+    arraste: RefCell<Option<Arraste>>,
     /// A primeira metade de um caractere que chega em duas mensagens.
     metade: Cell<u16>,
     roda: Cell<roda::Roda>,
@@ -87,6 +126,7 @@ impl Launchpad {
             aberto: Cell::new(false),
             avisar: Cell::new(false),
             apertado: Default::default(),
+            arraste: Default::default(),
             metade: Cell::new(0),
             roda: Default::default(),
             enter: Cell::new(false),
@@ -101,6 +141,18 @@ impl Launchpad {
         d.modelo.borrow_mut().trocar_itens(itens, &cena.grade);
         let _ = cena.arrumar(&d.modelo.borrow(), true, d.aberto.get());
         drop(cena);
+        d.varrer_logo();
+    }
+    /// As pastas salvas, antes dos itens. Não emite ação, e as mesmas de novo não mudam nada.
+    pub fn pastas(&self, pastas: &[PastaLaunchpad]) {
+        let d = &self.dentro;
+        {
+            let (mut m, mut c) = (d.modelo.borrow_mut(), d.cena.borrow_mut());
+            if !m.mudar_pastas(&c.grade, |p| p.trocar(pastas)) {
+                return;
+            }
+            let _ = c.arrumar(&m, true, d.aberto.get());
+        }
         d.varrer_logo();
     }
     /// Os achados para `texto`; ignora se a busca já é outra.
@@ -193,6 +245,7 @@ fn criar_janela(a: &Ambiente) -> Result<HWND> {
 
 impl Dentro {
     fn refazer(&self) -> Result<()> {
+        self.largar();
         let amb = Ambiente::ler(self.gfx.generation());
         {
             let alvo = self.alvo.borrow();
@@ -217,7 +270,7 @@ impl Dentro {
     /// Busca vazia e primeira página.
     fn zerar(&self) {
         let mut m = self.modelo.borrow_mut();
-        if m.busca.is_empty() && m.pagina == 0 && m.escolhido.is_none() {
+        if m.busca.is_empty() && m.pagina == 0 && m.escolhido.is_none() && m.aberta.is_none() {
             return;
         }
         m.limpar();
@@ -230,6 +283,7 @@ impl Dentro {
         }
         self.avisar.set(true);
         self.apertado.take();
+        self.largar();
         self.enter.set(false);
         let tempo = self.cena.borrow().sair(abriu).unwrap_or_default();
         let h = self.janela.get();
@@ -277,11 +331,18 @@ impl Dentro {
     }
     fn abrir_escolhido(&self) {
         let m = self.modelo.borrow();
-        let app = m.escolhido.and_then(|e| m.item(e)).map(|i| i.app.id.clone());
+        let app = match &m.aberta {
+            Some(a) => a.escolhido.and_then(|e| m.instalados(&a.id).nth(e)).map(|i| i.app.id.clone()),
+            None => m.escolhido.and_then(|e| m.id(e)).map(Into::into),
+        };
+        let pasta = app.clone().filter(|id| m.pastas.uma(id).is_some());
         // Um achado do texto anterior pode ser outra conta; espera o certo.
         let achado = m.achado.filter(|_| m.em_dia).and_then(|a| m.achados.get(a)).cloned();
         let esperar = m.buscando() && !m.em_dia;
         drop(m);
+        if let Some(id) = pasta {
+            return self.abrir_pasta(&id, true, false);
+        }
         match (app, achado) {
             (Some(id), _) => self.abrir_app(id),
             (_, Some(a)) => self.abrir_achado(a),
@@ -296,24 +357,245 @@ impl Dentro {
         self.varrer_logo();
     }
     fn ir_para(&self, pagina: Option<usize>) {
-        let atual = self.modelo.borrow().pagina;
+        let atual = self.modelo.borrow().pagina_atual();
         let foi = pagina.is_some_and(|p| self.modelo.borrow_mut().ir_para(p, &self.cena.borrow().grade));
         if foi {
             self.mostrar();
+            self.seguir_ponteiro();
         } else if pagina != Some(atual) {
             let _ = self.cena.borrow().ceder(pagina.is_some());
         }
     }
     fn andar(&self, frente: bool) {
-        let p = self.modelo.borrow().pagina;
+        let p = self.modelo.borrow().pagina_atual();
         self.ir_para(if frente { Some(p + 1) } else { p.checked_sub(1) });
     }
+
+    fn abrir_pasta(&self, id: &str, escolher: bool, renomear: bool) {
+        let abriu = self.modelo.borrow_mut().abrir_pasta(id, escolher);
+        if abriu {
+            self.mostrar();
+        }
+        if abriu && renomear {
+            self.renomear();
+        }
+    }
+    fn fechar_pasta(&self) {
+        self.modelo.borrow_mut().aberta = None;
+        self.mostrar();
+    }
+    fn renomear(&self) {
+        {
+            let mut m = self.modelo.borrow_mut();
+            let nome = m.aberta.as_ref().and_then(|a| m.pastas.uma(&a.id)).map(|p| p.dados.nome.clone());
+            let (Some(a), Some(texto)) = (&mut m.aberta, nome) else { return };
+            a.edicao.get_or_insert(Edicao { texto, tudo: true });
+        }
+        self.mostrar();
+    }
+    fn renomeando(&self) -> bool {
+        self.modelo.borrow().aberta.as_ref().is_some_and(|a| a.edicao.is_some())
+    }
+    fn terminar_nome(&self, vale: bool) {
+        let feito = self.modelo.borrow_mut().aberta.as_mut().and_then(|a| Some((a.id.clone(), a.edicao.take()?.texto)));
+        let Some((id, nome)) = feito else { return };
+        if !vale || !self.mudar_pastas(|p| p.renomear(&id, &nome)) {
+            self.mostrar();
+        }
+    }
+    /// Muda as pastas, mostra e avisa.
+    fn mudar_pastas(&self, f: impl FnOnce(&mut Pastas) -> bool) -> bool {
+        let conjunto = {
+            let (mut m, mut c) = (self.modelo.borrow_mut(), self.cena.borrow_mut());
+            if !m.mudar_pastas(&c.grade, f) {
+                return false;
+            }
+            let _ = c.arrumar(&m, true, true);
+            m.pastas.conjunto()
+        };
+        self.varrer_logo();
+        self.agir(AcaoLaunchpad::Pastas(conjunto));
+        true
+    }
+
+    /// A ordem é alfabética: quem mudou de lugar pode ter ido parar longe. Vai até lá e o realça.
+    fn ir_ate(&self, id: &str) {
+        self.modelo.borrow_mut().mostrar(id, &self.cena.borrow().grade);
+        self.mostrar();
+    }
+
+    /// Verdadeiro enquanto um app segue o ponteiro.
+    fn arrastando(&self) -> bool {
+        self.arraste.borrow().as_ref().is_some_and(|a| a.andando)
+    }
+    fn longe(&self, a: (i32, i32), b: (i32, i32), limite: f32) -> bool {
+        ((a.0 - b.0) as f32).hypot((a.1 - b.1) as f32) > limite * self.cena.borrow().amb.escala
+    }
+    fn pegar(&self, id: &str, inicio: (i32, i32)) {
+        self.pousar();
+        self.apertado.take();
+        {
+            let m = self.modelo.borrow();
+            let Some(item) = m.itens.iter().find(|i| i.app.id == id) else { return };
+            let _ = self.cena.borrow_mut().pegar(&Coisa::app(item), (inicio.0 as f32, inicio.1 as f32));
+        }
+        // Para soltar fora da janela, em outro monitor, também chegar aqui.
+        unsafe { SetCapture(self.janela.get()) };
+    }
+    fn sobre(&self, id: &str, p: (i32, i32)) -> Option<Sobre> {
+        let alvo = self.em(p);
+        let (c, m) = (self.cena.borrow(), self.modelo.borrow());
+        if m.aberta.is_some() {
+            return (alvo == Alvo::Fora).then_some(Sobre::ForaDoCartao);
+        }
+        let x = p.0 as f32 / c.amb.escala;
+        match alvo {
+            _ if x < BEIRA => (m.pagina > 0).then_some(Sobre::Beira(false)),
+            _ if x > c.grade.w - BEIRA => (m.pagina + 1 < c.grade.paginas(m.lista.len())).then_some(Sobre::Beira(true)),
+            Alvo::App(outro) | Alvo::Pasta(outro) if outro != id => Some(Sobre::Coisa(outro)),
+            _ => None,
+        }
+    }
+    fn levar(&self, p: (i32, i32)) {
+        let Some((id, antes, parou, pronto)) = self.arraste.borrow_mut().as_mut().map(|a| {
+            a.ponteiro = p;
+            (a.id.clone(), a.sobre.clone(), a.parou, a.pronto)
+        }) else {
+            return;
+        };
+        let _ = self.cena.borrow().levar((p.0 as f32, p.1 as f32));
+        let sobre = self.sobre(&id, p);
+        let mudou = sobre != antes;
+        if !mudou && (pronto || !self.longe(parou, p, TREMIDA)) {
+            return;
+        }
+        if mudou {
+            let mut c = self.cena.borrow_mut();
+            let _ = c.mirar(None);
+            let fora = Some(Sobre::ForaDoCartao);
+            if sobre == fora || antes == fora {
+                let _ = c.sair_do_cartao(sobre == fora);
+            }
+        }
+        let espera = match sobre {
+            Some(Sobre::Coisa(_)) => Some(SEGURAR),
+            Some(Sobre::Beira(_)) => Some(VIRAR),
+            _ => None,
+        };
+        if let Some(a) = self.arraste.borrow_mut().as_mut() {
+            (a.sobre, a.parou, a.pronto) = (sobre, p, false);
+        }
+        unsafe {
+            match espera {
+                Some(ms) => _ = SetTimer(Some(self.janela.get()), PARADO, ms, None),
+                None => _ = KillTimer(Some(self.janela.get()), PARADO),
+            }
+        }
+    }
+    /// A página virou debaixo do app arrastado: sob o ponteiro há outra coisa.
+    fn seguir_ponteiro(&self) {
+        let p = self.arraste.borrow_mut().as_mut().filter(|a| a.andando).map(|a| {
+            a.sobre = None;
+            a.ponteiro
+        });
+        if let Some(p) = p {
+            let _ = self.cena.borrow_mut().mirar(None);
+            self.levar(p);
+        }
+    }
+    fn parado(&self) {
+        unsafe {
+            let _ = KillTimer(Some(self.janela.get()), PARADO);
+        }
+        let sobre = self.arraste.borrow_mut().as_mut().and_then(|a| {
+            a.pronto = true;
+            a.sobre.clone()
+        });
+        match sobre {
+            Some(Sobre::Coisa(id)) => _ = self.cena.borrow_mut().mirar(Some(&id)),
+            Some(Sobre::Beira(frente)) => self.andar(frente),
+            _ => {}
+        }
+    }
+    fn soltar(&self, p: (i32, i32)) {
+        self.levar(p);
+        let Some(a) = self.parar_arraste() else { return };
+        match a.sobre {
+            Some(Sobre::Coisa(alvo)) if a.pronto => {
+                let mut pasta = None;
+                self.mudar_pastas(|p| {
+                    pasta = p.juntar(&a.id, &alvo);
+                    pasta.is_some()
+                });
+                let Some(pasta) = pasta else { return self.devolver() };
+                self.ir_ate(&pasta);
+                let _ = self.cena.borrow_mut().engolir(&pasta);
+            }
+            Some(Sobre::ForaDoCartao) => {
+                self.modelo.borrow_mut().aberta = None;
+                self.mudar_pastas(|p| p.tirar(&a.id));
+                self.ir_ate(&a.id);
+                self.devolver();
+            }
+            _ => self.devolver(),
+        }
+    }
+    /// Tira o arraste do ar; o app solto continua onde estava.
+    fn parar_arraste(&self) -> Option<Arraste> {
+        // Antes de soltar o ponteiro, que avisa com `WM_CAPTURECHANGED` na hora.
+        let a = self.arraste.take().filter(|a| a.andando)?;
+        unsafe {
+            let _ = KillTimer(Some(self.janela.get()), PARADO);
+            let _ = ReleaseCapture();
+        }
+        let _ = self.cena.borrow_mut().mirar(None);
+        Some(a)
+    }
+    fn devolver(&self) {
+        let c = self.cena.borrow();
+        let _ = c.devolver();
+        let parado = c.amb.movimento.reduced;
+        drop(c);
+        if parado {
+            self.pousar();
+        } else {
+            unsafe { SetTimer(Some(self.janela.get()), POUSAR, 320, None) };
+        }
+    }
+    fn pousar(&self) {
+        unsafe {
+            let _ = KillTimer(Some(self.janela.get()), POUSAR);
+        }
+        let _ = self.cena.borrow_mut().pousar();
+    }
+    fn desistir(&self) {
+        if self.parar_arraste().is_some() {
+            let _ = self.cena.borrow().sair_do_cartao(false);
+            self.devolver();
+        }
+    }
+    /// Desiste sem animar.
+    fn largar(&self) {
+        self.parar_arraste();
+        self.pousar();
+    }
+
     fn escrever(&self, unidade: u16) {
+        if self.arrastando() {
+            return;
+        }
         let antes = self.modelo.borrow().texto().to_string();
         const APAGAR: u16 = 8;
         const APAGAR_PALAVRA: u16 = 127;
+        let renomeando = self.renomeando();
         let mudou = match unidade {
-            APAGAR | APAGAR_PALAVRA => self.modelo.borrow_mut().apagar(unidade == APAGAR_PALAVRA),
+            APAGAR | APAGAR_PALAVRA => {
+                let mut m = self.modelo.borrow_mut();
+                match m.aberta.as_mut().and_then(|a| a.edicao.as_mut()) {
+                    Some(e) => e.apagar(unidade == APAGAR_PALAVRA),
+                    None => m.apagar(unidade == APAGAR_PALAVRA),
+                }
+            }
             0xD800..=0xDBFF => {
                 self.metade.set(unidade);
                 false
@@ -322,9 +604,21 @@ impl Dentro {
                 let antes = self.metade.take();
                 let par = [antes, unidade];
                 let c = char::decode_utf16(par.into_iter().skip((antes == 0) as usize)).next();
-                c.and_then(|c| c.ok()).is_some_and(|c| self.modelo.borrow_mut().digitar(c))
+                c.and_then(|c| c.ok()).is_some_and(|c| {
+                    let mut m = self.modelo.borrow_mut();
+                    match m.aberta.as_mut().and_then(|a| a.edicao.as_mut()) {
+                        Some(e) => e.digitar(c),
+                        None => m.digitar(c),
+                    }
+                })
             }
         };
+        if renomeando {
+            if mudou {
+                self.mostrar();
+            }
+            return;
+        }
         if mudou {
             let m = self.modelo.borrow();
             let mut c = self.cena.borrow_mut();
@@ -339,13 +633,37 @@ impl Dentro {
         }
     }
     fn tecla(&self, vk: VIRTUAL_KEY) -> bool {
+        if self.arrastando() {
+            if vk == VK_ESCAPE {
+                self.desistir();
+            }
+            return true;
+        }
+        if self.renomeando() {
+            match vk {
+                VK_ESCAPE | VK_RETURN => self.terminar_nome(vk == VK_RETURN),
+                VK_LEFT | VK_RIGHT | VK_UP | VK_DOWN | VK_HOME | VK_END => {
+                    if let Some(e) = self.modelo.borrow_mut().aberta.as_mut().and_then(|a| a.edicao.as_mut()) {
+                        e.tudo = false;
+                    }
+                    self.mostrar();
+                }
+                _ => return false,
+            }
+            return true;
+        }
         let seta = match vk {
             VK_LEFT => Seta::Esquerda,
             VK_RIGHT => Seta::Direita,
             VK_UP => Seta::Cima,
             VK_DOWN => Seta::Baixo,
             VK_ESCAPE => {
-                self.fechar(None);
+                let pasta = self.modelo.borrow().aberta.is_some();
+                if pasta {
+                    self.fechar_pasta();
+                } else {
+                    self.fechar(None);
+                }
                 return true;
             }
             VK_RETURN => {
@@ -375,8 +693,26 @@ impl Dentro {
     fn em(&self, p: (i32, i32)) -> Alvo {
         let (c, m) = (self.cena.borrow(), self.modelo.borrow());
         let (x, y) = (p.0 as f32 / c.amb.escala, p.1 as f32 / c.amb.escala);
-        if let Some(i) = c.grade.lugar_em(x, y).and_then(|l| m.item(m.pagina * c.grade.por_pagina() + l)) {
-            Alvo::App(i.app.id.clone())
+        if let Some(a) = &m.aberta {
+            let apps = m.instalados(&a.id).count();
+            let (r, g) = c.grade.pasta(apps);
+            if !r.contains(x, y) {
+                return Alvo::Fora;
+            }
+            let (x, y) = (x - r.x, y - r.y);
+            let app = g.lugar_em(x, y).and_then(|l| m.instalados(&a.id).nth(a.pagina * g.por_pagina() + l));
+            return if let Some(i) = app {
+                Alvo::App(i.app.id.clone())
+            } else if let Some(p) = g.ponto_em(x, y, g.paginas(apps)) {
+                Alvo::Pagina(p)
+            } else if grade::Grade::titulo(r.w).contains(x, y) {
+                Alvo::Nome
+            } else {
+                Alvo::Cartao
+            };
+        }
+        if let Some(i) = c.grade.lugar_em(x, y).and_then(|l| m.coisa(m.pagina * c.grade.por_pagina() + l)) {
+            if i.pasta { Alvo::Pasta(i.id.into()) } else { Alvo::App(i.id.into()) }
         } else if let Some(i) = m.cartoes(&c.grade).iter().position(|r| r.contains(x, y)) {
             Alvo::Achado(m.achados[i].id.clone())
         } else if let Some(p) = c.grade.ponto_em(x, y, c.grade.paginas(m.lista.len())) {
@@ -389,12 +725,22 @@ impl Dentro {
     }
     fn apontar(&self, alvo: &Alvo) {
         let id = match alvo {
-            Alvo::App(id) | Alvo::Achado(id) => Some(id.as_str()),
+            Alvo::App(id) | Alvo::Pasta(id) | Alvo::Achado(id) => Some(id.as_str()),
             _ => None,
         };
         let _ = self.cena.borrow_mut().apontar(id);
     }
     fn mover_ponteiro(&self, p: (i32, i32)) {
+        let pronto = self.arraste.borrow().as_ref().filter(|a| !a.andando).map(|a| (a.id.clone(), a.inicio));
+        if let Some((id, inicio)) = pronto.filter(|(_, inicio)| self.longe(*inicio, p, COMECA_ARRASTE)) {
+            if let Some(a) = self.arraste.borrow_mut().as_mut() {
+                a.andando = true;
+            }
+            self.pegar(&id, inicio);
+        }
+        if self.arrastando() {
+            return self.levar(p);
+        }
         self.apontar(&self.em(p));
         let mut t = TRACKMOUSEEVENT { cbSize: size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: self.janela.get(), dwHoverTime: 0 };
         unsafe {
@@ -403,12 +749,24 @@ impl Dentro {
     }
     fn descer(&self, p: (i32, i32)) {
         let alvo = self.em(p);
-        if let Alvo::App(id) | Alvo::Achado(id) = &alvo {
+        if alvo != Alvo::Nome {
+            self.terminar_nome(true);
+        }
+        if let Alvo::App(id) | Alvo::Pasta(id) | Alvo::Achado(id) = &alvo {
             let _ = self.cena.borrow_mut().apertar(Some(id));
+        }
+        if let Alvo::App(id) = &alvo {
+            // Na busca não há pastas onde soltar.
+            let pode = !self.modelo.borrow().buscando();
+            self.arraste.replace(pode.then(|| Arraste { id: id.clone(), inicio: p, ponteiro: p, andando: false, sobre: None, parou: p, pronto: false }));
         }
         self.apertado.replace(Some(alvo));
     }
     fn subir(&self, p: (i32, i32)) {
+        if self.arrastando() {
+            return self.soltar(p);
+        }
+        self.arraste.take();
         let _ = self.cena.borrow_mut().apertar(None);
         let antes = self.apertado.take();
         let alvo = self.em(p);
@@ -417,6 +775,9 @@ impl Dentro {
         }
         match alvo {
             Alvo::App(id) => self.abrir_app(id),
+            Alvo::Pasta(id) => self.abrir_pasta(&id, false, false),
+            Alvo::Fora => self.fechar_pasta(),
+            Alvo::Nome => self.renomear(),
             Alvo::Achado(id) => {
                 let achado = self.modelo.borrow().achados.iter().find(|a| a.id == id).cloned();
                 if let Some(a) = achado {
@@ -425,7 +786,7 @@ impl Dentro {
             }
             Alvo::Pagina(p) => self.ir_para(Some(p)),
             Alvo::Vazio => self.fechar(None),
-            Alvo::Busca => {}
+            Alvo::Busca | Alvo::Cartao => {}
         }
     }
     fn menu(&self, p: (i32, i32)) -> Result<()> {
@@ -434,30 +795,30 @@ impl Dentro {
         const ADMINISTRADOR: usize = 3;
         const PASTA: usize = 4;
         const DESINSTALAR: usize = 5;
-        let Alvo::App(id) = self.em(p) else { return Ok(()) };
-        let (fixado, tem_exe, do_windows) = self.modelo.borrow().itens.iter().find(|i| i.app.id == id).map_or((false, false, true), |i| (i.fixado, i.app.exe.is_some(), i.app.do_windows()));
-        let escolha = unsafe {
-            let m = CreatePopupMenu()?;
-            let montado = AppendMenuW(m, MF_STRING, ABRIR, w!("Abrir")).and_then(|_| {
-                let _ = SetMenuDefaultItem(m, ABRIR as u32, 0);
-                AppendMenuW(m, MF_STRING, FIXAR, if fixado { w!("Tirar da Doca") } else { w!("Fixar na Doca") })?;
-                if tem_exe {
-                    AppendMenuW(m, MF_SEPARATOR, 0, None)?;
-                    AppendMenuW(m, MF_STRING, ADMINISTRADOR, w!("Executar como administrador"))?;
-                    AppendMenuW(m, MF_STRING, PASTA, w!("Mostrar na pasta"))?;
-                }
-                if !do_windows {
-                    AppendMenuW(m, MF_SEPARATOR, 0, None)?;
-                    AppendMenuW(m, MF_STRING, DESINSTALAR, w!("Desinstalar…"))?;
-                }
-                Ok(())
-            });
-            let mut t = POINT { x: p.0, y: p.1 };
-            let _ = ClientToScreen(self.janela.get(), &mut t);
-            let e = if montado.is_ok() { TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, t.x, t.y, None, self.janela.get(), None).0 } else { 0 };
-            let _ = DestroyMenu(m);
-            e as usize
+        const TIRAR: usize = 6;
+        if self.arrastando() {
+            return Ok(());
+        }
+        let id = match self.em(p) {
+            Alvo::App(id) => id,
+            Alvo::Pasta(id) => return self.menu_da_pasta(&id, p),
+            _ => return Ok(()),
         };
+        self.terminar_nome(true);
+        let na_pasta = self.modelo.borrow().aberta.is_some();
+        let (fixado, tem_exe, do_windows) = self.modelo.borrow().itens.iter().find(|i| i.app.id == id).map_or((false, false, true), |i| (i.fixado, i.app.exe.is_some(), i.app.do_windows()));
+        // Zero separa.
+        let mut opcoes = vec![(ABRIR, w!("Abrir")), (FIXAR, if fixado { w!("Tirar da Doca") } else { w!("Fixar na Doca") })];
+        if na_pasta {
+            opcoes.push((TIRAR, w!("Tirar da pasta")));
+        }
+        if tem_exe {
+            opcoes.extend([(0, w!("")), (ADMINISTRADOR, w!("Executar como administrador")), (PASTA, w!("Mostrar na pasta"))]);
+        }
+        if !do_windows {
+            opcoes.extend([(0, w!("")), (DESINSTALAR, w!("Desinstalar…"))]);
+        }
+        let escolha = self.escolher(p, &opcoes)?;
         match escolha {
             ABRIR => self.abrir_app(id),
             FIXAR if fixado => self.agir(AcaoLaunchpad::Desafixar(id)),
@@ -475,9 +836,32 @@ impl Dentro {
                 self.agir(AcaoLaunchpad::Desinstalar(id));
                 self.fechar(None);
             }
+            TIRAR => _ = self.mudar_pastas(|p| p.tirar(&id)),
             _ => {}
         }
         Ok(())
+    }
+    fn menu_da_pasta(&self, id: &str, p: (i32, i32)) -> Result<()> {
+        match self.escolher(p, &[(1, w!("Abrir")), (2, w!("Renomear")), (0, w!("")), (3, w!("Desfazer pasta"))])? {
+            1 => self.abrir_pasta(id, false, false),
+            2 => self.abrir_pasta(id, false, true),
+            3 => _ = self.mudar_pastas(|p| p.desfazer(id)),
+            _ => {}
+        }
+        Ok(())
+    }
+    /// Um menu com a primeira opção em negrito. Zero se nada foi escolhido.
+    fn escolher(&self, p: (i32, i32), opcoes: &[(usize, PCWSTR)]) -> Result<usize> {
+        unsafe {
+            let m = CreatePopupMenu()?;
+            let montado = opcoes.iter().try_for_each(|&(id, nome)| if id == 0 { AppendMenuW(m, MF_SEPARATOR, 0, None) } else { AppendMenuW(m, MF_STRING, id, nome) });
+            let _ = SetMenuDefaultItem(m, 0, 1);
+            let mut t = POINT { x: p.0, y: p.1 };
+            let _ = ClientToScreen(self.janela.get(), &mut t);
+            let e = if montado.is_ok() { TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, t.x, t.y, None, self.janela.get(), None).0 } else { 0 };
+            let _ = DestroyMenu(m);
+            Ok(e as usize)
+        }
     }
 
     fn mensagem(&self, msg: u32, w: WPARAM, l: LPARAM) -> Option<LRESULT> {
@@ -490,6 +874,9 @@ impl Dentro {
                 }
                 let _ = self.cena.borrow_mut().varrer();
             }
+            WM_TIMER if w.0 == PARADO => self.parado(),
+            WM_TIMER if w.0 == POUSAR => self.pousar(),
+            WM_CAPTURECHANGED => self.desistir(),
             AVISAR => {
                 if self.avisar.replace(false) {
                     self.agir(AcaoLaunchpad::Fechou);

@@ -1,22 +1,28 @@
 //! Programas instalados: lista, ícones e abertura.
-use doca_tipos::{App, Imagem};
+use doca_tipos::{App, Imagem, LIXEIRA, PASTA};
 use std::cmp::Ordering;
 use std::ffi::c_void;
 use std::path::{Path, PathBuf};
-use windows::Win32::Foundation::{ERROR_CANCELLED, HANDLE, PROPERTYKEY, SIZE};
+use windows::Win32::Foundation::{ERROR_CANCELLED, E_ABORT, HANDLE, PROPERTYKEY, SIZE};
 use windows::Win32::Globalization::{CompareStringEx, CSTR_EQUAL, CSTR_GREATER_THAN, CSTR_LESS_THAN, LINGUISTIC_IGNORECASE, LINGUISTIC_IGNOREDIACRITIC};
 use windows::Win32::Graphics::Gdi::{DeleteObject, GetDC, GetDIBits, GetObjectW, ReleaseDC, BITMAP, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, HBITMAP};
 use windows::Win32::Storage::EnhancedStorage::{PKEY_Link_Arguments, PKEY_Link_TargetParsingPath};
 use windows::Win32::System::Com::{CoInitializeEx, CoTaskMemFree, CoUninitialize, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE};
 use windows::Win32::UI::Shell::{
-    BHID_EnumItems, FOLDERID_Windows, IEnumShellItems, IShellItem, IShellItem2, IShellItemImageFactory, SHCreateItemFromParsingName, SHGetIDListFromObject, SHGetKnownFolderPath, SHOpenFolderAndSelectItems, ShellExecuteExW,
+    BHID_EnumItems, COPYENGINE_E_USER_CANCELLED, FOLDERID_Downloads, FOLDERID_Windows, IEnumShellItems, IShellItem, IShellItem2, IShellItemImageFactory, SHCreateItemFromParsingName, SHGetIDListFromObject, SHGetKnownFolderPath, SHOpenFolderAndSelectItems, ShellExecuteExW,
     ShellExecuteW, KF_FLAG_DEFAULT, SEE_MASK_FLAG_NO_UI, SEE_MASK_IDLIST, SEE_MASK_INVOKEIDLIST, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, SIGDN_NORMALDISPLAY, SIGDN_PARENTRELATIVEPARSING, SIIGBF_ICONONLY,
 };
 use windows::Win32::UI::WindowsAndMessaging::{AllowSetForegroundWindow, ASFW_ANY, SW_SHOWNORMAL};
 use windows_core::{w, Interface, GUID, HSTRING, PCWSTR, PWSTR};
 
 mod desinstalar;
+mod lixeira;
+mod recentes;
+mod soltar;
 pub use desinstalar::{desinstalador, executar_desinstalador, Desinstalador};
+pub use lixeira::{esvaziar_lixeira, lixeira_vazia};
+pub use recentes::{abrir_recente, recentes};
+pub use soltar::soltar;
 
 /// COM ligado nesta thread enquanto existir. Se a thread já tinha outro modo, usa o dela.
 struct Com(bool);
@@ -92,6 +98,11 @@ fn pasta(id: &GUID) -> Option<PathBuf> {
     texto(unsafe { SHGetKnownFolderPath(id, KF_FLAG_DEFAULT, None::<HANDLE>) }).map(PathBuf::from)
 }
 
+/// A pasta Downloads, onde quer que a pessoa a tenha posto.
+pub fn downloads() -> Option<PathBuf> {
+    pasta(&FOLDERID_Downloads)
+}
+
 /// O caminho de um id que é um caminho, direto ou no formato `{pasta conhecida}\resto`.
 fn resolver(id: &str) -> Option<String> {
     if let Some((guid, resto)) = id.strip_prefix('{').and_then(|r| r.split_once("}\\")) {
@@ -142,11 +153,14 @@ fn comparar(a: &str, b: &str) -> Ordering {
     }
 }
 
-/// O item do menu Iniciar com este id ou, se não há, o arquivo.
+/// O item do menu Iniciar com este id ou, se não há, o arquivo ou a página.
 fn item(id: &str) -> windows_core::Result<IShellItem> {
     unsafe {
+        if let Some(lugar) = id.strip_prefix(PASTA).or(Some(id).filter(|i| *i == LIXEIRA)) {
+            return SHCreateItemFromParsingName(&HSTRING::from(lugar), None);
+        }
         SHCreateItemFromParsingName(&HSTRING::from(format!("shell:AppsFolder\\{id}")), None).or_else(|e| {
-            if Path::new(id).is_absolute() {
+            if Path::new(id).is_absolute() || recentes::pagina(id) {
                 SHCreateItemFromParsingName(&HSTRING::from(id), None)
             } else {
                 Err(e)
@@ -158,6 +172,12 @@ fn item(id: &str) -> windows_core::Result<IShellItem> {
 /// O ícone do app com `lado` pixels. Também serve para um app que é só um caminho de executável.
 pub fn icone(app: &App, lado: u32) -> Option<Imagem> {
     let _com = Com::novo();
+    if app.lixeira() {
+        if let Some(mut imagem) = lixeira::desenho(lixeira_vazia(), lado) {
+            acertar_alfa(&mut imagem.bgra);
+            return enquadrar(imagem, lado);
+        }
+    }
     let fabrica: IShellItemImageFactory = item(&app.id).ok()?.cast().ok()?;
     let cx = i32::try_from(lado).ok().filter(|l| *l > 0)?;
     let mut imagem = unsafe {
@@ -262,27 +282,33 @@ fn executar(app: &App, item_por: u32, verbo: PCWSTR) -> Result<(), String> {
     let diretorio = Path::new(&app.id).parent().filter(|p| p.is_absolute()).map(|p| HSTRING::from(p.as_os_str()));
     unsafe {
         let pidl = SHGetIDListFromObject(&item(&app.id).map_err(falha)?).map_err(falha)?;
-        let mut info = SHELLEXECUTEINFOW {
-            cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
-            // A thread pode acabar logo depois, então o shell termina o trabalho antes de voltar.
-            fMask: item_por | SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI,
+        let r = lancar(SHELLEXECUTEINFOW {
+            fMask: item_por,
             lpVerb: verbo,
             lpIDList: pidl as *mut c_void,
             lpDirectory: diretorio.as_ref().map_or(PCWSTR::null(), |d| PCWSTR(d.as_ptr())),
-            nShow: SW_SHOWNORMAL.0,
             ..Default::default()
-        };
+        });
+        CoTaskMemFree(Some(pidl as *const c_void));
+        r.map_err(falha)
+    }
+}
+
+fn lancar(mut info: SHELLEXECUTEINFOW) -> windows_core::Result<()> {
+    info.cbSize = size_of::<SHELLEXECUTEINFOW>() as u32;
+    // A thread pode acabar logo depois, então o shell termina o trabalho antes de voltar.
+    info.fMask |= SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;
+    info.nShow = SW_SHOWNORMAL.0;
+    unsafe {
         // Só vale quando a Doca acabou de receber o clique; se não, a janela abre atrás e pisca.
         let _ = AllowSetForegroundWindow(ASFW_ANY);
-        let r = ShellExecuteExW(&mut info).or_else(sem_cancelar).map_err(falha);
-        CoTaskMemFree(Some(pidl as *const c_void));
-        r
+        ShellExecuteExW(&mut info).or_else(sem_cancelar)
     }
 }
 
 /// Desistir no pedido do Windows é uma escolha da pessoa.
 fn sem_cancelar(e: windows_core::Error) -> windows_core::Result<()> {
-    if e.code() == ERROR_CANCELLED.to_hresult() {
+    if [ERROR_CANCELLED.to_hresult(), E_ABORT, COPYENGINE_E_USER_CANCELLED].contains(&e.code()) {
         Ok(())
     } else {
         Err(e)
@@ -420,6 +446,16 @@ mod testes {
         for u in ["", "ms-:x", "ms-settings", "https://a.b", "file:///c:/x", r"C:\ms-a.exe", r"ms-x\..\calc.exe:a", "ms-settings:a b", "ms-settings:a\"b", " ms-settings:", "ms-settings:\0"] {
             assert!(!endereco_valido(u), "{u}");
         }
+    }
+
+    #[test]
+    fn icone_de_pasta_e_da_lixeira() {
+        let p = std::env::temp_dir();
+        for app in [App::de_pasta(&p), App { id: LIXEIRA.into(), nome: "Lixeira".into(), exe: None }] {
+            assert_eq!(icone(&app, 96).unwrap().bgra.len(), 96 * 96 * 4, "{}", app.nome);
+        }
+        assert!(icone(&App::de_pasta(&p.join("doca-nao-existe")), 96).is_none());
+        assert!(downloads().is_some_and(|d| d.is_dir()));
     }
 
     /// Só os caminhos que não abrem nada.

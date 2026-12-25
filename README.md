@@ -15,11 +15,21 @@ Ela passa a iniciar com o Windows; dá para desligar isso no menu do botão dire
 | Tecla Windows | launchpad |
 | Ctrl+Alt+Espaço | launchpad |
 | Win+Alt+V | copiados |
+| Win+1 a Win+9 | o programa naquele lugar da dock |
 
 Para mover a dock, arraste pelos pontinhos à esquerda do primeiro ícone; solta, ela vai para o
 mais perto de 25 pontos da tela. As pontas e o separador mudam o
 tamanho. No menu do botão direito do fundo dá para escolher **Mostrar só o primeiro ícone** (abre quando o
 ponteiro chega) ou **Esconder sozinha**.
+
+- **Ícones:** arraste para mudar de lugar; um programa aberto, arrastado para o meio dos fixados, fica fixado. O
+  botão direito mostra os arquivos recentes e, entre outras coisas, **Forçar fechamento**.
+- **Arquivos:** solte num ícone para abrir com aquele programa, numa pasta para mover para lá ou na Lixeira. Solte
+  uma pasta no ícone do launchpad para fixá-la na dock.
+- **Lixeira e Downloads:** ligue ou desligue no menu do fundo da dock.
+- **Área de trabalho:** o último botão, ao lado do relógio, minimiza tudo; de novo, traz de volta.
+- **Launchpad:** arraste um aplicativo sobre outro para criar uma pasta.
+- **Música:** o que está tocando aparece ao lado do relógio, com pausar e próxima.
 
 ## Voltar para a barra do Windows
 

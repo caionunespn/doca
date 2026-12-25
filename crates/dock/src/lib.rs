@@ -5,17 +5,20 @@ mod menu;
 mod papel;
 mod pintura;
 mod previa;
+mod soltar;
 mod vidro;
 
 use cena::{mesmo_icone, Ambiente, Cena, Onde, Tipo};
-use doca_tipos::{AcaoDock, Energia, ItemDock, Janela, Opcoes, TAMANHOS, Status};
+use doca_tipos::{AcaoDock, App, Controle, Energia, ItemDock, Janela, Musica, Opcoes, Recente, Status, TAMANHOS};
 use menu::Linha;
 use pintura::Parte;
 use previa::Mini;
 use smooth_compose::{Gfx, Thumbs};
+use smooth_motion::Spring;
 use smooth_shapes::color::{rgb, vivid};
 use smooth_shapes::rect;
 use std::cell::{Cell, RefCell};
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 use windows::core::*;
@@ -23,6 +26,7 @@ use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Dwm::*;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::Ole::{OleInitialize, RegisterDragDrop, RevokeDragDrop};
 use windows::Win32::System::Registry::*;
 use windows::Win32::System::WinRT::Composition::ICompositorDesktopInterop;
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
@@ -42,14 +46,18 @@ const RECOLHE: usize = 6;
 const FAIXA: f32 = 2.0;
 const ENTRE_PULOS: u32 = 640;
 const PEGA: i8 = 2;
-/// Um quadro da dock a caminho do ponto dela.
-const QUADRO: u32 = WM_APP + 1;
-const CAMINHO: Duration = Duration::from_millis(240);
+/// Hora de repintar no tamanho novo, com a dock já parada nele.
+const REPINTA: usize = 7;
+/// Segurar um arquivo sobre um app traz a janela dele.
+const TRAZ: usize = 8;
 const DESISTE: Duration = Duration::from_secs(8);
 
 pub struct Dock {
     d: Rc<Interno>,
 }
+
+/// Os arquivos recentes de um app, ou o que há numa pasta.
+type Recentes = Rc<dyn Fn(&App) -> Vec<Recente>>;
 
 struct Interno {
     gfx: Rc<Gfx>,
@@ -61,8 +69,8 @@ struct Interno {
     monitor: Option<isize>,
     raiz: ContainerVisual,
     _alvo: DesktopWindowTarget,
-    folga: Cell<i32>,
     tema: Cell<Option<bool>>,
+    recentes: RefCell<Option<Recentes>>,
     est: RefCell<Estado>,
 }
 
@@ -94,6 +102,13 @@ struct Arraste {
     antes: Vec<ItemDock>,
 }
 
+/// Arquivos vindos de outro programa, ainda na mão.
+struct Trazidos {
+    arquivos: Vec<PathBuf>,
+    /// São todos pastas, que também podem ficar na dock.
+    pastas: bool,
+}
+
 /// A dock mudando de tamanho ou de lugar na mão.
 struct Puxada {
     lado: i8,
@@ -107,17 +122,12 @@ struct Puxada {
     medida: f32,
 }
 
-/// A dock solta indo para o ponto mais perto.
-struct Caminho {
-    de: (f32, i32),
-    ate: (f32, i32),
-    desde: Instant,
-    mudou: bool,
-}
-
 struct Estado {
+    /// Pixels livres pedidos embaixo da dock.
+    folga: i32,
     puxada: Option<Puxada>,
-    caminho: Option<Caminho>,
+    /// O tamanho em que a cena foi pintada; até ser refeita, o de agora é uma escala por cima dela.
+    pintada: u8,
     cena: Cena,
     /// Fora da cena porque a janela só aceita um dono de miniaturas por vez.
     miniaturas: Thumbs,
@@ -134,6 +144,8 @@ struct Estado {
     recebeu: bool,
     titulos: Vec<(Janela, String)>,
     status: Status,
+    musica: Option<Musica>,
+    trazidos: Option<Trazidos>,
     visivel: bool,
     sob: Option<Alvo>,
     apertado: Option<(Alvo, f32, u32)>,
@@ -246,15 +258,16 @@ impl Dock {
                 let alvo = gfx.compositor.cast::<ICompositorDesktopInterop>()?.CreateDesktopWindowTarget(vista, false)?;
                 let raiz = gfx.compositor.CreateContainerVisual()?;
                 alvo.SetRoot(&raiz)?;
-                let mut cena = Cena::nova(gfx, amb)?;
+                let mut cena = Cena::nova(gfx, amb, None)?;
                 let status = Status::default();
-                cena.status(&status)?;
+                cena.status(&status, None)?;
                 cena.itens(&[], &[], false)?;
                 cena.fora()?;
                 raiz.Children()?.InsertAtTop(&cena.palco)?;
                 let est = Estado {
+                    folga: 0,
                     puxada: None,
-                    caminho: None,
+                    pintada: 100,
                     cena,
                     miniaturas: Thumbs::new(vista.0 as isize),
                     dispensada: false,
@@ -266,6 +279,8 @@ impl Dock {
                     recebeu: false,
                     titulos: vec![],
                     status,
+                    musica: None,
+                    trazidos: None,
                     visivel: false,
                     sob: None,
                     apertado: None,
@@ -275,14 +290,18 @@ impl Dock {
                     ouvindo_saida: false,
                     volume: None,
                 };
-                Ok(Dock { d: Rc::new(Interno { gfx: gfx.clone(), acao: acao.clone(), vista, entrada, monitor, raiz, _alvo: alvo, folga: Cell::new(0), tema: Cell::new(None), est: RefCell::new(est) }) })
+                Ok(Dock { d: Rc::new(Interno { gfx: gfx.clone(), acao: acao.clone(), vista, entrada, monitor, raiz, _alvo: alvo, tema: Cell::new(None), recentes: RefCell::new(None), est: RefCell::new(est) }) })
             };
             let dock = monta().inspect_err(|_| {
                 let _ = DestroyWindow(vista);
                 let _ = DestroyWindow(entrada);
             })?;
             SetWindowLongPtrW(entrada, GWLP_USERDATA, Rc::as_ptr(&dock.d) as isize);
-            dock.d.posiciona();
+            // Sem isto a dock só não recebe arquivos.
+            let _ = OleInitialize(None).and_then(|_| RegisterDragDrop(entrada, &soltar::Recebe::novo(&dock.d)));
+            // Do tamanho do monitor, ela pareceria um programa em tela cheia, e o Windows calaria os avisos.
+            let _ = SetPropW(vista, w!("NonRudeHWND"), Some(HANDLE(1 as _)));
+            dock.d.posiciona(false);
             dock.d.regiao();
             dock.mostrar(true);
             Ok(dock)
@@ -330,10 +349,30 @@ impl Dock {
                 e.volume = None;
             }
             e.status = s.clone();
-            let _ = e.cena.status(s);
+            let _ = e.cena.status(s, e.musica.as_ref());
             let _ = e.rotula();
         }
         self.d.regiao();
+    }
+
+    /// O que está tocando, para a ilha da direita.
+    pub fn musica(&self, m: Option<&Musica>) {
+        {
+            let e = &mut *self.d.est.borrow_mut();
+            e.musica = m.cloned();
+            let _ = e.cena.status(&e.status, m);
+            // O que está sob o ponteiro parado pode ter andado.
+            if matches!(e.sob, Some(Alvo::Parte(_))) {
+                let _ = e.aponta(e.alvo_em(e.ponto.0, e.ponto.1), e.ponto.0);
+            }
+            let _ = e.rotula();
+        }
+        self.d.regiao();
+    }
+
+    /// Quem diz o que o menu de um app oferece para abrir. Chamado na hora do menu, tem de responder logo.
+    pub fn recentes(&self, f: impl Fn(&App) -> Vec<Recente> + 'static) {
+        *self.d.recentes.borrow_mut() = Some(Rc::new(f));
     }
 
     /// Dá o pulinho no ícone enquanto o app abre.
@@ -341,6 +380,11 @@ impl Dock {
         let e = &mut *self.d.est.borrow_mut();
         let Some(i) = e.itens.iter().find(|i| i.app.id == id) else { return };
         let janelas = i.janelas.len();
+        // Destes a janela é do Explorador: não haveria o que esperar.
+        if i.app.pasta().is_some() || i.app.lixeira() {
+            let _ = e.cena.pula(id);
+            return;
+        }
         if e.cena.mov.reduced || e.pulos.iter().any(|p| p.chave == id) {
             return;
         }
@@ -363,7 +407,7 @@ impl Dock {
         }
         unsafe {
             if visivel {
-                d.posiciona();
+                d.posiciona(false);
                 d.regiao();
                 if !d.est.borrow().recolhida {
                     d.mostra_vista();
@@ -383,6 +427,7 @@ impl Dock {
     pub fn refazer(&self) {
         self.d.larga();
         self.d.gfx.recover();
+        self.d.est.borrow_mut().cena.papel = None;
         self.d.refaz();
     }
 
@@ -392,6 +437,10 @@ impl Dock {
         let volta = {
             let e = &mut *d.est.borrow_mut();
             e.opcoes = *o;
+            e.cena.onde = Onde::Coluna(o.coluna);
+            if e.recebeu && !e.recolhida {
+                let _ = e.estica(e.cena.mov.panel());
+            }
             if e.cena.compacta && !o.so_o_primeiro {
                 let _ = e.cena.compacta(false, true);
             }
@@ -400,6 +449,10 @@ impl Dock {
         if volta {
             d.revela();
         }
+        if d.est.borrow().pintada != o.tamanho {
+            d.relogio(REPINTA, 500);
+        }
+        d.posiciona(true);
         d.regiao();
         d.agenda_recolher();
     }
@@ -407,7 +460,7 @@ impl Dock {
     pub fn canto(&self) -> (i32, i32) {
         let e = self.d.est.borrow();
         let c = &e.cena;
-        let topo = c.amb.topo(self.d.folga.get(), &c.m) + c.ret_status.y as i32;
+        let topo = c.amb.topo(e.folga, &c.m) + c.ret_status.y as i32;
         // Com a dock lá em cima, o que abre sobre ela não caberia: vai para o canto de baixo.
         let cabe = topo - (c.amb.fundo - c.amb.altura) > (560.0 * c.amb.escala) as i32;
         (c.amb.x + c.ret_status.right() as i32, if cabe { topo } else { c.amb.fundo })
@@ -419,14 +472,16 @@ impl Dock {
 
     /// Pixels físicos que a dock ocupa embaixo, com o respiro abaixo da ilha, sem a `folga` pedida.
     pub fn altura(&self) -> i32 {
-        let m = self.d.est.borrow().cena.m;
-        (m.ilha + m.folga) as i32
+        let e = self.d.est.borrow();
+        let m = e.cena.m;
+        ((m.ilha + m.folga) * f32::from(e.opcoes.tamanho) / f32::from(e.pintada)) as i32
     }
 
     /// Pixels físicos a deixar livres embaixo da dock.
     pub fn folga(&self, px: i32) {
-        if self.d.folga.replace(px) != px {
-            self.d.posiciona();
+        let era = std::mem::replace(&mut self.d.est.borrow_mut().folga, px);
+        if era != px {
+            self.d.posiciona(false);
         }
     }
 
@@ -458,6 +513,7 @@ impl Drop for Dock {
     fn drop(&mut self) {
         unsafe {
             SetWindowLongPtrW(self.d.entrada, GWLP_USERDATA, 0);
+            let _ = RevokeDragDrop(self.d.entrada);
             let _ = DestroyWindow(self.d.entrada);
             let _ = DestroyWindow(self.d.vista);
         }
@@ -465,20 +521,11 @@ impl Drop for Dock {
 }
 
 fn iguais(a: &[ItemDock], b: &[ItemDock]) -> bool {
-    a.len() == b.len() && a.iter().zip(b).all(|(a, b)| a.app == b.app && a.fixado == b.fixado && a.janelas == b.janelas && a.ativo == b.ativo && mesmo_icone(a, b))
+    a.len() == b.len() && a.iter().zip(b).all(|(a, b)| a.app == b.app && a.fixado == b.fixado && a.janelas == b.janelas && a.ativo == b.ativo && a.marca == b.marca && mesmo_icone(a, b))
 }
 
 fn ordem_de(itens: &[ItemDock]) -> Vec<String> {
     itens.iter().filter(|i| i.fixado).map(|i| i.app.id.clone()).collect()
-}
-
-/// Põe o fixado `chave` na posição `para` entre os fixados. Devolve se mudou.
-fn reordena(itens: &mut Vec<ItemDock>, chave: &str, para: usize) -> bool {
-    let Some(de) = itens.iter().position(|i| i.app.id == chave) else { return false };
-    if de != para {
-        conta::mover(itens, de, para);
-    }
-    de != para
 }
 
 impl Estado {
@@ -492,6 +539,11 @@ impl Estado {
         }
     }
 
+    /// Mostra o tamanho pedido por cima da cena pintada em outro.
+    fn estica(&mut self, mola: Option<Spring>) -> Result<()> {
+        self.cena.estica(f32::from(self.opcoes.tamanho) / f32::from(self.pintada), mola)
+    }
+
     /// Abre a prévia deste app, ou a leva até ele.
     fn mostra_previa(&mut self, chave: &str, vista: HWND) -> Result<()> {
         let item = self.itens.iter().find(|i| i.app.id == chave && !i.janelas.is_empty());
@@ -503,6 +555,9 @@ impl Estado {
         let c = &mut self.cena;
         let base = c.topo_crescido() - 9.0 * c.amb.escala;
         if let Some(lugares) = c.previa.abre(&c.m, &c.amb, &c.mov, (centro, base), i, minis)? {
+            // As contas da cena partem do topo da dock, e a janela que mostra, do topo do monitor.
+            let topo = c.amb.topo(self.folga, &c.m) - (c.amb.fundo - c.amb.altura);
+            let lugares: Vec<_> = lugares.into_iter().map(|(j, r)| (j, r.offset(0.0, topo as f32))).collect();
             self.miniaturas.show(&lugares, previa::CANTO * c.amb.escala);
         }
         self.rotula()
@@ -564,11 +619,15 @@ impl Estado {
         let sob = self.sob.as_ref().filter(|_| !quieto);
         let parte = if let Some(Alvo::Parte(p)) = sob { Some(*p) } else { None };
         let texto = match sob {
+            Some(a) if self.trazidos.is_some() => {
+                let x = if let Alvo::Elem(c) = a { self.cena.centro(c) } else { None };
+                self.ao_soltar(a).map(|t| (t, x.unwrap_or(self.ponto.0), true))
+            }
             Some(Alvo::Elem(c)) => self.cena.centro(c).and_then(|x| {
                 let nome = if c == cena::LANCADOR { "Launchpad".into() } else { self.itens.iter().find(|i| i.app.id == *c)?.app.nome.clone() };
                 Some((nome, x, true))
             }),
-            Some(Alvo::Parte(p)) => pintura::dica(*p, &self.status).and_then(|t| {
+            Some(Alvo::Parte(p)) => pintura::dica(*p, &self.status, self.musica.as_ref()).and_then(|t| {
                 let r = self.cena.partes.iter().find(|x| x.0 == *p)?.1;
                 Some((t, self.cena.ret_status.x + r.cx(), false))
             }),
@@ -602,22 +661,44 @@ impl Estado {
         let x = x - a.pega;
         self.cena.arrasta(&a.chave, x)?;
         let (inicio, celula) = self.cena.celulas();
-        let fixados = self.itens.iter().filter(|i| i.fixado).count();
-        let para = conta::destino(x, inicio, celula, fixados);
-        if reordena(&mut self.itens, &a.chave, para) {
-            if let Some(de) = self.cena.elems.iter().position(|e| e.chave == a.chave) {
-                // O lançador é o primeiro elemento. Quem está saindo tem largura zero e não conta.
-                let depois_de = para.checked_sub(1).map_or(cena::LANCADOR, |i| &self.itens[i].app.id).to_owned();
-                let e = self.cena.elems.remove(de);
-                let i = self.cena.elems.iter().position(|e| e.chave == depois_de).map_or(0, |i| i + 1);
-                self.cena.elems.insert(i, e);
-                self.cena.arruma(self.cena.mov.follow(), Some(&a.chave))?;
-            }
+        let Some(de) = self.itens.iter().position(|i| i.app.id == a.chave) else { return Ok(()) };
+        // Um que só está aberto passa a fixado quando entra no meio dos fixados, e volta se sai de lá.
+        let era_fixado = a.antes.iter().any(|i| i.fixado && i.app.id == a.chave);
+        let outros = self.itens.iter().filter(|i| i.fixado && i.app.id != a.chave).count();
+        let fixado = era_fixado || x < inicio + celula * (outros as f32 + 0.5);
+        let para = if fixado {
+            conta::destino(x, inicio, celula, outros + 1)
+        } else {
+            let antes = a.antes.iter().position(|i| i.app.id == a.chave).unwrap_or(de);
+            antes.min(self.itens.len() - 1)
+        };
+        if de != para || self.itens[de].fixado != fixado {
+            let antes = self.itens.clone();
+            self.itens[de].fixado = fixado;
+            conta::mover(&mut self.itens, de, para);
+            self.cena.itens(&antes, &self.itens, true)?;
         }
         Ok(())
     }
 
-    fn linhas(&self, sobre: &Alvo) -> Vec<Linha<AcaoDock>> {
+    /// O que acontece com os arquivos soltos aqui, ou `None` se nada.
+    fn ao_soltar(&self, alvo: &Alvo) -> Option<String> {
+        let t = self.trazidos.as_ref()?;
+        match alvo {
+            Alvo::Elem(c) if c != cena::LANCADOR => {
+                let a = &self.itens.iter().find(|i| i.app.id == *c)?.app;
+                Some(match a.pasta() {
+                    _ if a.lixeira() => "Mover para a Lixeira".into(),
+                    Some(_) => format!("Mover para {}", a.nome),
+                    None => format!("Abrir com {}", a.nome),
+                })
+            }
+            Alvo::Elem(_) | Alvo::Borda(_) if t.pastas => Some("Fixar na dock".into()),
+            _ => None,
+        }
+    }
+
+    fn linhas(&self, sobre: &Alvo, recentes: Vec<Recente>) -> Vec<Linha<AcaoDock>> {
         let mut v = vec![];
         let Alvo::Elem(id) = sobre else {
             let o = self.opcoes;
@@ -634,6 +715,11 @@ impl Estado {
             if (o.coluna, o.linha) != (0, 0) {
                 v.push(Linha::Opcao("Voltar ao lugar normal".into(), AcaoDock::Opcoes(Opcoes { coluna: 0, linha: 0, ..o })));
             }
+            v.push(Linha::Traco);
+            v.push(Linha::Opcao("Mostrar a área de trabalho".into(), AcaoDock::AreaDeTrabalho));
+            v.push(Linha::Marca("Lixeira na dock".into(), self.itens.iter().any(|i| i.app.lixeira()), AcaoDock::AlternarLixeira));
+            let downloads = self.itens.iter().any(|i| i.app.pasta().is_some_and(|p| p.ends_with("Downloads")));
+            v.push(Linha::Marca("Downloads na dock".into(), downloads, AcaoDock::AlternarDownloads));
             v.push(Linha::Traco);
             v.extend([
                 marca("No lugar da barra do Windows", |o| &mut o.no_lugar_da_barra),
@@ -676,11 +762,29 @@ impl Estado {
                 op("Sair da Doca", AcaoDock::Sair),
             ];
         };
+        let abrir = |r: Recente| Linha::Opcao(r.nome.clone(), AcaoDock::AbrirRecente(id.clone(), r));
+        if i.app.pasta().is_some() || i.app.lixeira() {
+            v.extend(recentes.into_iter().map(abrir));
+            if !v.is_empty() {
+                v.push(Linha::Traco);
+            }
+            v.push(Linha::Opcao("Abrir".into(), AcaoDock::Clicou(id.clone())));
+            if i.app.lixeira() {
+                v.push(Linha::Opcao("Esvaziar Lixeira…".into(), AcaoDock::EsvaziarLixeira));
+            }
+            v.push(Linha::Opcao("Tirar da dock".into(), AcaoDock::Desafixar(id.clone())));
+            return v;
+        }
         for j in &i.janelas {
             let t = self.titulos.iter().find(|t| t.0 == *j).map(|t| t.1.trim()).filter(|t| !t.is_empty());
             v.push(Linha::Opcao(t.unwrap_or(&i.app.nome).into(), AcaoDock::IrPara(*j)));
         }
         if !v.is_empty() {
+            v.push(Linha::Traco);
+        }
+        if !recentes.is_empty() {
+            v.push(Linha::Titulo("Recentes".into()));
+            v.extend(recentes.into_iter().map(abrir));
             v.push(Linha::Traco);
         }
         v.push(Linha::Opcao("Nova janela".into(), AcaoDock::NovaJanela(id.clone())));
@@ -697,6 +801,9 @@ impl Estado {
             v.push(Linha::Traco);
             let t = if i.janelas.len() > 1 { "Fechar janelas" } else { "Fechar janela" };
             v.push(Linha::Opcao(t.into(), AcaoDock::FecharJanelas(id.clone())));
+            if !i.app.do_windows() {
+                v.push(Linha::Opcao("Forçar fechamento…".into(), AcaoDock::ForcarFechar(id.clone())));
+            }
         }
         v
     }
@@ -728,9 +835,9 @@ impl Interno {
                 let mut amb = ambiente(d.tema.get(), d.monitor)?;
                 amb.escala *= f32::from(e.opcoes.tamanho) / 100.0;
                 amb.sobe = conta::linha(e.opcoes.linha, amb.alto());
-                let mut c = Cena::nova(&d.gfx, amb)?;
+                let mut c = Cena::nova(&d.gfx, amb, e.cena.papel.clone())?;
                 c.onde = Onde::Coluna(e.opcoes.coluna);
-                c.status(&e.status)?;
+                c.status(&e.status, e.musica.as_ref())?;
                 c.itens(&[], &e.itens, false)?;
                 if e.cena.compacta {
                     c.compacta(true, false)?;
@@ -745,9 +852,11 @@ impl Interno {
             })();
             if let Ok(c) = nova {
                 e.cena = c;
+                e.pintada = e.opcoes.tamanho;
             }
         }
-        d.posiciona();
+        d.para(REPINTA);
+        d.posiciona(false);
         d.regiao();
     }
 
@@ -774,7 +883,7 @@ impl Interno {
             }
             let _ = e.cena.desliza(true);
         }
-        self.posiciona();
+        self.posiciona(false);
         self.mostra_vista();
         self.regiao();
     }
@@ -792,7 +901,7 @@ impl Interno {
         {
             let e = &mut *self.est.borrow_mut();
             // Cada um destes, ao acabar, marca a hora de novo.
-            let ocupada = e.puxada.is_some() || e.no_menu || e.apertado.is_some() || e.arraste.is_some() || e.cena.previa.dona.is_some() || e.ouvindo_saida;
+            let ocupada = e.puxada.is_some() || e.no_menu || e.apertado.is_some() || e.arraste.is_some() || e.trazidos.is_some() || e.cena.previa.dona.is_some() || e.ouvindo_saida;
             let falta = if e.opcoes.esconder_sozinha { !e.recolhida } else { e.opcoes.so_o_primeiro && !e.cena.compacta };
             if ocupada || !falta || !e.visivel {
                 return;
@@ -815,7 +924,7 @@ impl Interno {
         if !self.est.borrow().recolhida {
             return;
         }
-        self.posiciona();
+        self.posiciona(false);
         self.relogio(ESCONDER, 400);
     }
 
@@ -869,18 +978,29 @@ impl Interno {
         }
     }
 
-    fn posiciona(&self) {
-        let (a, m, recolhida) = {
-            let e = self.est.borrow();
-            (e.cena.amb, e.cena.m, e.recolhida)
+    /// A janela que mostra é o monitor inteiro e não sai do lugar: quem anda é o desenho dentro dela, no
+    /// ritmo da tela. A que recebe o ponteiro acompanha de uma vez, sem ninguém ver.
+    fn posiciona(&self, anima: bool) {
+        let (a, m, y, recolhida) = {
+            let e = &mut *self.est.borrow_mut();
+            let mut a = e.cena.amb;
+            if e.puxada.is_none() {
+                // Do tamanho para onde ela vai, ou ao ser repintada ela daria um salto.
+                let vai = Ambiente { escala: a.escala * f32::from(e.opcoes.tamanho) / f32::from(e.pintada), ..a };
+                a.sobe = conta::linha(e.opcoes.linha, vai.alto());
+                e.cena.amb.sobe = a.sobe;
+            }
+            let y = a.topo(e.folga, &e.cena.m);
+            let mola = if anima { e.cena.mov.panel() } else { None };
+            let _ = e.cena.no_topo((y - (a.fundo - a.altura)) as f32, mola);
+            (a, e.cena.m, y, e.recolhida)
         };
         let _dpi = Dpi::novo();
-        let y = a.topo(self.folga.get(), &m);
         // Recolhida, ela é chamada pela borda da tela, onde quer que estivesse.
         let borda = if recolhida { y + a.sobe } else { y };
-        for (w, y) in [(self.vista, y), (self.entrada, borda)] {
+        for (w, y, h) in [(self.vista, a.fundo - a.altura, a.altura), (self.entrada, borda, m.altura as i32)] {
             unsafe {
-                let _ = SetWindowPos(w, Some(HWND_TOPMOST), a.x, y, a.largura, m.altura as i32, SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+                let _ = SetWindowPos(w, Some(HWND_TOPMOST), a.x, y, a.largura, h, SWP_NOACTIVATE | SWP_NOOWNERZORDER);
             }
         }
     }
@@ -938,62 +1058,40 @@ impl Interno {
 
     /// Muda o tamanho ou o lugar na hora, conforme a mão; `false` se ninguém está puxando.
     fn puxa(&self, x: f32, y: f32) -> bool {
-        let leva = {
-            let e = &mut *self.est.borrow_mut();
-            let Some(p) = &e.puxada else { return false };
-            let topo = e.cena.amb.topo(self.folga.get(), &e.cena.m) as f32;
-            let leva = p.lado == PEGA;
-            if leva {
-                let (meio, sobe) = (p.lugar.0 + x - p.x, p.lugar.1 + (p.y - (y + topo)) as i32);
-                e.cena.onde = Onde::Solta(meio);
-                e.cena.amb.sobe = sobe.clamp(0, e.cena.amb.alto());
-                let _ = e.cena.arruma(None, None);
-            } else {
-                // A ilha fica no meio: puxar uma ponta anda com as duas.
-                let andou = if p.lado == 0 { p.y - (y + topo) } else { (x - p.x) * f32::from(p.lado) * 2.0 };
-                let novo = conta::puxado(p.antes.tamanho, andou, p.medida);
-                if novo == e.opcoes.tamanho {
-                    return true;
-                }
-                e.opcoes.tamanho = novo;
-            }
-            leva
-        };
-        if leva {
-            self.posiciona();
-        } else {
-            self.refaz();
+        let e = &mut *self.est.borrow_mut();
+        let Some(p) = &e.puxada else { return false };
+        if p.lado == PEGA {
+            // A janela do ponteiro fica parada até soltar, então as contas são todas na mesma régua.
+            let (meio, sobe) = (p.lugar.0 + x - p.x, p.lugar.1 + (p.y - y) as i32);
+            let c = &mut e.cena;
+            c.onde = Onde::Solta(meio);
+            c.amb.sobe = sobe.clamp(0, c.amb.alto());
+            let topo = c.amb.topo(e.folga, &c.m) - (c.amb.fundo - c.amb.altura);
+            let _ = c.situa(None).and_then(|_| c.no_topo(topo as f32, None));
+            return true;
+        }
+        // A ilha fica no meio: puxar uma ponta anda com as duas.
+        let andou = if p.lado == 0 { p.y - y } else { (x - p.x) * f32::from(p.lado) * 2.0 };
+        let novo = conta::puxado(p.antes.tamanho, andou, p.medida);
+        if std::mem::replace(&mut e.opcoes.tamanho, novo) != novo {
+            let _ = e.estica(e.cena.mov.feedback());
         }
         true
     }
 
-    /// Um quadro do caminho até o ponto. Cada um é uma mensagem, porque o compositor só mostra o que mudou
-    /// quando a thread volta ao laço.
-    fn anda(&self) {
-        let fim = {
+    /// Leva a dock ao ponto e ao tamanho escolhidos, de onde a mão a deixou.
+    fn assenta(&self) {
+        let repinta = {
             let e = &mut *self.est.borrow_mut();
-            let Some(c) = &e.caminho else { return };
-            let t = (c.desde.elapsed().as_secs_f32() / CAMINHO.as_secs_f32()).min(1.0);
-            let k = 1.0 - (1.0 - t).powi(3);
-            let (de, ate) = (c.de, c.ate);
-            e.cena.amb.sobe = de.1 + ((ate.1 - de.1) as f32 * k).round() as i32;
-            e.cena.onde = if t < 1.0 { Onde::Solta(de.0 + (ate.0 - de.0) * k) } else { Onde::Coluna(e.opcoes.coluna) };
-            let _ = e.cena.arruma(None, None);
-            let mudou = if t < 1.0 { None } else { e.caminho.take().map(|c| c.mudou) };
-            mudou.map(|m| (m, e.opcoes))
+            e.cena.onde = Onde::Coluna(e.opcoes.coluna);
+            let _ = e.estica(e.cena.mov.panel());
+            e.pintada != e.opcoes.tamanho
         };
-        self.posiciona();
-        let Some((mudou, opcoes)) = fim else {
-            unsafe {
-                let _ = DwmFlush();
-                let _ = PostMessageW(Some(self.entrada), QUADRO, WPARAM(0), LPARAM(0));
-            }
-            return;
-        };
-        self.regiao();
-        if mudou {
-            (self.acao)(AcaoDock::Opcoes(opcoes));
+        if repinta {
+            self.relogio(REPINTA, 500);
         }
+        self.posiciona(true);
+        self.regiao();
     }
 
     /// Esquece o ponteiro: nada sob ele, nada apertado, nada na mão.
@@ -1003,7 +1101,7 @@ impl Interno {
             e.puxada.take().is_some_and(|p| std::mem::replace(&mut e.opcoes, p.antes) != p.antes || p.lado == PEGA)
         };
         if desiste {
-            self.refaz();
+            self.assenta();
         }
         let (solta, espera) = {
             let e = &mut *self.est.borrow_mut();
@@ -1065,10 +1163,11 @@ impl Interno {
             }
             if let Some((Alvo::Elem(c), x0, WM_LBUTTONDOWN)) = &e.apertado {
                 let longe = (x - x0).abs() > 6.0 * e.cena.amb.escala;
-                if e.arraste.is_none() && longe && e.itens.iter().any(|i| i.fixado && i.app.id == *c) {
+                if e.arraste.is_none() && longe && e.itens.iter().any(|i| i.app.id == *c) {
                     // O ícone pode ter crescido, mas o ponto sob o ponteiro é o mesmo em repouso.
                     e.arraste = e.cena.centro(c).map(|m| Arraste { chave: c.clone(), pega: x0 - m, antes: e.itens.clone() });
                     let c = c.clone();
+                    e.cena.solto = Some(c.clone());
                     let _ = e.cena.ergue(&c, true);
                     let _ = e.cena.solta_lente();
                     let _ = e.rotula();
@@ -1082,16 +1181,75 @@ impl Interno {
                 regiao = e.aponta(sob, x).unwrap_or(true);
             }
         }
+        if self.est.borrow().cena.tem_saindo() {
+            self.relogio(FAXINA, 550);
+        }
         if regiao {
             self.regiao();
         }
         self.segue_previa(mudou);
     }
 
+    /// Arquivos de outro programa passam sobre a dock, em pixels da tela. Devolve se ela os quer ali.
+    fn sobrevoa(&self, x: i32, y: i32) -> bool {
+        let mut p = POINT { x, y };
+        unsafe {
+            let _dpi = Dpi::novo();
+            let _ = ScreenToClient(self.entrada, &mut p);
+        }
+        if self.est.borrow().recolhida {
+            self.revela();
+        }
+        let (x, y) = (p.x as f32, p.y as f32);
+        let (regiao, quer) = {
+            let e = &mut *self.est.borrow_mut();
+            let abriu = e.cena.compacta && e.cena.compacta(false, true).is_ok();
+            e.ponto = (x, y);
+            let sob = e.alvo_em(x, y);
+            if e.sob != sob {
+                self.para(TRAZ);
+                if matches!(&sob, Some(Alvo::Elem(c)) if e.itens.iter().any(|i| i.app.id == *c && !i.janelas.is_empty())) {
+                    self.relogio(TRAZ, 700);
+                }
+            }
+            let mudou = e.aponta(sob, x).unwrap_or(true);
+            (abriu || mudou, e.sob.as_ref().is_some_and(|a| e.ao_soltar(a).is_some()))
+        };
+        if regiao {
+            self.regiao();
+        }
+        quer
+    }
+    fn chegam(&self, arquivos: Vec<PathBuf>) {
+        self.larga();
+        self.para(RECOLHE);
+        let pastas = arquivos.iter().all(|a| a.is_dir());
+        self.est.borrow_mut().trazidos = (!arquivos.is_empty()).then_some(Trazidos { arquivos, pastas });
+    }
+    fn vao_embora(&self) {
+        self.para(TRAZ);
+        self.est.borrow_mut().trazidos = None;
+        self.larga();
+    }
+    fn recebe_arquivos(&self) {
+        let acoes = {
+            let e = self.est.borrow();
+            match (&e.sob, &e.trazidos) {
+                (Some(a), Some(t)) if e.ao_soltar(a).is_some() => match a {
+                    Alvo::Elem(c) if c != cena::LANCADOR => vec![AcaoDock::Soltou(c.clone(), t.arquivos.clone())],
+                    _ => t.arquivos.iter().cloned().map(AcaoDock::FixarPasta).collect(),
+                },
+                _ => vec![],
+            }
+        };
+        self.vao_embora();
+        acoes.into_iter().for_each(|a| (self.acao)(a));
+    }
+
     fn aperta(&self, x: f32, y: f32, botao: u32) {
         {
             let e = &mut *self.est.borrow_mut();
-            if e.apertado.is_some() || e.no_menu || e.caminho.is_some() {
+            if e.apertado.is_some() || e.no_menu {
                 return;
             }
             let Some(alvo) = e.alvo_em(x, y) else { return };
@@ -1106,7 +1264,7 @@ impl Interno {
             if let (Alvo::Borda(lado), WM_LBUTTONDOWN) = (&alvo, botao) {
                 let c = &e.cena;
                 let medida = if *lado == 0 { c.m.ilha } else { c.alvo().w };
-                e.puxada = Some(Puxada { lado: *lado, x, y: y + c.amb.topo(self.folga.get(), &c.m) as f32, antes: e.opcoes, lugar: (c.centro_da_ilha, c.amb.sobe), medida });
+                e.puxada = Some(Puxada { lado: *lado, x, y, antes: e.opcoes, lugar: (c.centro_da_ilha, c.amb.sobe), medida });
             }
             e.apertado = Some((alvo, x, botao));
         }
@@ -1125,21 +1283,15 @@ impl Interno {
             e.puxada.take().map(|p| {
                 if p.lado == PEGA {
                     let c = &e.cena;
-                    let (de, alto, normal) = ((c.centro_da_ilha, c.amb.sobe), c.amb.alto(), c.m.largura / 2.0);
-                    let l = (c.limites.0, normal, c.limites.1);
-                    (e.opcoes.coluna, e.opcoes.linha) = conta::mais_perto(de.0, de.1, l, alto);
-                    let ate = (conta::coluna(e.opcoes.coluna, l.0, l.1, l.2), conta::linha(e.opcoes.linha, alto));
-                    let desde = if c.mov.reduced { Instant::now().checked_sub(CAMINHO) } else { None };
-                    e.caminho = Some(Caminho { de, ate, desde: desde.unwrap_or_else(Instant::now), mudou: p.antes != e.opcoes });
+                    let l = (c.limites.0, c.m.largura / 2.0, c.limites.1);
+                    (e.opcoes.coluna, e.opcoes.linha) = conta::mais_perto(c.centro_da_ilha, c.amb.sobe, l, c.amb.alto());
                 }
                 (p.antes != e.opcoes, e.opcoes)
             })
         };
         if let Some((mudou, opcoes)) = puxou {
+            self.assenta();
             self.larga();
-            if self.est.borrow().caminho.is_some() {
-                return self.anda();
-            }
             if mudou {
                 (self.acao)(AcaoDock::Opcoes(opcoes));
             }
@@ -1194,6 +1346,10 @@ impl Interno {
             (WM_MBUTTONDOWN, Alvo::Elem(c)) if c != cena::LANCADOR => AcaoDock::NovaJanela(c),
             (WM_MBUTTONDOWN, Alvo::Parte(Parte::Som)) => AcaoDock::AlternarMudo,
             (WM_LBUTTONDOWN, Alvo::Parte(p)) => match p {
+                Parte::Capa => AcaoDock::AbrirPainel,
+                Parte::Tocar => AcaoDock::Musica(Controle::TocarPausar),
+                Parte::Proxima => AcaoDock::Musica(Controle::Proxima),
+                Parte::Mesa => AcaoDock::AreaDeTrabalho,
                 Parte::Uso => AcaoDock::AbrirTarefas,
                 Parte::Rede => AcaoDock::AbrirRede,
                 Parte::Som => AcaoDock::AbrirPainel,
@@ -1206,6 +1362,12 @@ impl Interno {
     }
 
     fn menu(&self, alvo: Alvo, x: f32) {
+        let app = match &alvo {
+            Alvo::Elem(id) => self.est.borrow().itens.iter().find(|i| i.app.id == *id).map(|i| i.app.clone()),
+            _ => None,
+        };
+        let quem = self.recentes.borrow().clone();
+        let recentes = app.zip(quem).map(|(a, f)| f(&a)).unwrap_or_default();
         let (linhas, x, y, escuro) = {
             let e = &mut *self.est.borrow_mut();
             let c = &e.cena;
@@ -1214,8 +1376,8 @@ impl Interno {
                 _ if x >= c.ret_status.x => (x, c.ret_status.y - 8.0),
                 _ => (x, c.alvo().y - 8.0),
             };
-            let (tx, ty) = (c.amb.x + mx as i32, c.amb.topo(self.folga.get(), &c.m) + my as i32);
-            let r = (e.linhas(&alvo), tx, ty, e.cena.amb.escuro);
+            let (tx, ty) = (c.amb.x + mx as i32, c.amb.topo(e.folga, &c.m) + my as i32);
+            let r = (e.linhas(&alvo, recentes), tx, ty, e.cena.amb.escuro);
             e.no_menu = true;
             let _ = e.rotula();
             r
@@ -1284,6 +1446,27 @@ impl Interno {
                     self.larga();
                 }
             }
+            REPINTA => {
+                mata(REPINTA);
+                // Com a mão na dock ou o ponteiro nela, trocar o desenho agora se notaria.
+                if self.est.borrow().puxada.is_some() || self.est.borrow().cena.sobre {
+                    return self.relogio(REPINTA, 500);
+                }
+                self.refaz();
+            }
+            TRAZ => {
+                mata(TRAZ);
+                let janela = {
+                    let e = self.est.borrow();
+                    match (&e.sob, &e.trazidos) {
+                        (Some(Alvo::Elem(c)), Some(_)) => e.itens.iter().find(|i| i.app.id == *c).and_then(|i| i.janelas.first().copied()),
+                        _ => None,
+                    }
+                };
+                if let Some(j) = janela {
+                    (self.acao)(AcaoDock::IrPara(j));
+                }
+            }
             RECOLHE => {
                 mata(RECOLHE);
                 self.recolhe();
@@ -1340,7 +1523,7 @@ unsafe extern "system" fn recebe(w: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRE
             let (fica, previa) = {
                 let mut e = d.est.borrow_mut();
                 e.ouvindo_saida = false;
-                (e.no_menu || e.apertado.is_some(), e.cena.previa.dona.is_some())
+                (e.no_menu || e.apertado.is_some() || e.trazidos.is_some(), e.cena.previa.dona.is_some())
             };
             // Com a prévia aberta, um deslize para fora ainda pode voltar.
             if previa && !fica {
@@ -1360,7 +1543,6 @@ unsafe extern "system" fn recebe(w: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRE
             let _ = ScreenToClient(w, &mut p);
             d.roda(p.x as f32, p.y as f32, (wp.0 >> 16 & 0xffff) as i16 as f32 / WHEEL_DELTA as f32);
         }
-        QUADRO => d.anda(),
         WM_TIMER => d.tempo(wp.0),
         _ => return DefWindowProcW(w, m, wp, lp),
     }
@@ -1374,12 +1556,9 @@ mod testes {
         ItemDock { app: doca_tipos::App { id: id.into(), nome: id.into(), exe: None }, fixado, janelas: vec![], ativo: false, icone: None, marca: Default::default() }
     }
     #[test]
-    fn reordena_so_quando_muda() {
-        let mut v = vec![item("a", true), item("b", true), item("c", true), item("x", false)];
-        assert!(!reordena(&mut v, "a", 0));
-        assert!(reordena(&mut v, "a", 2));
-        assert!(!reordena(&mut v, "sumiu", 0));
-        assert_eq!(v.iter().map(|i| i.app.id.as_str()).collect::<Vec<_>>(), ["b", "c", "a", "x"]);
+    fn a_ordem_conta() {
+        let v = vec![item("a", true), item("b", true), item("x", false)];
+        assert_eq!(ordem_de(&v), ["a", "b"]);
         assert!(iguais(&v, &v.clone()) && !iguais(&v, &v[1..]));
     }
 }

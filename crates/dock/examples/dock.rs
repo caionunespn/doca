@@ -17,7 +17,7 @@ use windows::Win32::UI::HiDpi::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 const COMANDO: u32 = WM_APP + 1;
-const ALTA: i32 = 440;
+const ALTA: i32 = 560;
 
 /// Uma figura qualquer: um quadro arredondado em degradê com um anel, sem depender de arquivo.
 fn figura(cor: [f32; 3], n: usize) -> Arc<Imagem> {
@@ -183,9 +183,25 @@ fn main() -> Result<()> {
             dock.opcoes(&Opcoes { no_lugar_da_barra: false, esconder_sozinha: true, tecla_windows: true, iniciar_com_windows: false, guardar_copiados: true, ..Default::default() });
         }
         // Acima da dock de verdade, se ela estiver aberta.
-        if cena == "leva" || cena == "compacta" {
+        if ["leva", "compacta", "tamanho", "fixa", "lente", "marcas", "solta"].contains(&cena.as_str()) {
             dock.opcoes(&Opcoes { so_o_primeiro: cena == "compacta", coluna: -1, linha: 1, ..Default::default() });
             dock.refazer();
+        }
+        if cena == "marcas" {
+            for (i, m) in [
+                (0, Marca { contagem: Some(3), progresso: Some(Progresso::Normal(0.45)), ..Default::default() }),
+                (1, Marca { contagem: Some(120), ..Default::default() }),
+                (2, Marca { selo: lista[5].icone.clone(), progresso: Some(Progresso::Sem), ..Default::default() }),
+                (3, Marca { progresso: Some(Progresso::Pausado(0.7)), ..Default::default() }),
+                (4, Marca { progresso: Some(Progresso::Erro(0.3)), ..Default::default() }),
+            ] {
+                lista[i].marca = m;
+            }
+            dock.itens(&lista);
+            dock.musica(Some(&Musica { titulo: "Canção".into(), artista: "Alguém".into(), capa: lista[0].icone.clone(), tocando: true, posicao: 0.0, duracao: 0.0, pode_voltar: true, pode_avancar: true }));
+        }
+        if cena == "solta" {
+            solta(&dock)?;
         }
         println!("altura {} folga {}", dock.altura(), m.rcMonitor.bottom - m.rcWork.bottom);
 
@@ -264,6 +280,32 @@ fn main() -> Result<()> {
             let _ = TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }
+    }
+    Ok(())
+}
+
+/// Entrega um arquivo e uma pasta ao alvo que o Windows chamaria, sem tocar no mouse.
+unsafe fn solta(dock: &Dock) -> Result<()> {
+    use windows::core::{w, Interface, HSTRING};
+    use windows::Win32::System::{Com::IDataObject, Ole::*, SystemServices::MODIFIERKEYS_FLAGS};
+    use windows::Win32::UI::Shell::{BHID_DataObject, IShellItem, SHCreateItemFromParsingName};
+    let janela = HWND(dock.janela() as _);
+    let bruto = GetPropW(janela, w!("OleDropTargetInterface")).0;
+    let alvo = IDropTarget::from_raw_borrowed(&bruto).expect("a dock não se registrou").clone();
+    let exe = std::env::current_exe().unwrap();
+    for (caminho, id) in [(exe.as_path(), "app0"), (exe.as_path(), ""), (exe.parent().unwrap(), "")] {
+        let item: IShellItem = SHCreateItemFromParsingName(&HSTRING::from(caminho), None)?;
+        let dados: IDataObject = item.BindToHandler(None, &BHID_DataObject)?;
+        let (x, y) = dock.meio(id).unwrap_or_default();
+        let mut p = POINT { x, y };
+        let _ = ClientToScreen(janela, &mut p);
+        let p = POINTL { x: p.x, y: p.y };
+        let mut efeito = DROPEFFECT_COPY | DROPEFFECT_MOVE;
+        alvo.DragEnter(&dados, MODIFIERKEYS_FLAGS(0), p, &mut efeito)?;
+        let entrou = efeito;
+        efeito = DROPEFFECT_COPY | DROPEFFECT_MOVE;
+        alvo.Drop(&dados, MODIFIERKEYS_FLAGS(0), p, &mut efeito)?;
+        println!("{id:?}: ao passar {entrou:?}, ao soltar {efeito:?}");
     }
     Ok(())
 }
@@ -361,11 +403,30 @@ fn roteiro(cena: &str, janela: HWND, meio: impl Fn(&str) -> (i32, i32)) -> Vec<P
             let p = (meio("").0 - 40, meio("").1);
             v.extend(vai(meio(""), p, 5));
             v.push((100, WM_LBUTTONDOWN, 0, p.0, p.1));
-            v.extend((0..20).map(|_| (16, WM_MOUSEMOVE, 0, p.0 + 200, p.1 - 10)));
-            v.push((1500, WM_LBUTTONUP, 0, p.0 + 200, p.1));
+            v.extend(vai(p, (p.0 + 200, p.1 - 200), 60));
+            v.push((300, WM_LBUTTONUP, 0, p.0 + 200, p.1 - 200));
+        }
+        // Puxa a ponta esquerda para fora e solta.
+        "tamanho" => {
+            let p = (meio("").0 - 54, meio("").1);
+            v.extend(vai(meio(""), p, 5));
+            v.push((100, WM_LBUTTONDOWN, 0, p.0, p.1));
+            v.extend(vai(p, (p.0 - 90, p.1), 80));
+            v.push((300, WM_LBUTTONUP, 0, p.0 - 90, p.1));
+        }
+        // Um que só está aberto vai para o meio dos fixados.
+        "fixa" => {
+            let (a, b) = (meio("app7"), meio("app1"));
+            v.extend(vai(meio("app6"), a, 10));
+            v.push((100, WM_LBUTTONDOWN, 0, a.0, a.1));
+            v.extend(vai(a, b, 80));
+            v.push((700, WM_LBUTTONUP, 0, b.0, b.1));
         }
         // Encolhe sozinha, abre com o ponteiro e encolhe quando ele sai.
         "compacta" => v.extend([(1500, WM_MOUSEMOVE, 0, meio("").0, meio("").1), (1500, WM_MOUSELEAVE, 1, 0, 0)]),
+        // O ponteiro atravessa a ilha depressa.
+        "marcas" => v.extend(vai(meio(""), meio("#0"), 1)),
+        "lente" => v.extend(vai(meio(""), meio("app7"), 60)),
         "some" => v.extend([comando(0, 4), comando(1500, 5)]),
         "menu" => {
             v.extend(clique(meio("app0"), WM_RBUTTONDOWN));

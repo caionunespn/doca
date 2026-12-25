@@ -1,5 +1,6 @@
 //! O que está na tela: itens, busca, página e seleção. Não desenha nada.
 use crate::grade::Grade;
+use crate::pastas::{intercalar, Entrada, Pastas};
 use doca_tipos::{Achado, ItemLaunchpad};
 use smooth_shapes::Rect;
 use std::collections::HashSet;
@@ -13,13 +14,68 @@ pub enum Seta {
     Baixo,
 }
 
+/// A pasta que está aberta.
+pub struct Aberta {
+    pub id: String,
+    pub pagina: usize,
+    /// Posição entre os apps instalados dela.
+    pub escolhido: Option<usize>,
+    pub edicao: Option<Edicao>,
+}
+
+/// O nome da pasta enquanto se escreve.
+#[derive(Clone, Default, PartialEq)]
+pub struct Edicao {
+    pub texto: String,
+    /// Tudo selecionado: a próxima letra toma o lugar do nome inteiro.
+    pub tudo: bool,
+}
+
+impl Edicao {
+    pub fn digitar(&mut self, c: char) -> bool {
+        if c.is_control() || (!self.tudo && self.texto.chars().count() >= 40) {
+            return false;
+        }
+        if std::mem::take(&mut self.tudo) {
+            self.texto.clear();
+        }
+        self.texto.push(c);
+        true
+    }
+    pub fn apagar(&mut self, palavra: bool) -> bool {
+        if std::mem::take(&mut self.tudo) {
+            self.texto.clear();
+            return true;
+        }
+        apagar(&mut self.texto, palavra)
+    }
+}
+
+/// O que ocupa um lugar da grade.
+pub struct Coisa<'a> {
+    pub id: &'a str,
+    pub nome: &'a str,
+    pub pasta: bool,
+    /// O próprio app, ou os primeiros da pasta.
+    pub apps: Vec<&'a ItemLaunchpad>,
+}
+
+impl<'a> Coisa<'a> {
+    pub fn app(i: &'a ItemLaunchpad) -> Coisa<'a> {
+        Coisa { id: &i.app.id, nome: &i.app.nome, pasta: false, apps: vec![i] }
+    }
+}
+
 #[derive(Default)]
 pub struct Modelo {
     pub itens: Vec<ItemLaunchpad>,
     /// Os nomes sem acentos e em minúsculas, na ordem de `itens`.
     nomes: Vec<String>,
-    /// O que a busca deixou, em posições de `itens`.
-    pub lista: Vec<usize>,
+    /// O que a busca deixou; sem busca, as pastas e os apps soltos.
+    pub lista: Vec<Entrada>,
+    pub pastas: Pastas,
+    /// Nunca durante a busca.
+    pub aberta: Option<Aberta>,
     pub busca: String,
     pub pagina: usize,
     /// Posição em `lista`. Só um dos dois, `escolhido` ou `achado`, existe de cada vez.
@@ -63,22 +119,104 @@ fn filtrar(nomes: &[String], busca: &str) -> Vec<usize> {
     v.into_iter().map(|(_, i)| i).collect()
 }
 
+fn apagar(texto: &mut String, palavra: bool) -> bool {
+    let antes = texto.len();
+    if palavra {
+        texto.truncate(texto.trim_end().rfind(' ').map_or(0, |i| i + 1));
+    } else {
+        texto.pop();
+    }
+    texto.len() < antes
+}
+
 impl Modelo {
+    /// `None` se ali há uma pasta.
+    #[cfg(test)]
     pub fn item(&self, posicao: usize) -> Option<&ItemLaunchpad> {
-        self.itens.get(*self.lista.get(posicao)?)
+        match *self.lista.get(posicao)? {
+            Entrada::App(i) => self.itens.get(i),
+            Entrada::Pasta(_) => None,
+        }
+    }
+    pub fn id(&self, posicao: usize) -> Option<&str> {
+        Some(match *self.lista.get(posicao)? {
+            Entrada::App(i) => &self.itens.get(i)?.app.id,
+            Entrada::Pasta(p) => &self.pastas.lista.get(p)?.id,
+        })
+    }
+    pub fn posicao(&self, id: &str) -> Option<usize> {
+        (0..self.lista.len()).find(|&p| self.id(p) == Some(id))
+    }
+    pub fn coisa(&self, posicao: usize) -> Option<Coisa<'_>> {
+        Some(match *self.lista.get(posicao)? {
+            Entrada::App(i) => Coisa::app(self.itens.get(i)?),
+            Entrada::Pasta(p) => {
+                let p = self.pastas.lista.get(p)?;
+                Coisa { id: &p.id, nome: &p.dados.nome, pasta: true, apps: self.instalados(&p.id).take(9).collect() }
+            }
+        })
+    }
+    /// Os apps de uma pasta que existem agora, na ordem dela.
+    pub fn instalados<'a>(&'a self, pasta: &str) -> impl Iterator<Item = &'a ItemLaunchpad> + 'a {
+        let apps = self.pastas.uma(pasta).map_or(&[][..], |p| &p.dados.apps);
+        apps.iter().filter_map(|id| self.itens.iter().find(|i| i.app.id == *id))
+    }
+    fn listar(&self) -> Vec<Entrada> {
+        if self.buscando() {
+            return filtrar(&self.nomes, &self.busca).into_iter().map(Entrada::App).collect();
+        }
+        let soltos: Vec<_> = self.itens.iter().enumerate().filter(|(_, i)| !self.pastas.tem(&i.app.id)).map(|(i, _)| (i, self.nomes[i].as_str())).collect();
+        let pastas = self.pastas.lista.iter().enumerate().filter(|(_, p)| self.instalados(&p.id).next().is_some());
+        intercalar(&soltos, pastas.map(|(i, p)| (i, simples(&p.dados.nome))).collect())
+    }
+    fn id_escolhido(&self) -> Option<String> {
+        self.escolhido.and_then(|e| self.id(e)).map(Into::into)
+    }
+    /// Refaz a lista depois de mudar itens ou pastas. A escolha segue `id`.
+    fn relistar(&mut self, id: Option<String>, g: &Grade) {
+        self.lista = self.listar();
+        self.escolhido = id.and_then(|id| self.posicao(&id));
+        self.pagina = self.pagina.min(g.paginas(self.lista.len()) - 1);
+        let Some(mut a) = self.aberta.take() else { return };
+        let n = self.instalados(&a.id).count();
+        if n > 0 {
+            a.pagina = a.pagina.min(g.pasta(n).1.paginas(n) - 1);
+            a.escolhido = a.escolhido.map(|e| e.min(n - 1));
+            self.aberta = Some(a);
+        }
+    }
+    /// Mexe nas pastas por `f` e, se mudou, arruma o resto.
+    pub fn mudar_pastas(&mut self, g: &Grade, f: impl FnOnce(&mut Pastas) -> bool) -> bool {
+        let id = self.id_escolhido();
+        let mudou = f(&mut self.pastas);
+        if mudou {
+            self.relistar(id, g);
+        }
+        mudou
+    }
+    pub fn abrir_pasta(&mut self, id: &str, escolher: bool) -> bool {
+        let tem = !self.buscando() && self.instalados(id).next().is_some();
+        if tem {
+            self.aberta = Some(Aberta { id: id.into(), pagina: 0, escolhido: escolher.then_some(0), edicao: None });
+        }
+        tem
+    }
+    /// Leva a escolha e a página até `id`.
+    pub fn mostrar(&mut self, id: &str, g: &Grade) {
+        if let Some(p) = self.posicao(id) {
+            (self.escolhido, self.pagina) = (Some(p), p / g.por_pagina());
+        }
     }
     pub fn trocar_itens(&mut self, itens: &[ItemLaunchpad], g: &Grade) {
-        let id = self.escolhido.and_then(|e| self.item(e)).map(|i| i.app.id.clone());
+        let id = self.id_escolhido();
         let mut vistos = HashSet::new();
         self.itens = itens.iter().filter(|i| vistos.insert(i.app.id.as_str())).cloned().collect();
         self.nomes = self.itens.iter().map(|i| simples(&i.app.nome)).collect();
-        self.lista = filtrar(&self.nomes, &self.busca);
-        self.escolhido = id.and_then(|id| (0..self.lista.len()).find(|&p| self.item(p).is_some_and(|i| i.app.id == id)));
+        self.relistar(id, g);
         if self.escolhido.is_none() && self.achado.is_none() {
             self.escolher_primeiro();
         }
         self.nada &= self.lista.is_empty();
-        self.pagina = self.pagina.min(g.paginas(self.lista.len()) - 1);
     }
     pub fn buscando(&self) -> bool {
         !self.texto().is_empty()
@@ -94,7 +232,8 @@ impl Modelo {
     fn mudar(&mut self, busca: String) {
         self.em_dia &= busca.trim() == self.texto();
         self.busca = busca;
-        self.lista = filtrar(&self.nomes, &self.busca);
+        self.aberta = None;
+        self.lista = self.listar();
         self.pagina = 0;
         if !self.buscando() {
             self.achados.clear();
@@ -142,53 +281,46 @@ impl Modelo {
         true
     }
     pub fn apagar(&mut self, palavra: bool) -> bool {
-        if self.busca.is_empty() {
-            return false;
-        }
         let mut busca = self.busca.clone();
-        if palavra {
-            busca.truncate(busca.trim_end().rfind(' ').map_or(0, |i| i + 1));
-        } else {
-            busca.pop();
+        let mudou = apagar(&mut busca, palavra);
+        if mudou {
+            self.mudar(busca);
         }
-        self.mudar(busca);
-        true
+        mudou
     }
+    /// Com uma pasta aberta, a página é a dela.
     pub fn ir_para(&mut self, pagina: usize, g: &Grade) -> bool {
-        let p = pagina.min(g.paginas(self.lista.len()) - 1);
-        if p == self.pagina {
-            return false;
+        match self.aberta.take() {
+            Some(mut a) => {
+                let total = self.instalados(&a.id).count();
+                let foi = virar(&mut a.pagina, &mut a.escolhido, pagina, total, &g.pasta(total).1);
+                self.aberta = Some(a);
+                foi
+            }
+            None => virar(&mut self.pagina, &mut self.escolhido, pagina, self.lista.len(), g),
         }
-        // Enter nunca abre algo que não se vê: a escolha acompanha a página.
-        let n = g.por_pagina();
-        self.escolhido = self.escolhido.map(|e| (p * n + e % n).min(self.lista.len() - 1));
-        self.pagina = p;
-        true
+    }
+    pub fn pagina_atual(&self) -> usize {
+        self.aberta.as_ref().map_or(self.pagina, |a| a.pagina)
     }
     pub fn mover(&mut self, s: Seta, g: &Grade) {
+        if let Some(mut a) = self.aberta.take() {
+            let total = self.instalados(&a.id).count();
+            let g = g.pasta(total).1;
+            let novo = andar(a.escolhido, a.pagina, s, total, &g);
+            (a.escolhido, a.pagina) = (Some(novo), novo / g.por_pagina());
+            self.aberta = Some(a);
+            return;
+        }
         if let Some(a) = self.achado {
             return self.mover_achado(a, s, g);
         }
-        let Some(ultimo) = self.lista.len().checked_sub(1) else { return };
-        let (n, c) = (g.por_pagina(), g.colunas);
-        let antes = self.escolhido;
-        let novo = match self.escolhido {
-            None => self.pagina * n,
-            Some(e) => {
-                let (pagina, linha, coluna) = (e / n, e % n / c, e % n % c);
-                match s {
-                    Seta::Esquerda if coluna == 0 && pagina > 0 => (pagina - 1) * n + linha * c + c - 1,
-                    Seta::Esquerda => e.saturating_sub(1),
-                    Seta::Direita if coluna + 1 == c && pagina < ultimo / n => (pagina + 1) * n + linha * c,
-                    Seta::Direita => e + 1,
-                    Seta::Cima if linha > 0 => e - c,
-                    // A linha de baixo pode ser mais curta.
-                    Seta::Baixo if linha + 1 < g.linhas && (e + c <= ultimo || ultimo % n / c > linha) => e + c,
-                    _ => e,
-                }
-            }
+        if self.lista.is_empty() {
+            return;
         }
-        .min(ultimo);
+        let n = g.por_pagina();
+        let antes = self.escolhido;
+        let novo = andar(antes, self.pagina, s, self.lista.len(), g);
         if s == Seta::Baixo && antes == Some(novo) && !self.achados.is_empty() {
             let v = self.cartoes(g);
             let x = g.caixa(novo % n).x;
@@ -223,6 +355,36 @@ impl Modelo {
     }
 }
 
+/// Enter nunca abre algo que não se vê: a escolha acompanha a página.
+fn virar(pagina: &mut usize, escolhido: &mut Option<usize>, nova: usize, total: usize, g: &Grade) -> bool {
+    let p = nova.min(g.paginas(total) - 1);
+    if p == *pagina {
+        return false;
+    }
+    let n = g.por_pagina();
+    *escolhido = escolhido.map(|e| (p * n + e % n).min(total - 1));
+    *pagina = p;
+    true
+}
+
+/// Para onde uma seta leva, entre `total` posições; tem de haver alguma.
+fn andar(de: Option<usize>, pagina: usize, s: Seta, total: usize, g: &Grade) -> usize {
+    let (n, c, ultimo) = (g.por_pagina(), g.colunas, total - 1);
+    let Some(e) = de else { return (pagina * n).min(ultimo) };
+    let (pagina, linha, coluna) = (e / n, e % n / c, e % n % c);
+    let novo = match s {
+        Seta::Esquerda if coluna == 0 && pagina > 0 => (pagina - 1) * n + linha * c + c - 1,
+        Seta::Esquerda => e.saturating_sub(1),
+        Seta::Direita if coluna + 1 == c && pagina < ultimo / n => (pagina + 1) * n + linha * c,
+        Seta::Direita => e + 1,
+        Seta::Cima if linha > 0 => e - c,
+        // A linha de baixo pode ser mais curta.
+        Seta::Baixo if linha + 1 < g.linhas && (e + c <= ultimo || ultimo % n / c > linha) => e + c,
+        _ => e,
+    };
+    novo.min(ultimo)
+}
+
 fn mais_perto(quais: impl Iterator<Item = usize>, x: f32, onde: impl Fn(usize) -> Rect) -> Option<usize> {
     quais.min_by(|&a, &b| (onde(a).x - x).abs().total_cmp(&(onde(b).x - x).abs()))
 }
@@ -230,7 +392,7 @@ fn mais_perto(quais: impl Iterator<Item = usize>, x: f32, onde: impl Fn(usize) -
 #[cfg(test)]
 mod testes {
     use super::*;
-    use doca_tipos::{App, TipoAchado};
+    use doca_tipos::{App, PastaLaunchpad, TipoAchado};
 
     fn achado(id: &str, tipo: TipoAchado) -> Achado {
         Achado { id: id.into(), titulo: id.into(), detalhe: String::new(), tipo, icone: None }
@@ -330,6 +492,62 @@ mod testes {
             m.digitar(c);
         });
         (0..m.lista.len()).map(|p| m.item(p).unwrap().app.nome.clone()).collect()
+    }
+
+    #[test]
+    fn pastas_na_grade_e_soltas_na_busca() {
+        let (g, mut m) = (grade(), modelo(&["App", "Foto", "Mapa", "Nota"]));
+        let ids = |m: &Modelo| (0..m.lista.len()).map(|p| m.coisa(p).unwrap().nome.to_string()).collect::<Vec<_>>();
+        m.escolhido = Some(3);
+        let conjunto = [PastaLaunchpad { nome: "Fé".into(), apps: ["Nota", "sumido", "App"].map(Into::into).into() }, PastaLaunchpad { nome: "Só sumidos".into(), apps: ["x", "y"].map(Into::into).into() }];
+        assert!(m.mudar_pastas(&g, |p| p.trocar(&conjunto)));
+        assert_eq!(ids(&m), ["Fé", "Foto", "Mapa"]);
+        assert_eq!((m.escolhido, m.pastas.conjunto()), (None, conjunto.to_vec()));
+        assert_eq!(m.coisa(0).unwrap().apps.iter().map(|i| i.app.nome.as_str()).collect::<Vec<_>>(), ["Nota", "App"]);
+        let id = m.id(0).unwrap().to_string();
+        assert!(m.abrir_pasta(&id, true) && m.aberta.is_some());
+        m.mover(Seta::Direita, &g);
+        m.mover(Seta::Direita, &g);
+        assert_eq!((m.aberta.as_ref().unwrap().escolhido, m.escolhido), (Some(1), None));
+        // Escrever fecha a pasta e acha o app que está nela.
+        m.digitar('n');
+        assert!(m.aberta.is_none() && !m.abrir_pasta(&id, false));
+        assert_eq!(ids(&m), ["Nota"]);
+        m.limpar();
+        // O app sumido volta e continua na pasta; sem nenhum instalado ela não aparece.
+        m.trocar_itens(&itens(&["App", "Foto", "sumido"]), &g);
+        assert_eq!((ids(&m), m.coisa(0).unwrap().apps.len()), (vec!["Fé".into(), "Foto".to_string()], 2));
+        m.abrir_pasta(&id, false);
+        m.trocar_itens(&itens(&["Foto"]), &g);
+        assert!(m.aberta.is_none() && ids(&m) == ["Foto"] && m.pastas.conjunto() == conjunto);
+    }
+
+    #[test]
+    fn paginas_e_setas_dentro_da_pasta() {
+        let (g, mut m) = (grade(), com(40));
+        let apps = (0..32).map(|i| format!("App {i}")).collect();
+        m.mudar_pastas(&g, |p| p.trocar(&[PastaLaunchpad { nome: "Muitos".into(), apps }]));
+        let id = m.id(8).unwrap().to_string();
+        assert!(m.abrir_pasta(&id, false));
+        assert!(m.ir_para(1, &g) && m.pagina_atual() == 1 && m.pagina == 0);
+        m.mover(Seta::Baixo, &g);
+        assert_eq!(m.aberta.as_ref().unwrap().escolhido, Some(15));
+        m.mover(Seta::Esquerda, &g);
+        assert_eq!(m.pagina_atual(), 0);
+        assert!(m.ir_para(9, &g) && m.pagina_atual() == 2);
+        m.mudar_pastas(&g, |p| (0..20).all(|i| p.tirar(&format!("App {i}"))));
+        assert_eq!(m.pagina_atual(), 0);
+    }
+
+    #[test]
+    fn escrever_o_nome_da_pasta() {
+        let mut e = Edicao { texto: "Pasta".into(), tudo: true };
+        assert!(!e.digitar('\r') && e.tudo && e.digitar('J') && e.digitar('á') && e.texto == "Já");
+        assert!(e.apagar(false) && e.texto == "J" && e.apagar(true) && !e.apagar(false));
+        let mut e = Edicao { texto: "Meus jogos".into(), tudo: false };
+        assert!(e.apagar(true) && e.texto == "Meus ");
+        e.tudo = true;
+        assert!(e.apagar(false) && e.texto.is_empty());
     }
 
     #[test]

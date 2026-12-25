@@ -27,7 +27,7 @@ fn main() {
     match std::env::args().nth(1).as_deref() {
         Some("icone") => icone(),
         Some("hospedeiro") => {
-            let b = Bandeja::nova(|_| {});
+            let b = Bandeja::nova(|_| {}, |_| {});
             println!("{}", if b.is_ok() { "pronto" } else { "falhou" });
             // Fica até ser morto.
             std::thread::sleep(Duration::from_secs(12));
@@ -160,7 +160,7 @@ fn pai() {
     let b = match Bandeja::nova(move |v| {
         let mut l = l.lock().unwrap_or_else(|e| e.into_inner());
         *l = (l.0 + 1, v);
-    }) {
+    }, |_| {}) {
         Ok(b) => b,
         Err(e) => return println!("FALHOU {e}"),
     };

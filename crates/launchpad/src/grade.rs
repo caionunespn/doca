@@ -7,6 +7,8 @@ pub const ICONE: f32 = 72.0;
 const CAIXA: (f32, f32) = (146.0, 126.0);
 const TOPO: f32 = 112.0;
 const PE: f32 = 64.0;
+/// O alto do cartão de uma pasta, com o nome.
+const TITULO: f32 = 72.0;
 const PONTO: f32 = 20.0;
 /// Com achados na tela, os apps cedem o resto dela.
 const LINHAS_COM_ACHADOS: usize = 2;
@@ -29,6 +31,8 @@ pub struct Grade {
     todas: usize,
     celula: (f32, f32),
     origem: (f32, f32),
+    /// Altura dos pontinhos quando a grade está inteira.
+    pontos: f32,
 }
 
 impl Grade {
@@ -38,7 +42,22 @@ impl Grade {
         let linhas = ((util_h / CAIXA.1) as usize).clamp(1, 5);
         let celula = ((util_w / colunas as f32).min(190.0), (util_h / linhas as f32).min(160.0));
         let origem = ((w - celula.0 * colunas as f32) / 2.0, TOPO + (util_h - celula.1 * linhas as f32) / 2.0);
-        Grade { w, h, colunas, linhas, todas: linhas, celula, origem }
+        Grade { w, h, colunas, linhas, todas: linhas, celula, origem, pontos: h - 48.0 }
+    }
+    /// O cartão de uma pasta com tantos apps, no centro da tela, e a grade de dentro, contada a partir do canto dele.
+    pub fn pasta(&self, apps: usize) -> (Rect, Grade) {
+        let celula = (154.0, 132.0);
+        let colunas = apps.clamp(2, 5).min(self.colunas);
+        let cabem = (((self.h - 80.0 - TITULO - 48.0) / celula.1) as usize).clamp(1, 3);
+        let linhas = apps.div_ceil(colunas).clamp(1, cabem);
+        let pe = if apps > colunas * linhas { 48.0 } else { 22.0 };
+        let (w, h) = (celula.0 * colunas as f32 + 44.0, TITULO + celula.1 * linhas as f32 + pe);
+        (rect(0.0, 0.0, self.w, self.h).center(w, h), Grade { w, h, colunas, linhas, todas: linhas, celula, origem: (22.0, TITULO), pontos: h - 38.0 })
+    }
+    /// Onde fica o nome num cartão desta largura, a partir do canto dele.
+    pub fn titulo(largura: f32) -> Rect {
+        let w = (largura - 44.0).min(340.0);
+        rect((largura - w) / 2.0, 20.0, w, 40.0)
     }
     /// A mesma grade, com ou sem lugar para os achados. Os ícones das primeiras linhas não saem de onde estão.
     pub fn com_achados(self, sim: bool) -> Grade {
@@ -64,7 +83,7 @@ impl Grade {
     /// A área do pontinho de uma página.
     pub fn ponto(&self, i: usize, paginas: usize) -> Rect {
         // Com menos linhas, os pontinhos ficam logo abaixo delas, antes dos achados.
-        let y = if self.linhas < self.todas { self.origem.1 + self.linhas as f32 * self.celula.1 } else { self.h - 48.0 };
+        let y = if self.linhas < self.todas { self.origem.1 + self.linhas as f32 * self.celula.1 } else { self.pontos };
         rect((self.w - paginas as f32 * PONTO) / 2.0 + i as f32 * PONTO, y, PONTO, PONTO)
     }
     pub fn ponto_em(&self, x: f32, y: f32, paginas: usize) -> Option<usize> {
@@ -145,6 +164,27 @@ mod testes {
             }
         }
         assert!(Grade::nova(400.0, 300.0).com_achados(true).cartoes(todos, 9).len() < 11);
+    }
+
+    #[test]
+    fn o_cartao_da_pasta_contem_a_grade_dele() {
+        for tela in [Grade::nova(1536.0, 864.0), Grade::nova(1152.0, 2048.0), Grade::nova(500.0, 400.0)] {
+            for apps in [1, 2, 3, 5, 6, 15, 16, 80] {
+                let (r, g) = tela.pasta(apps);
+                assert!(r.x >= 0.0 && r.y >= 0.0 && r.right() <= tela.w && r.bottom() <= tela.h, "{apps}: {r:?}");
+                let baixo = if g.paginas(apps) > 1 { g.ponto(0, 2).y } else { r.h };
+                for i in 0..g.por_pagina() {
+                    let a = g.caixa(i);
+                    assert!(a.x >= 0.0 && a.right() <= r.w && a.y >= Grade::titulo(r.w).bottom() && a.bottom() <= baixo, "{apps} {i}: {a:?}");
+                }
+                assert!(baixo < r.h || g.paginas(apps) == 1);
+            }
+        }
+        assert_eq!((tela_pasta(2), tela_pasta(5), tela_pasta(15), tela_pasta(16)), ((2, 1, 1), (5, 1, 1), (5, 3, 1), (5, 3, 2)));
+    }
+    fn tela_pasta(apps: usize) -> (usize, usize, usize) {
+        let g = Grade::nova(1536.0, 864.0).pasta(apps).1;
+        (g.colunas, g.linhas, g.paginas(apps))
     }
 
     #[test]

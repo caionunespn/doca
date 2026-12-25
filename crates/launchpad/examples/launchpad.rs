@@ -1,9 +1,10 @@
 //! Abre o launchpad com 120 aplicativos fictícios e encerra sozinho.
 //! launchpad [segundos=6] [roteiro]: passos separados por espaço. Um número espera tantos ms;
 //! t=texto digita; k=34 aperta a tecla; m=300x200 move o ponteiro; c=300x200 clica; b=300x200 abre o menu;
-//! r=-120 gira a roda; a abre de novo; f fecha; i imprime a memória. Tudo vai só para a própria janela.
+//! d=300x200 aperta o botão e s=300x200 solta, para arrastar com m; P põe três pastas prontas, uma com
+//! vinte apps e outra com um que não existe; r=-120 gira a roda; a abre de novo; f fecha; i imprime a memória. Tudo vai só para a própria janela.
 use doca_launchpad::Launchpad;
-use doca_tipos::{AcaoLaunchpad, Achado, App, Imagem, ItemLaunchpad, TipoAchado};
+use doca_tipos::{AcaoLaunchpad, Achado, App, Imagem, ItemLaunchpad, PastaLaunchpad, TipoAchado};
 use smooth_compose::Gfx;
 use smooth_shapes::color::Color;
 use std::cell::RefCell;
@@ -13,7 +14,7 @@ use std::time::{Duration, Instant};
 use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::System::ProcessStatus::*;
-use windows::Win32::System::Threading::GetCurrentProcess;
+use windows::Win32::System::Threading::{GetCurrentProcess, GetCurrentThreadId};
 use windows::Win32::System::WinRT::*;
 use windows::Win32::UI::HiDpi::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -74,6 +75,22 @@ fn icones(gfx: &Gfx, itens: &mut [ItemLaunchpad]) -> Result<()> {
     Ok(())
 }
 
+fn pastas() -> Vec<PastaLaunchpad> {
+    let p = |nome: &str, apps: &[usize]| PastaLaunchpad { nome: nome.into(), apps: apps.iter().map(|i| format!("app{i}")).collect() };
+    vec![p("Criação", &(24..44).collect::<Vec<_>>()), p("Dia a dia", &[0, 2, 8, 9]), p("Bastidores", &[5, 999, 6])]
+}
+
+/// Só a desta thread: a Doca instalada pode ter uma janela com a mesma classe.
+fn minha_janela() -> Result<HWND> {
+    let mut h = HWND::default();
+    loop {
+        h = unsafe { FindWindowExW(None, Some(h), w!("DocaLaunchpad"), None)? };
+        if unsafe { GetWindowThreadProcessId(h, None) } == unsafe { GetCurrentThreadId() } {
+            return Ok(h);
+        }
+    }
+}
+
 fn memoria(quando: &str) {
     let mut m = PROCESS_MEMORY_COUNTERS_EX2::default();
     m.cb = size_of_val(&m) as u32;
@@ -93,6 +110,12 @@ fn passo(p: &str, janela: HWND, tela: &Launchpad) -> Result<Duration> {
         "m" => mandar(WM_MOUSEMOVE, 0, ponto())?,
         "c" => mandar(WM_LBUTTONDOWN, 1, ponto()).and_then(|_| mandar(WM_LBUTTONUP, 0, ponto()))?,
         "b" => mandar(WM_RBUTTONDOWN, 2, ponto()).and_then(|_| mandar(WM_RBUTTONUP, 0, ponto()))?,
+        "d" => mandar(WM_LBUTTONDOWN, 1, ponto())?,
+        "s" => mandar(WM_LBUTTONUP, 0, ponto())?,
+        "P" => {
+            tela.pastas(&pastas());
+            tela.pastas(&pastas());
+        }
         "r" => mandar(WM_MOUSEWHEEL, ((valor.parse::<i16>().unwrap_or(0) as u16 as usize) << 16) as _, 0)?,
         "a" => {
             let t = Instant::now();
@@ -137,7 +160,7 @@ fn main() -> Result<()> {
         let t = Instant::now();
         tela.abrir();
         println!("abrir: {:?}", t.elapsed());
-        let janela = FindWindowW(w!("DocaLaunchpad"), None)?;
+        let janela = minha_janela()?;
         // Os ícones chegam depois, com ele já aberto.
         icones(&gfx, &mut itens)?;
         memoria("com as imagens de teste, 22 MB");

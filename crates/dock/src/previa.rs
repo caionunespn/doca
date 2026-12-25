@@ -52,7 +52,7 @@ pub struct Previa {
 
 impl Previa {
     pub fn nova(gfx: &Rc<Gfx>, m: &Medidas, amb: &Ambiente, lente: &CompositionPropertySet, estilo: &GlassStyle, p: Palette) -> Result<Previa> {
-        let vidro = Vidro::novo(gfx, (m.largura, m.altura), "g.x", "g.w", lente, estilo, &p)?;
+        let vidro = Vidro::novo(gfx, (m.largura, m.altura), amb.altura as f32, "0", "g.x", "g.w", lente, estilo, &p)?;
         vidro.props.InsertScalar(h!("r"), (18.0 * amb.escala).round())?;
         vidro.raiz.SetOpacity(0.0)?;
         let realce = Frame::new(gfx, (m.largura, m.altura), 0.0, p.text.alpha(0.11))?;

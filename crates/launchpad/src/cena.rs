@@ -1,45 +1,34 @@
-//! O que se vê: fundo, busca, ícones, achados, realces e pontinhos. O compositor anima; aqui só se pinta o que mudou.
+//! O que se vê: fundo, busca, ícones, achados, a pasta aberta e o app que se arrasta. O compositor anima; aqui só se pinta o que mudou.
 use crate::ambiente::Ambiente;
 use crate::fundo::Foto;
+use crate::faixa::{pintar_icone, quadro, Faixa, Vista};
 use crate::grade::{Grade, ICONE};
-use crate::modelo::Modelo;
-use doca_tipos::{Achado, Imagem, ItemLaunchpad, TipoAchado};
-use smooth_compose::glass::{ease, fade, scale, span, ui_color, zoom};
+use crate::modelo::{Coisa, Edicao, Modelo};
+use doca_tipos::{Achado, Imagem, TipoAchado};
+use smooth_compose::glass::{fade, go, scale, ui_color, zoom};
 use smooth_compose::parts::{glide, Caret};
 use smooth_compose::{Align, Bitmap, Gfx, Layer, Painter, TextStyle};
-use smooth_motion::Spring;
 use smooth_shapes::color::{rgb, Color};
 use smooth_shapes::{rect, Rect};
 use std::collections::HashMap;
 use std::rc::Rc;
-use std::sync::Arc;
 use std::time::Duration;
 use windows::core::*;
 use windows::UI::Composition::Desktop::DesktopWindowTarget;
 use windows::UI::Composition::*;
 use windows_numerics::{Vector2, Vector3};
 
-const NOME: (f32, f32) = (134.0, 20.0);
 /// Lado do ícone de um achado.
 const ICONE_ACHADO: f32 = 34.0;
 /// Uma busca pela metade, como "2+", ainda não acha nada; o aviso espera a pessoa parar.
 const ANTES_DO_NADA: Duration = Duration::from_millis(350);
 const CANTO: f32 = 16.0;
+/// O quadro em volta de um app que vai virar pasta.
+const MOLDURA: f32 = 92.0;
 const NOITE: Color = rgb(0x0b0d14);
 
-fn v3(x: f32, y: f32) -> Vector3 {
+pub fn v3(x: f32, y: f32) -> Vector3 {
     Vector3 { X: x, Y: y, Z: 0.0 }
-}
-
-/// Um ícone com o nome embaixo.
-struct Celula {
-    raiz: ContainerVisual,
-    icone: Layer,
-    nome: Layer,
-    /// Em pixels da faixa.
-    onde: (f32, f32),
-    posicao: usize,
-    pintado: (String, Option<Arc<Imagem>>),
 }
 
 /// Um achado: o vidro com os textos, e o ícone por cima, que cresce sob o ponteiro.
@@ -51,6 +40,26 @@ struct Cartao {
     pintado: Achado,
 }
 
+/// O cartão da pasta aberta. É sempre o mesmo; fechado, só não se vê.
+struct Dentro {
+    raiz: ContainerVisual,
+    vidro: Layer,
+    nome: Layer,
+    pintado: Option<(String, Option<Edicao>)>,
+    cursor: Caret,
+    faixa: Faixa,
+    aberta: Option<String>,
+    onde: Rect,
+}
+
+/// O app que se arrasta, por cima de tudo.
+struct Solto {
+    camada: Layer,
+    app: Option<String>,
+    /// Do ponteiro ao canto do ícone, em pixels.
+    pego: (f32, f32),
+}
+
 pub struct Cena {
     gfx: Rc<Gfx>,
     pub amb: Ambiente,
@@ -60,17 +69,16 @@ pub struct Cena {
     pub foto: Option<Foto>,
     tinta: SpriteVisual,
     conteudo: ContainerVisual,
-    faixa: ContainerVisual,
+    /// Tudo o que some atrás de uma pasta aberta.
+    atras: ContainerVisual,
+    faixa: Faixa,
+    dentro: Dentro,
+    solto: Solto,
+    /// O quadro que nasce em volta de um app quando outro vai se juntar a ele.
+    moldura: Layer,
+    mirado: Option<String>,
     busca: Layer,
     cursor: Caret,
-    realce: Layer,
-    /// Onde o realce está, em posições da lista.
-    realcado: Option<usize>,
-    pontos: Layer,
-    ponto: Layer,
-    paginas: usize,
-    /// Se `pontos` foi pintado para a grade com achados.
-    pontos_altos: bool,
     vazio: Layer,
     avisando_vazio: bool,
     lista: ContainerVisual,
@@ -78,12 +86,10 @@ pub struct Cena {
     realce_achado: Layer,
     /// O tamanho com que o realce dos achados está à vista.
     realcado_achado: Option<(f32, f32)>,
-    celulas: HashMap<String, Celula>,
     /// Sumindo; vão embora na próxima `varrer`.
     saindo: Vec<ContainerVisual>,
     pub sob_ponteiro: Option<String>,
     apertado: Option<String>,
-    pagina: usize,
 }
 
 impl Cena {
@@ -112,30 +118,35 @@ impl Cena {
         conteudo.SetSize(Vector2 { X: w, Y: h })?;
         conteudo.SetCenterPoint(v3(w / 2.0, h / 2.0))?;
         conteudo.SetOpacity(0.0)?;
-        let faixa = c.CreateContainerVisual()?;
-        let realce = gfx.layer()?;
-        realce.visual.SetOpacity(0.0)?;
-        faixa.Children()?.InsertAtTop(&realce.visual)?;
-        let (busca, pontos, ponto, vazio) = (gfx.layer()?, gfx.layer()?, gfx.layer()?, gfx.layer()?);
+        let atras = c.CreateContainerVisual()?;
+        atras.SetSize(Vector2 { X: w, Y: h })?;
+        atras.SetCenterPoint(v3(w / 2.0, h / 2.0))?;
+        let faixa = Faixa::nova(gfx, amb, grade)?;
+        let moldura = gfx.layer()?;
+        moldura.paint(MOLDURA, MOLDURA, k, quadro)?;
+        moldura.visual.SetOpacity(0.0)?;
+        moldura.visual.SetCenterPoint(v3(MOLDURA * k / 2.0, MOLDURA * k / 2.0))?;
+        faixa.raiz.Children()?.InsertAtBottom(&moldura.visual)?;
+        let (busca, vazio) = (gfx.layer()?, gfx.layer()?);
         let (lista, realce_achado) = (c.CreateContainerVisual()?, gfx.layer()?);
         realce_achado.visual.SetOpacity(0.0)?;
         lista.Children()?.InsertAtTop(&realce_achado.visual)?;
         let cursor = Caret::new(gfx, amb.destaque.mix(Color::WHITE, 0.35))?;
-        let filhos = conteudo.Children()?;
-        filhos.InsertAtTop(&faixa)?;
+        let filhos = atras.Children()?;
+        filhos.InsertAtTop(&faixa.raiz)?;
         filhos.InsertAtTop(&lista)?;
-        for v in [&busca.visual, &cursor.visual, &pontos.visual, &ponto.visual, &vazio.visual] {
+        for v in [&busca.visual, &cursor.visual, &vazio.visual] {
             filhos.InsertAtTop(v)?;
         }
+        let dentro = Dentro::novo(gfx, amb, grade)?;
+        let solto = Solto { camada: gfx.layer()?, app: None, pego: (0.0, 0.0) };
+        solto.camada.visual.SetOpacity(0.0)?;
+        solto.camada.visual.SetCenterPoint(v3(ICONE * k / 2.0, ICONE * k / 2.0))?;
+        conteudo.Children()?.InsertAtTop(&atras)?;
+        conteudo.Children()?.InsertAtTop(&dentro.raiz)?;
+        conteudo.Children()?.InsertAtTop(&solto.camada.visual)?;
         raiz.Children()?.InsertAtTop(&conteudo)?;
 
-        let a = grade.caixa(0);
-        realce.paint(a.w, a.h, k, |p| {
-            let r = p.area();
-            p.fill(r, 20.0, amb.destaque.mix(Color::WHITE, 0.7).alpha(0.17));
-            p.stroke(r, 20.0, 1.0, Color::WHITE.alpha(0.20));
-        })?;
-        ponto.paint(8.0, 8.0, k, |p| p.circle(4.0, 4.0, 4.0, Color::WHITE.alpha(0.95)))?;
         vazio.visual.SetOpacity(0.0)?;
         alvo.SetRoot(&raiz)?;
         Ok(Cena {
@@ -146,26 +157,23 @@ impl Cena {
             foto: None,
             tinta,
             conteudo,
+            atras,
             faixa,
+            dentro,
+            solto,
+            moldura,
+            mirado: None,
             busca,
             cursor,
-            realce,
-            realcado: None,
-            pontos,
-            ponto,
-            paginas: 0,
-            pontos_altos: false,
             vazio,
             avisando_vazio: false,
             lista,
             cartoes: HashMap::new(),
             realce_achado,
             realcado_achado: None,
-            celulas: HashMap::new(),
             saindo: vec![],
             sob_ponteiro: None,
             apertado: None,
-            pagina: 0,
         })
     }
 
@@ -221,10 +229,11 @@ impl Cena {
     pub fn parar(&mut self) -> Result<()> {
         self.apontar(None)?;
         self.apertar(None)?;
-        for icone in self.celulas.values().map(|c| &c.icone).chain(self.cartoes.values().map(|c| &c.icone)) {
+        for icone in self.faixa.icones().chain(self.dentro.faixa.icones()).chain(self.cartoes.values().map(|c| &c.icone)) {
             scale(&icone.visual, None, 1.0, None, Duration::ZERO)?;
         }
         self.pintar_fundo(None)?;
+        self.dentro.cursor.visual.StopAnimation(h!("Opacity"))?;
         self.cursor.visual.StopAnimation(h!("Opacity"))
     }
 
@@ -267,64 +276,175 @@ impl Cena {
         self.grade = self.grade.com_achados(!m.achados.is_empty());
     }
     fn icone_de(&self, id: &str) -> Option<&Layer> {
-        self.celulas.get(id).map(|c| &c.icone).or_else(|| self.cartoes.get(id).map(|c| &c.icone))
+        self.faixa.icone(id).or_else(|| self.dentro.faixa.icone(id)).or_else(|| self.cartoes.get(id).map(|c| &c.icone))
     }
 
-    /// Onde fica uma posição da lista, em pixels da faixa.
-    fn lugar(&self, posicao: usize) -> (f32, f32) {
-        let n = self.grade.por_pagina();
-        let a = self.grade.caixa(posicao % n);
-        ((posicao / n) as f32 * self.amb.w as f32 + self.px(a.x), self.px(a.y))
-    }
-
-    /// Deixa prontas a página atual e as vizinhas. `nova_lista` tira o que saiu da busca e leva o resto ao
-    /// novo lugar; sem ela o que ficou longe continua até `varrer`, porque ainda pode estar passando.
+    /// `nova_lista` se mudou o que há para mostrar, e não só a página ou a escolha.
     pub fn arrumar(&mut self, m: &Modelo, nova_lista: bool, animar: bool) -> Result<()> {
         self.medir(m);
-        let n = self.grade.por_pagina();
-        let vivas = m.pagina.saturating_sub(1) * n..((m.pagina + 2) * n).min(m.lista.len());
-        let mov = self.amb.movimento;
-        let mola = mov.follow().filter(|_| animar && self.pagina == m.pagina);
-        if nova_lista {
-            let ficam: HashMap<&str, usize> = vivas.clone().filter_map(|p| Some((m.item(p)?.app.id.as_str(), p))).collect();
-            // Quem sai desta página some onde está; no lugar novo, fora da vista, nasce outra.
-            let some = |id: &str, c: &Celula| ficam.get(id).is_none_or(|p| animar && c.pagina(self.amb) == self.pagina && p / n != m.pagina);
-            let fora: Vec<String> = self.celulas.iter().filter(|(id, c)| some(id, c)).map(|(id, _)| id.clone()).collect();
-            for c in fora.iter().filter_map(|id| self.celulas.remove(id)) {
-                if animar && c.pagina(self.amb) == self.pagina {
-                    fade(&c.raiz, None, 0.0, mov.content_out(), Duration::ZERO)?;
-                    self.saindo.push(c.raiz);
-                } else {
-                    self.faixa.Children()?.Remove(&c.raiz)?;
-                }
-            }
-        }
-        for p in vivas {
-            let Some(item) = m.item(p) else { continue };
-            let (x, y) = self.lugar(p);
-            if let Some(c) = self.celulas.get_mut(&item.app.id) {
-                c.pintar(self.amb.escala, item)?;
-                c.posicao = p;
-                if c.onde != (x, y) {
-                    let perto = c.pagina(self.amb) == m.pagina && p / n == m.pagina;
-                    c.onde = (x, y);
-                    glide(&c.raiz, x, y, mola.filter(|_| perto))?;
-                }
-            } else {
-                let c = self.celula(p, (x, y), item)?;
-                c.raiz.SetOffset(v3(x, y))?;
-                self.faixa.Children()?.InsertAtTop(&c.raiz)?;
-                if animar && nova_lista && p / n == m.pagina {
-                    fade(&c.raiz, Some(0.0), 1.0, mov.content_in(), Duration::ZERO)?;
-                }
-                self.celulas.insert(item.app.id.clone(), c);
-            }
-        }
-        self.virar(m, animar && !nova_lista)?;
-        self.realcar(m, animar)?;
-        self.pontinhos(m, animar)?;
+        let v = Vista::nova(self.grade, m.lista.len(), m.pagina, m.escolhido, |p| m.coisa(p));
+        self.faixa.arrumar(&v, self.solto.app.as_deref(), nova_lista, animar)?;
+        self.arrumar_pasta(m, nova_lista, animar)?;
         self.arrumar_achados(m, animar)?;
         self.sem_nada(m, animar)
+    }
+
+    fn arrumar_pasta(&mut self, m: &Modelo, nova_lista: bool, animar: bool) -> Result<()> {
+        let mov = self.amb.movimento;
+        let k = self.amb.escala;
+        let antes = std::mem::replace(&mut self.dentro.aberta, m.aberta.as_ref().map(|a| a.id.clone()));
+        let (Some(a), Some(pasta)) = (&m.aberta, m.aberta.as_ref().and_then(|a| m.pastas.uma(&a.id))) else {
+            return antes.map_or(Ok(()), |id| self.fechar_pasta(&id, animar));
+        };
+        let mesma = antes.as_deref() == Some(a.id.as_str());
+        let apps: Vec<_> = m.instalados(&a.id).collect();
+        let (r, g) = self.grade.pasta(apps.len());
+        let (x, y) = (self.px(r.x), self.px(r.y));
+        let onde = std::mem::replace(&mut self.dentro.onde, r);
+        let d = &mut self.dentro;
+        if (onde.w, onde.h) != (r.w, r.h) {
+            d.vidro.paint(r.w, r.h, k, |p| {
+                let branco = |a| Color::WHITE.alpha(a);
+                p.fill_gradient(p.area(), 30.0, &[(0.0, branco(0.17)), (1.0, branco(0.10))], false);
+                p.stroke(p.area(), 30.0, 1.0, branco(0.24));
+            })?;
+            for v in [&d.raiz, &d.faixa.raiz] {
+                v.SetSize(Vector2 { X: r.w * k, Y: r.h * k })?;
+            }
+            d.raiz.SetCenterPoint(v3(r.w * k / 2.0, r.h * k / 2.0))?;
+        }
+        d.pintar_nome(&self.gfx, k, r.w, &pasta.dados.nome, &a.edicao)?;
+        let v = Vista::nova(g, apps.len(), a.pagina, a.escolhido, |p| apps.get(p).map(|i| Coisa::app(i)));
+        d.faixa.arrumar(&v, self.solto.app.as_deref(), nova_lista || !mesma, animar && mesma)?;
+        if mesma {
+            return if onde != r { glide(&d.raiz, x, y, mov.follow().filter(|_| animar)) } else { Ok(()) };
+        }
+        // Cresce do quadro da pasta até o centro, enquanto a grade recua.
+        let de = self.quadro_da_pasta(&a.id).filter(|_| animar);
+        let mola = mov.panel().filter(|_| de.is_some());
+        let t = if animar { mov.content_in() } else { Duration::ZERO };
+        let raiz = &self.dentro.raiz;
+        raiz.SetIsVisible(true)?;
+        go(raiz, h!("Offset.X"), de.map(|d| d.0), x, mola, Duration::ZERO)?;
+        go(raiz, h!("Offset.Y"), de.map(|d| d.1), y, mola, Duration::ZERO)?;
+        scale(raiz, de.map(|d| d.2), 1.0, mola, Duration::ZERO)?;
+        fade(raiz, (!t.is_zero()).then_some(0.0), 1.0, t, Duration::ZERO)?;
+        self.recuar(true, t)
+    }
+    /// Onde pôr o cartão, e em que tamanho, para ele cobrir o ícone da pasta.
+    fn quadro_da_pasta(&self, id: &str) -> Option<(f32, f32, f32)> {
+        let (x, y) = self.faixa.lugar_do_icone(id)?;
+        let (r, k) = (self.dentro.onde, self.amb.escala);
+        let meio = ICONE * k / 2.0;
+        Some((x + meio - r.w * k / 2.0, y + meio - r.h * k / 2.0, ICONE / r.w))
+    }
+    fn fechar_pasta(&mut self, id: &str, animar: bool) -> Result<()> {
+        let mov = self.amb.movimento;
+        let raiz = &self.dentro.raiz;
+        self.dentro.cursor.visual.SetIsVisible(false)?;
+        if !animar || mov.reduced {
+            raiz.SetIsVisible(false)?;
+            return self.recuar(false, Duration::ZERO);
+        }
+        // Desfeita, não há para onde voltar: some no lugar.
+        if let Some((x, y, t)) = self.quadro_da_pasta(id) {
+            glide(raiz, x, y, mov.retreat())?;
+            scale(raiz, None, t, mov.retreat(), Duration::ZERO)?;
+        }
+        fade(raiz, None, 0.0, mov.content_in(), Duration::ZERO)?;
+        self.recuar(false, mov.content_in() * 3 / 2)
+    }
+    fn recuar(&self, sim: bool, t: Duration) -> Result<()> {
+        fade(&self.atras, None, if sim { 0.0 } else { 1.0 }, t, Duration::ZERO)?;
+        zoom(&self.atras, None, if sim && !self.amb.movimento.reduced { 0.94 } else { 1.0 }, t)
+    }
+
+    /// Tira o ícone do app do lugar e o põe sob o ponteiro, sem salto.
+    pub fn pegar(&mut self, app: &Coisa, ponteiro: (f32, f32)) -> Result<()> {
+        self.apontar(None)?;
+        self.apertar(None)?;
+        let Some((x, y)) = self.lugar_do_app(app.id) else { return Ok(()) };
+        let v = &self.solto.camada;
+        v.paint(ICONE, ICONE, self.amb.escala, |p| pintar_icone(p, app))?;
+        self.solto.pego = (x - ponteiro.0, y - ponteiro.1);
+        self.solto.app = Some(app.id.into());
+        glide(&v.visual, x, y, None)?;
+        fade(&v.visual, None, 1.0, Duration::ZERO, Duration::ZERO)?;
+        scale(&v.visual, Some(0.96), 1.12, self.amb.movimento.follow(), Duration::ZERO)?;
+        self.esconder_icone(app.id, true)
+    }
+    pub fn levar(&self, ponteiro: (f32, f32)) -> Result<()> {
+        let (dx, dy) = self.solto.pego;
+        glide(&self.solto.camada.visual, ponteiro.0 + dx, ponteiro.1 + dy, None)
+    }
+    /// Mostra que soltar agora junta o app com `id`.
+    pub fn mirar(&mut self, id: Option<&str>) -> Result<()> {
+        if self.mirado.as_deref() == id {
+            return Ok(());
+        }
+        let mola = self.amb.movimento.follow();
+        let m = &self.moldura.visual;
+        if let Some(antes) = std::mem::replace(&mut self.mirado, id.map(Into::into)) {
+            fade(m, None, 0.0, self.amb.movimento.content_out(), Duration::ZERO)?;
+            if let Some(i) = self.faixa.icone(&antes) {
+                scale(&i.visual, None, 1.0, mola, Duration::ZERO)?;
+            }
+        }
+        let alvo = id.and_then(|id| Some((self.faixa.icone(id)?, self.faixa.lugar_do_icone(id)?, id.starts_with('\0'))));
+        let Some((icone, (x, y), pasta)) = alvo else { return scale(&self.solto.camada.visual, None, 1.12, mola, Duration::ZERO) };
+        if !pasta {
+            let sobra = self.px((MOLDURA - ICONE) / 2.0);
+            m.SetOffset(v3(x - sobra, y - sobra))?;
+            fade(m, None, 1.0, self.amb.movimento.content_in(), Duration::ZERO)?;
+            scale(m, Some(0.8), 1.0, mola, Duration::ZERO)?;
+        }
+        scale(&icone.visual, None, if pasta { 1.18 } else { 0.72 }, mola, Duration::ZERO)?;
+        scale(&self.solto.camada.visual, None, 0.62, mola, Duration::ZERO)
+    }
+    /// Fora do cartão, a pasta mostra que vai perder o app.
+    pub fn sair_do_cartao(&self, sim: bool) -> Result<()> {
+        fade(&self.dentro.raiz, None, if sim { 0.45 } else { 1.0 }, self.amb.movimento.content_in(), Duration::ZERO)
+    }
+    /// Leva o app solto até o lugar dele. Falta chamar `pousar` quando chegar.
+    pub fn devolver(&self) -> Result<()> {
+        let v = &self.solto.camada.visual;
+        let mola = self.amb.movimento.follow();
+        match self.solto.app.as_deref().and_then(|id| self.lugar_do_app(id)) {
+            Some((x, y)) => {
+                glide(v, x, y, mola)?;
+                scale(v, None, 1.0, mola, Duration::ZERO)
+            }
+            None => fade(v, None, 0.0, self.amb.movimento.content_in(), Duration::ZERO),
+        }
+    }
+    /// O app solto entra na pasta e some.
+    pub fn engolir(&mut self, pasta: &str) -> Result<()> {
+        let mov = self.amb.movimento;
+        let v = &self.solto.camada.visual;
+        if let Some((x, y)) = self.faixa.lugar_do_icone(pasta) {
+            glide(v, x, y, mov.retreat())?;
+        }
+        scale(v, None, 0.22, mov.retreat(), Duration::ZERO)?;
+        fade(v, None, 0.0, mov.content_in() * 3 / 2, Duration::ZERO)?;
+        self.solto.app.take().map_or(Ok(()), |id| self.esconder_icone(&id, false))
+    }
+    /// O ícone de verdade toma o lugar do que foi arrastado.
+    pub fn pousar(&mut self) -> Result<()> {
+        let Some(id) = self.solto.app.take() else { return Ok(()) };
+        self.esconder_icone(&id, false)?;
+        fade(&self.solto.camada.visual, None, 0.0, Duration::ZERO, Duration::ZERO)
+    }
+    fn esconder_icone(&self, id: &str, sim: bool) -> Result<()> {
+        self.faixa.esconder_icone(id, sim)?;
+        self.dentro.faixa.esconder_icone(id, sim)
+    }
+    /// O canto do ícone de um app na tela, em pixels.
+    fn lugar_do_app(&self, id: &str) -> Option<(f32, f32)> {
+        if self.dentro.aberta.is_none() {
+            return self.faixa.lugar_do_icone(id);
+        }
+        let (x, y) = self.dentro.faixa.lugar_do_icone(id)?;
+        Some((x + self.px(self.dentro.onde.x), y + self.px(self.dentro.onde.y)))
     }
 
     fn arrumar_achados(&mut self, m: &Modelo, animar: bool) -> Result<()> {
@@ -387,66 +507,6 @@ impl Cena {
         Ok(())
     }
 
-    fn celula(&self, posicao: usize, onde: (f32, f32), item: &ItemLaunchpad) -> Result<Celula> {
-        let raiz = self.gfx.compositor.CreateContainerVisual()?;
-        let (icone, nome) = (self.gfx.layer()?, self.gfx.layer()?);
-        let a = self.grade.caixa(0);
-        let lado = self.px(ICONE);
-        icone.visual.SetOffset(v3(((a.w * self.amb.escala - lado) / 2.0).round(), self.px(14.0)))?;
-        icone.visual.SetCenterPoint(v3(lado / 2.0, lado / 2.0))?;
-        nome.visual.SetOffset(v3(self.px((a.w - NOME.0) / 2.0), self.px(96.0)))?;
-        raiz.Children()?.InsertAtTop(&icone.visual)?;
-        raiz.Children()?.InsertAtTop(&nome.visual)?;
-        let mut c = Celula { raiz, icone, nome, onde, posicao, pintado: Default::default() };
-        c.pintar_nome(self.amb.escala, item)?;
-        c.pintar_icone(self.amb.escala, item)?;
-        Ok(c)
-    }
-
-    fn virar(&mut self, m: &Modelo, animar: bool) -> Result<()> {
-        if self.pagina == m.pagina {
-            return Ok(());
-        }
-        self.pagina = m.pagina;
-        let x = -(m.pagina as f32) * self.amb.w as f32;
-        glide(&self.faixa, x, 0.0, pagina_mola(self.amb).filter(|_| animar))
-    }
-    fn realcar(&mut self, m: &Modelo, animar: bool) -> Result<()> {
-        let mov = self.amb.movimento;
-        let v = &self.realce.visual;
-        match m.escolhido {
-            Some(p) => {
-                let (x, y) = self.lugar(p);
-                glide(v, x, y, mov.follow().filter(|_| animar && self.realcado.is_some()))?;
-                if self.realcado.is_none() {
-                    fade(v, None, 1.0, mov.content_in(), Duration::ZERO)?;
-                }
-            }
-            None if self.realcado.is_some() => fade(v, None, 0.0, mov.content_out(), Duration::ZERO)?,
-            None => {}
-        }
-        self.realcado = m.escolhido;
-        Ok(())
-    }
-    fn pontinhos(&mut self, m: &Modelo, animar: bool) -> Result<()> {
-        let n = self.grade.paginas(m.lista.len());
-        let altos = !m.achados.is_empty();
-        let mudou = (self.paginas, self.pontos_altos) != (n, altos);
-        let (a, b) = (self.grade.ponto(0, n), self.grade.ponto(m.pagina, n));
-        if mudou {
-            (self.paginas, self.pontos_altos) = (n, altos);
-            self.pontos.paint(a.w * n as f32, a.h, self.amb.escala, |p| {
-                for i in 0..n {
-                    p.circle((i as f32 + 0.5) * a.w, a.h / 2.0, 3.5, Color::WHITE.alpha(0.34));
-                }
-            })?;
-            self.pontos.visual.SetOffset(v3(self.px(a.x), self.px(a.y)))?;
-        }
-        for v in [&self.pontos.visual, &self.ponto.visual] {
-            v.SetIsVisible(n > 1)?;
-        }
-        glide(&self.ponto.visual, self.px(b.cx() - 4.0), self.px(b.cy() - 4.0), self.amb.movimento.follow().filter(|_| animar && !mudou))
-    }
     fn sem_nada(&mut self, m: &Modelo, animar: bool) -> Result<()> {
         let v = &self.vazio.visual;
         if std::mem::replace(&mut self.avisando_vazio, m.nada) == m.nada {
@@ -466,14 +526,12 @@ impl Cena {
         for v in self.saindo.drain(..) {
             v.Parent()?.Children()?.Remove(&v)?;
         }
-        let filhos = self.faixa.Children()?;
-        let n = self.grade.por_pagina();
-        let pagina = self.pagina;
-        let longe: Vec<String> = self.celulas.iter().filter(|(_, c)| (c.posicao / n).abs_diff(pagina) > 1).map(|(id, _)| id.clone()).collect();
-        for c in longe.iter().filter_map(|id| self.celulas.remove(id)) {
-            filhos.Remove(&c.raiz)?;
+        self.faixa.varrer(false)?;
+        let fechada = self.dentro.aberta.is_none();
+        if fechada {
+            self.dentro.raiz.SetIsVisible(false)?;
         }
-        Ok(())
+        self.dentro.faixa.varrer(fechada)
     }
 
     pub fn apontar(&mut self, id: Option<&str>) -> Result<()> {
@@ -499,66 +557,64 @@ impl Cena {
         scale(&icone.visual, None, t, self.amb.movimento.follow(), Duration::ZERO)
     }
 
-    /// Na primeira ou na última página a faixa cede um pouco e volta.
     pub fn ceder(&self, para_frente: bool) -> Result<()> {
-        if self.amb.movimento.reduced {
+        if self.dentro.aberta.is_some() { &self.dentro.faixa } else { &self.faixa }.ceder(para_frente)
+    }
+}
+
+impl Dentro {
+    fn novo(gfx: &Rc<Gfx>, amb: Ambiente, grade: Grade) -> Result<Dentro> {
+        let c = &gfx.compositor;
+        let (raiz, vidro, nome) = (c.CreateContainerVisual()?, gfx.layer()?, gfx.layer()?);
+        let faixa = Faixa::nova(gfx, amb, grade.pasta(1).1)?;
+        // As páginas vizinhas ficam para fora do cartão.
+        faixa.raiz.SetClip(&c.CreateInsetClip()?)?;
+        let cursor = Caret::new(gfx, amb.destaque.mix(Color::WHITE, 0.35))?;
+        cursor.visual.SetIsVisible(false)?;
+        for v in [&vidro.visual, &nome.visual, &cursor.visual] {
+            raiz.Children()?.InsertAtTop(v)?;
+        }
+        raiz.Children()?.InsertAtTop(&faixa.raiz)?;
+        raiz.SetIsVisible(false)?;
+        Ok(Dentro { raiz, vidro, nome, pintado: None, cursor, faixa, aberta: None, onde: Rect::default() })
+    }
+    fn pintar_nome(&mut self, gfx: &Gfx, k: f32, largura: f32, nome: &str, edicao: &Option<Edicao>) -> Result<()> {
+        let a = Grade::titulo(largura);
+        self.nome.visual.SetOffset(v3((a.x * k).round(), (a.y * k).round()))?;
+        let quer = (nome.to_string(), edicao.clone());
+        if self.pintado.as_ref() == Some(&quer) {
             return Ok(());
         }
-        let c = &self.gfx.compositor;
-        let x = -(self.pagina as f32) * self.amb.w as f32;
-        let a = c.CreateScalarKeyFrameAnimation()?;
-        a.InsertKeyFrameWithEasingFunction(0.3, x + self.px(if para_frente { -36.0 } else { 36.0 }), &ease(c)?)?;
-        a.InsertKeyFrameWithEasingFunction(1.0, x, &ease(c)?)?;
-        a.SetDuration(span(Duration::from_millis(420)))?;
-        self.faixa.StartAnimation(h!("Offset.X"), &a)
+        let campo = rect(16.0, 0.0, a.w - 32.0, a.h);
+        let escrito = edicao.as_ref().map_or(nome, |e| &e.texto);
+        let w = gfx.shared.measure(escrito, 22.0, 600, None).0;
+        // Comprido, mostra o fim, onde se está digitando.
+        let x = if w > campo.w { campo.right() - w } else { campo.cx() - w / 2.0 };
+        self.nome.paint(a.w, a.h, k, |p| {
+            let Some(e) = edicao else {
+                return p.text(nome, campo, texto(22.0, 600, Align::Center, Color::WHITE));
+            };
+            p.fill(p.area(), 12.0, Color::WHITE.alpha(0.13));
+            p.stroke(p.area(), 12.0, 1.0, Color::WHITE.alpha(0.26));
+            p.clip(campo.inset(-4.0, 0.0));
+            if e.tudo {
+                p.fill(rect(x - 3.0, 5.0, w + 6.0, a.h - 10.0), 6.0, Color::WHITE.alpha(0.28));
+            }
+            p.text(escrito, rect(x, 0.0, w + 8.0, a.h), texto(22.0, 600, Align::Left, Color::WHITE));
+            p.unclip();
+        })?;
+        let escreve = edicao.as_ref().is_some_and(|e| !e.tudo);
+        self.cursor.visual.SetIsVisible(escreve)?;
+        if escreve {
+            self.cursor.place(rect((a.x + x + w + 1.0) * k, (a.cy() - 12.0) * k, 1.6 * k, 24.0 * k))?;
+        }
+        self.pintado = Some(quer);
+        Ok(())
     }
 }
 
-fn pagina_mola(amb: Ambiente) -> Option<Spring> {
-    // Sem passar do ponto: numa tela inteira, o ricochete mostraria a página ao lado.
-    amb.movimento.retreat()
-}
-
-fn texto(size: f32, weight: u16, align: Align, color: Color) -> TextStyle {
+pub fn texto(size: f32, weight: u16, align: Align, color: Color) -> TextStyle {
     TextStyle { size, weight, align, color, wrap: false }
-}
-
-impl Celula {
-    fn pagina(&self, amb: Ambiente) -> usize {
-        (self.onde.0 / amb.w as f32) as usize
-    }
-    fn pintar(&mut self, k: f32, item: &ItemLaunchpad) -> Result<()> {
-        let nome = self.pintado.0 != item.app.nome;
-        let igual = match (&self.pintado.1, &item.icone) {
-            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
-            (None, None) => !nome,
-            _ => false,
-        };
-        if nome {
-            self.pintar_nome(k, item)?;
-        }
-        if !igual {
-            self.pintar_icone(k, item)?;
-        }
-        Ok(())
-    }
-    fn pintar_nome(&mut self, k: f32, item: &ItemLaunchpad) -> Result<()> {
-        self.nome.paint(NOME.0, NOME.1, k, |p| {
-            let t = |c| texto(13.0, 500, Align::Center, c);
-            p.text(&item.app.nome, p.area().offset(0.0, 1.0), t(Color::BLACK.alpha(0.45)));
-            p.text(&item.app.nome, p.area(), t(Color::WHITE));
-        })?;
-        self.pintado.0 = item.app.nome.clone();
-        Ok(())
-    }
-    fn pintar_icone(&mut self, k: f32, item: &ItemLaunchpad) -> Result<()> {
-        self.icone.paint(ICONE, ICONE, k, |p| match item.icone.as_deref().and_then(bitmap) {
-            Some(b) => p.image_fit(&b, p.area(), 1.0),
-            None => inicial(p, &item.app.nome),
-        })?;
-        self.pintado.1 = item.icone.clone();
-        Ok(())
-    }
 }
 
 impl Cartao {
@@ -607,17 +663,18 @@ fn detalhe(a: &Achado) -> String {
 }
 
 /// `None` quando os pixels não batem com o tamanho.
-fn bitmap(i: &Imagem) -> Option<Rc<Bitmap>> {
+pub fn bitmap(i: &Imagem) -> Option<Rc<Bitmap>> {
     let certo = i.largura > 0 && i.altura > 0 && i.bgra.len() as u64 == i.largura as u64 * i.altura as u64 * 4;
     certo.then(|| Bitmap::new(i.largura, i.altura, i.bgra.clone()))
 }
 
-fn inicial(p: &mut Painter, nome: &str) {
-    let r: Rect = p.area().inset(3.0, 3.0);
+pub fn inicial(p: &mut Painter, a: Rect, nome: &str) {
+    let r = a.inset(a.w / 24.0, a.w / 24.0);
+    let raio = a.w * 0.22;
     let tom = nome.bytes().fold(7u32, |a, b| a.wrapping_mul(31).wrapping_add(b as u32)) % 360;
     let cor = |h: u32, s, l| Color::from_hsl(h as f32, s, l);
-    p.fill_gradient(r, 16.0, &[(0.0, cor(tom, 0.62, 0.60)), (1.0, cor(tom + 16, 0.66, 0.42))], false);
-    p.stroke(r, 16.0, 1.0, Color::WHITE.alpha(0.16));
+    p.fill_gradient(r, raio, &[(0.0, cor(tom, 0.62, 0.60)), (1.0, cor(tom + 16, 0.66, 0.42))], false);
+    p.stroke(r, raio, 1.0, Color::WHITE.alpha(0.16));
     let letra: String = nome.chars().find(|c| c.is_alphanumeric()).map_or("?".into(), |c| c.to_uppercase().collect());
-    p.text(&letra, r, texto(34.0, 600, Align::Center, Color::WHITE));
+    p.text(&letra, r, texto(a.w * 0.47, 600, Align::Center, Color::WHITE));
 }

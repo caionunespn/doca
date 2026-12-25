@@ -9,6 +9,10 @@ const VALIDADE: Duration = Duration::from_secs(7 * 24 * 3600);
 
 /// O ícone guardado ou, se não há ou o programa foi atualizado, o de `desenhar`, que passa a ser o guardado.
 pub fn obter(pasta: &Path, app: &App, lado: u32, desenhar: impl Fn(&App, u32) -> Option<Imagem>) -> Option<Imagem> {
+    // O da Lixeira muda quando ela enche ou esvazia.
+    if app.lixeira() {
+        return desenhar(app, lado);
+    }
     let arquivo = arquivo(pasta, app);
     let versao = versao(app);
     if let Some(bgra) = ler(&arquivo, versao, lado) {

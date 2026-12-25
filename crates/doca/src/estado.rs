@@ -1,5 +1,5 @@
 //! O que está fixado, aberto e em uso, e o que cada clique quer dizer. Sem nada de Windows aqui.
-use doca_tipos::{agrupar, App, Imagem, ItemDock, ItemLaunchpad, Janela, JanelaInfo};
+use doca_tipos::{agrupar, App, Imagem, ItemDock, ItemLaunchpad, Janela, JanelaInfo, Marca, LIXEIRA};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -10,6 +10,8 @@ pub struct Estado {
     pub janelas: Vec<JanelaInfo>,
     /// `None` quando já foi pedido e ainda não chegou, ou não existe.
     pub icones: HashMap<String, Option<Arc<Imagem>>>,
+    /// O que os programas puseram nos botões das janelas deles.
+    pub marcas: HashMap<Janela, Marca>,
     itens: Vec<ItemDock>,
     /// As janelas por ordem de uso, a mais recente primeiro.
     recentes: Vec<Janela>,
@@ -37,6 +39,9 @@ impl Estado {
         self.itens = agrupar(&self.fixados, &self.instalados, &self.janelas);
         for i in &mut self.itens {
             i.icone = self.icones.get(&i.app.id).cloned().flatten();
+            let marcas = || i.janelas.iter().filter_map(|j| self.marcas.get(j));
+            let titulos = self.janelas.iter().filter(|j| i.janelas.contains(&j.id)).map(|j| j.titulo.as_str());
+            i.marca = Marca { contagem: titulos.filter_map(contagem).max(), selo: marcas().find_map(|m| m.selo.clone()), progresso: marcas().find_map(|m| m.progresso) };
         }
         &self.itens
     }
@@ -94,9 +99,33 @@ impl Estado {
     pub fn desafixar(&mut self, id: &str) {
         self.fixados.retain(|a| a.id != id);
     }
+    /// O app no lugar `n` da dock, contando de 1.
+    pub fn numero(&self, n: u8) -> Option<String> {
+        self.itens.get(usize::from(n).checked_sub(1)?).map(|i| i.app.id.clone())
+    }
+    /// Põe na dock, ou tira se já está.
+    pub fn alternar(&mut self, app: App) {
+        if self.fixado(&app.id) {
+            self.desafixar(&app.id);
+        } else {
+            self.fixados.push(app);
+        }
+    }
+    /// Quem não estava fixado e entrou no meio deles passa a estar.
     pub fn reordenar(&mut self, ids: &[String]) {
+        ids.iter().for_each(|i| self.fixar(i));
         self.fixados.sort_by_key(|a| ids.iter().position(|i| *i == a.id).unwrap_or(usize::MAX));
     }
+}
+
+pub fn lixeira() -> App {
+    App { id: LIXEIRA.into(), nome: "Lixeira".into(), exe: None }
+}
+
+/// O "(3)" que programas de conversa e páginas põem no começo do título.
+fn contagem(titulo: &str) -> Option<u32> {
+    let (n, _) = titulo.strip_prefix('(')?.split_once(')')?;
+    n.trim_end_matches('+').parse().ok().filter(|n| *n > 0)
 }
 
 #[cfg(test)]
@@ -122,6 +151,28 @@ mod testes {
         e.janelas(vec![jan(1, "a", false), jan(2, "a", true)]);
         e.dock();
         assert_eq!(e.clique("a"), Fazer::Ativar(1));
+    }
+
+    #[test]
+    fn marcas_das_janelas_e_do_titulo() {
+        assert_eq!(["(3) Conversas", "(99+) Correio", "(0) Nada", "(rascunho) Texto", "Foto (2).png", "("].map(contagem), [Some(3), Some(99), None, None, None, None]);
+        let mut e = Estado { fixados: vec![app("a"), app("b")], ..Default::default() };
+        e.janelas(vec![jan(1, "a", false), JanelaInfo { titulo: "(2) x".into(), ..jan(2, "a", false) }]);
+        e.marcas.insert(1, Marca { progresso: Some(doca_tipos::Progresso::Normal(0.5)), ..Default::default() });
+        let marcas: Vec<Marca> = e.dock().iter().map(|i| i.marca.clone()).collect();
+        assert_eq!(marcas, [Marca { contagem: Some(2), selo: None, progresso: Some(doca_tipos::Progresso::Normal(0.5)) }, Marca::default()]);
+        assert_eq!((e.numero(2).as_deref(), e.numero(3), e.numero(0)), (Some("b"), None, None));
+    }
+
+    #[test]
+    fn arrastar_para_os_fixados_fixa() {
+        let mut e = Estado { fixados: vec![app("a"), app("b")], instalados: vec![app("x")], ..Default::default() };
+        e.reordenar(&["a".into(), "x".into(), "b".into()]);
+        assert_eq!(e.fixados, [app("a"), app("x"), app("b")]);
+        e.alternar(lixeira());
+        assert!(e.fixado(LIXEIRA));
+        e.alternar(lixeira());
+        assert!(!e.fixado(LIXEIRA));
     }
 
     #[test]

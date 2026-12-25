@@ -29,8 +29,10 @@ fn degrade(c: &Compositor, cores: [Color; 2]) -> Result<CompositionLinearGradien
 }
 
 impl Vidro {
-    /// `x` e `w` são fórmulas sobre `g` (os números da placa) e `l` (a lente).
-    pub fn novo(gfx: &Rc<Gfx>, area: (f32, f32), x: &str, w: &str, lente: &CompositionPropertySet, estilo: &GlassStyle, p: &Palette) -> Result<Vidro> {
+    /// `x` e `w` são fórmulas sobre `g` (os números da placa) e `l` (a lente). `area` é a da dock e `tela`, a
+    /// altura do monitor; `dx` diz quanto quem contém a placa está para o lado.
+    #[allow(clippy::too_many_arguments)]
+    pub fn novo(gfx: &Rc<Gfx>, area: (f32, f32), tela: f32, dx: &str, x: &str, w: &str, lente: &CompositionPropertySet, estilo: &GlassStyle, p: &Palette) -> Result<Vidro> {
         let c = &gfx.compositor;
         let props = c.CreatePropertySet()?;
         for n in [h!("x"), h!("y"), h!("w"), h!("h"), h!("r"), h!("c")] {
@@ -81,7 +83,8 @@ impl Vidro {
             v.SetBrush(&b)?;
             corpo.Children()?.InsertAtTop(&v)?;
             if parado {
-                v.SetSize(tudo)?;
+                v.SetSize(Vector2 { X: area.0, Y: tela })?;
+                liga(&v.cast()?, h!("Offset"), format!("Vector3(-{dx}, -l.t, 0)"))?;
                 continue;
             }
             liga(&v.cast()?, h!("Offset"), format!("Vector3({x}, g.y, 0)"))?;

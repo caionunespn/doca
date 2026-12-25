@@ -89,7 +89,7 @@ fn registros() -> Vec<Registro> {
     v
 }
 
-unsafe fn ler(chave: HKEY, sub: PCWSTR, valor: PCWSTR) -> String {
+pub(crate) unsafe fn ler(chave: HKEY, sub: PCWSTR, valor: PCWSTR) -> String {
     let mut b = [0u16; 2048];
     let mut n = size_of_val(&b) as u32;
     if RegGetValueW(chave, sub, valor, RRF_RT_REG_SZ, None, Some(b.as_mut_ptr() as _), Some(&mut n)) != ERROR_SUCCESS {
