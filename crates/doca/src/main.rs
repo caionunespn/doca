@@ -1,5 +1,6 @@
 //! Junta as partes: um laço de mensagens, e tudo que acontece vira um `Evento` numa fila só.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod alivio;
 mod config;
 mod estado;
 mod icones;
@@ -124,6 +125,7 @@ struct Doca {
     painel_fechou: Option<Instant>,
     tecla: Option<doca_teclas::Vigia>,
     bandeja: Option<Bandeja>,
+    alivio: Option<alivio::Alivio>,
     /// Só com o painel aberto: fechado, ninguém fica olhando som, música e avisos.
     controles: Option<doca_controles::Vigia>,
     avisos: Option<Avisos>,
@@ -211,6 +213,10 @@ impl Doca {
     }
 
     fn acao_dock(&mut self, i: usize, a: AcaoDock) -> bool {
+        // A dock não tira o foco do painel, então ele não percebe o clique.
+        if !matches!(a, AcaoDock::AbrirPainel | AcaoDock::AbrirAvisos | AcaoDock::MudarVolume(_) | AcaoDock::AlternarMudo) {
+            self.painel.fechar();
+        }
         match a {
             AcaoDock::Clicou(id) => match self.estado.clique(&id) {
                 Fazer::Abrir(_) => self.abrir(&id),
@@ -370,6 +376,7 @@ impl Doca {
             match doca_barra::iniciar_guarda().and_then(|()| doca_barra::esconder()) {
                 Ok(()) => {
                     self.escondendo = true;
+                    self.alivio = Some(alivio::comecar());
                     let f = self.fila.clone();
                     self.bandeja = Bandeja::nova(move |v| f.por(Evento::Bandeja(v))).map_err(|e| eprintln!("doca: {e}")).ok();
                     return;
@@ -380,6 +387,7 @@ impl Doca {
         self.escondendo = false;
         self.opcoes.no_lugar_da_barra = false;
         self.bandeja = None;
+        self.alivio = None;
         self.painel.bandeja(&[]);
         self.docks.iter().for_each(|d| doca_barra::liberar(d.janela()));
         doca_barra::restaurar();
@@ -568,6 +576,7 @@ fn rodar(ao_lado: bool, segundos: Option<u32>) -> Result<()> {
             painel_fechou: None,
             tecla: None,
             bandeja: None,
+            alivio: None,
             controles: None,
             avisos: None,
         };
