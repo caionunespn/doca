@@ -72,6 +72,15 @@ fn ler(item: &IShellItem) -> Option<App> {
     Some(App { id, nome, exe })
 }
 
+/// O programa de um atalho `.lnk`, com o caminho do executável como id.
+pub fn atalho(arquivo: &Path) -> Option<App> {
+    let _com = Com::novo();
+    let item: IShellItem2 = unsafe { SHCreateItemFromParsingName(&HSTRING::from(arquivo), None) }.ok()?;
+    let id = texto(unsafe { item.GetString(&PKEY_Link_TargetParsingPath) })?;
+    let exe = PathBuf::from(&id);
+    (extensao(&exe) == "exe" && exe.exists()).then(|| App { id, nome: arquivo.file_stem().unwrap_or_default().to_string_lossy().into_owned(), exe: Some(exe) })
+}
+
 fn extensao(p: &Path) -> String {
     p.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default()
 }

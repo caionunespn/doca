@@ -321,8 +321,10 @@ fn rodar(esconder: bool, segundos: Option<u32>) -> Result<()> {
         let _janelas = doca_janelas::vigiar(move || f.por(Evento::Janelas(doca_janelas::listar(), doca_janelas::tela_cheia())));
         let f = fila.clone();
         let _status = doca_status::vigiar(move |s| f.por(Evento::Status(s)));
-        if let Err(e) = RegisterHotKey(Some(hwnd), 1, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, VK_SPACE.0 as u32) {
-            eprintln!("doca: Ctrl+Alt+Espaço já é de outro programa ({e})");
+        // O primeiro costuma ser do aplicativo do Claude; vale o que estiver livre.
+        let livre = [MOD_CONTROL | MOD_ALT, MOD_WIN | MOD_ALT].iter().any(|m| RegisterHotKey(Some(hwnd), 1, *m | MOD_NOREPEAT, VK_SPACE.0 as u32).is_ok());
+        if !livre {
+            eprintln!("doca: Ctrl+Alt+Espaço e Win+Alt+Espaço já são de outros programas");
         }
         if let Some(s) = segundos {
             std::thread::spawn(move || {

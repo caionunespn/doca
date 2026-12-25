@@ -36,20 +36,20 @@ pub fn gravar(arquivo: &Path, c: &Config) -> std::io::Result<()> {
 /// Na primeira vez: o Explorador e o que já estava fixado na barra do Windows.
 pub fn iniciais(instalados: &[App]) -> Vec<App> {
     let pasta = std::env::var_os("APPDATA").map(|p| PathBuf::from(p).join(r"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar"));
-    let atalhos: Vec<String> = pasta
-        .and_then(|p| std::fs::read_dir(p).ok())
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|f| Some(f.path().file_stem()?.to_string_lossy().into_owned()))
-        .collect();
-    escolher(instalados, &atalhos)
+    let atalhos = pasta.and_then(|p| std::fs::read_dir(p).ok()).into_iter().flatten().flatten().filter_map(|f| doca_apps::atalho(&f.path())).collect();
+    escolher(instalados, atalhos)
 }
 
-fn escolher(instalados: &[App], atalhos: &[String]) -> Vec<App> {
-    let explorador = |a: &App| a.id == "Microsoft.Windows.Explorer";
-    let mut v: Vec<App> = instalados.iter().filter(|a| explorador(a)).cloned().collect();
-    v.extend(instalados.iter().filter(|a| !explorador(a) && atalhos.iter().any(|n| n.eq_ignore_ascii_case(&a.nome))).cloned());
+/// O app instalado vale mais que o atalho para ele, porque o id dele casa com mais janelas.
+fn escolher(instalados: &[App], atalhos: Vec<App>) -> Vec<App> {
+    let mut v: Vec<App> = instalados.iter().filter(|a| a.id == "Microsoft.Windows.Explorer").cloned().collect();
+    for t in atalhos {
+        let mesmo = |a: &&App| a.nome.eq_ignore_ascii_case(&t.nome) || matches!((&a.exe, &t.exe), (Some(x), Some(y)) if x.as_os_str().eq_ignore_ascii_case(y.as_os_str()));
+        let app = instalados.iter().find(mesmo).cloned().unwrap_or(t);
+        if !v.contains(&app) {
+            v.push(app);
+        }
+    }
     v
 }
 
@@ -77,8 +77,10 @@ mod testes {
 
     #[test]
     fn explorador_primeiro_e_depois_os_atalhos() {
-        let todos = [app("e", "Edge"), app("x", "Outro"), app("Microsoft.Windows.Explorer", "Explorador")];
-        let nomes: Vec<_> = escolher(&todos, &["edge".into(), "Sumido".into()]).into_iter().map(|a| a.nome).collect();
-        assert_eq!(nomes, ["Explorador", "Edge"]);
+        let com_exe = |id: &str, nome: &str, exe: &str| App { exe: Some(exe.into()), ..app(id, nome) };
+        let todos = [app("e", "Edge"), app("x", "Outro"), com_exe("Microsoft.Windows.Explorer", "Explorador", r"C:\explorer.exe")];
+        let atalhos = vec![com_exe("1", "edge", r"C:\e.exe"), com_exe("2", "File Explorer", r"C:\Explorer.exe"), com_exe("3", "Solto", r"C:\s.exe")];
+        let ids: Vec<_> = escolher(&todos, atalhos).into_iter().map(|a| a.id).collect();
+        assert_eq!(ids, ["Microsoft.Windows.Explorer", "e", "3"]);
     }
 }
