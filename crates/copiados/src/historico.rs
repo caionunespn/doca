@@ -1,5 +1,6 @@
 //! O que está guardado, por quanto tempo, e o que a busca deixa ver. Sem nada de Windows além das letras.
 use crate::segredo::{zerar_texto, Segredo};
+use doca_tipos::Edicao;
 use std::time::{Duration, Instant};
 use windows::Win32::Globalization::{NormalizationD, NormalizeString};
 
@@ -168,7 +169,7 @@ pub struct Modelo {
     pub itens: Vec<Item>,
     /// Posições de `itens` que passaram pela busca.
     pub lista: Vec<usize>,
-    pub busca: String,
+    pub busca: Edicao,
     pub escolhido: Option<u64>,
     ultimo: u64,
 }
@@ -251,38 +252,24 @@ impl Modelo {
         self.escolher(p.min(self.lista.len().saturating_sub(1)));
     }
     fn refiltrar(&mut self) {
-        let busca: Vec<char> = self.busca.trim().chars().filter_map(dobrar).collect();
+        let busca: Vec<char> = self.busca.texto.trim().chars().filter_map(dobrar).collect();
         self.lista = (0..self.itens.len()).filter(|&i| busca.is_empty() || self.itens[i].combina(&busca)).collect();
     }
     fn buscar(&mut self) {
         self.refiltrar();
         self.escolher(0);
     }
-    pub fn digitar(&mut self, c: char) -> bool {
-        if c.is_control() || (c == ' ' && self.busca.is_empty()) || self.busca.chars().count() >= 64 {
-            return false;
+    /// Mexe na busca por `f` e, se o texto mudou, procura de novo. Falso se nem o cursor saiu do lugar.
+    pub fn editar(&mut self, f: impl FnOnce(&mut Edicao) -> bool) -> bool {
+        let antes = self.busca.clone();
+        let mudou = self.busca.numa_busca(f);
+        if self.busca.texto != antes.texto {
+            self.buscar();
         }
-        // 64 letras nunca passam disto: a busca não muda de lugar na memória.
-        self.busca.reserve_exact(256 - self.busca.len());
-        self.busca.push(c);
-        self.buscar();
-        true
-    }
-    pub fn apagar_letra(&mut self, palavra: bool) -> bool {
-        if self.busca.is_empty() {
-            return false;
-        }
-        if palavra {
-            let s = self.busca.trim_end();
-            self.busca.truncate(s.rfind(' ').map_or(0, |i| i + 1));
-        } else {
-            self.busca.pop();
-        }
-        self.buscar();
-        true
+        mudou
     }
     pub fn limpar_busca(&mut self) {
-        zerar_texto(std::mem::take(&mut self.busca));
+        self.busca = Edicao::default();
         self.buscar();
     }
 }
@@ -386,14 +373,14 @@ pub mod testes {
         m.guardar(texto("Reunião às 15h"), t);
         m.guardar(Novo { tipo: Tipo::Arquivos, dados: Segredo::novo(lista_de_arquivos(&[r"C:\Reuniões\foto.png", r"C:\x\Relatório.docx"])), miniatura: None, medida: (0, 0) }, t);
         m.guardar(texto("outra coisa"), t);
-        "reuniao".chars().for_each(|c| assert!(m.digitar(c)));
+        assert!(m.editar(|e| e.inserir("reuniao", 64)));
         // A pasta não conta, só o nome do arquivo.
         assert_eq!(vistos(&m), ["Reunião às 15h"]);
         assert_eq!(m.escolhido, Some(1));
         m.limpar_busca();
-        "RELATO".chars().for_each(|c| assert!(m.digitar(c)));
+        assert!(m.editar(|e| e.inserir("RELATO", 64)));
         assert_eq!(vistos(&m), ["2 arquivos\nfoto.png, Relatório.docx"]);
-        assert!(m.apagar_letra(true) && m.busca.is_empty() && !m.apagar_letra(false));
+        assert!(m.editar(|e| e.apagar(false, true)) && m.busca.texto.is_empty() && vistos(&m).len() == 3);
         m.escolher(1);
         m.apagar(2);
         assert_eq!(m.escolhido, Some(1));

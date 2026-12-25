@@ -6,10 +6,10 @@ mod conta;
 use doca_tipos::{Achado, App, TipoAchado};
 use std::path::Path;
 use std::time::Duration;
-use windows::Win32::Foundation::{GlobalFree, HANDLE};
+use windows::Win32::Foundation::{GlobalFree, HANDLE, HGLOBAL};
 use windows::Win32::Globalization::{NormalizationD, NormalizeString};
-use windows::Win32::System::DataExchange::{CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData};
-use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
+use windows::Win32::System::DataExchange::{CloseClipboard, EmptyClipboard, GetClipboardData, OpenClipboard, SetClipboardData};
+use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock, GMEM_MOVEABLE};
 use windows::Win32::System::Ole::CF_UNICODETEXT;
 
 /// Pode demorar: chamar fora da thread da interface. `ainda` diz se o texto continua valendo.
@@ -49,20 +49,46 @@ pub fn abrir(a: &Achado) -> Result<(), String> {
     }
 }
 
-fn copiar(texto: &str) -> Result<(), String> {
+/// Outro programa pode estar com ela aberta por um instante. Quem abre fecha.
+unsafe fn abrir_area() -> windows_core::Result<()> {
+    let mut aberta = OpenClipboard(None);
+    for _ in 0..10 {
+        if aberta.is_ok() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(15));
+        aberta = OpenClipboard(None);
+    }
+    aberta
+}
+
+/// O começo do texto que está na área de transferência.
+pub fn copiado() -> Option<String> {
+    const MAXIMO: usize = 4096;
+    unsafe {
+        abrir_area().ok()?;
+        let texto = GetClipboardData(CF_UNICODETEXT.0 as u32).ok().and_then(|h| {
+            let m = HGLOBAL(h.0);
+            let p = GlobalLock(m) as *const u16;
+            if p.is_null() {
+                return None;
+            }
+            // O tamanho é o do bloco: quem copiou pode não ter posto o zero do fim.
+            let v = std::slice::from_raw_parts(p, (GlobalSize(m) / 2).min(MAXIMO));
+            let s = String::from_utf16_lossy(v.split(|&u| u == 0).next().unwrap_or_default());
+            let _ = GlobalUnlock(m);
+            Some(s)
+        });
+        let _ = CloseClipboard();
+        texto
+    }
+}
+
+pub fn copiar(texto: &str) -> Result<(), String> {
     let falha = |e: windows_core::Error| format!("não copiou: {}", e.message());
     let utf: Vec<u16> = texto.encode_utf16().chain([0]).collect();
     unsafe {
-        // Outro programa pode estar com ela aberta por um instante.
-        let mut aberta = OpenClipboard(None);
-        for _ in 0..10 {
-            if aberta.is_ok() {
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(15));
-            aberta = OpenClipboard(None);
-        }
-        aberta.map_err(falha)?;
+        abrir_area().map_err(falha)?;
         let r = (|| {
             let m = GlobalAlloc(GMEM_MOVEABLE, utf.len() * 2)?;
             let p = GlobalLock(m) as *mut u16;

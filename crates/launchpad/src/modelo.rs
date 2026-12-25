@@ -1,7 +1,7 @@
 //! O que está na tela: itens, busca, página e seleção. Não desenha nada.
 use crate::grade::Grade;
 use crate::pastas::{intercalar, Entrada, Pastas};
-use doca_tipos::{Achado, ItemLaunchpad};
+use doca_tipos::{Achado, Edicao, ItemLaunchpad};
 use smooth_shapes::Rect;
 use std::collections::HashSet;
 use windows::Win32::Globalization::{NormalizationD, NormalizeString};
@@ -20,35 +20,8 @@ pub struct Aberta {
     pub pagina: usize,
     /// Posição entre os apps instalados dela.
     pub escolhido: Option<usize>,
+    /// O nome da pasta enquanto se escreve.
     pub edicao: Option<Edicao>,
-}
-
-/// O nome da pasta enquanto se escreve.
-#[derive(Clone, Default, PartialEq)]
-pub struct Edicao {
-    pub texto: String,
-    /// Tudo selecionado: a próxima letra toma o lugar do nome inteiro.
-    pub tudo: bool,
-}
-
-impl Edicao {
-    pub fn digitar(&mut self, c: char) -> bool {
-        if c.is_control() || (!self.tudo && self.texto.chars().count() >= 40) {
-            return false;
-        }
-        if std::mem::take(&mut self.tudo) {
-            self.texto.clear();
-        }
-        self.texto.push(c);
-        true
-    }
-    pub fn apagar(&mut self, palavra: bool) -> bool {
-        if std::mem::take(&mut self.tudo) {
-            self.texto.clear();
-            return true;
-        }
-        apagar(&mut self.texto, palavra)
-    }
 }
 
 /// O que ocupa um lugar da grade.
@@ -76,7 +49,7 @@ pub struct Modelo {
     pub pastas: Pastas,
     /// Nunca durante a busca.
     pub aberta: Option<Aberta>,
-    pub busca: String,
+    pub busca: Edicao,
     pub pagina: usize,
     /// Posição em `lista`. Só um dos dois, `escolhido` ou `achado`, existe de cada vez.
     pub escolhido: Option<usize>,
@@ -119,16 +92,6 @@ fn filtrar(nomes: &[String], busca: &str) -> Vec<usize> {
     v.into_iter().map(|(_, i)| i).collect()
 }
 
-fn apagar(texto: &mut String, palavra: bool) -> bool {
-    let antes = texto.len();
-    if palavra {
-        texto.truncate(texto.trim_end().rfind(' ').map_or(0, |i| i + 1));
-    } else {
-        texto.pop();
-    }
-    texto.len() < antes
-}
-
 impl Modelo {
     /// `None` se ali há uma pasta.
     #[cfg(test)]
@@ -163,7 +126,7 @@ impl Modelo {
     }
     fn listar(&self) -> Vec<Entrada> {
         if self.buscando() {
-            return filtrar(&self.nomes, &self.busca).into_iter().map(Entrada::App).collect();
+            return filtrar(&self.nomes, &self.busca.texto).into_iter().map(Entrada::App).collect();
         }
         let soltos: Vec<_> = self.itens.iter().enumerate().filter(|(_, i)| !self.pastas.tem(&i.app.id)).map(|(i, _)| (i, self.nomes[i].as_str())).collect();
         let pastas = self.pastas.lista.iter().enumerate().filter(|(_, p)| self.instalados(&p.id).next().is_some());
@@ -223,14 +186,14 @@ impl Modelo {
     }
     /// O que se procura: espaços nas pontas não mudam nada.
     pub fn texto(&self) -> &str {
-        self.busca.trim()
+        self.busca.texto.trim()
     }
     fn escolher_primeiro(&mut self) {
         self.escolhido = (self.buscando() && !self.lista.is_empty()).then_some(0);
         self.achado = (self.escolhido.is_none() && !self.achados.is_empty()).then_some(0);
     }
-    fn mudar(&mut self, busca: String) {
-        self.em_dia &= busca.trim() == self.texto();
+    fn mudar(&mut self, busca: Edicao) {
+        self.em_dia &= busca.texto.trim() == self.texto();
         self.busca = busca;
         self.aberta = None;
         self.lista = self.listar();
@@ -242,7 +205,7 @@ impl Modelo {
         self.escolher_primeiro();
     }
     pub fn limpar(&mut self) {
-        self.mudar(String::new());
+        self.mudar(Edicao::default());
     }
     /// Falso, sem mudar nada, se a busca já é outra.
     pub fn receber(&mut self, texto: &str, achados: &[Achado], g: &Grade) -> bool {
@@ -272,19 +235,14 @@ impl Modelo {
     pub fn cartoes(&self, g: &Grade) -> Vec<Rect> {
         g.cartoes(self.tipos(), self.lista.len())
     }
-    pub fn digitar(&mut self, c: char) -> bool {
-        // Um espaço sozinho não procura nada, e 64 letras já não cabem em nome nenhum.
-        if c.is_control() || (c == ' ' && self.busca.is_empty()) || self.busca.chars().count() >= 64 {
-            return false;
-        }
-        self.mudar(format!("{}{c}", self.busca));
-        true
-    }
-    pub fn apagar(&mut self, palavra: bool) -> bool {
-        let mut busca = self.busca.clone();
-        let mudou = apagar(&mut busca, palavra);
-        if mudou {
-            self.mudar(busca);
+    /// Mexe na busca por `f` e, se o texto mudou, procura de novo. Falso se nem o cursor saiu do lugar.
+    pub fn editar(&mut self, f: impl FnOnce(&mut Edicao) -> bool) -> bool {
+        let mut b = self.busca.clone();
+        let mudou = b.numa_busca(f);
+        if b.texto != self.busca.texto {
+            self.mudar(b);
+        } else if mudou {
+            self.busca = b;
         }
         mudou
     }
@@ -393,6 +351,25 @@ fn mais_perto(quais: impl Iterator<Item = usize>, x: f32, onde: impl Fn(usize) -
 mod testes {
     use super::*;
     use doca_tipos::{App, PastaLaunchpad, TipoAchado};
+
+    impl Modelo {
+        fn digitar(&mut self, c: char) -> bool {
+            self.editar(|e| e.inserir(c.encode_utf8(&mut [0; 4]), 64))
+        }
+        fn apagar(&mut self, palavra: bool) -> bool {
+            self.editar(|e| e.apagar(false, palavra))
+        }
+    }
+
+    #[test]
+    fn mover_o_cursor_nao_procura_de_novo() {
+        let mut m = com(40);
+        "app 1".chars().for_each(|c| assert!(m.digitar(c)));
+        m.escolhido = Some(3);
+        assert!(m.editar(Edicao::selecionar_tudo) && m.escolhido == Some(3) && m.busca.selecionado() == "app 1");
+        assert!(m.digitar(' ') && m.busca.texto.is_empty() && !m.buscando());
+        assert!(m.editar(Edicao::desfazer) && m.busca.texto == "app 1" && m.escolhido == Some(0));
+    }
 
     fn achado(id: &str, tipo: TipoAchado) -> Achado {
         Achado { id: id.into(), titulo: id.into(), detalhe: String::new(), tipo, icone: None }
@@ -540,17 +517,6 @@ mod testes {
     }
 
     #[test]
-    fn escrever_o_nome_da_pasta() {
-        let mut e = Edicao { texto: "Pasta".into(), tudo: true };
-        assert!(!e.digitar('\r') && e.tudo && e.digitar('J') && e.digitar('á') && e.texto == "Já");
-        assert!(e.apagar(false) && e.texto == "J" && e.apagar(true) && !e.apagar(false));
-        let mut e = Edicao { texto: "Meus jogos".into(), tudo: false };
-        assert!(e.apagar(true) && e.texto == "Meus ");
-        e.tudo = true;
-        assert!(e.apagar(false) && e.texto.is_empty());
-    }
-
-    #[test]
     fn sem_acentos_nem_maiusculas() {
         assert_eq!(simples("Configurações É Ñ Ü ç"), "configuracoes e n u c");
         assert_eq!(simples(""), "");
@@ -577,9 +543,9 @@ mod testes {
         let mut m = com(40);
         "app 1é".chars().for_each(|c| assert!(m.digitar(c)));
         assert!(m.lista.is_empty());
-        assert!(m.apagar(false) && m.busca == "app 1");
-        assert!(m.apagar(true) && m.busca == "app ");
-        assert!(m.apagar(true) && m.busca.is_empty() && m.lista.len() == 40 && m.escolhido.is_none());
+        assert!(m.apagar(false) && m.busca.texto == "app 1");
+        assert!(m.apagar(true) && m.busca.texto == "app ");
+        assert!(m.apagar(true) && m.busca.texto.is_empty() && m.lista.len() == 40 && m.escolhido.is_none());
         assert!(!m.apagar(false) && !m.digitar(' ') && !m.digitar('\r'));
     }
 
@@ -636,6 +602,6 @@ mod testes {
         assert_eq!((m.pagina, m.escolhido), (0, None));
         m.digitar('a');
         m.trocar_itens(&v, &g);
-        assert_eq!((m.busca.as_str(), m.escolhido), ("a", Some(0)));
+        assert_eq!((m.busca.texto.as_str(), m.escolhido), ("a", Some(0)));
     }
 }

@@ -22,6 +22,19 @@ use windows_numerics::{Vector2, Vector3};
 pub const LANCADOR: &str = "\u{1}lancador";
 const TRACO: &str = "\u{1}traco";
 
+/// `None` quando não há cor, ou quando ela depende da capa da música.
+pub fn tom(c: Cor) -> Option<Color> {
+    Some(match c {
+        Cor::Nenhuma | Cor::Capa => return None,
+        Cor::Azul => rgb(0x2f7bff),
+        Cor::Roxo => rgb(0x8a4dff),
+        Cor::Rosa => rgb(0xff4f9a),
+        Cor::Vermelho => rgb(0xf0383f),
+        Cor::Laranja => rgb(0xff8a1f),
+        Cor::Verde => rgb(0x1fb866),
+    })
+}
+
 /// O que muda quando muda o monitor ou o tema.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Ambiente {
@@ -65,19 +78,8 @@ impl Ambiente {
             Jeito::Fosco => 0.82,
         } + if self.escuro { 0.02 } else { -0.02 };
         let mut p = Palette::new(self.escuro, self.destaque, forca + mais);
-        let cor = match self.jeito.cor {
-            Cor::Nenhuma => return p,
-            Cor::Capa => match capa {
-                Some(c) => c,
-                None => return p,
-            },
-            Cor::Azul => rgb(0x2f7bff),
-            Cor::Roxo => rgb(0x8a4dff),
-            Cor::Rosa => rgb(0xff4f9a),
-            Cor::Vermelho => rgb(0xf0383f),
-            Cor::Laranja => rgb(0xff8a1f),
-            Cor::Verde => rgb(0x1fb866),
-        };
+        let qual = if self.jeito.cor == Cor::Capa { capa } else { tom(self.jeito.cor) };
+        let Some(cor) = qual else { return p };
         // Pouco no claro e só até o meio no escuro, para o texto continuar legível.
         let tinge = |c: Color| c.mix(cor.alpha(c.a), if self.escuro { 0.42 } else { 0.28 });
         p.tint = (tinge(p.tint.0), tinge(p.tint.1));

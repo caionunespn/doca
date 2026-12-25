@@ -1,30 +1,28 @@
 //! As notificações que o Windows guarda.
 use doca_tipos::Aviso;
 use std::collections::HashSet;
+use std::path::PathBuf;
 use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
 use std::sync::Arc;
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{CloseHandle, FILETIME, HANDLE, SYSTEMTIME, WAIT_FAILED, WAIT_OBJECT_0};
 use windows::Win32::Globalization::{GetDateFormatEx, GetTimeFormatEx, DATE_SHORTDATE, TIME_NOSECONDS};
-use windows::Win32::System::Registry::{
-    RegNotifyChangeKeyValue, RegOpenKeyExW, HKEY, HKEY_CURRENT_USER, KEY_NOTIFY, REG_NOTIFY_CHANGE_LAST_SET, REG_NOTIFY_CHANGE_NAME,
-};
 use windows::Win32::System::SystemInformation::GetLocalTime;
-use windows::Win32::System::Threading::{CreateEventW, SetEvent, WaitForMultipleObjects};
+use windows::Win32::System::Threading::{CreateEventW, SetEvent, WaitForSingleObject};
 use windows::Win32::System::Time::{FileTimeToSystemTime, SystemTimeToTzSpecificLocalTime};
 use windows::UI::Notifications::Management::{UserNotificationListener, UserNotificationListenerAccessStatus as Acesso};
 use windows::UI::Notifications::{KnownNotificationBindings, NotificationKinds, UserNotification};
-use windows_core::{w, Owned, Result as Res, PCWSTR};
+use windows_core::{Result as Res, PCWSTR};
 
 const MAXIMO: usize = 50;
 /// Sem pacote o Windows recusa o evento `NotificationChanged` (0x80070490). Listar custa uns 45 ms de CPU, então quem
-/// diz que chegou algo é a chave onde o Windows anota o último aviso de cada programa; ela não conta as que saíram.
+/// diz que algo mudou é a hora do arquivo onde o Windows guarda as notificações. Nada dele é lido.
+const OLHAR: Duration = Duration::from_millis(400);
+/// Mesmo sem ele mudar.
 const CONFERIR: Duration = Duration::from_secs(30);
-/// Sem o sinal da chave.
-const CONFERIR_SEM_SINAL: Duration = Duration::from_secs(5);
-/// Junta uma rajada numa leitura só.
-const JUNTAR: Duration = Duration::from_millis(200);
+/// Sem o arquivo.
+const CONFERIR_SEM_ARQUIVO: Duration = Duration::from_secs(5);
 const NEGADO: &str = "O Windows não deixa a Doca ler as notificações. Para liberar, abra Configurações > Privacidade e segurança > \
 Notificações e ligue o acesso dos aplicativos às notificações.";
 
@@ -126,9 +124,11 @@ struct Lida {
 fn vigiar(ouvinte: &UserNotificationListener, pedidos: &Receiver<Pedido>, acordar: &Evento, aviso: impl Fn(Vec<Aviso>)) {
     let mut lidas: Vec<Lida> = vec![];
     let mut dia_anterior = None;
-    let chegada = Chegada::nova().ok();
-    let mut armada = chegada.as_ref().is_some_and(Chegada::armar);
+    let arquivo = std::env::var_os("LOCALAPPDATA").map(|p| PathBuf::from(p).join(r"Microsoft\Windows\Notifications\wpndatabase.db-wal"));
+    let marca = || arquivo.as_ref().and_then(|a| std::fs::metadata(a).ok()?.modified().ok());
     loop {
+        // Antes de listar, para não perder a que chegar no meio.
+        let vista = marca();
         let hoje = unsafe { GetLocalTime() };
         let dia = (hoje.wYear, hoje.wMonth, hoje.wDay);
         if let Some(agora) = listar(ouvinte) {
@@ -139,47 +139,26 @@ fn vigiar(ouvinte: &UserNotificationListener, pedidos: &Receiver<Pedido>, acorda
                 aviso(montar(&lidas, |criada| local(criada).map(|t| quando(&t, &hoje, PCWSTR::null())).unwrap_or_default()));
             }
         }
-        let eventos = [acordar.0, chegada.as_ref().map_or(acordar.0, |c| c.evento.0)];
-        let eventos = &eventos[..1 + armada as usize];
-        let prazo = if armada { CONFERIR } else { CONFERIR_SEM_SINAL };
-        let motivo = unsafe { WaitForMultipleObjects(eventos, false, prazo.as_millis() as u32) };
-        if motivo == WAIT_FAILED {
-            return;
-        }
-        if armada && motivo.0 == WAIT_OBJECT_0.0 + 1 {
-            std::thread::sleep(JUNTAR);
-            // Antes de listar, para não perder a que chegar no meio.
-            armada = chegada.as_ref().is_some_and(Chegada::armar);
+        let desde = Instant::now();
+        let prazo = if vista.is_some() { CONFERIR } else { CONFERIR_SEM_ARQUIVO };
+        loop {
+            let motivo = unsafe { WaitForSingleObject(acordar.0, OLHAR.as_millis() as u32) };
+            if motivo == WAIT_FAILED {
+                return;
+            }
+            if motivo == WAIT_OBJECT_0 || marca() != vista || desde.elapsed() >= prazo {
+                break;
+            }
         }
         loop {
             match pedidos.try_recv() {
                 Ok(Pedido::Tirar(id)) => drop(ouvinte.RemoveNotification(id)),
-                Ok(Pedido::Limpar) => drop(ouvinte.ClearNotifications()),
+                // `ClearNotifications` não tira nada para um programa sem pacote; uma a uma, saem.
+                Ok(Pedido::Limpar) => listar(ouvinte).into_iter().flatten().for_each(|(id, _)| drop(ouvinte.RemoveNotification(id))),
                 Err(TryRecvError::Empty) => break,
                 Err(TryRecvError::Disconnected) => return,
             }
         }
-    }
-}
-
-/// O sinal de que chegou uma notificação. Nada da chave é lido nem escrito, só se espera ela mudar.
-struct Chegada {
-    // A chave vem antes: fechá-la ainda sinaliza o evento.
-    chave: Owned<HKEY>,
-    evento: Evento,
-}
-impl Chegada {
-    fn nova() -> Res<Chegada> {
-        let evento = Evento::novo()?;
-        let mut chave = HKEY::default();
-        let caminho = w!(r"Software\Microsoft\Windows\CurrentVersion\Notifications\Settings");
-        unsafe { RegOpenKeyExW(HKEY_CURRENT_USER, caminho, None, KEY_NOTIFY, &mut chave) }.ok()?;
-        // SAFETY: a chave acabou de ser aberta e só este dono a fecha.
-        Ok(Chegada { chave: unsafe { Owned::new(chave) }, evento })
-    }
-    /// Vale para uma mudança só.
-    fn armar(&self) -> bool {
-        unsafe { RegNotifyChangeKeyValue(*self.chave, true, REG_NOTIFY_CHANGE_NAME | REG_NOTIFY_CHANGE_LAST_SET, Some(self.evento.0), true) }.is_ok()
     }
 }
 
@@ -254,6 +233,7 @@ fn quando(t: &SYSTEMTIME, hoje: &SYSTEMTIME, idioma: PCWSTR) -> String {
 #[cfg(test)]
 mod testes {
     use super::*;
+    use windows_core::w;
 
     fn lida(id: u32, criada: i64) -> Lida {
         Lida { criada, aviso: Aviso { id, app: String::new(), nome: String::new(), titulo: String::new(), texto: String::new(), hora: String::new() } }

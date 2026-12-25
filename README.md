@@ -8,7 +8,7 @@ notificações e histórico do que foi copiado. Feita em Rust, sem internet e se
 Baixe o `Doca-Setup-<versão>.exe` em Releases e abra. Precisa de Windows 11 de 64 bits (x64).
 
 O instalador não é assinado: se o SmartScreen avisar, use **Mais informações > Executar assim mesmo**.
-Ela passa a iniciar com o Windows; dá para desligar isso no menu do botão direito da dock.
+Ela passa a iniciar com o Windows; dá para desligar isso em **Configurações…**, no menu do botão direito da dock.
 
 | Atalho | Abre |
 |---|---|
@@ -19,8 +19,7 @@ Ela passa a iniciar com o Windows; dá para desligar isso no menu do botão dire
 
 Para mover a dock, arraste pelos pontinhos à esquerda do primeiro ícone; solta, ela vai para o
 mais perto de 25 pontos da tela. As pontas e o separador mudam o
-tamanho. No menu do botão direito do fundo, em **Opções**, dá para escolher
-**Mostrar só o primeiro ícone** (abre quando o ponteiro chega) ou **Esconder sozinha**.
+tamanho. O resto fica em **Configurações…**, no menu do botão direito do fundo, e cada mudança vale na hora.
 
 - **Ícones:** arraste para mudar de lugar; um programa aberto, arrastado para o meio dos fixados, fica fixado. O
   botão direito mostra os arquivos recentes e, entre outras coisas, **Forçar fechamento**.
@@ -28,12 +27,12 @@ tamanho. No menu do botão direito do fundo, em **Opções**, dá para escolher
   uma pasta no ícone do launchpad para fixá-la na dock.
 - **Lixeira e Downloads:** ligue ou desligue no menu do fundo da dock.
 - **Área de trabalho:** o último botão, ao lado do relógio, minimiza tudo; de novo, traz de volta.
-- **Launchpad:** arraste um aplicativo sobre outro para criar uma pasta.
+- **Launchpad:** arraste um aplicativo sobre outro para criar uma pasta. A busca aceita os atalhos de texto de sempre (Ctrl+A, C, X, V, Z).
 - **Grupos:** botão direito numa pasta do launchpad, **Fixar na Doca**: um ícone que abre todos os programas dela.
 - **Prévias:** pare numa miniatura para ver a janela no tamanho dela. O botão direito na miniatura encaixa a janela
   na metade esquerda ou direita, a maximiza ou a leva ao outro monitor.
 - **Timer:** botão direito no relógio, de 5 minutos a 1 hora, **Outro tempo…** (ex.: `12`, `1h30`, `90s`), pomodoro (25 de foco e 5 de descanso) ou pela busca do launchpad (`timer 15`). Clique nele para pausar.
-- **Aparência:** no menu do fundo da dock, tema, transparência e cor do vidro (inclusive pela **Capa da música**), cantos e força da lupa.
+- **Aparência:** em **Configurações…**, tema, tamanho, transparência e cor do vidro (inclusive pela **Capa da música**), cantos e força da lupa.
 - **Música:** o que está tocando aparece ao lado do relógio, com capa, pausar e próxima; no painel de controles o cartão acompanha a cor da capa, e há também controle e troca de microfone ao lado do som.
 
 ## Voltar para a barra do Windows

@@ -10,8 +10,8 @@ mod roda;
 
 use ambiente::{em_pixels, Ambiente};
 use cena::Cena;
-use doca_tipos::{AcaoLaunchpad, Achado, ItemLaunchpad, PastaLaunchpad};
-use modelo::{Coisa, Edicao, Modelo, Seta};
+use doca_tipos::{AcaoLaunchpad, Achado, Edicao, ItemLaunchpad, PastaLaunchpad};
+use modelo::{Coisa, Modelo, Seta};
 use pastas::Pastas;
 use smooth_compose::Gfx;
 use std::cell::{Cell, RefCell};
@@ -94,6 +94,8 @@ struct Dentro {
     avisar: Cell<bool>,
     apertado: RefCell<Option<Alvo>>,
     arraste: RefCell<Option<Arraste>>,
+    /// O ponteiro desceu na busca e, enquanto não sobe, estica a seleção.
+    marcando: Cell<bool>,
     /// A primeira metade de um caractere que chega em duas mensagens.
     metade: Cell<u16>,
     roda: Cell<roda::Roda>,
@@ -127,6 +129,7 @@ impl Launchpad {
             avisar: Cell::new(false),
             apertado: Default::default(),
             arraste: Default::default(),
+            marcando: Cell::new(false),
             metade: Cell::new(0),
             roda: Default::default(),
             enter: Cell::new(false),
@@ -228,6 +231,7 @@ fn criar_janela(a: &Ambiente) -> Result<HWND> {
         let modulo = HINSTANCE::from(GetModuleHandleW(None)?);
         let classe = WNDCLASSEXW {
             cbSize: size_of::<WNDCLASSEXW>() as u32,
+            style: CS_DBLCLKS,
             lpfnWndProc: Some(processar),
             hInstance: modulo,
             hCursor: LoadCursorW(None, IDC_ARROW)?,
@@ -270,7 +274,7 @@ impl Dentro {
     /// Busca vazia e primeira página.
     fn zerar(&self) {
         let mut m = self.modelo.borrow_mut();
-        if m.busca.is_empty() && m.pagina == 0 && m.escolhido.is_none() && m.aberta.is_none() {
+        if m.busca.texto.is_empty() && m.pagina == 0 && m.escolhido.is_none() && m.aberta.is_none() {
             return;
         }
         m.limpar();
@@ -283,6 +287,7 @@ impl Dentro {
         }
         self.avisar.set(true);
         self.apertado.take();
+        self.parar_de_marcar();
         self.largar();
         self.enter.set(false);
         let tempo = self.cena.borrow().sair(abriu).unwrap_or_default();
@@ -389,7 +394,11 @@ impl Dentro {
             let mut m = self.modelo.borrow_mut();
             let nome = m.aberta.as_ref().and_then(|a| m.pastas.uma(&a.id)).map(|p| p.dados.nome.clone());
             let (Some(a), Some(texto)) = (&mut m.aberta, nome) else { return };
-            a.edicao.get_or_insert(Edicao { texto, tudo: true });
+            a.edicao.get_or_insert_with(|| {
+                let mut e = Edicao::nova(texto);
+                e.selecionar_tudo();
+                e
+            });
         }
         self.mostrar();
     }
@@ -397,7 +406,7 @@ impl Dentro {
         self.modelo.borrow().aberta.as_ref().is_some_and(|a| a.edicao.is_some())
     }
     fn terminar_nome(&self, vale: bool) {
-        let feito = self.modelo.borrow_mut().aberta.as_mut().and_then(|a| Some((a.id.clone(), a.edicao.take()?.texto)));
+        let feito = self.modelo.borrow_mut().aberta.as_mut().and_then(|a| Some((a.id.clone(), a.edicao.take()?.texto.clone())));
         let Some((id, nome)) = feito else { return };
         if !vale || !self.mudar_pastas(|p| p.renomear(&id, &nome)) {
             self.mostrar();
@@ -580,57 +589,104 @@ impl Dentro {
         self.pousar();
     }
 
+    /// Mexe no nome da pasta, se está sendo escrito, ou na busca. `f` recebe também o máximo de letras.
+    fn editar(&self, f: impl FnOnce(&mut Edicao, usize) -> bool) {
+        let renomeando = self.renomeando();
+        let mut m = self.modelo.borrow_mut();
+        let antes = m.busca.texto.clone();
+        let mudou = match m.aberta.as_mut().and_then(|a| a.edicao.as_mut()) {
+            Some(e) => f(e, 40),
+            // 64 letras já não cabem em nome nenhum.
+            None => m.editar(|e| f(e, 64)),
+        };
+        if !mudou {
+            return;
+        }
+        if renomeando {
+            drop(m);
+            return self.mostrar();
+        }
+        let mut c = self.cena.borrow_mut();
+        let _ = c.pintar_busca(&m);
+        if m.busca.texto == antes {
+            return;
+        }
+        let _ = c.apontar(None).and_then(|_| c.arrumar(&m, true, true));
+        let texto = m.texto().to_string();
+        drop((m, c));
+        self.varrer_logo();
+        self.enter.set(false);
+        if texto != antes.trim() {
+            self.agir(AcaoLaunchpad::Buscar(texto));
+        }
+    }
+    /// O texto que está sendo escrito.
+    fn escrito<T>(&self, f: impl FnOnce(&Edicao) -> T) -> T {
+        let m = self.modelo.borrow();
+        f(m.aberta.as_ref().and_then(|a| a.edicao.as_ref()).unwrap_or(&m.busca))
+    }
     fn escrever(&self, unidade: u16) {
+        // O Windows já traduz Ctrl+letra, e AltGr não se confunde com ele.
+        const CTRL_A: u16 = 1;
+        const CTRL_C: u16 = 3;
+        const APAGAR: u16 = 8;
+        const CTRL_V: u16 = 22;
+        const CTRL_X: u16 = 24;
+        const CTRL_Z: u16 = 26;
+        const APAGAR_PALAVRA: u16 = 127;
         if self.arrastando() {
             return;
         }
-        let antes = self.modelo.borrow().texto().to_string();
-        const APAGAR: u16 = 8;
-        const APAGAR_PALAVRA: u16 = 127;
-        let renomeando = self.renomeando();
-        let mudou = match unidade {
-            APAGAR | APAGAR_PALAVRA => {
-                let mut m = self.modelo.borrow_mut();
-                match m.aberta.as_mut().and_then(|a| a.edicao.as_mut()) {
-                    Some(e) => e.apagar(unidade == APAGAR_PALAVRA),
-                    None => m.apagar(unidade == APAGAR_PALAVRA),
+        match unidade {
+            CTRL_A => self.editar(|e, _| e.selecionar_tudo()),
+            CTRL_Z => self.editar(|e, _| e.desfazer()),
+            CTRL_C | CTRL_X => {
+                let s = self.escrito(|e| e.selecionado().to_string());
+                if !s.is_empty() && doca_busca::copiar(&s).is_ok() && unidade == CTRL_X {
+                    self.editar(|e, _| e.apagar(false, false));
                 }
             }
-            0xD800..=0xDBFF => {
-                self.metade.set(unidade);
-                false
+            CTRL_V => {
+                if let Some(s) = doca_busca::copiado() {
+                    self.editar(|e, maximo| e.colar(s, maximo));
+                }
             }
+            APAGAR | APAGAR_PALAVRA => self.editar(|e, _| e.apagar(false, unidade == APAGAR_PALAVRA)),
+            0xD800..=0xDBFF => self.metade.set(unidade),
             _ => {
                 let antes = self.metade.take();
                 let par = [antes, unidade];
                 let c = char::decode_utf16(par.into_iter().skip((antes == 0) as usize)).next();
-                c.and_then(|c| c.ok()).is_some_and(|c| {
-                    let mut m = self.modelo.borrow_mut();
-                    match m.aberta.as_mut().and_then(|a| a.edicao.as_mut()) {
-                        Some(e) => e.digitar(c),
-                        None => m.digitar(c),
-                    }
-                })
+                if let Some(Ok(c)) = c {
+                    self.editar(|e, maximo| e.inserir(c.encode_utf8(&mut [0; 4]), maximo));
+                }
             }
+        }
+    }
+    /// As teclas que andam pelo texto. Falso deixa a tecla para a grade.
+    fn tecla_de_texto(&self, vk: VIRTUAL_KEY) -> bool {
+        let apertada = |k: VIRTUAL_KEY| unsafe { GetKeyState(k.0 as i32) } < 0;
+        let (ctrl, marcar) = (apertada(VK_CONTROL), apertada(VK_SHIFT));
+        let (vazio, no_fim) = self.escrito(|e| (e.texto.is_empty(), e.no_fim()));
+        match vk {
+            _ if vazio => return false,
+            // Com o cursor no fim da busca, os lados escolhem na grade.
+            VK_LEFT | VK_RIGHT if no_fim && !ctrl && !marcar && !self.renomeando() => return false,
+            VK_LEFT | VK_RIGHT => self.editar(|e, _| e.andar(vk == VK_RIGHT, ctrl, marcar)),
+            VK_HOME => self.editar(|e, _| e.ir(0, marcar)),
+            VK_END => self.editar(|e, _| e.ir(e.texto.len(), marcar)),
+            VK_DELETE => self.editar(|e, _| e.apagar(true, ctrl)),
+            _ => return false,
+        }
+        true
+    }
+    /// Põe o cursor da busca sob o ponteiro.
+    fn cursor_em(&self, p: (i32, i32), marcar: bool) {
+        let i = {
+            let c = self.cena.borrow();
+            c.letra_em(&self.modelo.borrow(), p.0 as f32 / c.amb.escala)
         };
-        if renomeando {
-            if mudou {
-                self.mostrar();
-            }
-            return;
-        }
-        if mudou {
-            let m = self.modelo.borrow();
-            let mut c = self.cena.borrow_mut();
-            let _ = c.apontar(None).and_then(|_| c.pintar_busca(&m)).and_then(|_| c.arrumar(&m, true, true));
-            let texto = m.texto().to_string();
-            drop((m, c));
-            self.varrer_logo();
-            self.enter.set(false);
-            if texto != antes {
-                self.agir(AcaoLaunchpad::Buscar(texto));
-            }
-        }
+        self.editar(|e, _| e.ir(i, marcar));
     }
     fn tecla(&self, vk: VIRTUAL_KEY) -> bool {
         if self.arrastando() {
@@ -642,14 +698,11 @@ impl Dentro {
         if self.renomeando() {
             match vk {
                 VK_ESCAPE | VK_RETURN => self.terminar_nome(vk == VK_RETURN),
-                VK_LEFT | VK_RIGHT | VK_UP | VK_DOWN | VK_HOME | VK_END => {
-                    if let Some(e) = self.modelo.borrow_mut().aberta.as_mut().and_then(|a| a.edicao.as_mut()) {
-                        e.tudo = false;
-                    }
-                    self.mostrar();
-                }
-                _ => return false,
+                _ => return self.tecla_de_texto(vk),
             }
+            return true;
+        }
+        if self.tecla_de_texto(vk) {
             return true;
         }
         let seta = match vk {
@@ -677,6 +730,8 @@ impl Dentro {
             _ => return false,
         };
         self.enter.set(false);
+        // Quem foi para a grade segue nela com as setas dos lados.
+        self.editar(|e, _| e.ir(e.texto.len(), false));
         self.modelo.borrow_mut().mover(seta, &self.cena.borrow().grade);
         self.mostrar();
         true
@@ -730,7 +785,17 @@ impl Dentro {
         };
         let _ = self.cena.borrow_mut().apontar(id);
     }
+    fn parar_de_marcar(&self) {
+        if self.marcando.replace(false) {
+            unsafe {
+                let _ = ReleaseCapture();
+            }
+        }
+    }
     fn mover_ponteiro(&self, p: (i32, i32)) {
+        if self.marcando.get() {
+            return self.cursor_em(p, true);
+        }
         let pronto = self.arraste.borrow().as_ref().filter(|a| !a.andando).map(|a| (a.id.clone(), a.inicio));
         if let Some((id, inicio)) = pronto.filter(|(_, inicio)| self.longe(*inicio, p, COMECA_ARRASTE)) {
             if let Some(a) = self.arraste.borrow_mut().as_mut() {
@@ -760,9 +825,15 @@ impl Dentro {
             let pode = !self.modelo.borrow().buscando();
             self.arraste.replace(pode.then(|| Arraste { id: id.clone(), inicio: p, ponteiro: p, andando: false, sobre: None, parou: p, pronto: false }));
         }
+        if alvo == Alvo::Busca {
+            self.cursor_em(p, unsafe { GetKeyState(VK_SHIFT.0 as i32) } < 0);
+            self.marcando.set(true);
+            unsafe { SetCapture(self.janela.get()) };
+        }
         self.apertado.replace(Some(alvo));
     }
     fn subir(&self, p: (i32, i32)) {
+        self.parar_de_marcar();
         if self.arrastando() {
             return self.soltar(p);
         }
@@ -882,7 +953,10 @@ impl Dentro {
             }
             WM_TIMER if w.0 == PARADO => self.parado(),
             WM_TIMER if w.0 == POUSAR => self.pousar(),
-            WM_CAPTURECHANGED => self.desistir(),
+            WM_CAPTURECHANGED => {
+                self.marcando.set(false);
+                self.desistir();
+            }
             AVISAR => {
                 if self.avisar.replace(false) {
                     self.agir(AcaoLaunchpad::Fechou);
@@ -898,6 +972,14 @@ impl Dentro {
             WM_MOUSEMOVE => self.mover_ponteiro(ponto),
             WM_MOUSELEAVE => self.apontar(&Alvo::Vazio),
             WM_LBUTTONDOWN => self.descer(ponto),
+            WM_LBUTTONDBLCLK => {
+                self.descer(ponto);
+                // Sem esticar: o próximo tremor do ponteiro desfaria a seleção.
+                if self.marcando.get() {
+                    self.parar_de_marcar();
+                    self.editar(|e, _| e.selecionar_tudo());
+                }
+            }
             WM_LBUTTONUP => self.subir(ponto),
             WM_RBUTTONUP => {
                 let _ = self.menu(ponto);
