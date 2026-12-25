@@ -1,0 +1,20 @@
+[package]
+name = "doca"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+windows.workspace = true
+windows-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+smooth-compose.workspace = true
+doca-tipos.workspace = true
+doca-apps.workspace = true
+doca-janelas.workspace = true
+doca-status.workspace = true
+doca-barra.workspace = true
+doca-dock.workspace = true
+doca-launchpad.workspace = true

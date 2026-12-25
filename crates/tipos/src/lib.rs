@@ -1,0 +1,179 @@
+//! O que as partes trocam entre si. Sem nada de Windows aqui.
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+
+/// Um HWND. Número simples para poder atravessar threads.
+pub type Janela = isize;
+
+/// Pixels BGRA com alfa pré-multiplicado, linha a linha, sem sobra.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Imagem {
+    pub largura: u32,
+    pub altura: u32,
+    pub bgra: Vec<u8>,
+}
+
+/// Um programa do menu Iniciar.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct App {
+    /// O nome de análise dentro de `shell:AppsFolder`: o AUMID, ou o que o Windows usa no lugar dele.
+    /// Para um programa aberto que não está no menu, o caminho do executável.
+    pub id: String,
+    pub nome: String,
+    /// O executável, quando se sabe qual é.
+    pub exe: Option<PathBuf>,
+}
+
+/// Uma janela que mereceria um botão na barra.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct JanelaInfo {
+    pub id: Janela,
+    pub titulo: String,
+    pub exe: Option<PathBuf>,
+    /// Só quando a janela ou o pacote dela declara um.
+    pub aumid: Option<String>,
+    pub minimizada: bool,
+    pub ativa: bool,
+}
+
+/// Um ícone da dock.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ItemDock {
+    pub app: App,
+    pub fixado: bool,
+    pub janelas: Vec<Janela>,
+    pub ativo: bool,
+    pub icone: Option<std::sync::Arc<Imagem>>,
+}
+
+/// Um ícone do launchpad.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ItemLaunchpad {
+    pub app: App,
+    pub fixado: bool,
+    pub icone: Option<std::sync::Arc<Imagem>>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Rede {
+    #[default]
+    Nenhuma,
+    Cabo,
+    /// Barras de sinal, de 0 a 4.
+    Wifi(u8),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Bateria {
+    /// De 0 a 1.
+    pub carga: f32,
+    pub carregando: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Volume {
+    /// De 0 a 1.
+    pub nivel: f32,
+    pub mudo: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Status {
+    /// No formato do usuário, por exemplo "14:32".
+    pub hora: String,
+    /// Curta, por exemplo "sex., 25 de dez.".
+    pub data: String,
+    pub rede: Rede,
+    pub bateria: Option<Bateria>,
+    pub volume: Option<Volume>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum AcaoDock {
+    /// Clique normal no ícone de um app (id do app).
+    Clicou(String),
+    /// Clique do meio, ou "Nova janela" no menu.
+    NovaJanela(String),
+    /// Escolhida pelo título no menu do app.
+    IrPara(Janela),
+    FecharJanelas(String),
+    Fixar(String),
+    Desafixar(String),
+    /// A nova ordem dos fixados, depois de arrastar.
+    Reordenou(Vec<String>),
+    AbrirLaunchpad,
+    AbrirRede,
+    AbrirSom,
+    AbrirBateria,
+    AbrirCalendario,
+    MudarVolume(f32),
+    AlternarMudo,
+    /// "Sair da Doca", no menu do fundo.
+    Sair,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum AcaoLaunchpad {
+    Abrir(String),
+    Fixar(String),
+    Desafixar(String),
+    /// Já começou a fechar, por Esc, clique fora ou perda de foco.
+    Fechou,
+}
+
+/// Junta fixados e janelas abertas nos ícones da dock: primeiro os fixados, na ordem deles, depois
+/// os abertos, na ordem em que apareceram.
+pub fn agrupar(fixados: &[App], instalados: &[App], janelas: &[JanelaInfo]) -> Vec<ItemDock> {
+    let mut itens: Vec<ItemDock> = fixados.iter().map(|a| ItemDock { app: a.clone(), fixado: true, janelas: vec![], ativo: false, icone: None }).collect();
+    for j in janelas {
+        let i = match itens.iter().position(|i| pertence(j, &i.app)) {
+            Some(i) => i,
+            None => {
+                let app = instalados.iter().find(|a| pertence(j, a)).cloned().or_else(|| {
+                    let exe = j.exe.clone()?;
+                    let nome = exe.file_stem().map(|n| n.to_string_lossy().into_owned())?;
+                    Some(App { id: exe.to_string_lossy().into_owned(), nome, exe: Some(exe) })
+                });
+                let Some(app) = app else { continue };
+                itens.push(ItemDock { app, fixado: false, janelas: vec![], ativo: false, icone: None });
+                itens.len() - 1
+            }
+        };
+        itens[i].janelas.push(j.id);
+        itens[i].ativo |= j.ativa;
+    }
+    itens
+}
+
+fn pertence(j: &JanelaInfo, a: &App) -> bool {
+    if let Some(id) = &j.aumid {
+        if id.eq_ignore_ascii_case(&a.id) {
+            return true;
+        }
+    }
+    match (&j.exe, &a.exe) {
+        (Some(x), Some(y)) => x.as_os_str().eq_ignore_ascii_case(y.as_os_str()),
+        (Some(x), None) => x.as_os_str().eq_ignore_ascii_case(&a.id),
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+    fn app(id: &str, exe: &str) -> App {
+        App { id: id.into(), nome: id.into(), exe: (!exe.is_empty()).then(|| exe.into()) }
+    }
+    fn jan(id: Janela, exe: &str, aumid: Option<&str>, ativa: bool) -> JanelaInfo {
+        JanelaInfo { id, titulo: String::new(), exe: Some(exe.into()), aumid: aumid.map(Into::into), minimizada: false, ativa }
+    }
+    #[test]
+    fn fixados_primeiro_e_janelas_no_app_certo() {
+        let fixados = [app("Edge", r"C:\e.exe"), app("Loja!App", "")];
+        let todos = [app("Bloco", r"C:\n.exe")];
+        let js = [jan(1, r"C:\N.EXE", None, false), jan(2, r"C:\e.exe", None, true), jan(3, r"C:\host.exe", Some("loja!app"), false), jan(4, r"C:\x\Solto.exe", None, false), jan(5, r"c:\n.exe", None, false)];
+        let r = agrupar(&fixados, &todos, &js);
+        let v: Vec<_> = r.iter().map(|i| (i.app.nome.as_str(), i.fixado, i.janelas.clone(), i.ativo)).collect();
+        assert_eq!(v, [("Edge", true, vec![2], true), ("Loja!App", true, vec![3], false), ("Bloco", false, vec![1, 5], false), ("Solto", false, vec![4], false)]);
+    }
+}

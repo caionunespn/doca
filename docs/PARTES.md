@@ -1,0 +1,34 @@
+# Doca: regras para quem faz uma parte
+
+Uma barra de baixo para o Windows 11 em Rust, parecida com a dock do Mac: vidro no centro, ícones que
+crescem sob o ponteiro, fixados e abertos com um pontinho embaixo, uma ilha menor à direita com relógio,
+rede, volume e bateria, e um launchpad próprio (tela cheia de aplicativos com busca). O Explorer continua
+rodando; a barra dele fica escondida e a nossa ocupa o lugar.
+
+## Regras
+- Mexa só na pasta da sua crate. Não edite o `Cargo.toml` da raiz, `tipos`, nem as crates dos outros.
+  O `Cargo.toml` da sua crate pode ganhar dependências que já estejam em `[workspace.dependencies]`.
+- As assinaturas públicas são o contrato: não mude. Se faltar algo, diga no relatório.
+- Nomes em português, como no esqueleto. Comentário só para o porquê que o código não mostra, em uma linha.
+- O mínimo que funciona por inteiro. Sem opção, camada ou recurso que ninguém pediu.
+- `compose`, `motion` e `shapes` vêm do Smooth (MIT/Apache) e podem ser usadas e lidas. O resto do Smooth é
+  GPL: não abra, não procure e não copie, nem do GitHub nem da pasta temporária.
+- Sem rede, sem gancho de teclado ou mouse (`SetWindowsHookEx`), sem injetar em outros processos, sem admin,
+  sem ler área de transferência ou notificações.
+- Nunca esconda a barra de tarefas real, nunca encerre processo que você não iniciou, nunca feche, minimize ou
+  mova janelas do usuário: há alguém usando o computador. Teste só com janelas que você criou.
+- Toda chamada ao Windows que pode falhar é tratada; nada de `unwrap` em resultado do sistema.
+- Compile só a sua crate: `cargo test -p doca-<parte>` e `cargo check -p doca-<parte> --examples`. A pasta
+  `target` é dividida com os outros, então "Blocking waiting for file lock" é normal. Não rode `cargo clean`
+  nem `--release`. Use o Bash com timeout de 600000.
+- Lógica com decisão tem teste pequeno. O que só dá para ver rodando ganha um exemplo em `examples/`, que
+  encerra sozinho em poucos segundos.
+- Não faça commit.
+
+## Máquina
+Windows 11 26300, um monitor de 1920x1080 a 144 Hz com escala de 125%, Rust gnullvm sem SDK da Microsoft,
+crate `windows` 0.62.2 (fonte em `~/.cargo/registry/src/*/windows-0.62.2`).
+
+## Relatório final, no máximo 25 linhas
+O que funciona e como foi verificado (comando e resultado), o que não foi testado, limites e riscos,
+e o que você precisaria mudar no contrato.
