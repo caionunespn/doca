@@ -165,11 +165,14 @@ pub struct Cena {
     pub ret_status: Rect,
     /// O ponto em que a ilha fica, ou o meio dela enquanto está na mão ou a caminho de um.
     pub onde: Onde,
-    /// O meio da ilha aberta: agora, e o menor e o maior que cabem na tela.
+    /// O meio da ilha: agora, e o menor e o maior que cabem na tela.
     pub centro_da_ilha: f32,
     pub limites: (f32, f32),
-    /// Metade da largura da ilha aberta.
+    /// Metade da largura da ilha: a de agora, e a dela recolhida ao primeiro ícone.
     metade: f32,
+    metade_recolhida: f32,
+    /// A ilha vive recolhida, então os pontos da tela são os do primeiro ícone.
+    pub so_o_primeiro: bool,
     pub sobre: bool,
     /// O ponteiro acabou de sair, e a lente ainda está encolhendo onde ele estava.
     saiu: Option<Instant>,
@@ -177,6 +180,9 @@ pub struct Cena {
     pub solto: Option<String>,
     /// Quanto a ilha está à direita do meio do monitor.
     dx: f32,
+    /// As duas partes de `dx`: o ponto para onde ela vai com mola, e o que a mão andou desde lá.
+    ponto: f32,
+    mao: f32,
     topo: f32,
     /// Quanto a cena está esticada.
     s: f32,
@@ -205,7 +211,7 @@ impl Cena {
         let p = Palette::new(amb.escuro, amb.destaque, if amb.escuro { 0.46 } else { 0.42 });
 
         let lente = c.CreatePropertySet()?;
-        for (n, v) in [(h!("x"), 0.0), (h!("k"), 0.0), (h!("r"), conta::ALCANCE * m.celula), (h!("a"), m.largura / 2.0), (h!("b"), m.largura / 2.0), (h!("i"), 0.0), (h!("j"), 0.0), (h!("z"), m.icone), (h!("dx"), 0.0), (h!("t"), 0.0), (h!("s"), 1.0)] {
+        for (n, v) in [(h!("x"), 0.0), (h!("k"), 0.0), (h!("r"), conta::ALCANCE * m.celula), (h!("a"), m.largura / 2.0), (h!("b"), m.largura / 2.0), (h!("i"), 0.0), (h!("j"), 0.0), (h!("z"), m.icone), (h!("dx"), 0.0), (h!("dp"), 0.0), (h!("dm"), 0.0), (h!("t"), 0.0), (h!("s"), 1.0)] {
             lente.InsertScalar(n, v)?;
         }
         for (n, u) in [(h!("i"), "l.a"), (h!("j"), "l.b")] {
@@ -213,6 +219,9 @@ impl Cena {
             e.SetReferenceParameter(h!("l"), &lente)?;
             lente.StartAnimation(n, &e)?;
         }
+        let e = c.CreateExpressionAnimationWithExpression(h!("l.dp + l.dm"))?;
+        e.SetReferenceParameter(h!("l"), &lente)?;
+        lente.StartAnimation(h!("dx"), &e)?;
         let papel = if amb.transparente { None } else { papel.or_else(|| papel::borrado(gfx, m.largura, amb.altura as f32).and_then(|l| l.brush().cast()).ok()) };
         let fundo = || match &papel {
             _ if amb.transparente => Backdrop::Live,
@@ -319,10 +328,14 @@ impl Cena {
             centro_da_ilha: m.largura / 2.0,
             limites: (m.largura / 2.0, m.largura / 2.0),
             metade: 0.0,
+            metade_recolhida: 0.0,
+            so_o_primeiro: false,
             sobre: false,
             saiu: None,
             solto: None,
             dx: 0.0,
+            ponto: 0.0,
+            mao: 0.0,
             topo: 0.0,
             s: 1.0,
             dica: None,
@@ -506,17 +519,13 @@ impl Cena {
                 _ => celula,
             })
             .collect();
-        let metade = (larguras.iter().sum::<f32>() + 2.0 * m.recuo + m.pega) / 2.0;
-        // Para os lados, ela para na borda da tela ou na outra ilha.
-        let normal = m.largura / 2.0;
-        self.metade = metade;
-        let (mut centros, a, mut b) = conta::lugares(&larguras, normal, m.recuo, m.pega);
         if self.compacta {
-            // O primeiro não sai do lugar, para o ponteiro que chama a dock continuar nele.
             larguras.iter_mut().zip(&self.elems).filter(|(_, e)| e.tipo != Tipo::Lancador).for_each(|(w, _)| *w = 0.0);
-            let metade = (larguras.iter().sum::<f32>() + 2.0 * m.recuo + m.pega) / 2.0;
-            (centros, _, b) = conta::lugares(&larguras, a + metade, m.recuo, m.pega);
         }
+        self.metade_recolhida = (celula + 2.0 * m.recuo + m.pega) / 2.0;
+        // Recolhida ou aberta, é o que está à vista que fica centrado no ponto escolhido.
+        self.metade = (larguras.iter().sum::<f32>() + 2.0 * m.recuo + m.pega) / 2.0;
+        let (centros, a, b) = conta::lugares(&larguras, m.largura / 2.0, m.recuo, m.pega);
         for ((e, c), w) in self.elems.iter_mut().zip(centros).zip(larguras) {
             if e.c != c && self.solto.as_ref() != Some(&e.chave) {
                 go(&e.props, h!("c"), None, c, mola, Duration::ZERO)?;
@@ -552,17 +561,37 @@ impl Cena {
     fn situa_com(&mut self, s: f32, mola: Option<Spring>) -> Result<()> {
         let (m, normal) = (self.m, self.m.largura / 2.0);
         let direita = (m.largura - self.ret_status.x + m.folga) * s;
-        self.limites = (((m.folga + self.metade) * s).min(normal), (m.largura - direita - self.metade * s).max(normal));
+        let limites = |metade: f32| (((m.folga + metade) * s).min(normal), (m.largura - direita - metade * s).max(normal));
+        self.limites = limites(self.metade);
+        // Aberta, ela fica no meio do mesmo ponto em que estava recolhida, até onde a tela deixa.
+        let pontos = limites(if self.so_o_primeiro { self.metade_recolhida } else { self.metade });
         self.centro_da_ilha = match self.onde {
-            Onde::Coluna(i) => conta::coluna(i, self.limites.0, normal, self.limites.1),
+            Onde::Coluna(i) => conta::coluna(i, pontos.0, normal, pontos.1).clamp(self.limites.0, self.limites.1),
             Onde::Solta(x) => x.clamp(self.limites.0, self.limites.1),
         }
         .round();
         let dx = self.centro_da_ilha - normal;
-        if std::mem::replace(&mut self.dx, dx) != dx {
-            go(&self.lente, h!("dx"), None, dx, mola, Duration::ZERO)?;
+        self.dx = dx;
+        let ponto = if let Onde::Solta(_) = self.onde { self.ponto } else { dx };
+        for (n, era, v) in [(h!("dp"), &mut self.ponto, ponto), (h!("dm"), &mut self.mao, dx - ponto)] {
+            if std::mem::replace(era, v) != v {
+                go(&self.lente, n, None, v, mola, Duration::ZERO)?;
+            }
         }
         Ok(())
+    }
+    /// Onde fica o meio da ilha recolhida com o lugar de pegar em `x`.
+    pub fn meio_na_mao(&self, x: f32) -> f32 {
+        x + self.metade_recolhida - self.m.recuo - self.m.pega / 2.0
+    }
+    /// Encolhe até o primeiro ícone sem que o lugar de pegar, em `x`, saia da mão.
+    pub fn recolhe_na_mao(&mut self, x: f32) -> Result<()> {
+        let meio = self.meio_na_mao(x);
+        self.onde = Onde::Solta(meio);
+        // Com a mesma mola da largura, a borda que está na mão fica parada enquanto a outra vem.
+        self.ponto = meio - self.m.largura / 2.0;
+        go(&self.lente, h!("dp"), None, self.ponto, self.mov.panel(), Duration::ZERO)?;
+        self.compacta(true, true)
     }
     /// O topo da dock dentro do monitor.
     pub fn no_topo(&mut self, y: f32, mola: Option<Spring>) -> Result<()> {

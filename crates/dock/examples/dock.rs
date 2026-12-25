@@ -183,8 +183,8 @@ fn main() -> Result<()> {
             dock.opcoes(&Opcoes { no_lugar_da_barra: false, esconder_sozinha: true, tecla_windows: true, iniciar_com_windows: false, guardar_copiados: true, ..Default::default() });
         }
         // Acima da dock de verdade, se ela estiver aberta.
-        if ["leva", "compacta", "tamanho", "fixa", "lente", "marcas", "solta"].contains(&cena.as_str()) {
-            dock.opcoes(&Opcoes { so_o_primeiro: cena == "compacta", coluna: -1, linha: 1, ..Default::default() });
+        if ["leva", "compacta", "tamanho", "fixa", "lente", "leva-compacta", "marcas", "solta"].contains(&cena.as_str()) {
+            dock.opcoes(&Opcoes { so_o_primeiro: cena.ends_with("compacta"), coluna: -1, linha: 1, ..Default::default() });
             dock.refazer();
         }
         if cena == "marcas" {
@@ -399,7 +399,7 @@ fn roteiro(cena: &str, janela: HWND, meio: impl Fn(&str) -> (i32, i32)) -> Vec<P
         // Recolhida, com um programa em tela cheia nem a faixa fica; depois ela volta.
         "esconde-cheia" => v.extend([comando(1200, 4), comando(800, 5)]),
         // Pega pelos pontinhos: desce para a esquerda, sobe até passar do limite e solta à direita.
-        "leva" => {
+        "leva" | "leva-compacta" => {
             let p = (meio("").0 - 40, meio("").1);
             v.extend(vai(meio(""), p, 5));
             v.push((100, WM_LBUTTONDOWN, 0, p.0, p.1));

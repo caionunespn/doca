@@ -438,6 +438,7 @@ impl Dock {
             let e = &mut *d.est.borrow_mut();
             e.opcoes = *o;
             e.cena.onde = Onde::Coluna(o.coluna);
+            e.cena.so_o_primeiro = o.so_o_primeiro;
             if e.recebeu && !e.recolhida {
                 let _ = e.estica(e.cena.mov.panel());
             }
@@ -837,6 +838,7 @@ impl Interno {
                 amb.sobe = conta::linha(e.opcoes.linha, amb.alto());
                 let mut c = Cena::nova(&d.gfx, amb, e.cena.papel.clone())?;
                 c.onde = Onde::Coluna(e.opcoes.coluna);
+                c.so_o_primeiro = e.opcoes.so_o_primeiro;
                 c.status(&e.status, e.musica.as_ref())?;
                 c.itens(&[], &e.itens, false)?;
                 if e.cena.compacta {
@@ -1062,8 +1064,17 @@ impl Interno {
         let Some(p) = &e.puxada else { return false };
         if p.lado == PEGA {
             // A janela do ponteiro fica parada até soltar, então as contas são todas na mesma régua.
-            let (meio, sobe) = (p.lugar.0 + x - p.x, p.lugar.1 + (p.y - y) as i32);
+            let (mut meio, sobe) = (p.lugar.0 + x - p.x, p.lugar.1 + (p.y - y) as i32);
             let c = &mut e.cena;
+            if c.so_o_primeiro {
+                if !c.compacta {
+                    if (x - p.x).hypot(y - p.y) < 4.0 {
+                        return true;
+                    }
+                    let _ = c.recolhe_na_mao(p.x);
+                }
+                meio = c.meio_na_mao(x);
+            }
             c.onde = Onde::Solta(meio);
             c.amb.sobe = sobe.clamp(0, c.amb.alto());
             let topo = c.amb.topo(e.folga, &c.m) - (c.amb.fundo - c.amb.altura);
