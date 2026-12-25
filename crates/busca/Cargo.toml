@@ -8,4 +8,5 @@ license.workspace = true
 [dependencies]
 windows.workspace = true
 windows-core.workspace = true
+doca-apps.workspace = true
 doca-tipos.workspace = true

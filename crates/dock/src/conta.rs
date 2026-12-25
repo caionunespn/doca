@@ -43,6 +43,14 @@ pub fn celula(n: usize, livre: f32, cheia: f32) -> f32 {
     cheia.min((livre / n.max(1) as f32).floor()).max(8.0)
 }
 
+/// A largura de cada miniatura e a altura de todas: cada uma na proporção da sua janela, e todas menores
+/// por igual se a soma passa de `livre`.
+pub fn miniaturas(tamanhos: &[Option<(f32, f32)>], livre: f32, maior: (f32, f32), menor: f32) -> (Vec<f32>, f32) {
+    let larguras: Vec<f32> = tamanhos.iter().map(|t| t.map_or(menor, |(w, h)| (maior.1 * w / h.max(1.0)).clamp(menor, maior.0))).collect();
+    let k = (livre / larguras.iter().sum::<f32>().max(1.0)).clamp(0.02, 1.0);
+    (larguras.iter().map(|w| (w * k).floor()).collect(), (maior.1 * k).floor())
+}
+
 pub fn acerto(x: f32, lugares: impl Iterator<Item = (f32, f32)>) -> Option<usize> {
     lugares.enumerate().find(|(_, (c, w))| *w > 0.0 && x >= c - w / 2.0 && x < c + w / 2.0).map(|(i, _)| i)
 }
@@ -105,6 +113,16 @@ mod testes {
         assert_eq!(v, ['b', 'c', 'a', 'd']);
         mover(&mut v, 3, 0);
         assert_eq!(v, ['d', 'b', 'c', 'a']);
+    }
+
+    #[test]
+    fn miniaturas_na_proporcao_e_cabendo() {
+        let faz = |n: usize, livre| miniaturas(&vec![Some((1920.0, 1080.0)); n], livre, (240.0, 130.0), 120.0);
+        assert_eq!(faz(2, 1000.0), (vec![231.0; 2], 130.0));
+        let (w, h) = faz(12, 1000.0);
+        assert!(w.iter().sum::<f32>() <= 1000.0 && h < 130.0 && (w[0] / h - 16.0 / 9.0).abs() < 0.05);
+        // Comprida, estreita e sem miniatura.
+        assert_eq!(miniaturas(&[Some((3000.0, 500.0)), Some((100.0, 900.0)), None], 1000.0, (240.0, 130.0), 120.0).0, [240.0, 120.0, 120.0]);
     }
 
     #[test]

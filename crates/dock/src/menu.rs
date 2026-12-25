@@ -6,6 +6,8 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 pub enum Linha<T> {
     Opcao(String, T),
+    /// Com ou sem o sinal de ligada.
+    Marca(String, bool, T),
     Traco,
 }
 
@@ -38,6 +40,7 @@ pub fn abrir<T>(dono: HWND, linhas: Vec<Linha<T>>, x: i32, y: i32, escuro: bool)
         for (i, l) in linhas.iter().enumerate() {
             let _ = match l {
                 Linha::Opcao(s, _) => AppendMenuW(m, MF_STRING, i + 1, &rotulo(s)),
+                Linha::Marca(s, sim, _) => AppendMenuW(m, if *sim { MF_STRING | MF_CHECKED } else { MF_STRING }, i + 1, &rotulo(s)),
                 Linha::Traco => AppendMenuW(m, MF_SEPARATOR, 0, None),
             };
         }
@@ -51,7 +54,7 @@ pub fn abrir<T>(dono: HWND, linhas: Vec<Linha<T>>, x: i32, y: i32, escuro: bool)
         }
         let _ = DestroyMenu(m);
         match linhas.into_iter().nth((n as usize).checked_sub(1)?)? {
-            Linha::Opcao(_, v) => Some(v),
+            Linha::Opcao(_, v) | Linha::Marca(_, _, v) => Some(v),
             Linha::Traco => None,
         }
     }

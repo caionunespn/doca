@@ -98,7 +98,7 @@ pub struct Uso {
 }
 
 /// O que a pessoa liga e desliga no menu do fundo da dock.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Opcoes {
     /// Esconde a barra do Windows e fica no lugar dela.
@@ -108,6 +108,12 @@ pub struct Opcoes {
     pub tecla_windows: bool,
     pub iniciar_com_windows: bool,
     pub guardar_copiados: bool,
+}
+
+impl Default for Opcoes {
+    fn default() -> Self {
+        Opcoes { no_lugar_da_barra: true, esconder_sozinha: false, tecla_windows: true, iniciar_com_windows: true, guardar_copiados: true }
+    }
 }
 
 /// Uma saída de som.

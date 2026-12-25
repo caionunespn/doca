@@ -7,11 +7,18 @@ name = "doca"
 version = "0.1.0"
 dependencies = [
  "doca-apps",
+ "doca-avisos",
+ "doca-bandeja",
  "doca-barra",
+ "doca-busca",
+ "doca-controles",
+ "doca-copiados",
  "doca-dock",
  "doca-janelas",
  "doca-launchpad",
+ "doca-painel",
  "doca-status",
+ "doca-teclas",
  "doca-tipos",
  "serde",
  "serde_json",
@@ -61,6 +68,7 @@ dependencies = [
 name = "doca-busca"
 version = "0.1.0"
 dependencies = [
+ "doca-apps",
  "doca-tipos",
  "windows",
  "windows-core",

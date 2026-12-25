@@ -346,7 +346,8 @@ impl Doca {
 
     fn aplicar(&mut self, novas: Opcoes) {
         let antes = std::mem::replace(&mut self.opcoes, novas);
-        if novas.iniciar_com_windows != antes.iniciar_com_windows {
+        // Também na primeira vez, e se alguém tirou da lista por fora sem desligar aqui.
+        if novas.iniciar_com_windows != antes.iniciar_com_windows || (novas.iniciar_com_windows && inicio::instalada()) {
             avisar_erro(inicio::ligar(novas.iniciar_com_windows));
         }
         self.copiados.guardar(novas.guardar_copiados);
@@ -484,7 +485,7 @@ fn criar_central() -> Result<HWND> {
     }
 }
 
-fn rodar(esconder: bool, segundos: Option<u32>) -> Result<()> {
+fn rodar(ao_lado: bool, segundos: Option<u32>) -> Result<()> {
     unsafe {
         _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         let _unica = CreateMutexW(None, false, w!("Local\\DocaUnica"))?;
@@ -515,7 +516,7 @@ fn rodar(esconder: bool, segundos: Option<u32>) -> Result<()> {
         let lida = arquivo.as_deref().and_then(config::ler);
         let primeira_vez = lida.is_none();
         let Config { fixados, mut opcoes } = lida.unwrap_or_default();
-        opcoes.no_lugar_da_barra |= esconder;
+        opcoes.no_lugar_da_barra &= !ao_lado;
         let mut estado = Estado::default();
         estado.fixados = fixados;
         estado.janelas(doca_janelas::listar());
@@ -529,7 +530,8 @@ fn rodar(esconder: bool, segundos: Option<u32>) -> Result<()> {
             copiados,
             gfx,
             pede_icone,
-            arquivo,
+            // Ao lado é só para experimentar: não muda o que foi escolhido.
+            arquivo: arquivo.filter(|_| !ao_lado),
             primeira_vez,
             escondendo: false,
             // `aplicar` só mexe no registro quando a opção muda, e aqui ela só foi lida.
@@ -602,7 +604,10 @@ fn main() {
     if args.iter().any(|a| a == "--restaurar") {
         return doca_barra::restaurar();
     }
-    if let Err(e) = rodar(args.iter().any(|a| a == "--esconder"), depois("--segundos")) {
+    if args.iter().any(|a| a == "--instalar") {
+        return avisar_erro(inicio::instalar());
+    }
+    if let Err(e) = rodar(args.iter().any(|a| a == "--ao-lado"), depois("--segundos")) {
         doca_barra::restaurar();
         eprintln!("doca: {e}");
         let texto = HSTRING::from(format!("A Doca não conseguiu iniciar.\n{e}"));
