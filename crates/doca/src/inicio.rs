@@ -1,9 +1,10 @@
 //! Instalar para a própria pessoa, e iniciar com o Windows pela lista dela no registro.
 use std::path::PathBuf;
 use windows::core::*;
-use windows::Win32::Foundation::{ERROR_FILE_NOT_FOUND, LPARAM, WPARAM};
+use windows::Win32::Foundation::{CloseHandle, ERROR_FILE_NOT_FOUND, LPARAM, WPARAM};
 use windows::Win32::System::Registry::*;
-use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, PostMessageW, WM_CLOSE};
+use windows::Win32::System::Threading::{OpenProcess, TerminateProcess, PROCESS_TERMINATE};
+use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, GetWindowThreadProcessId, PostMessageW, WM_CLOSE};
 
 const CHAVE: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\Run");
 
@@ -16,28 +17,51 @@ pub fn instalada() -> bool {
     std::env::current_exe().is_ok_and(|e| lugar().is_some_and(|l| e.as_os_str().eq_ignore_ascii_case(l.as_os_str())))
 }
 
-/// Fecha a que estiver aberta, copia este executável para o lugar dele e o abre.
-pub fn instalar() -> std::result::Result<(), String> {
-    let destino = lugar().ok_or("sem LOCALAPPDATA para instalar")?;
+/// Fecha a que estiver aberta e só volta quando ela e o guarda saíram e a barra do Windows voltou.
+pub fn sair() -> std::result::Result<(), String> {
+    let eu = std::process::id();
+    let abertas = || crate::alivio::processos().iter().any(|p| p.id != eu && p.nome.eq_ignore_ascii_case("doca.exe"));
+    let mut dono = 0;
     unsafe {
         if let Ok(aberta) = FindWindowW(crate::CENTRAL, None) {
+            GetWindowThreadProcessId(aberta, Some(&mut dono));
             _ = PostMessageW(Some(aberta), WM_CLOSE, WPARAM(0), LPARAM(0));
         }
     }
-    let copiar = || {
-        std::fs::create_dir_all(destino.parent().unwrap_or(&destino))?;
-        std::fs::copy(std::env::current_exe()?, &destino)
-    };
-    // O arquivo só fica livre depois que a barra do Windows voltou e o guarda saiu.
-    let mut r = copiar();
-    for _ in 0..40 {
-        if r.is_ok() {
-            break;
+    for volta in 0..60 {
+        if !abertas() {
+            doca_barra::restaurar();
+            return if doca_barra::pendente() { Err("a barra do Windows não voltou".into()) } else { Ok(()) };
+        }
+        // Travada, não atende ao pedido; encerrada, o guarda dela devolve a barra.
+        if volta == 32 && dono != 0 {
+            unsafe {
+                if let Ok(p) = OpenProcess(PROCESS_TERMINATE, false, dono) {
+                    _ = TerminateProcess(p, 1);
+                    _ = CloseHandle(p);
+                }
+            }
         }
         std::thread::sleep(std::time::Duration::from_millis(250));
-        r = copiar();
     }
-    r.and_then(|_| std::process::Command::new(&destino).spawn()).map(drop).map_err(|e| format!("não deu para instalar: {e}"))
+    Err("a Doca aberta não fechou".into())
+}
+
+/// Copia este executável para o lugar dele e o abre.
+pub fn instalar() -> std::result::Result<(), String> {
+    let destino = lugar().ok_or("sem LOCALAPPDATA para instalar")?;
+    sair()?;
+    let copiar = || {
+        std::fs::create_dir_all(destino.parent().unwrap_or(&destino))?;
+        std::fs::copy(std::env::current_exe()?, &destino)?;
+        std::process::Command::new(&destino).spawn()
+    };
+    copiar().map(drop).map_err(|e| format!("não deu para instalar: {e}"))
+}
+
+/// Desfaz o que ela mudou no Windows; os arquivos ficam para o desinstalador.
+pub fn desinstalar() -> std::result::Result<(), String> {
+    sair().and(ligar(false))
 }
 
 pub fn ligar(sim: bool) -> std::result::Result<(), String> {

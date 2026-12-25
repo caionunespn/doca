@@ -28,10 +28,10 @@ pub fn comecar() -> Alivio {
     Alivio(vive)
 }
 
-struct Processo {
-    id: u32,
+pub struct Processo {
+    pub id: u32,
     pai: u32,
-    nome: String,
+    pub nome: String,
 }
 
 /// As peças e o navegador que descende delas; o de outros programas fica em paz.
@@ -46,7 +46,7 @@ fn sem_uso(todos: &[Processo]) -> Vec<u32> {
     }
 }
 
-fn processos() -> Vec<Processo> {
+pub fn processos() -> Vec<Processo> {
     let mut v = vec![];
     unsafe {
         let Ok(foto) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else { return v };

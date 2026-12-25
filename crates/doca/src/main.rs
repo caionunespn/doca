@@ -649,8 +649,14 @@ fn main() {
     if args.iter().any(|a| a == "--restaurar") {
         return doca_barra::restaurar();
     }
-    if args.iter().any(|a| a == "--instalar") {
-        return avisar_erro(inicio::instalar());
+    let pedidos: [(&str, fn() -> std::result::Result<(), String>); 3] =
+        [("--instalar", inicio::instalar), ("--sair", inicio::sair), ("--desinstalar", inicio::desinstalar)];
+    if let Some((_, fazer)) = pedidos.iter().find(|(nome, _)| args.iter().any(|a| a == nome)) {
+        let r = fazer();
+        let codigo = i32::from(r.is_err());
+        avisar_erro(r);
+        // O instalador lê o código para saber se pode mexer nos arquivos.
+        std::process::exit(codigo);
     }
     if let Err(e) = rodar(args.iter().any(|a| a == "--ao-lado"), depois("--segundos")) {
         doca_barra::restaurar();

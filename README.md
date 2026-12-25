@@ -1,0 +1,47 @@
+# Doca
+
+Uma dock de vidro no lugar da barra de tarefas do Windows 11, com launchpad, painel de controles, bandeja,
+notificações e histórico do que foi copiado. Feita em Rust, sem internet e sem pedir administrador.
+
+## Instalar
+
+Baixe o `Doca-Setup-<versão>.exe` em Releases e abra. Precisa de Windows 11 de 64 bits (x64).
+
+O instalador não é assinado: se o SmartScreen avisar, use **Mais informações > Executar assim mesmo**.
+Ela passa a iniciar com o Windows; dá para desligar isso no menu do botão direito da dock.
+
+| Atalho | Abre |
+|---|---|
+| Tecla Windows | launchpad |
+| Ctrl+Alt+Espaço | launchpad |
+| Win+Alt+V | copiados |
+
+## Voltar para a barra do Windows
+
+Desinstale em **Configurações > Aplicativos**, ou só feche a Doca pelo menu do botão direito. Se algo der
+errado e a barra não voltar, abra o Executar (Win+R) ou o Gerenciador de Tarefas (Ctrl+Shift+Esc) e rode:
+
+    cmd /c "taskkill /f /im doca.exe & taskkill /f /im explorer.exe & start explorer.exe"
+
+## O que fica no computador
+
+- `%LOCALAPPDATA%\Programs\Doca`: o programa.
+- `%LOCALAPPDATA%\Doca`: preferências, fixados e ícones. A desinstalação apaga.
+- Os copiados ficam só na memória, somem em 8 horas ou ao fechar, e o que os gerenciadores de senha marcam
+  como secreto não é guardado.
+
+## Compilar
+
+Rust com o alvo `x86_64-pc-windows-gnullvm`, o llvm-mingw no PATH e o Inno Setup 6.
+
+    cargo test --workspace
+    cargo build --release
+    ISCC instalador\doca.iss
+
+O instalador sai em `target\instalador`. A versão está em `Cargo.toml` e em `instalador\doca.iss`.
+
+## Créditos
+
+`compose`, `motion` e `shapes` vêm do [Smooth](https://github.com/fursonek/smooth) (MIT ou Apache-2.0). A técnica
+da bandeja é a do [ManagedShell](https://github.com/cairoshell/ManagedShell) (Apache-2.0). Os textos das licenças
+estão em `instalador/LICENCAS.txt`.
