@@ -7,7 +7,7 @@ mod modelo;
 
 use ambiente::{em_pixels, Ambiente};
 use cena::Cena;
-use doca_tipos::{AcaoLaunchpad, ItemLaunchpad};
+use doca_tipos::{AcaoLaunchpad, Achado, ItemLaunchpad};
 use modelo::{Modelo, Seta};
 use smooth_compose::Gfx;
 use std::cell::{Cell, RefCell};
@@ -39,6 +39,7 @@ pub struct Launchpad {
 #[derive(Clone, Debug, PartialEq)]
 enum Alvo {
     App(String),
+    Achado(String),
     Pagina(usize),
     Busca,
     Vazio,
@@ -59,6 +60,8 @@ struct Dentro {
     /// A primeira metade de um caractere que chega em duas mensagens.
     metade: Cell<u16>,
     roda: Cell<(i32, Option<Instant>)>,
+    /// Enter antes de os achados chegarem: abre o primeiro assim que vierem.
+    enter: Cell<bool>,
 }
 
 impl Launchpad {
@@ -88,6 +91,7 @@ impl Launchpad {
             apertado: Default::default(),
             metade: Cell::new(0),
             roda: Default::default(),
+            enter: Cell::new(false),
         });
         unsafe { SetWindowLongPtrW(janela, GWLP_USERDATA, Rc::as_ptr(&dentro) as isize) };
         Ok(Launchpad { dentro })
@@ -102,7 +106,20 @@ impl Launchpad {
         d.varrer_logo();
     }
     /// Os achados para `texto`; ignora se a busca já é outra.
-    pub fn achados(&self, _texto: &str, _achados: &[doca_tipos::Achado]) {}
+    pub fn achados(&self, texto: &str, achados: &[Achado]) {
+        let d = &self.dentro;
+        {
+            let (mut m, mut c) = (d.modelo.borrow_mut(), d.cena.borrow_mut());
+            if !d.aberto.get() || !m.receber(texto, achados, &c.grade) {
+                return;
+            }
+            let _ = c.arrumar(&m, true, true);
+        }
+        d.varrer_logo();
+        if d.enter.take() {
+            d.abrir_escolhido();
+        }
+    }
     pub fn abrir(&self) {
         let d = &self.dentro;
         if d.aberto.get() {
@@ -184,6 +201,7 @@ impl Dentro {
             let Some(alvo) = alvo.as_ref() else { return Ok(()) };
             let mut nova = Cena::nova(&self.gfx, alvo, amb)?;
             let mut m = self.modelo.borrow_mut();
+            nova.medir(&m);
             let pagina = m.pagina.min(nova.grade.paginas(m.lista.len()) - 1);
             m.pagina = pagina;
             nova.pintar_fundo(self.cena.borrow_mut().foto.take())?;
@@ -214,6 +232,7 @@ impl Dentro {
         }
         self.avisar.set(true);
         self.apertado.take();
+        self.enter.set(false);
         let tempo = self.cena.borrow().sair(abriu).unwrap_or_default();
         let h = self.janela.get();
         unsafe {
@@ -232,7 +251,11 @@ impl Dentro {
             }
             let _ = ShowWindow(h, SW_HIDE);
         }
+        let buscando = self.modelo.borrow().buscando();
         self.zerar();
+        if buscando {
+            self.agir(AcaoLaunchpad::Buscar(String::new()));
+        }
         {
             let mut c = self.cena.borrow_mut();
             let _ = c.varrer().and_then(|_| c.parar());
@@ -248,6 +271,24 @@ impl Dentro {
     fn abrir_app(&self, id: String) {
         self.agir(AcaoLaunchpad::Abrir(id.clone()));
         self.fechar(Some(&id));
+    }
+    fn abrir_achado(&self, a: Achado) {
+        let id = a.id.clone();
+        self.agir(AcaoLaunchpad::AbrirAchado(a));
+        self.fechar(Some(&id));
+    }
+    fn abrir_escolhido(&self) {
+        let m = self.modelo.borrow();
+        let app = m.escolhido.and_then(|e| m.item(e)).map(|i| i.app.id.clone());
+        // Um achado do texto anterior pode ser outra conta; espera o certo.
+        let achado = m.achado.filter(|_| m.em_dia).and_then(|a| m.achados.get(a)).cloned();
+        let esperar = m.buscando() && !m.em_dia;
+        drop(m);
+        match (app, achado) {
+            (Some(id), _) => self.abrir_app(id),
+            (_, Some(a)) => self.abrir_achado(a),
+            _ => self.enter.set(esperar),
+        }
     }
     /// Depois de mexer na página ou na escolha.
     fn mostrar(&self) {
@@ -270,6 +311,7 @@ impl Dentro {
         self.ir_para(if frente { Some(p + 1) } else { p.checked_sub(1) });
     }
     fn escrever(&self, unidade: u16) {
+        let antes = self.modelo.borrow().texto().to_string();
         const APAGAR: u16 = 8;
         const APAGAR_PALAVRA: u16 = 127;
         let mudou = match unidade {
@@ -289,8 +331,13 @@ impl Dentro {
             let m = self.modelo.borrow();
             let mut c = self.cena.borrow_mut();
             let _ = c.apontar(None).and_then(|_| c.pintar_busca(&m)).and_then(|_| c.arrumar(&m, true, true));
+            let texto = m.texto().to_string();
             drop((m, c));
             self.varrer_logo();
+            self.enter.set(false);
+            if texto != antes {
+                self.agir(AcaoLaunchpad::Buscar(texto));
+            }
         }
     }
     fn tecla(&self, vk: VIRTUAL_KEY) -> bool {
@@ -304,12 +351,7 @@ impl Dentro {
                 return true;
             }
             VK_RETURN => {
-                let m = self.modelo.borrow();
-                let id = m.escolhido.and_then(|e| m.item(e)).map(|i| i.app.id.clone());
-                drop(m);
-                if let Some(id) = id {
-                    self.abrir_app(id);
-                }
+                self.abrir_escolhido();
                 return true;
             }
             VK_PRIOR | VK_NEXT => {
@@ -318,6 +360,7 @@ impl Dentro {
             }
             _ => return false,
         };
+        self.enter.set(false);
         self.modelo.borrow_mut().mover(seta, &self.cena.borrow().grade);
         self.mostrar();
         true
@@ -340,6 +383,8 @@ impl Dentro {
         let (x, y) = (p.0 as f32 / c.amb.escala, p.1 as f32 / c.amb.escala);
         if let Some(i) = c.grade.lugar_em(x, y).and_then(|l| m.item(m.pagina * c.grade.por_pagina() + l)) {
             Alvo::App(i.app.id.clone())
+        } else if let Some(i) = m.cartoes(&c.grade).iter().position(|r| r.contains(x, y)) {
+            Alvo::Achado(m.achados[i].id.clone())
         } else if let Some(p) = c.grade.ponto_em(x, y, c.grade.paginas(m.lista.len())) {
             Alvo::Pagina(p)
         } else if c.grade.busca().contains(x, y) {
@@ -350,7 +395,7 @@ impl Dentro {
     }
     fn apontar(&self, alvo: &Alvo) {
         let id = match alvo {
-            Alvo::App(id) => Some(id.as_str()),
+            Alvo::App(id) | Alvo::Achado(id) => Some(id.as_str()),
             _ => None,
         };
         let _ = self.cena.borrow_mut().apontar(id);
@@ -364,7 +409,7 @@ impl Dentro {
     }
     fn descer(&self, p: (i32, i32)) {
         let alvo = self.em(p);
-        if let Alvo::App(id) = &alvo {
+        if let Alvo::App(id) | Alvo::Achado(id) = &alvo {
             let _ = self.cena.borrow_mut().apertar(Some(id));
         }
         self.apertado.replace(Some(alvo));
@@ -378,6 +423,12 @@ impl Dentro {
         }
         match alvo {
             Alvo::App(id) => self.abrir_app(id),
+            Alvo::Achado(id) => {
+                let achado = self.modelo.borrow().achados.iter().find(|a| a.id == id).cloned();
+                if let Some(a) = achado {
+                    self.abrir_achado(a);
+                }
+            }
             Alvo::Pagina(p) => self.ir_para(Some(p)),
             Alvo::Vazio => self.fechar(None),
             Alvo::Busca => {}
@@ -386,13 +437,21 @@ impl Dentro {
     fn menu(&self, p: (i32, i32)) -> Result<()> {
         const ABRIR: usize = 1;
         const FIXAR: usize = 2;
+        const ADMINISTRADOR: usize = 3;
+        const PASTA: usize = 4;
         let Alvo::App(id) = self.em(p) else { return Ok(()) };
-        let fixado = self.modelo.borrow().itens.iter().any(|i| i.app.id == id && i.fixado);
+        let (fixado, tem_exe) = self.modelo.borrow().itens.iter().find(|i| i.app.id == id).map_or((false, false), |i| (i.fixado, i.app.exe.is_some()));
         let escolha = unsafe {
             let m = CreatePopupMenu()?;
             let montado = AppendMenuW(m, MF_STRING, ABRIR, w!("Abrir")).and_then(|_| {
                 let _ = SetMenuDefaultItem(m, ABRIR as u32, 0);
-                AppendMenuW(m, MF_STRING, FIXAR, if fixado { w!("Tirar da Doca") } else { w!("Fixar na Doca") })
+                AppendMenuW(m, MF_STRING, FIXAR, if fixado { w!("Tirar da Doca") } else { w!("Fixar na Doca") })?;
+                if tem_exe {
+                    AppendMenuW(m, MF_SEPARATOR, 0, None)?;
+                    AppendMenuW(m, MF_STRING, ADMINISTRADOR, w!("Executar como administrador"))?;
+                    AppendMenuW(m, MF_STRING, PASTA, w!("Mostrar na pasta"))?;
+                }
+                Ok(())
             });
             let mut t = POINT { x: p.0, y: p.1 };
             let _ = ClientToScreen(self.janela.get(), &mut t);
@@ -404,6 +463,15 @@ impl Dentro {
             ABRIR => self.abrir_app(id),
             FIXAR if fixado => self.agir(AcaoLaunchpad::Desafixar(id)),
             FIXAR => self.agir(AcaoLaunchpad::Fixar(id)),
+            // A tela cheia ficaria na frente do pedido do Windows e da pasta.
+            ADMINISTRADOR => {
+                self.agir(AcaoLaunchpad::ComoAdministrador(id.clone()));
+                self.fechar(Some(&id));
+            }
+            PASTA => {
+                self.agir(AcaoLaunchpad::MostrarPasta(id));
+                self.fechar(None);
+            }
             _ => {}
         }
         Ok(())

@@ -3,14 +3,14 @@ use doca_tipos::{App, Imagem};
 use std::cmp::Ordering;
 use std::ffi::c_void;
 use std::path::{Path, PathBuf};
-use windows::Win32::Foundation::{HANDLE, PROPERTYKEY, SIZE};
+use windows::Win32::Foundation::{ERROR_CANCELLED, HANDLE, PROPERTYKEY, SIZE};
 use windows::Win32::Globalization::{CompareStringEx, CSTR_EQUAL, CSTR_GREATER_THAN, CSTR_LESS_THAN, LINGUISTIC_IGNORECASE, LINGUISTIC_IGNOREDIACRITIC};
 use windows::Win32::Graphics::Gdi::{DeleteObject, GetDC, GetDIBits, GetObjectW, ReleaseDC, BITMAP, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, HBITMAP};
 use windows::Win32::Storage::EnhancedStorage::{PKEY_Link_Arguments, PKEY_Link_TargetParsingPath};
 use windows::Win32::System::Com::{CoInitializeEx, CoTaskMemFree, CoUninitialize, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE};
 use windows::Win32::UI::Shell::{
-    BHID_EnumItems, FOLDERID_Windows, IEnumShellItems, IShellItem, IShellItem2, IShellItemImageFactory, SHCreateItemFromParsingName, SHGetIDListFromObject, SHGetKnownFolderPath, ShellExecuteExW,
-    ShellExecuteW, KF_FLAG_DEFAULT, SEE_MASK_FLAG_NO_UI, SEE_MASK_IDLIST, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, SIGDN_NORMALDISPLAY, SIGDN_PARENTRELATIVEPARSING, SIIGBF_ICONONLY,
+    BHID_EnumItems, FOLDERID_Windows, IEnumShellItems, IShellItem, IShellItem2, IShellItemImageFactory, SHCreateItemFromParsingName, SHGetIDListFromObject, SHGetKnownFolderPath, SHOpenFolderAndSelectItems, ShellExecuteExW,
+    ShellExecuteW, KF_FLAG_DEFAULT, SEE_MASK_FLAG_NO_UI, SEE_MASK_IDLIST, SEE_MASK_INVOKEIDLIST, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, SIGDN_NORMALDISPLAY, SIGDN_PARENTRELATIVEPARSING, SIIGBF_ICONONLY,
 };
 use windows::Win32::UI::WindowsAndMessaging::{AllowSetForegroundWindow, ASFW_ANY, SW_SHOWNORMAL};
 use windows_core::{w, Interface, GUID, HSTRING, PCWSTR, PWSTR};
@@ -244,6 +244,16 @@ fn pixels(hbm: HBITMAP) -> Option<Imagem> {
 
 /// Abre o app, ou mais uma janela dele.
 pub fn abrir(app: &App) -> Result<(), String> {
+    executar(app, SEE_MASK_IDLIST, PCWSTR::null())
+}
+
+/// O Windows pede a confirmação à pessoa; se ela recusa, não é um erro.
+pub fn abrir_como_administrador(app: &App) -> Result<(), String> {
+    // `runas` é um comando do menu do item, e só com INVOKEIDLIST o shell procura lá.
+    executar(app, SEE_MASK_INVOKEIDLIST, w!("runas"))
+}
+
+fn executar(app: &App, item_por: u32, verbo: PCWSTR) -> Result<(), String> {
     let _com = Com::novo();
     let falha = |e: windows_core::Error| format!("não abriu {}: {}", app.nome, e.message());
     let diretorio = Path::new(&app.id).parent().filter(|p| p.is_absolute()).map(|p| HSTRING::from(p.as_os_str()));
@@ -252,7 +262,8 @@ pub fn abrir(app: &App) -> Result<(), String> {
         let mut info = SHELLEXECUTEINFOW {
             cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
             // A thread pode acabar logo depois, então o shell termina o trabalho antes de voltar.
-            fMask: SEE_MASK_IDLIST | SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI,
+            fMask: item_por | SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI,
+            lpVerb: verbo,
             lpIDList: pidl as *mut c_void,
             lpDirectory: diretorio.as_ref().map_or(PCWSTR::null(), |d| PCWSTR(d.as_ptr())),
             nShow: SW_SHOWNORMAL.0,
@@ -260,20 +271,37 @@ pub fn abrir(app: &App) -> Result<(), String> {
         };
         // Só vale quando a Doca acabou de receber o clique; se não, a janela abre atrás e pisca.
         let _ = AllowSetForegroundWindow(ASFW_ANY);
-        let r = ShellExecuteExW(&mut info).map_err(falha);
+        let r = ShellExecuteExW(&mut info).or_else(sem_cancelar).map_err(falha);
         CoTaskMemFree(Some(pidl as *const c_void));
         r
     }
 }
 
-/// O Windows pede a confirmação à pessoa.
-pub fn abrir_como_administrador(_app: &App) -> Result<(), String> {
-    Err("ainda não".into())
+/// Desistir no pedido do Windows é uma escolha da pessoa.
+fn sem_cancelar(e: windows_core::Error) -> windows_core::Result<()> {
+    if e.code() == ERROR_CANCELLED.to_hresult() {
+        Ok(())
+    } else {
+        Err(e)
+    }
 }
+
 /// Abre o Explorador na pasta do programa, com ele selecionado.
-pub fn mostrar_pasta(_app: &App) -> Result<(), String> {
-    Err("ainda não".into())
+pub fn mostrar_pasta(app: &App) -> Result<(), String> {
+    let exe = app.exe.as_ref().ok_or_else(|| format!("{} não tem um executável", app.nome))?;
+    let falha = |e: windows_core::Error| format!("não mostrou a pasta de {}: {}", app.nome, e.message());
+    let _com = Com::novo();
+    unsafe {
+        let arquivo: IShellItem = SHCreateItemFromParsingName(&HSTRING::from(exe.as_path()), None).map_err(falha)?;
+        let pidl = SHGetIDListFromObject(&arquivo).map_err(falha)?;
+        let _ = AllowSetForegroundWindow(ASFW_ANY);
+        // Sem filhos, o item inteiro é o selecionado, na pasta em que ele está.
+        let r = SHOpenFolderAndSelectItems(pidl, None, 0).map_err(falha);
+        CoTaskMemFree(Some(pidl as *const c_void));
+        r
+    }
 }
+
 /// Abre um endereço do Windows, como `ms-settings:network`.
 pub fn abrir_endereco(uri: &str) -> Result<(), String> {
     if !endereco_valido(uri) {
@@ -297,6 +325,10 @@ fn endereco_valido(uri: &str) -> bool {
 #[cfg(test)]
 mod testes {
     use super::*;
+    use windows::Win32::Foundation::ERROR_FILE_NOT_FOUND;
+    use windows::Win32::UI::Shell::{IContextMenu, BHID_SFUIObject, CMF_NORMAL, GCS_VERBW};
+    use windows::Win32::UI::WindowsAndMessaging::{CreatePopupMenu, DestroyMenu};
+    use windows_core::PSTR;
 
     #[test]
     fn tira_o_que_nao_e_programa() {
@@ -385,5 +417,35 @@ mod testes {
         for u in ["", "ms-:x", "ms-settings", "https://a.b", "file:///c:/x", r"C:\ms-a.exe", r"ms-x\..\calc.exe:a", "ms-settings:a b", "ms-settings:a\"b", " ms-settings:", "ms-settings:\0"] {
             assert!(!endereco_valido(u), "{u}");
         }
+    }
+
+    /// Só os caminhos que não abrem nada.
+    #[test]
+    fn cancelar_nao_e_erro_e_sem_exe_nao_ha_pasta() {
+        assert!(sem_cancelar(ERROR_CANCELLED.to_hresult().into()).is_ok());
+        assert!(sem_cancelar(ERROR_FILE_NOT_FOUND.to_hresult().into()).is_err());
+        let mut app = App { id: r"C:\nao\existe\nunca.exe".into(), nome: "Nunca".into(), exe: None };
+        assert!(mostrar_pasta(&app).is_err());
+        app.exe = Some(app.id.clone().into());
+        assert!(mostrar_pasta(&app).is_err() && abrir_como_administrador(&app).is_err());
+    }
+
+    /// Pergunta ao menu do Explorador se ele tem o comando, sem acionar nada.
+    #[test]
+    fn menu_do_shell_tem_o_comando_de_administrador() {
+        let _com = Com::novo();
+        let id = r"{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\cmd.exe";
+        let tem = |i: IShellItem| unsafe {
+            let menu: IContextMenu = i.BindToHandler(None, &BHID_SFUIObject).unwrap();
+            let h = CreatePopupMenu().unwrap();
+            let n = menu.QueryContextMenu(h, 0, 1, 0x7fff, CMF_NORMAL).0 & 0xffff;
+            let achou = (0..n as usize).any(|c| {
+                let mut nome = [0u16; 64];
+                menu.GetCommandString(c, GCS_VERBW, None, PSTR(nome.as_mut_ptr() as *mut u8), 64).is_ok() && String::from_utf16_lossy(&nome).trim_end_matches('\0').eq_ignore_ascii_case("runas")
+            });
+            let _ = DestroyMenu(h);
+            achou
+        };
+        assert!(tem(item(&resolver(id).unwrap()).unwrap()));
     }
 }

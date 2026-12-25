@@ -3,9 +3,10 @@
 //! t=texto digita; k=34 aperta a tecla; m=300x200 move o ponteiro; c=300x200 clica; b=300x200 abre o menu;
 //! r=-120 gira a roda; a abre de novo; f fecha; i imprime a memória. Tudo vai só para a própria janela.
 use doca_launchpad::Launchpad;
-use doca_tipos::{App, Imagem, ItemLaunchpad};
+use doca_tipos::{AcaoLaunchpad, Achado, App, Imagem, ItemLaunchpad, TipoAchado};
 use smooth_compose::Gfx;
 use smooth_shapes::color::Color;
+use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -26,10 +27,35 @@ fn aplicativos() -> Vec<ItemLaunchpad> {
     let mut v: Vec<_> = (0..120)
         .map(|i| {
             let nome = if i < 24 { NOMES[i].to_string() } else { format!("{} {}", NOMES[i % 24], i / 24 + 1) };
-            ItemLaunchpad { app: App { id: format!("app{i}"), nome, exe: None }, fixado: i % 5 == 0, icone: None }
+            ItemLaunchpad { app: App { id: format!("app{i}"), nome, exe: (i % 2 == 0).then(|| r"C:\nao\existe.exe".into()) }, fixado: i % 5 == 0, icone: None }
         })
         .collect();
     v.sort_by(|a, b| a.app.nome.cmp(&b.app.nome));
+    v
+}
+
+/// O que a busca de verdade acharia, inventado. "2+2" vira conta, e "x" no começo não acha nada.
+fn achados(texto: &str) -> Vec<Achado> {
+    let a = |id: String, titulo: String, detalhe: String, tipo| Achado { id, titulo, detalhe, tipo, icone: None };
+    let mut v = vec![];
+    if let Some((x, y)) = texto.split_once('+').and_then(|(x, y)| Some((x.trim().parse::<u32>().ok()?, y.trim().parse::<u32>().ok()?))) {
+        v.push(a("conta".into(), (x + y).to_string(), texto.into(), TipoAchado::Conta));
+        if texto.len() < 6 {
+            return v;
+        }
+    }
+    if texto.is_empty() || texto.starts_with('x') || texto.ends_with('+') {
+        return v;
+    }
+    let paginas = [("Som", "Sistema"), ("Mixer de volume", "Sistema > Som"), ("Dispositivos de som", "Sistema > Som"), ("Efeitos visuais", "Acessibilidade")];
+    let arquivos = ["Relatório.docx", "Gravação da reunião de planejamento com a equipe toda.mp4", "Orçamento 2026.xlsx", "Foto da praia.jpg", "Notas.txt", "Contrato.pdf"];
+    // Mais letras, menos achados.
+    let n = 5usize.saturating_sub(texto.chars().count()).max(1);
+    v.extend(paginas.iter().take(n).map(|(t, d)| a(format!("ms-settings:{t}"), t.to_string(), format!("Configurações > {d}"), TipoAchado::Configuracao)));
+    v.extend(arquivos.iter().take(n + 2).map(|t| {
+        let caminho = format!(r"C:\Users\Pessoa\Documents\Trabalho\{t}");
+        a(caminho.clone(), t.to_string(), caminho, TipoAchado::Arquivo)
+    }));
     v
 }
 
@@ -92,7 +118,18 @@ fn main() -> Result<()> {
         let gfx = Gfx::new()?;
         memoria("antes");
         let t = Instant::now();
-        let tela = Launchpad::novo(&gfx, Rc::new(|a| println!("ação: {a:?}")))?;
+        // A resposta demora 80 ms, como a de verdade; uma de cada texto, na ordem.
+        let pedidos: Rc<RefCell<Vec<(Instant, String)>>> = Default::default();
+        let p = pedidos.clone();
+        let tela = Launchpad::novo(
+            &gfx,
+            Rc::new(move |a| {
+                println!("ação: {a:?}");
+                if let AcaoLaunchpad::Buscar(t) = a {
+                    p.borrow_mut().push((Instant::now() + Duration::from_millis(80), t));
+                }
+            }),
+        )?;
         let mut itens = aplicativos();
         tela.itens(&itens);
         println!("criar e encher: {:?}", t.elapsed());
@@ -118,6 +155,13 @@ fn main() -> Result<()> {
             DispatchMessageW(&m);
             if m.message == WM_CHAR {
                 println!("letra: {:?}", t.elapsed());
+            }
+            let (prontos, faltam) = pedidos.take().into_iter().partition(|(quando, _)| Instant::now() >= *quando);
+            pedidos.replace(faltam);
+            for (_, texto) in Vec::from_iter::<Vec<_>>(prontos) {
+                let t = Instant::now();
+                tela.achados(&texto, &achados(&texto));
+                println!("achados: {:?}", t.elapsed());
             }
             while Instant::now() >= proximo && passos.peek().is_some() {
                 proximo = Instant::now() + passo(passos.next().unwrap_or(""), janela, &tela)?;
