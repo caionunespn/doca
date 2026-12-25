@@ -17,6 +17,7 @@ use windows::Win32::UI::HiDpi::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 const COMANDO: u32 = WM_APP + 1;
+const ALTA: i32 = 440;
 
 /// Uma figura qualquer: um quadro arredondado em degradê com um anel, sem depender de arquivo.
 fn figura(cor: [f32; 3], n: usize) -> Arc<Imagem> {
@@ -42,7 +43,59 @@ fn figura(cor: [f32; 3], n: usize) -> Arc<Imagem> {
     Arc::new(Imagem { largura: l as u32, altura: l as u32, bgra })
 }
 
-fn itens() -> Vec<ItemDock> {
+/// Só um anel branco, sem fundo, como os ícones feitos para a barra escura.
+fn figura_branca() -> Arc<Imagem> {
+    let bgra = (0..128 * 128)
+        .flat_map(|i| {
+            let r = ((i % 128) as f32 - 63.5).hypot((i / 128) as f32 - 63.5);
+            [((10.0 - (r - 44.0).abs()).clamp(0.0, 1.0) * 255.0) as u8; 4]
+        })
+        .collect();
+    Arc::new(Imagem { largura: 128, altura: 128, bgra })
+}
+
+/// Janelas deste exemplo, atrás de todas as outras, para a prévia ter o que mostrar. A última fica minimizada.
+fn janelas() -> Result<Vec<Janela>> {
+    unsafe extern "system" fn proc(w: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+        if m == WM_PAINT {
+            let mut ps = PAINTSTRUCT::default();
+            let dc = BeginPaint(w, &mut ps);
+            let mut r = RECT::default();
+            let _ = GetClientRect(w, &mut r);
+            let n = GetWindowLongPtrW(w, GWLP_USERDATA) as usize;
+            let pinta = |x, y, l, a, cor: u32| {
+                let b = CreateSolidBrush(COLORREF(cor));
+                FillRect(dc, &RECT { left: x, top: y, right: x + l, bottom: y + a }, b);
+                let _ = DeleteObject(b.into());
+            };
+            let (fundo, texto) = if n % 2 == 0 { (0xffffff, 0xd8d4d0) } else { (0x2a2420, 0x5a504a) };
+            pinta(0, 0, r.right, r.bottom, fundo);
+            pinta(0, 0, r.right, 70, [0xd08a3c, 0x7a4ad0, 0x5aa83c, 0x3c6ff0][n % 4]);
+            pinta(40, 110, r.right / 3, r.bottom - 150, texto);
+            (0..(r.bottom - 150) / 50).for_each(|i| pinta(r.right / 3 + 70, 110 + i * 50, (r.right * 2 / 3 - 110) * (10 - i % 4) / 10, 22, texto));
+            let _ = EndPaint(w, &ps);
+            return LRESULT(0);
+        }
+        DefWindowProcW(w, m, wp, lp)
+    }
+    unsafe {
+        let classe = windows::core::w!("DocaJanela");
+        RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(proc), lpszClassName: classe, ..Default::default() });
+        [(1280, 760), (1000, 700), (460, 800), (1100, 700)]
+            .into_iter()
+            .enumerate()
+            .map(|(i, (l, a))| {
+                let w = CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, classe, None, WS_POPUP, 40 + i as i32 * 60, 40, l, a, None, None, None, None)?;
+                SetWindowLongPtrW(w, GWLP_USERDATA, i as isize);
+                let _ = SetWindowPos(w, Some(HWND_BOTTOM), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+                let _ = ShowWindow(w, if i == 3 { SW_SHOWMINNOACTIVE } else { SW_SHOWNA });
+                Ok(w.0 as Janela)
+            })
+            .collect()
+    }
+}
+
+fn itens(j: &[Janela]) -> Vec<ItemDock> {
     let cores = [[0.15, 0.5, 0.95], [0.98, 0.7, 0.2], [0.2, 0.75, 0.45], [0.6, 0.35, 0.9], [0.95, 0.35, 0.35], [0.2, 0.7, 0.8], [0.9, 0.4, 0.7]];
     ["Navegador", "Arquivos", "Mensagens", "Música", "Calendário", "Terminal", "Bloco de notas", "Fotos"]
         .iter()
@@ -50,9 +103,15 @@ fn itens() -> Vec<ItemDock> {
         .map(|(i, n)| ItemDock {
             app: App { id: format!("app{i}"), nome: n.to_string(), exe: None },
             fixado: i < 6,
-            janelas: if matches!(i, 0 | 2 | 6 | 7) { vec![100 + i as isize, 200 + i as isize] } else { vec![] },
+            janelas: match i {
+                0 => j[..2].to_vec(),
+                2 => vec![j[0]],
+                6 => j.to_vec(),
+                7 => vec![j[2]],
+                _ => vec![],
+            },
             ativo: i == 2,
-            icone: cores.get(i).filter(|_| i != 4).map(|c| figura(*c, i)),
+            icone: if i == 7 { Some(figura_branca()) } else { cores.get(i).filter(|_| i != 4).map(|c| figura(*c, i)) },
         })
         .collect()
 }
@@ -68,7 +127,7 @@ fn faixa(area: RECT) -> Result<HWND> {
                 for i in 0..ps.rcPaint.right / 40 + 1 {
                     let cor = [0x3c6ff0u32, 0xf0f0f0, 0x2ea36a, 0x202020, 0xe08a30, 0xb04bd0][i as usize % 6];
                     let b = CreateSolidBrush(COLORREF(cor));
-                    FillRect(dc, &RECT { left: i * 40, top: 0, right: i * 40 + 40, bottom: 400 }, b);
+                    FillRect(dc, &RECT { left: i * 40, top: 0, right: i * 40 + 40, bottom: ALTA }, b);
                     let _ = DeleteObject(b.into());
                 }
                 let _ = EndPaint(w, &ps);
@@ -81,7 +140,7 @@ fn faixa(area: RECT) -> Result<HWND> {
     unsafe {
         let classe = windows::core::w!("DocaFaixa");
         RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(proc), lpszClassName: classe, ..Default::default() });
-        let w = CreateWindowExW(WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, classe, None, WS_POPUP, area.left, area.bottom - 200, area.right - area.left, 200, None, None, None, None)?;
+        let w = CreateWindowExW(WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, classe, None, WS_POPUP, area.left, area.bottom - ALTA, area.right - area.left, ALTA, None, None, None, None)?;
         let _ = ShowWindow(w, SW_SHOWNOACTIVATE);
         Ok(w)
     }
@@ -97,7 +156,8 @@ fn main() -> Result<()> {
         let _fila = CreateDispatcherQueueController(DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA })?;
         let gfx = Gfx::new()?;
         let inicio = std::time::Instant::now();
-        let dock = Dock::nova(&gfx, Rc::new(|a| println!("{a:?}")))?;
+        let acao = Rc::new(|a| println!("{a:?}"));
+        let dock = if cena == "monitor" { Dock::no_monitor(&gfx, doca_dock::monitores()[0], acao)? } else { Dock::nova(&gfx, acao)? };
         println!("nova em {:?}", inicio.elapsed());
         if let Some(t) = arg(3) {
             dock.forcar_tema(t == "escuro");
@@ -108,13 +168,18 @@ fn main() -> Result<()> {
         // Reposicionar põe a dock de volta por cima da faixa.
         dock.folga(0);
         dock.folga(m.rcMonitor.bottom - m.rcWork.bottom);
-        let mut lista = itens();
-        dock.status(&Status { hora: "14:32".into(), data: "sex., 25 de dez.".into(), rede: Rede::Wifi(3), bateria: Some(Bateria { carga: 0.72, carregando: false }), volume: Some(Volume { nivel: 0.5, mudo: false }), uso: Default::default() });
+        let falsas = janelas()?;
+        let mut lista = itens(&falsas);
+        dock.status(&Status { hora: "14:32".into(), data: "sex., 25 de dez.".into(), rede: Rede::Wifi(3), bateria: Some(Bateria { carga: 0.72, carregando: false }), volume: Some(Volume { nivel: 0.5, mudo: false }), uso: Uso { processador: 0.27, memoria: 0.62 } });
         dock.itens(&lista);
-        dock.titulos(&[(100, "Notícias & mapas".into()), (200, "Outra guia".into())]);
+        dock.titulos(&["Notícias & mapas", "Um título comprido demais para caber na miniatura", "Conversa", "Minimizada"].iter().zip(&falsas).map(|(t, j)| (*j, t.to_string())).collect::<Vec<_>>());
         if let Some(w) = faixa {
             let em = |x| WindowFromPoint(POINT { x, y: m.rcWork.bottom - 40 });
             println!("clique no vao passa: {}; na ilha fica: {}", em(m.rcWork.left + 200) == w, em((m.rcWork.left + m.rcWork.right) / 2) == HWND(dock.janela() as _));
+        }
+        println!("monitores {}; canto {:?} em {:?}", doca_dock::monitores().len(), dock.canto(), m.rcMonitor);
+        if cena.starts_with("esconde") || cena == "fundo" {
+            dock.opcoes(&Opcoes { no_lugar_da_barra: false, esconder_sozinha: true, tecla_windows: true, iniciar_com_windows: false, guardar_copiados: true });
         }
         println!("altura {} folga {}", dock.altura(), m.rcMonitor.bottom - m.rcWork.bottom);
 
@@ -126,7 +191,7 @@ fn main() -> Result<()> {
             for (ms, msg, wp, x, y) in roteiro {
                 std::thread::sleep(Duration::from_millis(ms));
                 let _ = if msg >= WM_APP {
-                    PostThreadMessageW(thread, msg, WPARAM(wp), LPARAM(0))
+                    PostThreadMessageW(thread, msg, WPARAM(wp), LPARAM((x as u16 as isize) | (y as isize) << 16))
                 } else {
                     PostMessageW(Some(HWND(janela as _)), msg, WPARAM(wp), LPARAM((x as u16 as isize) | (y as isize) << 16))
                 };
@@ -145,6 +210,23 @@ fn main() -> Result<()> {
             }
             if msg.hwnd.is_invalid() && msg.message == COMANDO {
                 match msg.wParam.0 {
+                    // Um lugar do cartão da prévia, em milésimos: passa, clica ou clica com o do meio.
+                    n @ 20..=22 => {
+                        let (a, b) = ((msg.lParam.0 & 0xffff) as f32 / 1000.0, (msg.lParam.0 >> 16) as f32 / 1000.0);
+                        let (x, y) = dock.meio(&format!("%{a}x{b}")).unwrap_or_default();
+                        for m in [&[WM_MOUSEMOVE][..], &[WM_MOUSEMOVE, WM_LBUTTONDOWN, WM_LBUTTONUP], &[WM_MOUSEMOVE, WM_MBUTTONDOWN, WM_MBUTTONUP]][n - 20] {
+                            let _ = PostMessageW(Some(HWND(janela as _)), *m, WPARAM(0), LPARAM((x as u16 as isize) | (y as isize) << 16));
+                        }
+                    }
+                    // Uma janela da prévia aberta foi fechada.
+                    10 => {
+                        lista[6].janelas.remove(1);
+                        dock.itens(&lista);
+                    }
+                    11 => {
+                        lista[6].janelas = falsas.repeat(4);
+                        dock.itens(&lista);
+                    }
                     0 => dock.abrindo("app3"),
                     1 => {
                         lista[3].janelas.push(9);
@@ -155,18 +237,20 @@ fn main() -> Result<()> {
                         dock.itens(&lista);
                     }
                     3 => {
-                        lista.extend(itens().into_iter().skip(7).chain((0..3).map(|i| ItemDock { app: App { id: format!("n{i}"), nome: ["Zebra", "Xadrez", "Editor"][i].into(), exe: None }, fixado: false, janelas: vec![1], ativo: false, icone: None })));
+                        lista.extend(itens(&falsas).into_iter().skip(7).chain((0..3).map(|i| ItemDock { app: App { id: format!("n{i}"), nome: ["Zebra", "Xadrez", "Editor"][i].into(), exe: None }, fixado: false, janelas: vec![1], ativo: false, icone: None })));
                         dock.itens(&lista);
                     }
-                    4 => dock.mostrar(false),
-                    5 => dock.mostrar(true),
+                    n @ 4..=5 => {
+                        dock.mostrar(n == 5);
+                        println!("entrada visivel: {}", IsWindowVisible(HWND(janela as _)).as_bool());
+                    }
                     6 => {
                         // A mesma lista muitas vezes: nada pode mudar na tela.
                         (0..200).for_each(|_| dock.itens(&lista));
                     }
                     7 => dock.itens(&(0..40).map(|i| ItemDock { app: App { id: format!("m{i}"), nome: format!("{}", (b'A' + i % 26) as char), exe: None }, fixado: i < 20, janelas: vec![1], ativo: false, icone: None }).collect::<Vec<_>>()),
-                    8 => dock.status(&Status { hora: "14:33".into(), data: "sex., 25 de dez.".into(), rede: Rede::Nenhuma, bateria: Some(Bateria { carga: 0.15, carregando: false }), volume: Some(Volume { nivel: 0.3, mudo: true }), uso: Default::default() }),
-                    9 => dock.status(&Status { hora: "14:34".into(), data: "sex., 25 de dez.".into(), rede: Rede::Cabo, bateria: Some(Bateria { carga: 0.6, carregando: true }), volume: Some(Volume { nivel: 0.9, mudo: false }), uso: Default::default() }),
+                    8 => dock.status(&Status { hora: "14:33".into(), data: "sex., 25 de dez.".into(), rede: Rede::Nenhuma, bateria: Some(Bateria { carga: 0.15, carregando: false }), volume: Some(Volume { nivel: 0.3, mudo: true }), uso: Uso { processador: 0.27, memoria: 0.62 } }),
+                    9 => dock.status(&Status { hora: "14:34".into(), data: "sex., 25 de dez.".into(), rede: Rede::Cabo, bateria: Some(Bateria { carga: 0.6, carregando: true }), volume: Some(Volume { nivel: 0.9, mudo: false }), uso: Uso { processador: 0.27, memoria: 0.62 } }),
                     _ => {}
                 }
                 continue;
@@ -210,12 +294,12 @@ fn roteiro(cena: &str, janela: HWND, meio: impl Fn(&str) -> (i32, i32)) -> Vec<P
                 v.extend(clique(meio(id), WM_LBUTTONDOWN));
             }
             v.extend(clique(meio("app2"), WM_MBUTTONDOWN));
-            for id in ["#0", "#1", "#2", "#3"] {
+            for id in ["#0", "#1", "#2", "#3", "#4"] {
                 v.extend(clique(meio(id), WM_LBUTTONDOWN));
             }
-            v.extend(clique(meio("#1"), WM_MBUTTONDOWN));
+            v.extend(clique(meio("#2"), WM_MBUTTONDOWN));
         }
-        "status" => v.extend(vai(meio("#3"), meio("#1"), 30)),
+        "status" => v.extend(vai(meio("#4"), meio("#0"), 30)),
         "avisos" => v.extend([comando(0, 8)]),
         "carga" => v.extend([comando(0, 9)]),
         "muda" => v.extend([comando(0, 0), comando(1500, 1), comando(700, 2), comando(120, 6), comando(1000, 3)]),
@@ -225,7 +309,7 @@ fn roteiro(cena: &str, janela: HWND, meio: impl Fn(&str) -> (i32, i32)) -> Vec<P
             v.extend(vai((meio("app1").0, meio("").1 + 15), (meio("app3").0, meio("").1 + 15), 30));
         }
         "volume" => {
-            let mut p = POINT { x: meio("#1").0, y: meio("#1").1 };
+            let mut p = POINT { x: meio("#2").0, y: meio("#2").1 };
             v.push((0, WM_MOUSEMOVE, 0, p.x, p.y));
             // A roda fala em coordenadas da tela, não da janela.
             unsafe {
@@ -233,6 +317,39 @@ fn roteiro(cena: &str, janela: HWND, meio: impl Fn(&str) -> (i32, i32)) -> Vec<P
             }
             v.extend([120i16, 120, -120, 60].map(|d| (100, WM_MOUSEWHEEL, (d as u16 as usize) << 16, p.x, p.y)));
         }
+        // Pára num app de duas janelas; vai a um de quatro; entra no cartão; aponta o X.
+        "previa" => v.extend(vai(meio(""), meio("app0"), 20)),
+        "previas" | "xis" | "fecha" => {
+            v.extend(vai(meio(""), meio("app0"), 20));
+            v.push((800, WM_NULL, 0, 0, 0));
+            v.extend(vai(meio("app0"), meio("app6"), 30));
+            let no = |ms, n, (x, y)| (ms, COMANDO, n, x, y);
+            if cena == "xis" {
+                v.push(no(700, 20, (200, 600)));
+            }
+            if cena == "fecha" {
+                // Fecha pelo X e pelo meio, a lista muda, e por fim vai à primeira.
+                v.extend([no(700, 20, (307, 115)), no(700, 21, (307, 115)), no(300, 22, (400, 600)), comando(300, 10), no(1200, 21, (150, 600))]);
+            }
+        }
+        "previa-cheia" => {
+            v.push(comando(0, 11));
+            v.extend(vai(meio("app4"), meio("app6"), 40));
+        }
+        "ponta-previa" => v.extend(vai(meio("app4"), meio("app7"), 40)),
+        "previa-sai" => {
+            v.extend(vai(meio(""), meio("app0"), 20));
+            v.push((800, WM_MOUSELEAVE, 1, 0, 0));
+        }
+        // Some sozinha, volta pela borda, e some de novo quando o ponteiro sai.
+        "esconde" => v.extend([(1200, WM_MOUSEMOVE, 0, 300, meio("").1 * 2), (1200, WM_MOUSELEAVE, 1, 0, 0)]),
+        "fundo" => {
+            v.extend(clique((meio("").0 - 38, meio("").1), WM_RBUTTONDOWN));
+            // Desce duas vezes e escolhe: troca "Esconder sozinha".
+            v.extend([(1500, WM_KEYDOWN, 0x28, 1, 0), (50, WM_KEYDOWN, 0x28, 1, 0), (50, WM_KEYDOWN, 0x0D, 1, 0)]);
+        }
+        // Recolhida, com um programa em tela cheia nem a faixa fica; depois ela volta.
+        "esconde-cheia" => v.extend([comando(1200, 4), comando(800, 5)]),
         "some" => v.extend([comando(0, 4), comando(1500, 5)]),
         "menu" => {
             v.extend(clique(meio("app0"), WM_RBUTTONDOWN));

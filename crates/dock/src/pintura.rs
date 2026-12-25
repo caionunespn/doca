@@ -1,5 +1,5 @@
 //! O que é desenhado dentro das ilhas. Medidas em pixels lógicos.
-use doca_tipos::{App, Bateria, Imagem, Rede, Status, Volume};
+use doca_tipos::{App, Bateria, Imagem, Rede, Status, Uso, Volume};
 use smooth_compose::painter::Shared;
 use smooth_compose::{Align, Bitmap, Painter, TextStyle};
 use smooth_shapes::color::{rgb, Color, Palette};
@@ -13,6 +13,7 @@ const DATA: (f32, u16) = (11.5, 400);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Parte {
+    Uso,
     Rede,
     Som,
     Bateria,
@@ -24,7 +25,7 @@ pub fn partes(s: &Status, letras: &Shared) -> (Vec<(Parte, Rect)>, f32) {
     let relogio = letras.measure(&s.hora, HORA.0, HORA.1, None).0.max(letras.measure(&s.data, DATA.0, DATA.1, None).0).ceil() + 20.0;
     let mut x = FOLGA;
     let mut v = vec![];
-    for (p, tem, w) in [(Parte::Rede, true, BOTAO), (Parte::Som, s.volume.is_some(), BOTAO), (Parte::Bateria, s.bateria.is_some(), BOTAO + 6.0), (Parte::Relogio, true, relogio)] {
+    for (p, tem, w) in [(Parte::Uso, true, BOTAO), (Parte::Rede, true, BOTAO), (Parte::Som, s.volume.is_some(), BOTAO), (Parte::Bateria, s.bateria.is_some(), BOTAO + 6.0), (Parte::Relogio, true, relogio)] {
         if tem {
             v.push((p, rect(x, FOLGA, w, ALTURA_STATUS - 2.0 * FOLGA)));
             x += w;
@@ -36,20 +37,22 @@ pub fn partes(s: &Status, letras: &Shared) -> (Vec<(Parte, Rect)>, f32) {
 pub fn dica(p: Parte, s: &Status) -> Option<String> {
     let cento = |v: f32| (v * 100.0).round() as i32;
     match p {
+        Parte::Uso => Some(format!("Processador {}%, memória {}%", cento(s.uso.processador), cento(s.uso.memoria))),
         Parte::Rede => Some(match s.rede {
             Rede::Nenhuma => "Sem conexão".into(),
             Rede::Cabo => "Rede cabeada".into(),
-            Rede::Wifi(_) => "Wi-Fi".into(),
+            Rede::Wifi(n) => format!("Wi-Fi, sinal {} de 4", n.min(4)),
         }),
         Parte::Som => s.volume.map(|v| if v.mudo { "Sem som".into() } else { format!("Volume {}%", cento(v.nivel)) }),
         Parte::Bateria => s.bateria.map(|b| format!("Bateria {}%{}", cento(b.carga), if b.carregando { ", carregando" } else { "" })),
-        Parte::Relogio => None,
+        Parte::Relogio => Some(format!("{}, {}", s.hora, s.data)),
     }
 }
 
 pub fn status(q: &mut Painter, s: &Status, partes: &[(Parte, Rect)], p: &Palette) {
     for (parte, a) in partes {
         match parte {
+            Parte::Uso => uso(q, s.uso, *a, p),
             Parte::Rede => rede(q, s.rede, *a, p),
             Parte::Som => som(q, s.volume.unwrap_or(Volume { nivel: 0.0, mudo: true }), *a, p),
             Parte::Bateria => {
@@ -63,6 +66,13 @@ pub fn status(q: &mut Painter, s: &Status, partes: &[(Parte, Rect)], p: &Palette
                 q.text(&s.data, linha(18.0, 16.0), TextStyle { size: DATA.0, weight: DATA.1, align: Align::Right, color: p.dim, wrap: false });
             }
         }
+    }
+}
+
+/// O anel de fora é o processador, o de dentro a memória.
+fn uso(q: &Painter, u: Uso, a: Rect, p: &Palette) {
+    for (raio, v, cor) in [(9.3, u.processador, p.text), (5.4, u.memoria, p.text.alpha(0.62))] {
+        q.ring(a.cx(), a.cy(), raio, 2.2, v, cor, p.text.alpha(0.18));
     }
 }
 
@@ -170,8 +180,24 @@ pub fn bitmap(i: &Imagem) -> Option<std::rc::Rc<Bitmap>> {
     certo.then(|| Bitmap::new(i.largura, i.altura, i.bgra.clone()))
 }
 
-pub fn icone(q: &mut Painter, app: &App, imagem: Option<&Imagem>) {
+/// Se quase tudo que se vê na figura é branco, ela some no vidro claro.
+fn quase_branca(i: &Imagem) -> bool {
+    let (mut vistos, mut brancos) = (0u32, 0u32);
+    for p in i.bgra.as_chunks::<4>().0.iter().filter(|p| p[3] > 128) {
+        vistos += 1;
+        // Pré-multiplicado: o branco de uma borda suave vale o alfa dela.
+        brancos += (p[..3].iter().all(|c| *c as u32 * 100 >= p[3] as u32 * 88)) as u32;
+    }
+    vistos > 0 && brancos * 100 >= vistos * 88
+}
+
+pub fn icone(q: &mut Painter, app: &App, imagem: Option<&Imagem>, escuro: bool) {
     if let Some(b) = imagem.and_then(bitmap) {
+        if !escuro && imagem.is_some_and(quase_branca) {
+            let a = placa(q.size.0);
+            q.fill_gradient(a, canto(a), &[(0.0, rgb(0xa3abba)), (1.0, rgb(0x7d8696))], false);
+            return q.image_fit(&b, a.inset(a.w * 0.13, a.w * 0.13), 1.0);
+        }
         return q.image_fit(&b, q.area(), 1.0);
     }
     let a = placa(q.size.0);
@@ -196,12 +222,21 @@ mod testes {
     fn partes_somem_sem_aparelho() {
         let letras = smooth_compose::Gfx::fonts().unwrap();
         let mut s = Status { hora: "14:32".into(), ..Default::default() };
-        assert_eq!(partes(&s, &letras).0.iter().map(|p| p.0).collect::<Vec<_>>(), [Parte::Rede, Parte::Relogio]);
+        assert_eq!(partes(&s, &letras).0.iter().map(|p| p.0).collect::<Vec<_>>(), [Parte::Uso, Parte::Rede, Parte::Relogio]);
         s.volume = Some(Volume { nivel: 0.5, mudo: false });
         s.bateria = Some(Bateria { carga: 0.5, carregando: false });
         let (v, w) = partes(&s, &letras);
-        assert_eq!(v.len(), 4);
-        assert!(v.windows(2).all(|p| p[0].1.right() == p[1].1.x) && v[3].1.right() < w);
+        assert_eq!(v.len(), 5);
+        assert!(v.windows(2).all(|p| p[0].1.right() == p[1].1.x) && v[4].1.right() < w);
         assert_eq!(dica(Parte::Som, &s).as_deref(), Some("Volume 50%"));
+        s.uso = Uso { processador: 0.12, memoria: 0.6 };
+        assert_eq!(dica(Parte::Uso, &s).as_deref(), Some("Processador 12%, memória 60%"));
+    }
+    #[test]
+    fn so_a_figura_branca_ganha_placa() {
+        let faz = |px: &[[u8; 4]]| quase_branca(&Imagem { largura: px.len() as u32, altura: 1, bgra: px.concat() });
+        assert!(faz(&[[255; 4], [180; 4], [0; 4], [250, 250, 250, 255]]));
+        assert!(!faz(&[[255; 4], [200, 60, 20, 255]]));
+        assert!(!faz(&[[0; 4]]));
     }
 }

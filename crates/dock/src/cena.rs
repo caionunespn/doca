@@ -3,6 +3,7 @@
 use crate::conta;
 use crate::papel;
 use crate::pintura::{self, Parte};
+use crate::previa::Previa;
 use crate::vidro::Vidro;
 use doca_tipos::{ItemDock, Status};
 use smooth_compose::glass::{fade, go, scale, single, span, ui_color};
@@ -36,6 +37,13 @@ pub struct Ambiente {
     pub calmo: bool,
 }
 
+impl Ambiente {
+    /// O topo das janelas da dock, com `folga` pixels livres embaixo delas.
+    pub fn topo(&self, folga: i32, m: &Medidas) -> i32 {
+        self.fundo - folga - m.altura as i32
+    }
+}
+
 /// Medidas em pixels físicos, inteiros para as bordas saírem nítidas.
 #[derive(Clone, Copy)]
 pub struct Medidas {
@@ -58,7 +66,8 @@ pub struct Medidas {
 impl Medidas {
     pub fn novas(largura: i32, k: f32) -> Medidas {
         let q = |v: f32| (v * k).round();
-        let altura = q(200.0);
+        // Cabe a prévia das janelas, com a sombra.
+        let altura = q(330.0);
         let folga = q(11.0);
         let fundo = altura - folga;
         Medidas {
@@ -119,6 +128,7 @@ pub struct Cena {
     realce: Frame,
     etiqueta: Vidro,
     camada_etiqueta: Layer,
+    pub previa: Previa,
     _estilos: [GlassStyle; 2],
     pub elems: Vec<Elem>,
     /// Bordas da ilha central em repouso.
@@ -134,7 +144,7 @@ pub struct Cena {
 }
 
 /// Preenche os quadros entre um aviso do mouse e outro, sem atraso que se note.
-const SEGUE: Spring = Spring::new(110.0, 1.0);
+pub const SEGUE: Spring = Spring::new(110.0, 1.0);
 const FAXINA: Duration = Duration::from_millis(500);
 
 fn v3(x: f32, y: f32) -> Vector3 {
@@ -178,6 +188,7 @@ impl Cena {
         let folga = m.folga;
         let meio = format!("Clamp({} - g.w / 2, {folga}, {} - {folga} - g.w)", conta::formula("g.c"), m.largura);
         let etiqueta = Vidro::novo(gfx, area, &meio, "g.w", &lente, &estilos[1], &forte)?;
+        let previa = Previa::nova(gfx, &m, &amb, &lente, &estilos[0], forte)?;
         for (v, n, x) in [
             (&ilha, h!("y"), m.fundo - m.ilha),
             (&ilha, h!("h"), m.ilha),
@@ -204,7 +215,8 @@ impl Cena {
 
         let palco = c.CreateContainerVisual()?;
         let (icones, pontos) = (c.CreateContainerVisual()?, c.CreateContainerVisual()?);
-        for v in [&ilha.raiz, &direita.raiz, &pontos, &icones, &etiqueta.raiz] {
+        // A prévia vai por baixo para a sombra dela não escurecer os ícones.
+        for v in [previa.raiz(), &ilha.raiz, &direita.raiz, &pontos, &icones, &etiqueta.raiz] {
             palco.Children()?.InsertAtTop(v)?;
         }
         Ok(Cena {
@@ -225,6 +237,7 @@ impl Cena {
             realce,
             etiqueta,
             camada_etiqueta,
+            previa,
             _estilos: estilos,
             elems: vec![],
             a: m.largura / 2.0,
@@ -366,7 +379,7 @@ impl Cena {
     }
 
     fn pinta(&self, l: &Layer, it: &ItemDock) -> Result<()> {
-        l.paint(self.m.maior, self.m.maior, 1.0, |q| pintura::icone(q, &it.app, it.icone.as_deref()))
+        l.paint(self.m.maior, self.m.maior, 1.0, |q| pintura::icone(q, &it.app, it.icone.as_deref(), self.amb.escuro))
     }
 
     fn acende(&self, e: &Elem, estado: u8, anima: bool) -> Result<()> {
@@ -462,10 +475,13 @@ impl Cena {
 
     /// A ilha central que recebe o ponteiro. Com o ponteiro nela, sobe até o topo do ícone crescido.
     pub fn alvo(&self) -> Rect {
-        let y = if self.sobre { self.topo_crescido() } else { self.m.fundo - self.m.ilha + self.m.icone * (1.0 - self.cabe) };
+        let y = if self.sobre { self.topo_crescido() } else { self.topo_ilha() };
         rect(self.a, y, self.b - self.a, self.m.fundo - y)
     }
-    fn topo_crescido(&self) -> f32 {
+    pub fn topo_ilha(&self) -> f32 {
+        self.m.fundo - self.m.ilha + self.m.icone * (1.0 - self.cabe)
+    }
+    pub fn topo_crescido(&self) -> f32 {
         self.m.chao - self.m.maior * self.cabe
     }
     pub fn elem_em(&self, x: f32) -> Option<usize> {
@@ -619,5 +635,21 @@ pub fn mesmo_icone(a: &ItemDock, b: &ItemDock) -> bool {
         (Some(x), Some(y)) => std::sync::Arc::ptr_eq(x, y) || x == y,
         (None, None) => true,
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+    #[test]
+    fn cabe_em_monitores_de_origem_e_escala_diferentes() {
+        for (x, fundo, largura, altura, escala) in [(0, 1080, 1920, 1080, 1.25), (-2560, 1240, 2560, 1440, 1.5), (1920, -40, 1280, 720, 1.0), (-1080, 1500, 1080, 1920, 2.0)] {
+            let amb = Ambiente { x, fundo, largura, altura, escala, escuro: true, transparente: false, destaque: Color::WHITE, calmo: false };
+            let m = Medidas::novas(largura, escala);
+            let y = amb.topo(48, &m);
+            assert_eq!(y + m.altura as i32, fundo - 48);
+            assert!(y >= fundo - altura && m.largura as i32 == largura);
+            assert_eq!(m.ilha, (70.0 * escala).round());
+        }
     }
 }

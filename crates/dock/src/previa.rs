@@ -1,0 +1,181 @@
+//! O cartão com as janelas do app sob o ponteiro. As miniaturas são do Windows e ficam por cima de tudo;
+//! aqui se diz onde. Por isso o cartão não cresce nem sobe ao abrir: elas não acompanhariam.
+use crate::cena::{Ambiente, Medidas, SEGUE};
+use crate::conta;
+use crate::pintura;
+use crate::vidro::Vidro;
+use doca_tipos::{ItemDock, Janela};
+use smooth_compose::glass::{fade, go};
+use smooth_compose::parts::Frame;
+use smooth_compose::{Align, Gfx, GlassStyle, Layer, TextStyle};
+use smooth_motion::Motion;
+use smooth_shapes::color::{Color, Palette};
+use smooth_shapes::{rect, Rect};
+use std::rc::Rc;
+use std::time::Duration;
+use windows::core::*;
+use windows::UI::Composition::CompositionPropertySet;
+use windows_numerics::Vector3;
+
+const BORDA: f32 = 7.0;
+const RECUO: f32 = 6.0;
+const TITULO: f32 = 28.0;
+const XIS: f32 = 20.0;
+/// O maior lugar de uma miniatura, e a menor largura que ainda deixa ler o título.
+const MAIOR: (f32, f32) = (236.0, 132.0);
+const MENOR: f32 = 128.0;
+pub const CANTO: f32 = 6.0;
+
+#[derive(Clone, PartialEq)]
+pub struct Mini {
+    pub janela: Janela,
+    pub titulo: String,
+    /// `None` quando não há miniatura, como nas minimizadas.
+    pub tamanho: Option<(f32, f32)>,
+}
+
+pub struct Previa {
+    vidro: Vidro,
+    camada: Layer,
+    realce: Frame,
+    xis: Layer,
+    p: Palette,
+    /// O app de quem são as janelas; `None` com o cartão fechado.
+    pub dona: Option<String>,
+    minis: Vec<Mini>,
+    /// Na janela da dock.
+    pub ret: Rect,
+    /// A partir do canto do cartão.
+    celulas: Vec<Rect>,
+    sob: Option<(Janela, bool)>,
+}
+
+impl Previa {
+    pub fn nova(gfx: &Rc<Gfx>, m: &Medidas, amb: &Ambiente, lente: &CompositionPropertySet, estilo: &GlassStyle, p: Palette) -> Result<Previa> {
+        let vidro = Vidro::novo(gfx, (m.largura, m.altura), "g.x", "g.w", lente, estilo, &p)?;
+        vidro.props.InsertScalar(h!("r"), (18.0 * amb.escala).round())?;
+        vidro.raiz.SetOpacity(0.0)?;
+        let realce = Frame::new(gfx, (m.largura, m.altura), 0.0, p.text.alpha(0.11))?;
+        let (camada, xis) = (gfx.layer()?, gfx.layer()?);
+        xis.visual.SetOpacity(0.0)?;
+        vidro.conteudo.Children()?.InsertAtTop(&realce.visual)?;
+        for l in [&camada, &xis] {
+            vidro.conteudo.Children()?.InsertAtTop(&l.visual)?;
+        }
+        Ok(Previa { vidro, camada, realce, xis, p, dona: None, minis: vec![], ret: Rect::default(), celulas: vec![], sob: None })
+    }
+    pub fn raiz(&self) -> &windows::UI::Composition::ContainerVisual {
+        &self.vidro.raiz
+    }
+
+    /// Mostra as janelas de `item` com a base do cartão em `base`. Devolve o lugar de cada miniatura, ou
+    /// `None` se nada mudou.
+    pub fn abre(&mut self, m: &Medidas, amb: &Ambiente, mov: &Motion, (centro, base): (f32, f32), item: &ItemDock, minis: Vec<Mini>) -> Result<Option<Vec<(isize, Rect)>>> {
+        let k = amb.escala;
+        let q = |v: f32| (v * k).round();
+        let (borda, recuo, titulo) = (q(BORDA), q(RECUO), q(TITULO));
+        let n = minis.len() as f32;
+        let livre = m.largura - 2.0 * (m.folga + borda) - 2.0 * recuo * n;
+        let (larguras, alta) = conta::miniaturas(&minis.iter().map(|m| m.tamanho).collect::<Vec<_>>(), livre, (q(MAIOR.0), q(MAIOR.1)), q(MENOR));
+        let (w, h) = (2.0 * borda + larguras.iter().sum::<f32>() + 2.0 * recuo * n, 2.0 * borda + titulo + alta + recuo);
+        let x = (centro - w / 2.0).round().min(m.largura - m.folga - w).max(m.folga);
+        let ret = rect(x, (base - h).round(), w, h);
+        let aberta = self.dona.is_some();
+        if self.dona.as_ref() == Some(&item.app.id) && self.minis == minis && self.ret == ret {
+            return Ok(None);
+        }
+        let mut cx = borda;
+        self.celulas = larguras
+            .iter()
+            .map(|l| {
+                let c = rect(cx, borda, l + 2.0 * recuo, titulo + alta + recuo);
+                cx += c.w;
+                c
+            })
+            .collect();
+        let lugar = |c: &Rect| rect(c.x + recuo, c.y + titulo, c.w - 2.0 * recuo, alta);
+        self.camada.paint(w / k, h / k, k, |q| {
+            for (c, m) in self.celulas.iter().zip(&minis) {
+                let a = c.scale(1.0 / k);
+                let nome = if m.titulo.trim().is_empty() { &item.app.nome } else { m.titulo.trim() };
+                q.text(nome, rect(a.x + RECUO + 3.0, a.y, a.w - 2.0 * RECUO - XIS - 5.0, TITULO), TextStyle { size: 12.0, weight: 500, align: Align::Left, color: self.p.text, wrap: false });
+                if m.tamanho.is_none() {
+                    let b = lugar(c).scale(1.0 / k);
+                    q.fill(b, CANTO, self.p.text.alpha(0.07));
+                    let l = 48f32.min(b.h * 0.7).min(b.w * 0.7);
+                    q.inner(b.center(l, l), |q| pintura::icone(q, &item.app, item.icone.as_deref(), amb.escuro));
+                }
+            }
+        })?;
+        let mola = (aberta && !mov.reduced).then_some(SEGUE);
+        for (n, v) in [(h!("x"), ret.x), (h!("y"), ret.y), (h!("w"), ret.w), (h!("h"), ret.h)] {
+            go(&self.vidro.props, n, None, v, mola, Duration::ZERO)?;
+        }
+        if !aberta {
+            fade(&self.vidro.raiz, None, 1.0, mov.content_out(), Duration::ZERO)?;
+        }
+        let lugares = self.celulas.iter().zip(&minis).filter(|(_, m)| m.tamanho.is_some()).map(|(c, m)| (m.janela, lugar(c).offset(ret.x, ret.y))).collect();
+        (self.dona, self.minis, self.ret) = (Some(item.app.id.clone()), minis, ret);
+        // As células mudaram de lugar embaixo do realce.
+        self.sob = None;
+        self.realce.hide(Duration::ZERO)?;
+        self.xis.visual.SetOpacity(0.0)?;
+        fade(&self.xis.visual, None, 0.0, Duration::ZERO, Duration::ZERO)?;
+        Ok(Some(lugares))
+    }
+
+    /// Devolve se estava aberto.
+    pub fn fecha(&mut self, mov: &Motion) -> Result<bool> {
+        let estava = self.dona.take().is_some();
+        if estava {
+            self.minis.clear();
+            self.aponta(None, 1.0, mov)?;
+            fade(&self.vidro.raiz, None, 0.0, mov.content_out(), Duration::ZERO)?;
+        }
+        Ok(estava)
+    }
+
+    fn xis_em(c: &Rect, k: f32) -> Rect {
+        let l = (XIS * k).round();
+        rect(c.right() - (RECUO * k).round() - l, c.y + ((TITULO * k - l) / 2.0).round(), l, l)
+    }
+
+    /// A janela sob o ponto, e se é no X dela; `Some(None)` na borda do cartão, `None` fora dele.
+    pub fn em(&self, x: f32, y: f32, k: f32) -> Option<Option<(Janela, bool)>> {
+        if self.dona.is_none() || !self.ret.contains(x, y) {
+            return None;
+        }
+        let (x, y) = (x - self.ret.x, y - self.ret.y);
+        let i = self.celulas.iter().position(|c| c.contains(x, y));
+        Some(i.map(|i| (self.minis[i].janela, Self::xis_em(&self.celulas[i], k).contains(x, y))))
+    }
+
+    pub fn aponta(&mut self, sob: Option<(Janela, bool)>, k: f32, mov: &Motion) -> Result<()> {
+        // Quem pede pode ainda não saber que a janela fechou.
+        let sob = sob.filter(|(j, _)| self.minis.iter().any(|m| m.janela == *j));
+        if self.sob == sob {
+            return Ok(());
+        }
+        let era = std::mem::replace(&mut self.sob, sob);
+        let lugar = sob.and_then(|(j, no_x)| Some((self.celulas[self.minis.iter().position(|m| m.janela == j)?], no_x)));
+        let Some((c, no_x)) = lugar else {
+            self.realce.hide(mov.content_out())?;
+            return fade(&self.xis.visual, None, 0.0, mov.content_out(), Duration::ZERO);
+        };
+        self.realce.go(c, 12.0 * k, mov.follow(), mov.content_out())?;
+        let r = Self::xis_em(&c, k);
+        self.xis.paint(r.w / k, r.h / k, k, |q| {
+            let a = q.area();
+            q.circle(a.cx(), a.cy(), a.w / 2.0, if no_x { Color { r: 0.86, g: 0.22, b: 0.2, a: 1.0 } } else { self.p.text.alpha(0.12) });
+            q.icon('\u{E711}', a, 8.5, if no_x { Color::WHITE } else { self.p.text });
+        })?;
+        self.xis.visual.SetOffset(Vector3 { X: r.x, Y: r.y, Z: 0.0 })?;
+        if era.is_none() {
+            fade(&self.xis.visual, None, 1.0, mov.content_out(), Duration::ZERO)?;
+        }
+        Ok(())
+    }
+    pub fn aperta(&self, sim: bool, k: f32, mov: &Motion) -> Result<()> {
+        self.realce.squeeze(if sim { 2.5 * k } else { 0.0 }, mov.feedback())
+    }
+}

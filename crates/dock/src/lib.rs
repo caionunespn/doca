@@ -1,17 +1,20 @@
-//! A dock de vidro e a ilha de status, no monitor principal.
+//! A dock de vidro e a ilha de status de um monitor.
 mod cena;
 mod conta;
 mod menu;
 mod papel;
 mod pintura;
+mod previa;
 mod vidro;
 
 use cena::{mesmo_icone, Ambiente, Cena, Tipo};
-use doca_tipos::{Opcoes, AcaoDock, ItemDock, Janela, Status};
+use doca_tipos::{AcaoDock, ItemDock, Janela, Opcoes, Status};
 use menu::Linha;
 use pintura::Parte;
-use smooth_compose::Gfx;
+use previa::Mini;
+use smooth_compose::{Gfx, Thumbs};
 use smooth_shapes::color::{rgb, vivid};
+use smooth_shapes::rect;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -32,6 +35,11 @@ use windows::UI::Composition::Desktop::DesktopWindowTarget;
 const FAXINA: usize = 1;
 const PULO: usize = 2;
 const ESCONDER: usize = 3;
+const ABRE_PREVIA: usize = 4;
+const FECHA_PREVIA: usize = 5;
+const RECOLHE: usize = 6;
+/// A faixa que chama a dock recolhida de volta, em pixels físicos.
+const FAIXA: f32 = 2.0;
 const ENTRE_PULOS: u32 = 640;
 const DESISTE: Duration = Duration::from_secs(8);
 
@@ -45,6 +53,8 @@ struct Interno {
     /// A que mostra e a que recebe o ponteiro.
     vista: HWND,
     entrada: HWND,
+    /// `None` é o principal, seja qual for ele na hora.
+    monitor: Option<isize>,
     raiz: ContainerVisual,
     _alvo: DesktopWindowTarget,
     folga: Cell<i32>,
@@ -58,6 +68,10 @@ enum Alvo {
     Parte(Parte),
     /// O vidro entre os ícones.
     Fundo,
+    /// Uma janela na prévia, e se é no X dela.
+    Miniatura(Janela, bool),
+    /// O vidro em volta das miniaturas.
+    Cartao,
 }
 
 struct Pulo {
@@ -76,6 +90,15 @@ struct Arraste {
 
 struct Estado {
     cena: Cena,
+    /// Fora da cena porque a janela só aceita um dono de miniaturas por vez.
+    miniaturas: Thumbs,
+    /// Clicou no app: a prévia só volta quando o ponteiro sair dele e voltar.
+    dispensada: bool,
+    opcoes: Opcoes,
+    /// Fora da tela, à espera do ponteiro na borda.
+    recolhida: bool,
+    /// O último lugar do ponteiro.
+    ponto: (f32, f32),
     itens: Vec<ItemDock>,
     /// Chegou no meio de um arraste.
     espera: Option<Vec<ItemDock>>,
@@ -113,11 +136,26 @@ fn numero(chave: &HSTRING, nome: &HSTRING) -> Option<u32> {
     unsafe { RegGetValueW(HKEY_CURRENT_USER, chave, nome, RRF_RT_REG_DWORD, None, Some(&mut v as *mut u32 as _), Some(&mut n)) }.is_ok().then_some(v)
 }
 
-fn ambiente(tema: Option<bool>) -> Result<Ambiente> {
+/// Os monitores ligados, o principal primeiro.
+pub fn monitores() -> Vec<isize> {
+    unsafe extern "system" fn junta(m: HMONITOR, _: HDC, _: *mut RECT, v: LPARAM) -> BOOL {
+        (*(v.0 as *mut Vec<isize>)).push(m.0 as isize);
+        TRUE
+    }
+    let mut v: Vec<isize> = vec![];
+    unsafe {
+        let _ = EnumDisplayMonitors(None, None, Some(junta), LPARAM(&mut v as *mut _ as isize));
+        let principal = MonitorFromPoint(POINT::default(), MONITOR_DEFAULTTOPRIMARY).0 as isize;
+        v.sort_by_key(|m| *m != principal);
+    }
+    v
+}
+
+fn ambiente(tema: Option<bool>, monitor: Option<isize>) -> Result<Ambiente> {
     let _dpi = Dpi::novo();
     let cores = h!(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
     unsafe {
-        let mon = MonitorFromPoint(POINT::default(), MONITOR_DEFAULTTOPRIMARY);
+        let mon = monitor.map_or_else(|| MonitorFromPoint(POINT::default(), MONITOR_DEFAULTTOPRIMARY), |m| HMONITOR(m as _));
         let mut i = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
         GetMonitorInfoW(mon, &mut i).ok()?;
         let (mut dpi, mut y) = (96, 96);
@@ -153,9 +191,17 @@ fn janela(classe: PCWSTR, proc: WNDPROC, estilo: WINDOW_EX_STYLE) -> Result<HWND
 }
 
 impl Dock {
-    /// Na thread da interface. As ações saem por `acao`, que não pode chamar a dock de volta na hora.
+    /// No monitor principal, na thread da interface. As ações saem por `acao`, que não pode chamar a dock
+    /// de volta na hora.
     pub fn nova(gfx: &Rc<Gfx>, acao: Rc<dyn Fn(AcaoDock)>) -> Result<Dock> {
-        let amb = ambiente(None)?;
+        Dock::em(gfx, None, acao)
+    }
+    /// Como `nova`, num dos `monitores`.
+    pub fn no_monitor(gfx: &Rc<Gfx>, monitor: isize, acao: Rc<dyn Fn(AcaoDock)>) -> Result<Dock> {
+        Dock::em(gfx, Some(monitor), acao)
+    }
+    fn em(gfx: &Rc<Gfx>, monitor: Option<isize>, acao: Rc<dyn Fn(AcaoDock)>) -> Result<Dock> {
+        let amb = ambiente(None, monitor)?;
         let _dpi = Dpi::novo();
         unsafe {
             // WS_EX_LAYERED é o que faz o clique passar também para janelas de outros programas.
@@ -166,7 +212,8 @@ impl Dock {
             let monta = || -> Result<Dock> {
                 let sim = BOOL(1);
                 DwmSetWindowAttribute(vista, DWMWA_USE_HOSTBACKDROPBRUSH, &sim as *const _ as _, 4)?;
-                let alvo = gfx.compositor.cast::<ICompositorDesktopInterop>()?.CreateDesktopWindowTarget(vista, true)?;
+                // Embaixo: a camada de cima da janela é das miniaturas.
+                let alvo = gfx.compositor.cast::<ICompositorDesktopInterop>()?.CreateDesktopWindowTarget(vista, false)?;
                 let raiz = gfx.compositor.CreateContainerVisual()?;
                 alvo.SetRoot(&raiz)?;
                 let mut cena = Cena::nova(gfx, amb)?;
@@ -177,6 +224,11 @@ impl Dock {
                 raiz.Children()?.InsertAtTop(&cena.palco)?;
                 let est = Estado {
                     cena,
+                    miniaturas: Thumbs::new(vista.0 as isize),
+                    dispensada: false,
+                    opcoes: Opcoes::default(),
+                    recolhida: false,
+                    ponto: (0.0, 0.0),
                     itens: vec![],
                     espera: None,
                     recebeu: false,
@@ -191,7 +243,7 @@ impl Dock {
                     ouvindo_saida: false,
                     volume: None,
                 };
-                Ok(Dock { d: Rc::new(Interno { gfx: gfx.clone(), acao: acao.clone(), vista, entrada, raiz, _alvo: alvo, folga: Cell::new(0), tema: Cell::new(None), est: RefCell::new(est) }) })
+                Ok(Dock { d: Rc::new(Interno { gfx: gfx.clone(), acao: acao.clone(), vista, entrada, monitor, raiz, _alvo: alvo, folga: Cell::new(0), tema: Cell::new(None), est: RefCell::new(est) }) })
             };
             let dock = monta().inspect_err(|_| {
                 let _ = DestroyWindow(vista);
@@ -216,22 +268,34 @@ impl Dock {
             if e.recebeu && iguais(&e.itens, itens) {
                 return;
             }
-            let _ = e.troca(itens.to_vec());
+            let _ = e.troca(itens.to_vec(), d.vista);
         }
         d.depois_de_trocar();
     }
 
-    /// Os títulos das janelas, para o menu de cada app.
+    /// Os títulos das janelas, para o menu e a prévia de cada app.
     pub fn titulos(&self, titulos: &[(Janela, String)]) {
-        self.d.est.borrow_mut().titulos = titulos.to_vec();
+        {
+            let e = &mut *self.d.est.borrow_mut();
+            e.titulos = titulos.to_vec();
+            if e.cena.previa.dona.is_none() {
+                return;
+            }
+            let _ = e.previa_de_novo(self.d.vista);
+        }
+        self.d.regiao();
     }
 
     pub fn status(&self, s: &Status) {
         {
             let e = &mut *self.d.est.borrow_mut();
-            e.volume = None;
             if e.status == *s {
+                e.volume = None;
                 return;
+            }
+            // O uso muda toda hora, também no meio de um giro da roda.
+            if e.status.volume != s.volume {
+                e.volume = None;
             }
             e.status = s.clone();
             let _ = e.cena.status(s);
@@ -261,13 +325,17 @@ impl Dock {
                 return;
             }
             e.visivel = visivel;
-            let _ = e.cena.desliza(visivel);
+            // Volta de uma tela cheia já recolhida.
+            e.recolhida = visivel && e.opcoes.esconder_sozinha;
+            let _ = e.cena.desliza(visivel && !e.recolhida);
         }
         unsafe {
             if visivel {
-                let _ = KillTimer(Some(d.entrada), ESCONDER);
                 d.posiciona();
-                let _ = ShowWindow(d.vista, SW_SHOWNOACTIVATE);
+                d.regiao();
+                if !d.est.borrow().recolhida {
+                    d.mostra_vista();
+                }
                 let _ = ShowWindow(d.entrada, SW_SHOWNOACTIVATE);
             } else {
                 d.larga();
@@ -287,10 +355,10 @@ impl Dock {
             let e = &mut *d.est.borrow_mut();
             // Se algo falhar, a cena antiga continua na tela.
             let nova = (|| -> Result<Cena> {
-                let mut c = Cena::nova(&d.gfx, ambiente(d.tema.get())?)?;
+                let mut c = Cena::nova(&d.gfx, ambiente(d.tema.get(), d.monitor)?)?;
                 c.status(&e.status)?;
                 c.itens(&[], &e.itens, false)?;
-                if !e.visivel {
+                if !e.visivel || e.recolhida {
                     c.fora()?;
                 }
                 let filhos = d.raiz.Children()?;
@@ -306,12 +374,27 @@ impl Dock {
         d.regiao();
     }
 
-    /// O HWND que recebe o ponteiro.
-    pub fn opcoes(&self, _o: &Opcoes) {}
+    /// O que está ligado, para o menu do fundo e para a dock se esconder sozinha.
+    pub fn opcoes(&self, o: &Opcoes) {
+        let d = &self.d;
+        let volta = {
+            let e = &mut *d.est.borrow_mut();
+            e.opcoes = *o;
+            e.recolhida && !o.esconder_sozinha
+        };
+        if volta {
+            d.revela();
+        }
+        d.regiao();
+        d.agenda_recolher();
+    }
     /// O canto da ilha da direita: a borda direita e o topo dela, em pixels físicos da tela.
     pub fn canto(&self) -> (i32, i32) {
-        (0, 0)
+        let e = self.d.est.borrow();
+        let c = &e.cena;
+        (c.amb.x + c.ret_status.right() as i32, c.amb.topo(self.d.folga.get(), &c.m) + c.ret_status.y as i32)
     }
+    /// O HWND que recebe o ponteiro.
     pub fn janela(&self) -> Janela {
         self.d.entrada.0 as Janela
     }
@@ -340,6 +423,11 @@ impl Dock {
     pub fn meio(&self, id: &str) -> Option<(i32, i32)> {
         let c = &self.d.est.borrow().cena;
         let y = c.m.altura - c.m.folga - c.m.ilha / 2.0;
+        // Uma miniatura da prévia aberta, em fração do cartão.
+        if let Some((a, b)) = id.strip_prefix('%').and_then(|n| n.split_once('x')) {
+            let (r, a, b) = (c.previa.ret, a.parse::<f32>().ok()?, b.parse::<f32>().ok()?);
+            return Some(((r.x + r.w * a) as i32, (r.y + r.h * b) as i32));
+        }
         if let Some(n) = id.strip_prefix('#').and_then(|n| n.parse::<usize>().ok()) {
             let r = c.partes.get(n)?.1.offset(c.ret_status.x, c.ret_status.y);
             return Some((r.cx() as i32, r.cy() as i32));
@@ -376,18 +464,70 @@ fn reordena(itens: &mut Vec<ItemDock>, chave: &str, para: usize) -> bool {
 }
 
 impl Estado {
-    fn troca(&mut self, novos: Vec<ItemDock>) -> Result<()> {
+    fn aperta(&self, alvo: &Alvo, sim: bool) -> Result<()> {
+        let c = &self.cena;
+        match alvo {
+            Alvo::Elem(id) => c.aperta(id, sim),
+            Alvo::Parte(_) => c.aperta_parte(sim),
+            Alvo::Miniatura(..) => c.previa.aperta(sim, c.amb.escala, &c.mov),
+            Alvo::Fundo | Alvo::Cartao => Ok(()),
+        }
+    }
+
+    /// Abre a prévia deste app, ou a leva até ele.
+    fn mostra_previa(&mut self, chave: &str, vista: HWND) -> Result<()> {
+        let item = self.itens.iter().find(|i| i.app.id == chave && !i.janelas.is_empty());
+        let (Some(i), Some(centro)) = (item, self.cena.centro(chave)) else { return self.fecha_previa() };
+        let titulo = |j: Janela| self.titulos.iter().find(|t| t.0 == j).map(|t| t.1.clone()).unwrap_or_default();
+        let minis = i.janelas.iter().map(|j| Mini { janela: *j, titulo: titulo(*j), tamanho: tamanho(vista, *j) }).collect();
+        let c = &mut self.cena;
+        let base = c.topo_crescido() - 9.0 * c.amb.escala;
+        if let Some(lugares) = c.previa.abre(&c.m, &c.amb, &c.mov, (centro, base), i, minis)? {
+            self.miniaturas.show(&lugares, previa::CANTO * c.amb.escala);
+        }
+        self.rotula()
+    }
+    fn fecha_previa(&mut self) -> Result<()> {
+        self.miniaturas.clear();
+        if self.cena.previa.fecha(&self.cena.mov)? {
+            self.rotula()?;
+        }
+        Ok(())
+    }
+    /// As janelas do app da prévia podem ter mudado.
+    fn previa_de_novo(&mut self, vista: HWND) -> Result<()> {
+        let Some(chave) = self.cena.previa.dona.clone() else { return Ok(()) };
+        self.mostra_previa(&chave, vista)?;
+        if matches!(self.sob, Some(Alvo::Miniatura(..) | Alvo::Cartao)) {
+            // O que está sob o ponteiro parado pode ser outra coisa agora.
+            let sob = self.alvo_em(self.ponto.0, self.ponto.1);
+            self.aponta(sob, self.ponto.0)?;
+            self.rotula()?;
+        }
+        Ok(())
+    }
+
+    fn troca(&mut self, novos: Vec<ItemDock>, vista: HWND) -> Result<()> {
         let anima = std::mem::replace(&mut self.recebeu, true);
         self.pulos.retain(|p| novos.iter().any(|i| i.app.id == p.chave && i.janelas.len() <= p.janelas));
         let r = self.cena.itens(&self.itens, &novos, anima);
         self.itens = novos;
         // O ícone sob a etiqueta pode ter ido embora ou mudado de lugar.
-        r.and_then(|_| self.rotula())
+        r.and_then(|_| self.rotula()).and_then(|_| self.previa_de_novo(vista))
     }
 
     fn alvo_em(&self, x: f32, y: f32) -> Option<Alvo> {
         if self.cena.ret_status.contains(x, y) {
             return Some(self.cena.parte_em(x).map_or(Alvo::Fundo, Alvo::Parte));
+        }
+        let previa = &self.cena.previa;
+        if let Some(j) = previa.em(x, y, self.cena.amb.escala) {
+            return Some(j.map_or(Alvo::Cartao, |(j, no_x)| Alvo::Miniatura(j, no_x)));
+        }
+        // No caminho até o cartão, passar pela ponta de um vizinho crescido não troca de app.
+        let r = previa.ret;
+        if previa.dona.is_some() && x >= r.x && x < r.right() && y >= r.y && y < self.cena.topo_ilha() {
+            return self.sob.clone();
         }
         self.cena.alvo().contains(x, y).then(|| match self.cena.elem_em(x) {
             Some(i) if self.cena.elems[i].tipo != Tipo::Traco => Alvo::Elem(self.cena.elems[i].chave.clone()),
@@ -411,15 +551,23 @@ impl Estado {
             }),
             _ => None,
         };
+        let mini = if let Some(Alvo::Miniatura(j, no_x)) = sob { Some((*j, *no_x)) } else { None };
+        self.cena.previa.aponta(mini, self.cena.amb.escala, &self.cena.mov)?;
         self.cena.realca(parte)?;
-        self.cena.dica(texto)
+        self.cena.dica(texto.filter(|_| self.cena.previa.dona.is_none()))
     }
 
     /// Devolve se a região que recebe o ponteiro mudou.
     fn aponta(&mut self, sob: Option<Alvo>, x: f32) -> Result<bool> {
         let na_ilha = matches!(sob, Some(Alvo::Elem(_))) || (sob == Some(Alvo::Fundo) && x < self.cena.ret_status.x);
-        let mudou = if na_ilha { self.cena.lente(x)? } else { self.cena.solta_lente()? };
+        // Com o ponteiro no cartão, o ícone dele continua crescido.
+        let mudou = if matches!(sob, Some(Alvo::Miniatura(..) | Alvo::Cartao)) {
+            false
+        } else if na_ilha { self.cena.lente(x)? } else { self.cena.solta_lente()? };
         if self.sob != sob {
+            if !matches!(sob, Some(Alvo::Miniatura(..) | Alvo::Cartao)) {
+                self.dispensada = false;
+            }
             self.sob = sob;
             self.rotula()?;
         }
@@ -446,11 +594,30 @@ impl Estado {
         Ok(())
     }
 
-
     fn linhas(&self, sobre: &Alvo) -> Vec<Linha<AcaoDock>> {
         let mut v = vec![];
         let Alvo::Elem(id) = sobre else {
-            return vec![Linha::Opcao("Sair da Doca".into(), AcaoDock::Sair)];
+            let o = self.opcoes;
+            let marca = |nome: &str, liga: fn(&mut Opcoes) -> &mut bool| {
+                let mut nova = o;
+                let v = liga(&mut nova);
+                *v = !*v;
+                Linha::Marca(nome.into(), !*v, AcaoDock::Opcoes(nova))
+            };
+            v.extend([
+                marca("No lugar da barra do Windows", |o| &mut o.no_lugar_da_barra),
+                marca("Esconder sozinha", |o| &mut o.esconder_sozinha),
+                marca("Tecla Windows abre os aplicativos", |o| &mut o.tecla_windows),
+                marca("Iniciar com o Windows", |o| &mut o.iniciar_com_windows),
+                marca("Guardar o que copio", |o| &mut o.guardar_copiados),
+                Linha::Traco,
+            ]);
+            if o.guardar_copiados {
+                v.push(Linha::Opcao("Copiados".into(), AcaoDock::AbrirCopiados));
+            }
+            v.push(Linha::Opcao("Gerenciador de Tarefas".into(), AcaoDock::AbrirTarefas));
+            v.push(Linha::Opcao("Sair da Doca".into(), AcaoDock::Sair));
+            return v;
         };
         let Some(i) = self.itens.iter().find(|i| i.app.id == *id) else {
             return vec![Linha::Opcao("Abrir Launchpad".into(), AcaoDock::AbrirLaunchpad), Linha::Traco, Linha::Opcao("Sair da Doca".into(), AcaoDock::Sair)];
@@ -473,7 +640,123 @@ impl Estado {
     }
 }
 
+/// O tamanho da miniatura que o Windows tem desta janela.
+fn tamanho(vista: HWND, j: Janela) -> Option<(f32, f32)> {
+    unsafe {
+        let j = HWND(j as _);
+        // De uma minimizada viria só a barra de título.
+        if IsIconic(j).as_bool() {
+            return None;
+        }
+        let id = DwmRegisterThumbnail(vista, j).ok()?;
+        let t = DwmQueryThumbnailSourceSize(id);
+        let _ = DwmUnregisterThumbnail(id);
+        t.ok().filter(|t| t.cx > 0 && t.cy > 0).map(|t| (t.cx as f32, t.cy as f32))
+    }
+}
+
 impl Interno {
+    fn para(&self, id: usize) {
+        unsafe {
+            let _ = KillTimer(Some(self.entrada), id);
+        }
+    }
+
+    fn mostra_vista(&self) {
+        self.para(ESCONDER);
+        unsafe {
+            let _ = ShowWindow(self.vista, SW_SHOWNOACTIVATE);
+        }
+    }
+
+    /// Traz de volta a dock que se escondeu sozinha.
+    fn revela(&self) {
+        {
+            let e = &mut *self.est.borrow_mut();
+            e.recolhida = false;
+            if !e.visivel {
+                return;
+            }
+            let _ = e.cena.desliza(true);
+        }
+        self.posiciona();
+        self.mostra_vista();
+        self.regiao();
+    }
+
+    fn agenda_recolher(&self) {
+        let e = self.est.borrow();
+        if e.opcoes.esconder_sozinha && e.visivel && !e.recolhida && !e.ouvindo_saida {
+            self.relogio(RECOLHE, 600);
+        }
+    }
+
+    fn recolhe(&self) {
+        {
+            let e = &mut *self.est.borrow_mut();
+            // Cada um destes, ao acabar, marca a hora de novo.
+            let ocupada = e.no_menu || e.apertado.is_some() || e.arraste.is_some() || e.cena.previa.dona.is_some() || e.ouvindo_saida;
+            if ocupada || !e.opcoes.esconder_sozinha || !e.visivel || e.recolhida {
+                return;
+            }
+            let _dpi = Dpi::novo();
+            let mut p = POINT::default();
+            // Depois de um menu o ponteiro pode estar parado aqui sem ter avisado.
+            if unsafe { GetCursorPos(&mut p).is_ok() && WindowFromPoint(p) == self.entrada } {
+                self.relogio(RECOLHE, 600);
+                return;
+            }
+            e.recolhida = true;
+            let _ = e.cena.desliza(false);
+        }
+        self.regiao();
+        self.relogio(ESCONDER, 400);
+    }
+
+    /// Abre, troca ou marca a hora da prévia conforme o que está sob o ponteiro.
+    fn segue_previa(&self, mudou: bool) {
+        let regiao = {
+            let e = &mut *self.est.borrow_mut();
+            let aberta = e.cena.previa.dona.clone();
+            match e.sob.clone() {
+                Some(Alvo::Miniatura(..) | Alvo::Cartao) => {
+                    self.para(FECHA_PREVIA);
+                    false
+                }
+                Some(Alvo::Elem(c)) if !e.dispensada && e.apertado.is_none() && e.itens.iter().any(|i| i.app.id == c && !i.janelas.is_empty()) => {
+                    self.para(FECHA_PREVIA);
+                    match aberta {
+                        Some(a) if a == c => false,
+                        Some(_) => {
+                            let _ = e.mostra_previa(&c, self.vista);
+                            true
+                        }
+                        // Cada movimento recomeça a espera: ela é por um ponteiro parado.
+                        None => {
+                            self.relogio(ABRE_PREVIA, 350);
+                            false
+                        }
+                    }
+                }
+                Some(Alvo::Fundo) | None => {
+                    self.para(ABRE_PREVIA);
+                    if aberta.is_some() && mudou {
+                        self.relogio(FECHA_PREVIA, 200);
+                    }
+                    false
+                }
+                _ => {
+                    self.para(ABRE_PREVIA);
+                    let _ = e.fecha_previa();
+                    aberta.is_some()
+                }
+            }
+        };
+        if regiao {
+            self.regiao();
+        }
+    }
+
     fn relogio(&self, id: usize, ms: u32) {
         unsafe {
             SetTimer(Some(self.entrada), id, ms, None);
@@ -486,7 +769,7 @@ impl Interno {
             (e.cena.amb, e.cena.m)
         };
         let _dpi = Dpi::novo();
-        let y = a.fundo - self.folga.get() - m.altura as i32;
+        let y = a.topo(self.folga.get(), &m);
         for w in [self.vista, self.entrada] {
             unsafe {
                 let _ = SetWindowPos(w, Some(HWND_TOPMOST), a.x, y, a.largura, m.altura as i32, SWP_NOACTIVATE | SWP_NOOWNERZORDER);
@@ -494,20 +777,43 @@ impl Interno {
         }
     }
 
-    /// Só as ilhas recebem o ponteiro; o resto da janela nem existe para ele.
+    /// Só o vidro recebe o ponteiro; o resto da janela nem existe para ele.
     fn regiao(&self) {
-        let (a, s, r) = {
+        let (partes, r) = {
             let e = self.est.borrow();
-            (e.cena.alvo(), e.cena.ret_status, (44.0 * e.cena.amb.escala) as i32)
+            let c = &e.cena;
+            let m = c.m;
+            let r = 44.0 * c.amb.escala;
+            let faixa = (rect(0.0, m.altura - FAIXA, m.largura, FAIXA), 0.0);
+            let partes = if e.recolhida {
+                vec![faixa]
+            } else {
+                let mut v = vec![(c.alvo(), r), (c.ret_status, r)];
+                if e.opcoes.esconder_sozinha {
+                    // Sem isto a dock fugiria do ponteiro que a chamou, ainda encostado na borda.
+                    v.iter_mut().for_each(|(q, _)| q.h = m.altura - q.y);
+                    v.push(faixa);
+                }
+                if c.previa.dona.is_some() {
+                    // Até a ilha, para o ponteiro atravessar.
+                    let q = c.previa.ret;
+                    v.push((rect(q.x, q.y, q.w, c.topo_ilha() - q.y), r));
+                }
+                v
+            };
+            (partes, r as i32)
         };
         unsafe {
-            let faz = |q: smooth_shapes::Rect| CreateRoundRectRgn(q.x as i32, q.y as i32, q.right() as i32 + 1, q.bottom() as i32 + 1, r, r);
-            let (ilha, status) = (faz(a), faz(s));
-            CombineRgn(Some(ilha), Some(ilha), Some(status), RGN_OR);
-            let _ = DeleteObject(status.into());
+            let tudo = CreateRectRgn(0, 0, 0, 0);
+            for (q, canto) in partes {
+                let canto = if canto > 0.0 { r } else { 0 };
+                let uma = CreateRoundRectRgn(q.x as i32, q.y as i32, q.right() as i32 + 1, q.bottom() as i32 + 1, canto, canto);
+                CombineRgn(Some(tudo), Some(tudo), Some(uma), RGN_OR);
+                let _ = DeleteObject(uma.into());
+            }
             // Aceita, a região passa a ser do sistema.
-            if SetWindowRgn(self.entrada, Some(ilha), false) == 0 {
-                let _ = DeleteObject(ilha.into());
+            if SetWindowRgn(self.entrada, Some(tudo), false) == 0 {
+                let _ = DeleteObject(tudo.into());
             }
         }
     }
@@ -525,16 +831,14 @@ impl Interno {
             let e = &mut *self.est.borrow_mut();
             let apertado = e.apertado.take();
             if let Some((alvo, ..)) = &apertado {
-                let _ = match alvo {
-                    Alvo::Elem(c) => e.cena.aperta(c, false),
-                    _ => e.cena.aperta_parte(false),
-                };
+                let _ = e.aperta(alvo, false);
             }
             if let Some(a) = e.arraste.take() {
                 let _ = e.cena.assenta(&a.chave);
                 // Interrompido não vale: volta à ordem de antes.
                 e.espera.get_or_insert(a.antes);
             }
+            let _ = e.fecha_previa();
             let _ = e.aponta(None, 0.0);
             (apertado.is_some(), e.espera.take())
         };
@@ -543,21 +847,29 @@ impl Interno {
                 let _ = ReleaseCapture();
             }
         }
+        self.para(ABRE_PREVIA);
+        self.para(FECHA_PREVIA);
         self.regiao();
         if let Some(i) = espera {
-            let _ = self.est.borrow_mut().troca(i);
+            let _ = self.est.borrow_mut().troca(i, self.vista);
             self.depois_de_trocar();
         }
+        self.agenda_recolher();
     }
 
     fn move_ponteiro(&self, x: f32, y: f32) {
-        let mut regiao = false;
+        if self.est.borrow().recolhida {
+            self.revela();
+        }
+        let (mut regiao, mut mudou) = (false, false);
         {
             let e = &mut *self.est.borrow_mut();
             if e.no_menu {
                 return;
             }
+            e.ponto = (x, y);
             if !std::mem::replace(&mut e.ouvindo_saida, true) {
+                self.para(RECOLHE);
                 let mut t = TRACKMOUSEEVENT { cbSize: size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: self.entrada, dwHoverTime: 0 };
                 unsafe {
                     let _ = TrackMouseEvent(&mut t);
@@ -578,12 +890,14 @@ impl Interno {
                 let _ = e.arrasta(x);
             } else {
                 let sob = e.alvo_em(x, y);
+                mudou = e.sob != sob || sob.is_none();
                 regiao = e.aponta(sob, x).unwrap_or(true);
             }
         }
         if regiao {
             self.regiao();
         }
+        self.segue_previa(mudou);
     }
 
     fn aperta(&self, x: f32, y: f32, botao: u32) {
@@ -594,17 +908,19 @@ impl Interno {
             }
             let Some(alvo) = e.alvo_em(x, y) else { return };
             if botao == WM_LBUTTONDOWN {
-                let _ = match &alvo {
-                    Alvo::Elem(c) => e.cena.aperta(c, true),
-                    Alvo::Parte(_) => e.cena.aperta_parte(true),
-                    Alvo::Fundo => Ok(()),
-                };
+                let _ = e.aperta(&alvo, true);
+            }
+            if let Alvo::Elem(_) = &alvo {
+                e.dispensada = true;
+                self.para(ABRE_PREVIA);
+                let _ = e.fecha_previa();
             }
             e.apertado = Some((alvo, x, botao));
         }
         unsafe {
             SetCapture(self.entrada);
         }
+        self.regiao();
     }
 
     fn solta(self: &Rc<Self>, x: f32, y: f32, botao: u32) {
@@ -620,10 +936,7 @@ impl Interno {
                 let nova = ordem_de(&e.itens);
                 ordem = Some((ordem_de(&a.antes) != nova, nova));
             } else if botao == WM_LBUTTONDOWN {
-                let _ = match &alvo {
-                    Alvo::Elem(c) => e.cena.aperta(c, false),
-                    _ => e.cena.aperta_parte(false),
-                };
+                let _ = e.aperta(&alvo, false);
             }
             let valeu = ordem.is_none() && e.alvo_em(x, y).as_ref() == Some(&alvo);
             (alvo, valeu, ordem, e.espera.take())
@@ -637,7 +950,7 @@ impl Interno {
                 if let Some(mut novos) = espera {
                     // O que chegou no meio ainda não sabe da ordem nova.
                     novos.sort_by_key(|i| if i.fixado { ordem.iter().position(|o| *o == i.app.id).unwrap_or(ordem.len()) } else { usize::MAX });
-                    let _ = e.troca(novos);
+                    let _ = e.troca(novos, self.vista);
                 }
             }
             self.depois_de_trocar();
@@ -651,12 +964,19 @@ impl Interno {
             return;
         }
         let acao = match (botao, alvo) {
+            (_, Alvo::Cartao) | (WM_RBUTTONDOWN, Alvo::Miniatura(..)) => return,
+            (WM_LBUTTONDOWN, Alvo::Miniatura(j, false)) => {
+                self.larga();
+                AcaoDock::IrPara(j)
+            }
+            (_, Alvo::Miniatura(j, _)) => AcaoDock::FecharJanela(j),
             (WM_RBUTTONDOWN, alvo) => return self.menu(alvo, x),
             (WM_LBUTTONDOWN, Alvo::Elem(c)) if c == cena::LANCADOR => AcaoDock::AbrirLaunchpad,
             (WM_LBUTTONDOWN, Alvo::Elem(c)) => AcaoDock::Clicou(c),
             (WM_MBUTTONDOWN, Alvo::Elem(c)) if c != cena::LANCADOR => AcaoDock::NovaJanela(c),
             (WM_MBUTTONDOWN, Alvo::Parte(Parte::Som)) => AcaoDock::AlternarMudo,
             (WM_LBUTTONDOWN, Alvo::Parte(p)) => match p {
+                Parte::Uso => AcaoDock::AbrirTarefas,
                 Parte::Rede => AcaoDock::AbrirRede,
                 Parte::Som => AcaoDock::AbrirPainel,
                 Parte::Bateria => AcaoDock::AbrirPainel,
@@ -676,7 +996,7 @@ impl Interno {
                 _ if x >= c.ret_status.x => (x, c.ret_status.y - 8.0),
                 _ => (x, c.alvo().y - 8.0),
             };
-            let (tx, ty) = (c.amb.x + mx as i32, c.amb.fundo - self.folga.get() - c.m.altura as i32 + my as i32);
+            let (tx, ty) = (c.amb.x + mx as i32, c.amb.topo(self.folga.get(), &c.m) + my as i32);
             let r = (e.linhas(&alvo), tx, ty, e.cena.amb.escuro);
             e.no_menu = true;
             let _ = e.rotula();
@@ -728,7 +1048,39 @@ impl Interno {
                     let _ = ShowWindow(self.vista, SW_HIDE);
                 }
             }
+            ABRE_PREVIA => {
+                mata(ABRE_PREVIA);
+                {
+                    let e = &mut *self.est.borrow_mut();
+                    let Some(Alvo::Elem(c)) = e.sob.clone() else { return };
+                    let _ = e.mostra_previa(&c, self.vista);
+                }
+                self.regiao();
+            }
+            FECHA_PREVIA => {
+                mata(FECHA_PREVIA);
+                if self.est.borrow().ouvindo_saida {
+                    let _ = self.est.borrow_mut().fecha_previa();
+                    self.regiao();
+                } else {
+                    self.larga();
+                }
+            }
+            RECOLHE => {
+                mata(RECOLHE);
+                self.recolhe();
+            }
             _ => {}
+        }
+    }
+    /// O ponteiro saiu com um botão apertado, e agora o botão subiu lá fora.
+    fn solta_fora(&self) {
+        let fora = {
+            let e = self.est.borrow();
+            !e.ouvindo_saida && !e.no_menu && e.sob.is_some()
+        };
+        if fora {
+            self.larga();
         }
     }
 }
@@ -753,16 +1105,20 @@ unsafe extern "system" fn recebe(w: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRE
     match m {
         WM_MOUSEMOVE => d.move_ponteiro(fx, fy),
         WM_LBUTTONDOWN | WM_MBUTTONDOWN | WM_RBUTTONDOWN => d.aperta(fx, fy, m),
-        WM_LBUTTONUP => d.solta(fx, fy, WM_LBUTTONDOWN),
-        WM_MBUTTONUP => d.solta(fx, fy, WM_MBUTTONDOWN),
-        WM_RBUTTONUP => d.solta(fx, fy, WM_RBUTTONDOWN),
+        WM_LBUTTONUP | WM_MBUTTONUP | WM_RBUTTONUP => {
+            d.solta(fx, fy, m - 1);
+            d.solta_fora();
+        }
         WM_MOUSELEAVE => {
-            let fica = {
+            let (fica, previa) = {
                 let mut e = d.est.borrow_mut();
                 e.ouvindo_saida = false;
-                e.no_menu || e.apertado.is_some()
+                (e.no_menu || e.apertado.is_some(), e.cena.previa.dona.is_some())
             };
-            if !fica {
+            // Com a prévia aberta, um deslize para fora ainda pode voltar.
+            if previa && !fica {
+                d.relogio(FECHA_PREVIA, 200);
+            } else if !fica {
                 d.larga();
             }
         }
