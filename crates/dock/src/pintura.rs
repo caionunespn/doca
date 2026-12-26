@@ -71,6 +71,13 @@ pub fn partes(Canto { s, musica, timer }: Canto, letras: &Shared) -> (Vec<(Parte
     (v, x + FOLGA)
 }
 
+/// Das `partes`, só a hora, e a largura que a ilha passa a ter.
+pub fn so_a_hora(partes: Vec<(Parte, Rect)>) -> (Vec<(Parte, Rect)>, f32) {
+    let v: Vec<_> = partes.into_iter().filter(|p| p.0 == Parte::Relogio).map(|(p, r)| (p, rect(FOLGA, r.y, r.w, r.h))).collect();
+    let w = v.iter().map(|p| p.1.w).sum::<f32>() + 2.0 * FOLGA;
+    (v, w)
+}
+
 pub fn dica(p: Parte, Canto { s, musica, timer }: Canto) -> Option<String> {
     let cento = |v: f32| (v * 100.0).round() as i32;
     match p {

@@ -1,7 +1,7 @@
 //! A janela de configurações: cada mudança vale na hora, para ver a dock mudar ao lado.
 use crate::cena::{tom, Ambiente};
 use crate::Dpi;
-use doca_tipos::{Cantos, Cor, Opcoes, Tema, Vidro, TAMANHOS};
+use doca_tipos::{Cantos, Cor, Opcoes, Recolher, Tema, Vidro, TAMANHOS};
 use smooth_compose::glass::{fade, go, scale};
 use smooth_compose::{Align, Backdrop, Gfx, Glass, GlassStyle, Layer, Painter, Shape, TextStyle};
 use smooth_motion::Motion;
@@ -27,7 +27,7 @@ const MARGEM: f32 = 36.0;
 const M: f32 = 18.0;
 const X: Rect = rect(LARGURA - 46.0, 12.0, 32.0, 32.0);
 /// Onde começam as linhas de cada parte, e a altura delas.
-const PARTES: [(&str, f32, f32); 2] = [("Aparência", 78.0, 40.0), ("Comportamento", 78.0 + 6.0 * 40.0 + 38.0, 34.0)];
+const PARTES: [(&str, f32, f32); 2] = [("Aparência", 78.0, 40.0), ("Comportamento", 78.0 + 6.0 * 40.0 + 38.0, 35.0)];
 const DA_APARENCIA: usize = 6;
 const ALTURA: f32 = PARTES[1].1 + (LINHAS.len() - DA_APARENCIA) as f32 * PARTES[1].2 + 14.0;
 const JA: Duration = Duration::ZERO;
@@ -61,6 +61,7 @@ const CORES: [(Cor, &str); 8] = [
     (Cor::Laranja, "Laranja"),
     (Cor::Verde, "Verde"),
 ];
+const RECOLHER: [Recolher; 3] = [Recolher::Nunca, Recolher::Um, Recolher::Esconder];
 const LUPA: u8 = 10;
 const TAMANHO: u8 = 5;
 
@@ -85,27 +86,10 @@ const LINHAS: [Linha; 13] = [
         ler: |o| usize::from(o.tamanho.saturating_sub(*TAMANHOS.start()) / TAMANHO),
         por: |o, i| o.tamanho = TAMANHOS.start() + i as u8 * TAMANHO,
     },
+    Linha { nome: "Barra dos ícones", tipo: Tipo::Escolha(&["À vista", "Um ícone", "Esconder"]), ler: |o| lugar(&RECOLHER, &o.icones), por: |o, i| o.icones = RECOLHER[i] },
+    Linha { nome: "Barra do relógio", tipo: Tipo::Escolha(&["À vista", "Só a hora", "Esconder"]), ler: |o| lugar(&RECOLHER, &o.relogio), por: |o, i| o.relogio = RECOLHER[i] },
     Linha { nome: "No lugar da barra do Windows", tipo: Tipo::Liga, ler: |o| o.no_lugar_da_barra.into(), por: |o, i| o.no_lugar_da_barra = i > 0 },
     Linha { nome: "Janelas por baixo da dock", tipo: Tipo::Liga, ler: |o| o.janelas_por_baixo.into(), por: |o, i| o.janelas_por_baixo = i > 0 },
-    // Uma desliga a outra: são dois jeitos de sair da frente.
-    Linha {
-        nome: "Esconder sozinha",
-        tipo: Tipo::Liga,
-        ler: |o| o.esconder_sozinha.into(),
-        por: |o, i| {
-            o.esconder_sozinha = i > 0;
-            o.so_o_primeiro &= i == 0;
-        },
-    },
-    Linha {
-        nome: "Mostrar só o primeiro ícone",
-        tipo: Tipo::Liga,
-        ler: |o| o.so_o_primeiro.into(),
-        por: |o, i| {
-            o.so_o_primeiro = i > 0;
-            o.esconder_sozinha &= i == 0;
-        },
-    },
     Linha { nome: "Tecla Windows abre os aplicativos", tipo: Tipo::Liga, ler: |o| o.tecla_windows.into(), por: |o, i| o.tecla_windows = i > 0 },
     Linha { nome: "Iniciar com o Windows", tipo: Tipo::Liga, ler: |o| o.iniciar_com_windows.into(), por: |o, i| o.iniciar_com_windows = i > 0 },
     Linha { nome: "Guardar o que copio", tipo: Tipo::Liga, ler: |o| o.guardar_copiados.into(), por: |o, i| o.guardar_copiados = i > 0 },
@@ -582,9 +566,6 @@ mod testes {
                 assert_eq!((l.ler)(&o), v, "{}", l.nome);
             }
         }
-        let mut o = Opcoes { so_o_primeiro: true, ..Default::default() };
-        (LINHAS[8].por)(&mut o, 1);
-        assert!(o.esconder_sozinha && !o.so_o_primeiro);
     }
 
     #[test]

@@ -12,7 +12,7 @@ mod tempo;
 mod vidro;
 
 use cena::{mesmo_icone, Ambiente, Cena, Onde, Tipo};
-use doca_tipos::{AcaoDock, Aparencia, App, Controle, Encaixe, Energia, ItemDock, Janela, Musica, Opcoes, PedidoTimer, Recente, Status, Tema, Timer};
+use doca_tipos::{AcaoDock, Aparencia, App, Controle, Encaixe, Energia, ItemDock, Janela, Musica, Opcoes, PedidoTimer, Recente, Recolher, Status, Tema, Timer};
 use espia::Espia;
 use menu::Linha;
 use pintura::{Canto, Parte};
@@ -48,6 +48,9 @@ const ESCONDER: usize = 3;
 const ABRE_PREVIA: usize = 4;
 const FECHA_PREVIA: usize = 5;
 const RECOLHE: usize = 6;
+/// As duas barras, onde há um valor para cada.
+const ICONES: usize = 0;
+const RELOGIO: usize = 1;
 /// A faixa que chama a dock recolhida de volta, em pixels físicos.
 const FAIXA: f32 = 2.0;
 const ENTRE_PULOS: u32 = 640;
@@ -157,8 +160,8 @@ struct Estado {
     /// Clicou no app: a prévia só volta quando o ponteiro sair dele e voltar.
     dispensada: bool,
     opcoes: Opcoes,
-    /// Fora da tela, à espera do ponteiro na borda.
-    recolhida: bool,
+    /// Fora da tela, à espera do ponteiro na borda: a dos ícones e a do relógio.
+    escondida: [bool; 2],
     /// O último lugar do ponteiro.
     ponto: (f32, f32),
     itens: Vec<ItemDock>,
@@ -289,7 +292,7 @@ impl Dock {
                 alvo.SetRoot(&raiz)?;
                 let mut cena = Cena::nova(gfx, amb, None)?;
                 let status = Status::default();
-                cena.status(Canto { s: &status, musica: None, timer: None })?;
+                cena.status(Canto { s: &status, musica: None, timer: None }, None)?;
                 cena.itens(&[], &[], false)?;
                 cena.fora()?;
                 raiz.Children()?.InsertAtTop(&cena.palco)?;
@@ -301,7 +304,7 @@ impl Dock {
                     miniaturas: Thumbs::new(vista.0 as isize),
                     dispensada: false,
                     opcoes: Opcoes::default(),
-                    recolhida: false,
+                    escondida: [false; 2],
                     ponto: (0.0, 0.0),
                     itens: vec![],
                     espera: None,
@@ -394,9 +397,9 @@ impl Dock {
     pub fn timer(&self, t: Option<Timer>) {
         let era = std::mem::replace(&mut self.d.est.borrow_mut().timer, t);
         self.d.canto_novo();
-        // Quem escondeu a dock também precisa saber que acabou.
-        if t.is_some_and(|t| t.acabou) && !era.is_some_and(|t| t.acabou) && self.d.est.borrow().recolhida {
-            self.d.revela();
+        // Quem recolheu a barra também precisa saber que acabou.
+        if t.is_some_and(|t| t.acabou) && !era.is_some_and(|t| t.acabou) {
+            self.d.abre(RELOGIO);
             self.d.agenda_recolher();
         }
     }
@@ -433,14 +436,21 @@ impl Dock {
             }
             e.visivel = visivel;
             // Volta de uma tela cheia já recolhida.
-            e.recolhida = visivel && e.opcoes.esconder_sozinha;
-            let _ = e.cena.desliza(visivel && !e.recolhida);
+            if visivel {
+                for q in [ICONES, RELOGIO] {
+                    if e.modo(q) == Recolher::Esconder {
+                        e.escondida[q] = true;
+                        let _ = e.cena.barra_fora(q);
+                    }
+                }
+            }
+            let _ = e.cena.desliza(visivel);
         }
         unsafe {
             if visivel {
                 d.posiciona(false);
                 d.regiao();
-                if !d.est.borrow().recolhida {
+                if d.est.borrow().escondida != [true; 2] {
                     d.mostra_vista();
                 }
                 let _ = ShowWindow(d.entrada, SW_SHOWNOACTIVATE);
@@ -469,19 +479,20 @@ impl Dock {
         let volta = {
             let e = &mut *d.est.borrow_mut();
             jeito = e.opcoes.aparencia != o.aparencia;
+            let era = [e.modo(ICONES), e.modo(RELOGIO)];
             e.opcoes = *o;
             e.cena.onde = Onde::Coluna(o.coluna);
-            e.cena.so_o_primeiro = o.so_o_primeiro;
-            if e.recebeu && !e.recolhida {
+            e.cena.so_o_primeiro = o.icones == Recolher::Um;
+            if e.recebeu {
                 let _ = e.estica(e.cena.mov.panel());
             }
-            if e.cena.compacta && !o.so_o_primeiro {
-                let _ = e.cena.compacta(false, true);
-            }
-            e.recolhida && !o.esconder_sozinha
+            [ICONES, RELOGIO].map(|q| e.modo(q) != era[q])
         };
-        if volta {
-            d.revela();
+        // Quem mudou de jeito abre, e daqui a pouco se recolhe no jeito novo.
+        for q in [ICONES, RELOGIO] {
+            if volta[q] {
+                d.abre(q);
+            }
         }
         if jeito {
             d.refaz();
@@ -569,7 +580,30 @@ fn ordem_de(itens: &[ItemDock]) -> Vec<String> {
 
 impl Estado {
     fn pinta_canto(&mut self) -> Result<()> {
-        self.cena.status(Canto { s: &self.status, musica: self.musica.as_ref(), timer: self.timer.as_ref() })
+        self.cena.status(Canto { s: &self.status, musica: self.musica.as_ref(), timer: self.timer.as_ref() }, None)
+    }
+
+    fn modo(&self, qual: usize) -> Recolher {
+        if qual == ICONES { self.opcoes.icones } else { self.opcoes.relogio }
+    }
+    fn fechada(&self, qual: usize) -> bool {
+        self.escondida[qual] || if qual == ICONES { self.cena.compacta } else { self.cena.so_a_hora }
+    }
+    /// Deixa a barra só com um ícone, ou a abre de novo.
+    fn encolhe(&mut self, qual: usize, sim: bool) -> Result<()> {
+        if qual == ICONES {
+            return if self.cena.compacta == sim { Ok(()) } else { self.cena.compacta(sim, true) };
+        }
+        if std::mem::replace(&mut self.cena.so_a_hora, sim) == sim {
+            return Ok(());
+        }
+        let mola = self.cena.mov.panel();
+        self.cena.status(Canto { s: &self.status, musica: self.musica.as_ref(), timer: self.timer.as_ref() }, mola)
+    }
+    /// De qual barra é este ponto da janela que recebe o ponteiro.
+    fn barra_em(&self, x: f32, y: f32) -> usize {
+        let previa = &self.cena.previa;
+        if x >= self.cena.inteira && !(previa.dona.is_some() && previa.ret.contains(x, y)) { RELOGIO } else { ICONES }
     }
 
     fn aperta(&self, alvo: &Alvo, sim: bool) -> Result<()> {
@@ -635,7 +669,7 @@ impl Estado {
     }
 
     fn alvo_em(&self, x: f32, y: f32) -> Option<Alvo> {
-        if !self.cena.compacta && self.cena.ret_status.contains(x, y) {
+        if !self.escondida[RELOGIO] && self.cena.ret_status.contains(x, y) {
             return Some(self.cena.parte_em(x).map_or(Alvo::Fundo, Alvo::Parte));
         }
         let previa = &self.cena.previa;
@@ -647,7 +681,7 @@ impl Estado {
         if previa.dona.is_some() && x >= r.x && x < r.right() && y >= r.y && y < self.cena.topo_ilha() {
             return self.sob.clone();
         }
-        self.cena.alvo().contains(x, y).then(|| match self.cena.elem_em(x) {
+        (!self.escondida[ICONES] && self.cena.alvo().contains(x, y)).then(|| match self.cena.elem_em(x) {
             Some(i) if self.cena.elems[i].tipo != Tipo::Traco => Alvo::Elem(self.cena.elems[i].chave.clone()),
             Some(_) => Alvo::Borda(0),
             None if self.cena.na_pega(x) => Alvo::Borda(PEGA),
@@ -950,13 +984,19 @@ impl Interno {
                 amb.sobe = conta::linha(e.opcoes.linha, amb.alto());
                 let mut c = Cena::nova(&d.gfx, amb, e.cena.papel.clone())?;
                 c.onde = Onde::Coluna(e.opcoes.coluna);
-                c.so_o_primeiro = e.opcoes.so_o_primeiro;
-                c.status(Canto { s: &e.status, musica: e.musica.as_ref(), timer: e.timer.as_ref() })?;
+                c.so_o_primeiro = e.opcoes.icones == Recolher::Um;
+                c.so_a_hora = e.cena.so_a_hora;
+                c.status(Canto { s: &e.status, musica: e.musica.as_ref(), timer: e.timer.as_ref() }, None)?;
                 c.itens(&[], &e.itens, false)?;
                 if e.cena.compacta {
                     c.compacta(true, false)?;
                 }
-                if !e.visivel || e.recolhida {
+                for q in [ICONES, RELOGIO] {
+                    if e.escondida[q] {
+                        c.barra_fora(q)?;
+                    }
+                }
+                if !e.visivel {
                     c.fora()?;
                 }
                 let filhos = d.raiz.Children()?;
@@ -987,64 +1027,72 @@ impl Interno {
         }
     }
 
-    /// Traz de volta a dock que se escondeu sozinha.
-    fn revela(&self) {
+    /// Traz de volta a barra que se recolheu sozinha.
+    fn abre(&self, qual: usize) {
         {
             let e = &mut *self.est.borrow_mut();
-            e.recolhida = false;
-            if !e.visivel {
+            if !e.visivel || !e.fechada(qual) {
                 return;
             }
-            let _ = e.cena.desliza(true);
+            if std::mem::take(&mut e.escondida[qual]) {
+                let _ = e.cena.desliza_barra(qual, true);
+            }
+            let _ = e.encolhe(qual, false);
         }
-        self.posiciona(false);
         self.mostra_vista();
         self.regiao();
     }
 
     fn agenda_recolher(&self) {
         let e = self.est.borrow();
-        let falta = if e.opcoes.esconder_sozinha { !e.recolhida } else { e.opcoes.so_o_primeiro && !e.cena.compacta };
-        if falta && e.visivel && !e.ouvindo_saida {
-            // Chamada pela borda da tela, a dock que foi levada para cima dá tempo de chegar até ela.
-            self.relogio(RECOLHE, if e.opcoes.esconder_sozinha && e.cena.amb.sobe > 0 { 2000 } else { 600 });
+        if !e.visivel {
+            return;
+        }
+        let falta = |modo| [ICONES, RELOGIO].into_iter().any(|q| e.modo(q) == modo && !e.fechada(q));
+        // Chamada pela borda da tela, a dock que foi levada para cima dá tempo de chegar até ela.
+        if e.cena.amb.sobe > 0 && falta(Recolher::Esconder) {
+            self.relogio(RECOLHE, 2000);
+        } else if falta(Recolher::Esconder) || falta(Recolher::Um) {
+            self.relogio(RECOLHE, 600);
         }
     }
 
     fn recolhe(&self) {
+        let _dpi = Dpi::novo();
+        let mut falta = false;
         {
             let e = &mut *self.est.borrow_mut();
-            // Cada um destes, ao acabar, marca a hora de novo.
-            let ocupada = e.puxada.is_some() || e.no_menu || e.apertado.is_some() || e.arraste.is_some() || e.trazidos.is_some() || e.cena.previa.dona.is_some() || e.ouvindo_saida;
-            let falta = if e.opcoes.esconder_sozinha { !e.recolhida } else { e.opcoes.so_o_primeiro && !e.cena.compacta };
-            if ocupada || !falta || !e.visivel {
+            if !e.visivel {
                 return;
             }
-            // Estas não avisam quando fecham.
-            if self.tempo.borrow().as_ref().is_some_and(PedirTempo::aberto) || self.ajustes.borrow().as_ref().is_some_and(Ajustes::aberto) {
-                self.relogio(RECOLHE, 600);
-                return;
-            }
-            let _dpi = Dpi::novo();
+            let ocupada = e.puxada.is_some() || e.no_menu || e.apertado.is_some() || e.arraste.is_some() || e.trazidos.is_some();
             let mut p = POINT::default();
             // Depois de um menu o ponteiro pode estar parado aqui sem ter avisado.
-            if unsafe { GetCursorPos(&mut p).is_ok() && WindowFromPoint(p) == self.entrada } {
-                self.relogio(RECOLHE, 600);
-                return;
-            }
-            if e.opcoes.esconder_sozinha {
-                e.recolhida = true;
-                let _ = e.cena.desliza(false);
-            } else {
-                let _ = e.cena.compacta(true, true);
+            let parado = unsafe { GetCursorPos(&mut p).is_ok() && WindowFromPoint(p) == self.entrada && ScreenToClient(self.entrada, &mut p).as_bool() };
+            let sob = if e.ouvindo_saida { Some(e.barra_em(e.ponto.0, e.ponto.1)) } else { parado.then(|| e.barra_em(p.x as f32, p.y as f32)) };
+            // Cada uma tem a caixinha ou a prévia que nasce dela.
+            let presa = [e.cena.previa.dona.is_some(), self.tempo.borrow().as_ref().is_some_and(PedirTempo::aberto)];
+            for q in [ICONES, RELOGIO] {
+                if e.modo(q) == Recolher::Nunca || e.fechada(q) {
+                    continue;
+                }
+                if ocupada || presa[q] || sob == Some(q) {
+                    falta = true;
+                } else if e.modo(q) == Recolher::Esconder {
+                    e.escondida[q] = true;
+                    let _ = e.cena.desliza_barra(q, false);
+                } else {
+                    let _ = e.encolhe(q, true);
+                }
             }
         }
         self.regiao();
-        if !self.est.borrow().recolhida {
-            return;
+        if falta {
+            self.relogio(RECOLHE, 600);
         }
-        self.posiciona(false);
-        self.relogio(ESCONDER, 400);
+        if self.est.borrow().escondida == [true; 2] {
+            self.relogio(ESCONDER, 400);
+        }
     }
 
     /// Abre, troca ou marca a hora da prévia conforme o que está sob o ponteiro.
@@ -1098,9 +1146,10 @@ impl Interno {
     }
 
     /// A janela que mostra é o monitor inteiro e não sai do lugar: quem anda é o desenho dentro dela, no
-    /// ritmo da tela. A que recebe o ponteiro acompanha de uma vez, sem ninguém ver.
+    /// ritmo da tela. A que recebe o ponteiro acompanha de uma vez, sem ninguém ver, e vai até a borda da
+    /// tela, por onde uma barra escondida é chamada.
     fn posiciona(&self, anima: bool) {
-        let (a, m, y, recolhida) = {
+        let (a, m, y) = {
             let e = &mut *self.est.borrow_mut();
             let mut a = e.cena.amb;
             if e.puxada.is_none() {
@@ -1112,12 +1161,10 @@ impl Interno {
             let y = a.topo(e.folga, &e.cena.m);
             let mola = if anima { e.cena.mov.panel() } else { None };
             let _ = e.cena.no_topo((y - (a.fundo - a.altura)) as f32, mola);
-            (a, e.cena.m, y, e.recolhida)
+            (a, e.cena.m, y)
         };
         let _dpi = Dpi::novo();
-        // Recolhida, ela é chamada pela borda da tela, onde quer que estivesse.
-        let borda = if recolhida { y + a.sobe } else { y };
-        for (w, y, h) in [(self.vista, a.fundo - a.altura, a.altura), (self.entrada, borda, m.altura as i32)] {
+        for (w, y, h) in [(self.vista, a.fundo - a.altura, a.altura), (self.entrada, y, m.altura as i32 + a.sobe)] {
             unsafe {
                 let _ = SetWindowPos(w, Some(HWND_TOPMOST), a.x, y, a.largura, h, SWP_NOACTIVATE | SWP_NOOWNERZORDER);
             }
@@ -1131,26 +1178,29 @@ impl Interno {
             let c = &e.cena;
             let m = c.m;
             let r = 2.0 * c.amb.canto(22.0, 70.0);
-            let faixa = (rect(0.0, m.altura - FAIXA, m.largura, FAIXA), 0.0);
-            let partes = if e.recolhida {
-                vec![faixa]
-            } else {
-                let mut v = vec![(c.alvo(), r)];
-                if !c.compacta {
-                    v.push((c.ret_status, r));
-                }
-                if e.opcoes.esconder_sozinha && c.amb.sobe == 0 {
-                    // Sem isto a dock fugiria do ponteiro que a chamou, ainda encostado na borda.
-                    v.iter_mut().for_each(|(q, _)| q.h = m.altura - q.y);
-                    v.push(faixa);
-                }
-                if c.previa.dona.is_some() {
-                    // Até a ilha, para o ponteiro atravessar.
-                    let q = c.previa.ret;
-                    v.push((rect(q.x, q.y, q.w, c.topo_ilha() - q.y), r));
-                }
-                v
+            // Onde o ponteiro na borda da tela chama cada barra.
+            let faixa = |q: usize| {
+                let (x, fim) = if q == ICONES { (0.0, c.inteira) } else { (c.inteira, m.largura) };
+                (rect(x, m.altura + c.amb.sobe as f32 - FAIXA, fim - x, FAIXA), 0.0)
             };
+            let mut partes = vec![];
+            for (q, mut ret) in [(ICONES, c.alvo()), (RELOGIO, c.ret_status)] {
+                if e.escondida[q] {
+                    partes.push(faixa(q));
+                    continue;
+                }
+                if e.modo(q) == Recolher::Esconder && c.amb.sobe == 0 {
+                    // Sem isto a barra fugiria do ponteiro que a chamou, ainda encostado na borda.
+                    ret.h = m.altura - ret.y;
+                    partes.push(faixa(q));
+                }
+                partes.push((ret, r));
+            }
+            if c.previa.dona.is_some() {
+                // Até a ilha, para o ponteiro atravessar.
+                let q = c.previa.ret;
+                partes.push((rect(q.x, q.y, q.w, c.topo_ilha() - q.y), r));
+            }
             (partes, r as i32)
         };
         unsafe {
@@ -1316,17 +1366,9 @@ impl Interno {
         if self.puxa(x, y) {
             return;
         }
-        if self.est.borrow().recolhida {
-            self.revela();
-        }
+        let barra = self.est.borrow().barra_em(x, y);
+        self.abre(barra);
         let (mut regiao, mut mudou) = (false, false);
-        let abriu = {
-            let e = &mut *self.est.borrow_mut();
-            e.cena.compacta && e.cena.compacta(false, true).is_ok()
-        };
-        if abriu {
-            self.regiao();
-        }
         {
             let e = &mut *self.est.borrow_mut();
             if e.no_menu {
@@ -1334,7 +1376,6 @@ impl Interno {
             }
             e.ponto = (x, y);
             if !std::mem::replace(&mut e.ouvindo_saida, true) {
-                self.para(RECOLHE);
                 let mut t = TRACKMOUSEEVENT { cbSize: size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: self.entrada, dwHoverTime: 0 };
                 unsafe {
                     let _ = TrackMouseEvent(&mut t);
@@ -1377,13 +1418,11 @@ impl Interno {
             let _dpi = Dpi::novo();
             let _ = ScreenToClient(self.entrada, &mut p);
         }
-        if self.est.borrow().recolhida {
-            self.revela();
-        }
         let (x, y) = (p.x as f32, p.y as f32);
+        let barra = self.est.borrow().barra_em(x, y);
+        self.abre(barra);
         let (regiao, quer) = {
             let e = &mut *self.est.borrow_mut();
-            let abriu = e.cena.compacta && e.cena.compacta(false, true).is_ok();
             e.ponto = (x, y);
             let sob = e.alvo_em(x, y);
             if e.sob != sob {
@@ -1393,7 +1432,7 @@ impl Interno {
                 }
             }
             let mudou = e.aponta(sob, x).unwrap_or(true);
-            (abriu || mudou, e.sob.as_ref().is_some_and(|a| e.ao_soltar(a).is_some()))
+            (mudou, e.sob.as_ref().is_some_and(|a| e.ao_soltar(a).is_some()))
         };
         if regiao {
             self.regiao();

@@ -176,9 +176,9 @@ pub struct Uso {
 pub struct Opcoes {
     /// Esconde a barra do Windows e fica no lugar dela.
     pub no_lugar_da_barra: bool,
-    pub esconder_sozinha: bool,
-    /// Longe do ponteiro, só o primeiro ícone fica à vista.
-    pub so_o_primeiro: bool,
+    /// O que cada barra faz longe do ponteiro.
+    pub icones: Recolher,
+    pub relogio: Recolher,
     /// As janelas usam a tela toda e a dock fica por cima, em vez de parar acima dela.
     pub janelas_por_baixo: bool,
     /// Em por cento, dentro de `TAMANHOS`.
@@ -192,6 +192,15 @@ pub struct Opcoes {
     pub iniciar_com_windows: bool,
     pub guardar_copiados: bool,
     pub aparencia: Aparencia,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Recolher {
+    Nunca,
+    /// Fica só o primeiro ícone, ou só a hora.
+    Um,
+    /// Sai da tela e volta pela borda.
+    Esconder,
 }
 
 /// O jeito do vidro da dock.
@@ -283,7 +292,7 @@ pub const TAMANHOS: std::ops::RangeInclusive<u8> = 60..=140;
 
 impl Default for Opcoes {
     fn default() -> Self {
-        Opcoes { no_lugar_da_barra: true, esconder_sozinha: false, so_o_primeiro: false, janelas_por_baixo: true, tamanho: 100, coluna: 0, linha: 0, tecla_windows: true, iniciar_com_windows: true, guardar_copiados: true, aparencia: Aparencia::default() }
+        Opcoes { no_lugar_da_barra: true, icones: Recolher::Nunca, relogio: Recolher::Nunca, janelas_por_baixo: true, tamanho: 100, coluna: 0, linha: 0, tecla_windows: true, iniciar_com_windows: true, guardar_copiados: true, aparencia: Aparencia::default() }
     }
 }
 
