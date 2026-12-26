@@ -3,7 +3,7 @@ use doca_tipos::{App, Imagem, Pagina, LIXEIRA, PASTA};
 use std::cmp::Ordering;
 use std::ffi::c_void;
 use std::path::{Path, PathBuf};
-use windows::Win32::Foundation::{ERROR_CANCELLED, E_ABORT, HANDLE, PROPERTYKEY, SIZE};
+use windows::Win32::Foundation::{ERROR_CANCELLED, E_ABORT, HANDLE, HWND, PROPERTYKEY, SIZE};
 use windows::Win32::Globalization::{CompareStringEx, CSTR_EQUAL, CSTR_GREATER_THAN, CSTR_LESS_THAN, LINGUISTIC_IGNORECASE, LINGUISTIC_IGNOREDIACRITIC};
 use windows::Win32::Graphics::Gdi::{DeleteObject, GetDC, GetDIBits, GetObjectW, ReleaseDC, BITMAP, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, HBITMAP};
 use windows::Win32::Storage::EnhancedStorage::{PKEY_Link_Arguments, PKEY_Link_TargetParsingPath};
@@ -13,7 +13,9 @@ use windows::Win32::UI::Shell::{
     SHOpenFolderAndSelectItems, ShellExecuteExW, ShellExecuteW, COPYENGINE_E_USER_CANCELLED, KF_FLAG_DEFAULT, SEE_MASK_FLAG_NO_UI, SEE_MASK_IDLIST, SEE_MASK_INVOKEIDLIST, SEE_MASK_NOASYNC,
     SHELLEXECUTEINFOW, SIGDN_NORMALDISPLAY, SIGDN_PARENTRELATIVEPARSING, SIIGBF_ICONONLY,
 };
-use windows::Win32::UI::WindowsAndMessaging::{AllowSetForegroundWindow, ASFW_ANY, SW_SHOWNORMAL};
+use windows::Win32::UI::WindowsAndMessaging::{
+    AllowSetForegroundWindow, CreateWindowExW, DestroyWindow, SetForegroundWindow, ASFW_ANY, SW_SHOWNORMAL, WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP, WS_VISIBLE,
+};
 use windows_core::{w, Interface, GUID, HSTRING, PCWSTR, PWSTR};
 
 mod desinstalar;
@@ -268,16 +270,37 @@ fn pixels(hbm: HBITMAP) -> Option<Imagem> {
 
 /// Abre o app, ou mais uma janela dele.
 pub fn abrir(app: &App) -> Result<(), String> {
-    executar(app, SEE_MASK_IDLIST, PCWSTR::null())
+    executar(app, SEE_MASK_IDLIST, PCWSTR::null(), HWND::default())
 }
 
 /// O Windows pede a confirmação à pessoa; se ela recusa, não é um erro.
 pub fn abrir_como_administrador(app: &App) -> Result<(), String> {
     // `runas` é um comando do menu do item, e só com INVOKEIDLIST o shell procura lá.
-    executar(app, SEE_MASK_INVOKEIDLIST, w!("runas"))
+    let frente = Frente::nova();
+    executar(app, SEE_MASK_INVOKEIDLIST, w!("runas"), frente.0)
 }
 
-fn executar(app: &App, item_por: u32, verbo: PCWSTR) -> Result<(), String> {
+/// Uma janela que não se vê, na frente enquanto existir. Sem ela, o pedido de administrador só pisca na barra do
+/// Windows, que a Doca esconde: o launchpad e o menu já fecharam.
+struct Frente(HWND);
+impl Frente {
+    fn nova() -> Frente {
+        unsafe {
+            // Em camadas e sem dizer a transparência, o Windows não a desenha.
+            let h = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_LAYERED | WS_EX_TOPMOST, w!("STATIC"), w!("Doca"), WS_POPUP | WS_VISIBLE, 0, 0, 1, 1, None, None, None, None).unwrap_or_default();
+            // O clique que pediu isto foi na Doca, e é ele que dá o direito.
+            let _ = SetForegroundWindow(h);
+            Frente(h)
+        }
+    }
+}
+impl Drop for Frente {
+    fn drop(&mut self) {
+        let _ = unsafe { DestroyWindow(self.0) };
+    }
+}
+
+fn executar(app: &App, item_por: u32, verbo: PCWSTR, dono: HWND) -> Result<(), String> {
     let _com = Com::novo();
     let falha = |e: windows_core::Error| format!("não abriu {}: {}", app.nome, e.message());
     let diretorio = Path::new(&app.id).parent().filter(|p| p.is_absolute()).map(|p| HSTRING::from(p.as_os_str()));
@@ -285,6 +308,7 @@ fn executar(app: &App, item_por: u32, verbo: PCWSTR) -> Result<(), String> {
         let pidl = SHGetIDListFromObject(&item(&app.id).map_err(falha)?).map_err(falha)?;
         let r = lancar(SHELLEXECUTEINFOW {
             fMask: item_por,
+            hwnd: dono,
             lpVerb: verbo,
             lpIDList: pidl as *mut c_void,
             lpDirectory: diretorio.as_ref().map_or(PCWSTR::null(), |d| PCWSTR(d.as_ptr())),
