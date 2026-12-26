@@ -76,10 +76,8 @@ impl Bandeja {
         let modelo = Arc::new(Mutex::new(Modelo::default()));
         let (envia, recebe) = sync_channel(1);
         let (m, classe) = (modelo.clone(), classe.0 as usize);
-        let thread = std::thread::Builder::new()
-            .name("doca-bandeja".into())
-            .spawn(move || rodar(PCWSTR(classe as _), pedir, m, aviso, marcas, |r| _ = envia.send(r)))
-            .map_err(|e| format!("bandeja: {e}"))?;
+        let thread =
+            std::thread::Builder::new().name("doca-bandeja".into()).spawn(move || rodar(PCWSTR(classe as _), pedir, m, aviso, marcas, |r| _ = envia.send(r))).map_err(|e| format!("bandeja: {e}"))?;
         let id = recebe.recv().map_err(|_| "bandeja: a thread caiu".to_string())??;
         Ok(Bandeja { modelo, thread: Some(thread), id })
     }
@@ -376,7 +374,11 @@ unsafe extern "system" fn tratar_tarefas(janela: HWND, msg: u32, w: WPARAM, l: L
         }
     }
     let barra = HWND(unsafe { GetPropW(VERDADEIRA.get(), TASKBAND) }.0);
-    if l.0 != 0 && marcas::COM_MEMORIA.contains(&msg) { repassar_memoria(barra, msg, w, l) } else { repassar(barra, msg, w, l) }
+    if l.0 != 0 && marcas::COM_MEMORIA.contains(&msg) {
+        repassar_memoria(barra, msg, w, l)
+    } else {
+        repassar(barra, msg, w, l)
+    }
 }
 
 /// SHAppBarMessage chamada pela própria Doca: como a barra achada é do mesmo processo, o shlwapi manda um

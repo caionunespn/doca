@@ -201,7 +201,9 @@ fn teste() {
     ] {
         let (r, chegou) = (c.mandar(ordem), barra.linha());
         let igual = |m: Option<Marca>| match (m.and_then(|m| m.progresso), progresso) {
-            (Some(Progresso::Normal(a)), Some(Progresso::Normal(b))) | (Some(Progresso::Pausado(a)), Some(Progresso::Pausado(b))) | (Some(Progresso::Erro(a)), Some(Progresso::Erro(b))) => (a - b).abs() < 0.001,
+            (Some(Progresso::Normal(a)), Some(Progresso::Normal(b))) | (Some(Progresso::Pausado(a)), Some(Progresso::Pausado(b))) | (Some(Progresso::Erro(a)), Some(Progresso::Erro(b))) => {
+                (a - b).abs() < 0.001
+            }
             (a, b) => a == b,
         };
         conferir(ordem, r.contains("true") && chegou == na_barra && esperar(&igual), format!("{r} | {chegou} | {:?}", marca().and_then(|m| m.progresso)));

@@ -76,7 +76,12 @@ fn registros() -> Vec<Registro> {
                     break;
                 }
                 let sub = PCWSTR(nome.as_ptr());
-                let r = Registro { nome: ler(chave, sub, w!("DisplayName")), comando: ler(chave, sub, w!("UninstallString")), icone: ler(chave, sub, w!("DisplayIcon")), pasta: ler(chave, sub, w!("InstallLocation")) };
+                let r = Registro {
+                    nome: ler(chave, sub, w!("DisplayName")),
+                    comando: ler(chave, sub, w!("UninstallString")),
+                    icone: ler(chave, sub, w!("DisplayIcon")),
+                    pasta: ler(chave, sub, w!("InstallLocation")),
+                };
                 let (mut oculto, mut t) = (0u32, 4u32);
                 let _ = RegGetValueW(chave, sub, w!("SystemComponent"), RRF_RT_REG_DWORD, None, Some(&mut oculto as *mut u32 as _), Some(&mut t));
                 if oculto != 1 && !r.nome.trim().is_empty() && !r.comando.trim().is_empty() {
@@ -163,7 +168,10 @@ mod testes {
 
     #[test]
     fn separa_o_comando() {
-        let s = |c| { let (a, b) = separar(c); format!("{a}|{b}") };
+        let s = |c| {
+            let (a, b) = separar(c);
+            format!("{a}|{b}")
+        };
         assert_eq!(s(r#""C:\A b\un.exe" /allusers"#), r"C:\A b\un.exe|/allusers");
         assert_eq!(s(r"C:\Program Files\WinRAR\uninstall.exe"), r"C:\Program Files\WinRAR\uninstall.exe|");
         assert_eq!(s(r"C:\A b\un.exe -u x.exe"), r"C:\A b\un.exe|-u x.exe");

@@ -4,7 +4,7 @@ use crate::conta;
 use crate::lado;
 use crate::trocador::acha;
 use crate::Dpi;
-use doca_tipos::{Cantos, Cor, Edicao, Juncao, Lado, Opcoes, Recolher, Tema, Vidro, TAMANHOS, Zoom};
+use doca_tipos::{Cantos, Cor, Edicao, Juncao, Lado, Opcoes, Recolher, Tema, Vidro, Zoom, TAMANHOS};
 use smooth_compose::glass::{fade, go, scale};
 use smooth_compose::parts::Caret;
 use smooth_compose::{Align, Backdrop, Gfx, Glass, GlassStyle, Layer, Painter, Shape, TextStyle};
@@ -22,8 +22,8 @@ use windows::Win32::System::WinRT::Composition::ICompositorDesktopInterop;
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
-use windows::UI::Composition::Desktop::DesktopWindowTarget;
 use windows::UI::Composition::ContainerVisual;
+use windows::UI::Composition::Desktop::DesktopWindowTarget;
 use windows_numerics::{Vector2, Vector3};
 
 const LARGURA: f32 = 640.0;
@@ -96,7 +96,11 @@ fn ponto(o: &Opcoes, relogio: bool) -> (usize, usize) {
     let linha = usize::from(if relogio { o.relogio_linha } else { o.linha }.min(4));
     let longe = if matches!(o.lado, Lado::Cima | Lado::Esquerda) { linha } else { 4 - linha };
     let ao_longo = (coluna(o, relogio) + 2) as usize;
-    if o.lado.em_pe() { (longe, ao_longo) } else { (ao_longo, longe) }
+    if o.lado.em_pe() {
+        (longe, ao_longo)
+    } else {
+        (ao_longo, longe)
+    }
 }
 /// Leva a barra para lá. Mexer no relógio o separa dos ícones.
 fn por_no_ponto(o: &mut Opcoes, relogio: bool, (x, y): (usize, usize)) {
@@ -152,7 +156,13 @@ fn mini(o: &Opcoes, tela: Rect) -> [Rect; 2] {
             let c = coluna(o, true);
             let x = em(c, lr, BORDA, l - BORDA);
             // Na mesma linha, os ícones desviam.
-            let (de, ate) = if !juntas { (BORDA, l - BORDA) } else if c < 0 { (x + lr + BORDA, l - BORDA) } else { (BORDA, x - BORDA) };
+            let (de, ate) = if !juntas {
+                (BORDA, l - BORDA)
+            } else if c < 0 {
+                (x + lr + BORDA, l - BORDA)
+            } else {
+                (BORDA, x - BORDA)
+            };
             let i = rect(em(coluna(o, false), li, de, ate), pe(o.linha, ICONES) - ICONES, li, ICONES);
             let y = if juntas { i.bottom() } else { pe(o.relogio_linha, RELOGIO) };
             let eixo = if o.lado.em_pe() && (juntas || o.relogio_linha == 0) { (ICONES - RELOGIO) / 2.0 } else { 0.0 };
@@ -198,51 +208,123 @@ fn solta_na_mini(o: &Opcoes, tela: Rect, relogio: bool, p: (f32, f32)) -> Opcoes
 
 /// O nome, o ícone e as linhas de cada grupo.
 const GRUPOS: [(&str, char, &[Linha]); 4] = [
-    ("Aparência", '\u{E790}', &[
-        Linha { nome: "Tema", palavras: "modo noturno", tipo: Tipo::Escolha(&["Automático", "Claro", "Escuro"]), ler: |o| lugar(&TEMAS, &o.aparencia.tema), por: |o, i| o.aparencia.tema = TEMAS[i] },
-        Linha { nome: "Vidro", palavras: "transparência opacidade", tipo: Tipo::Escolha(&["Transparente", "Normal", "Fosco"]), ler: |o| lugar(&VIDROS, &o.aparencia.vidro), por: |o, i| o.aparencia.vidro = VIDROS[i] },
-        Linha { nome: "Cor", palavras: "tinta capa da música azul roxo rosa vermelho laranja verde", tipo: Tipo::Cores, ler: |o| lugar(&CORES.map(|c| c.0), &o.aparencia.cor), por: |o, i| o.aparencia.cor = CORES[i].0 },
-        Linha { nome: "Cantos", palavras: "bordas arredondadas", tipo: Tipo::Escolha(&["Retos", "Normais", "Redondos"]), ler: |o| lugar(&CANTOS, &o.aparencia.cantos), por: |o, i| o.aparencia.cantos = CANTOS[i] },
-        Linha {
-            nome: "Tamanho",
-            palavras: "escala maior menor",
-            tipo: Tipo::Desliza(*TAMANHOS.start(), *TAMANHOS.end(), TAMANHO, |o| o.tamanho),
-            ler: |o| usize::from(o.tamanho.saturating_sub(*TAMANHOS.start()) / TAMANHO),
-            por: |o, i| o.tamanho = TAMANHOS.start() + i as u8 * TAMANHO,
-        },
-        Linha { nome: "Zoom ao passar o mouse", palavras: "lupa onda wave hover crescer", tipo: Tipo::Escolha(&["Em onda", "Só o ícone"]), ler: |o| lugar(&ZOOMS, &o.aparencia.zoom), por: |o, i| o.aparencia.zoom = ZOOMS[i] },
-        Linha {
-            nome: "Tamanho do zoom",
-            palavras: "lupa aumentar ícone ampliar",
-            tipo: Tipo::Desliza(0, 90, LUPA, |o| o.aparencia.lupa),
-            ler: |o| usize::from(o.aparencia.lupa / LUPA),
-            por: |o, i| o.aparencia.lupa = i as u8 * LUPA,
-        },
-    ]),
-    ("Posição", '\u{E7C2}', &[
-        Linha {
-            nome: "Orientação",
-            palavras: "deitada em pé lado posição",
-            tipo: Tipo::Escolha(&["Horizontal", "Vertical"]),
-            ler: |o| o.lado.em_pe().into(),
-            por: |o, i| o.orientar(i == 1),
-        },
-        Linha { nome: "Posição das barras", palavras: "lugar mover relógio ícones esquerda direita centro meio alto topo embaixo horizontal vertical tela", tipo: Tipo::Mapa, ler: |_| 0, por: |_, _| {} },
-        Linha { nome: "Juntar o relógio", palavras: "acoplar grudar unir separar barras acima abaixo esquerda direita", tipo: Tipo::Juntar, ler: |o| juncao_na_tela(o.lado, o.juncao), por: |o, i| o.juncao = juncao_da_tela(o.lado, i) },
-    ]),
-    ("Comportamento", '\u{E7C4}', &[
-        Linha { nome: "Barra dos ícones", palavras: "recolher esconder sozinha ocultar", tipo: Tipo::Escolha(&["À vista", "Um ícone", "Esconder"]), ler: |o| lugar(&RECOLHER, &o.icones), por: |o, i| o.icones = RECOLHER[i] },
-        Linha { nome: "Barra do relógio", palavras: "recolher esconder sozinha ocultar", tipo: Tipo::Escolha(&["À vista", "Só a hora", "Esconder"]), ler: |o| lugar(&RECOLHER, &o.relogio), por: |o, i| o.relogio = RECOLHER[i] },
-        Linha { nome: "No lugar da barra do Windows", palavras: "tarefas substituir", tipo: Tipo::Liga, ler: |o| o.no_lugar_da_barra.into(), por: |o, i| o.no_lugar_da_barra = i > 0 },
-        Linha { nome: "Janela maximizada", palavras: "maximizar tela cheia full screen reservar espaço por baixo acima", tipo: Tipo::Escolha(&["Tela toda", "Até a dock"]), ler: |o| (!o.janelas_por_baixo).into(), por: |o, i| o.janelas_por_baixo = i == 0 },
-    ]),
-    ("Atalhos e sistema", '\u{E765}', &[
-        Linha { nome: "Tecla Windows abre os aplicativos", palavras: "atalho launchpad iniciar teclado", tipo: Tipo::Liga, ler: |o| o.tecla_windows.into(), por: |o, i| o.tecla_windows = i > 0 },
-        Linha { nome: "Alt+Tab da Doca", palavras: "atalho trocar janelas teclado", tipo: Tipo::Liga, ler: |o| o.alt_tab.into(), por: |o, i| o.alt_tab = i > 0 },
-        Linha { nome: "Iniciar com o Windows", palavras: "ligar abrir junto", tipo: Tipo::Liga, ler: |o| o.iniciar_com_windows.into(), por: |o, i| o.iniciar_com_windows = i > 0 },
-        Linha { nome: "Guardar o que copio", palavras: "copiados área de transferência histórico", tipo: Tipo::Liga, ler: |o| o.guardar_copiados.into(), por: |o, i| o.guardar_copiados = i > 0 },
-        Linha { nome: "Configurações iniciais", palavras: "restaurar reset resetar padrão voltar redefinir", tipo: Tipo::Restaura, ler: |_| 0, por: |o, _| *o = Opcoes::default() },
-    ]),
+    (
+        "Aparência",
+        '\u{E790}',
+        &[
+            Linha {
+                nome: "Tema",
+                palavras: "modo noturno",
+                tipo: Tipo::Escolha(&["Automático", "Claro", "Escuro"]),
+                ler: |o| lugar(&TEMAS, &o.aparencia.tema),
+                por: |o, i| o.aparencia.tema = TEMAS[i],
+            },
+            Linha {
+                nome: "Vidro",
+                palavras: "transparência opacidade",
+                tipo: Tipo::Escolha(&["Transparente", "Normal", "Fosco"]),
+                ler: |o| lugar(&VIDROS, &o.aparencia.vidro),
+                por: |o, i| o.aparencia.vidro = VIDROS[i],
+            },
+            Linha {
+                nome: "Cor",
+                palavras: "tinta capa da música azul roxo rosa vermelho laranja verde",
+                tipo: Tipo::Cores,
+                ler: |o| lugar(&CORES.map(|c| c.0), &o.aparencia.cor),
+                por: |o, i| o.aparencia.cor = CORES[i].0,
+            },
+            Linha {
+                nome: "Cantos",
+                palavras: "bordas arredondadas",
+                tipo: Tipo::Escolha(&["Retos", "Normais", "Redondos"]),
+                ler: |o| lugar(&CANTOS, &o.aparencia.cantos),
+                por: |o, i| o.aparencia.cantos = CANTOS[i],
+            },
+            Linha {
+                nome: "Tamanho",
+                palavras: "escala maior menor",
+                tipo: Tipo::Desliza(*TAMANHOS.start(), *TAMANHOS.end(), TAMANHO, |o| o.tamanho),
+                ler: |o| usize::from(o.tamanho.saturating_sub(*TAMANHOS.start()) / TAMANHO),
+                por: |o, i| o.tamanho = TAMANHOS.start() + i as u8 * TAMANHO,
+            },
+            Linha {
+                nome: "Zoom ao passar o mouse",
+                palavras: "lupa onda wave hover crescer",
+                tipo: Tipo::Escolha(&["Em onda", "Só o ícone"]),
+                ler: |o| lugar(&ZOOMS, &o.aparencia.zoom),
+                por: |o, i| o.aparencia.zoom = ZOOMS[i],
+            },
+            Linha {
+                nome: "Tamanho do zoom",
+                palavras: "lupa aumentar ícone ampliar",
+                tipo: Tipo::Desliza(0, 90, LUPA, |o| o.aparencia.lupa),
+                ler: |o| usize::from(o.aparencia.lupa / LUPA),
+                por: |o, i| o.aparencia.lupa = i as u8 * LUPA,
+            },
+        ],
+    ),
+    (
+        "Posição",
+        '\u{E7C2}',
+        &[
+            Linha { nome: "Orientação", palavras: "deitada em pé lado posição", tipo: Tipo::Escolha(&["Horizontal", "Vertical"]), ler: |o| o.lado.em_pe().into(), por: |o, i| o.orientar(i == 1) },
+            Linha {
+                nome: "Posição das barras",
+                palavras: "lugar mover relógio ícones esquerda direita centro meio alto topo embaixo horizontal vertical tela",
+                tipo: Tipo::Mapa,
+                ler: |_| 0,
+                por: |_, _| {},
+            },
+            Linha {
+                nome: "Juntar o relógio",
+                palavras: "acoplar grudar unir separar barras acima abaixo esquerda direita",
+                tipo: Tipo::Juntar,
+                ler: |o| juncao_na_tela(o.lado, o.juncao),
+                por: |o, i| o.juncao = juncao_da_tela(o.lado, i),
+            },
+        ],
+    ),
+    (
+        "Comportamento",
+        '\u{E7C4}',
+        &[
+            Linha {
+                nome: "Barra dos ícones",
+                palavras: "recolher esconder sozinha ocultar",
+                tipo: Tipo::Escolha(&["À vista", "Um ícone", "Esconder"]),
+                ler: |o| lugar(&RECOLHER, &o.icones),
+                por: |o, i| o.icones = RECOLHER[i],
+            },
+            Linha {
+                nome: "Barra do relógio",
+                palavras: "recolher esconder sozinha ocultar",
+                tipo: Tipo::Escolha(&["À vista", "Só a hora", "Esconder"]),
+                ler: |o| lugar(&RECOLHER, &o.relogio),
+                por: |o, i| o.relogio = RECOLHER[i],
+            },
+            Linha { nome: "No lugar da barra do Windows", palavras: "tarefas substituir", tipo: Tipo::Liga, ler: |o| o.no_lugar_da_barra.into(), por: |o, i| o.no_lugar_da_barra = i > 0 },
+            Linha {
+                nome: "Janela maximizada",
+                palavras: "maximizar tela cheia full screen reservar espaço por baixo acima",
+                tipo: Tipo::Escolha(&["Tela toda", "Até a dock"]),
+                ler: |o| (!o.janelas_por_baixo).into(),
+                por: |o, i| o.janelas_por_baixo = i == 0,
+            },
+        ],
+    ),
+    (
+        "Atalhos e sistema",
+        '\u{E765}',
+        &[
+            Linha { nome: "Tecla Windows abre os aplicativos", palavras: "atalho launchpad iniciar teclado", tipo: Tipo::Liga, ler: |o| o.tecla_windows.into(), por: |o, i| o.tecla_windows = i > 0 },
+            Linha { nome: "Alt+Tab da Doca", palavras: "atalho trocar janelas teclado", tipo: Tipo::Liga, ler: |o| o.alt_tab.into(), por: |o, i| o.alt_tab = i > 0 },
+            Linha { nome: "Iniciar com o Windows", palavras: "ligar abrir junto", tipo: Tipo::Liga, ler: |o| o.iniciar_com_windows.into(), por: |o, i| o.iniciar_com_windows = i > 0 },
+            Linha {
+                nome: "Guardar o que copio", palavras: "copiados área de transferência histórico", tipo: Tipo::Liga, ler: |o| o.guardar_copiados.into(), por: |o, i| o.guardar_copiados = i > 0
+            },
+            Linha { nome: "Configurações iniciais", palavras: "restaurar reset resetar padrão voltar redefinir", tipo: Tipo::Restaura, ler: |_| 0, por: |o, _| *o = Opcoes::default() },
+        ],
+    ),
 ];
 
 /// Uma linha: o grupo e o lugar nele.
@@ -277,7 +359,11 @@ impl Linha {
         }
     }
     fn alta(&self) -> f32 {
-        if let Tipo::Mapa = self.tipo { 4.0 * LINHA } else { LINHA }
+        if let Tipo::Mapa = self.tipo {
+            4.0 * LINHA
+        } else {
+            LINHA
+        }
     }
     /// Onde se mexe nela, na linha em `a`.
     fn controle(&self, a: Rect) -> Rect {
@@ -391,8 +477,41 @@ impl Ajustes {
                 let alvo = gfx.compositor.cast::<ICompositorDesktopInterop>()?.CreateDesktopWindowTarget(janela, true)?;
                 let raiz = gfx.compositor.CreateContainerVisual()?;
                 alvo.SetRoot(&raiz)?;
-                let est = Estado { escala: 1.0, o: Opcoes::default(), amb: None, p: Palette::new(true, Color::WHITE, 0.7), camada: None, _estilo: None, _vidro: None, sob: None, apertado: None, maximo: *TAMANHOS.end(), do_relogio: false, na_mao: None, pega: (0.0, 0.0), certeza: false, grupo: 0, busca: Edicao::default(), sobra: Cell::new(0.0), cursor: None, rol: 0, foco: None };
-                Ok(Ajustes { d: Rc::new(Interno { gfx: gfx.clone(), ao_mudar, janela, raiz, _alvo: alvo, aberto: Cell::new(false), discreto: Cell::new(false), antes: Cell::new(HWND::default()), est: RefCell::new(est) }) })
+                let est = Estado {
+                    escala: 1.0,
+                    o: Opcoes::default(),
+                    amb: None,
+                    p: Palette::new(true, Color::WHITE, 0.7),
+                    camada: None,
+                    _estilo: None,
+                    _vidro: None,
+                    sob: None,
+                    apertado: None,
+                    maximo: *TAMANHOS.end(),
+                    do_relogio: false,
+                    na_mao: None,
+                    pega: (0.0, 0.0),
+                    certeza: false,
+                    grupo: 0,
+                    busca: Edicao::default(),
+                    sobra: Cell::new(0.0),
+                    cursor: None,
+                    rol: 0,
+                    foco: None,
+                };
+                Ok(Ajustes {
+                    d: Rc::new(Interno {
+                        gfx: gfx.clone(),
+                        ao_mudar,
+                        janela,
+                        raiz,
+                        _alvo: alvo,
+                        aberto: Cell::new(false),
+                        discreto: Cell::new(false),
+                        antes: Cell::new(HWND::default()),
+                        est: RefCell::new(est),
+                    }),
+                })
             };
             let a = monta().inspect_err(|_| {
                 let _ = DestroyWindow(janela);
@@ -588,7 +707,11 @@ impl Estado {
             }
             let cor = if self.certeza { p.bad } else { p.dim };
             q.icon('\u{E777}', rect(RESTAURA.x + 6.0, RESTAURA.y, 26.0, RESTAURA.h), 14.0, cor);
-            q.text(if self.certeza { "Restaurar mesmo?" } else { "Restaurar" }, rect(RESTAURA.x + 38.0, RESTAURA.y, RESTAURA.w - 42.0, RESTAURA.h - 1.0), letra(12.5, if self.certeza { 600 } else { 400 }, Align::Left, cor));
+            q.text(
+                if self.certeza { "Restaurar mesmo?" } else { "Restaurar" },
+                rect(RESTAURA.x + 38.0, RESTAURA.y, RESTAURA.w - 42.0, RESTAURA.h - 1.0),
+                letra(12.5, if self.certeza { 600 } else { 400 }, Align::Left, cor),
+            );
             if self.sob == Some(Alvo::Fechar) {
                 q.fill(X, 9.0, p.track);
             }
@@ -726,7 +849,17 @@ impl Estado {
                 }
             }
             Tipo::Restaura => {
-                q.fill(c, 9.0, if self.certeza { p.bad.alpha(0.22) } else if sob.is_some() { p.raised } else { p.track });
+                q.fill(
+                    c,
+                    9.0,
+                    if self.certeza {
+                        p.bad.alpha(0.22)
+                    } else if sob.is_some() {
+                        p.raised
+                    } else {
+                        p.track
+                    },
+                );
                 q.text(if self.certeza { "Restaurar mesmo?" } else { "Restaurar" }, c, letra(12.0, 600, Align::Center, if self.certeza { p.bad } else { p.text }));
             }
             Tipo::Liga => {
@@ -1038,12 +1171,15 @@ impl Interno {
             (VK_LEFT | VK_RIGHT | VK_SPACE | VK_RETURN, Some(q)) => {
                 let l = linha(q);
                 let (v, n) = ((l.ler)(&o), l.quantos());
-                self.mudar(q, match vk {
-                    VK_LEFT => v.saturating_sub(1),
-                    VK_RIGHT => (v + 1).min(n - 1),
-                    _ if matches!(l.tipo, Tipo::Desliza(..)) => v,
-                    _ => (v + 1) % n,
-                });
+                self.mudar(
+                    q,
+                    match vk {
+                        VK_LEFT => v.saturating_sub(1),
+                        VK_RIGHT => (v + 1).min(n - 1),
+                        _ if matches!(l.tipo, Tipo::Desliza(..)) => v,
+                        _ => (v + 1) % n,
+                    },
+                );
             }
             (VK_LEFT | VK_RIGHT, None) => self.est.borrow_mut().editar(|b| b.andar(vk == VK_RIGHT, ctrl, shift)),
             (VK_HOME, None) => self.est.borrow_mut().editar(|b| b.ir(0, shift)),
@@ -1241,7 +1377,28 @@ mod testes {
     #[test]
     fn linhas_cabem_e_cada_uma_responde_no_seu_ponto() {
         assert!(area(CABEM - 1).bottom() <= ALTURA);
-        let mut e = Estado { escala: 1.0, o: Opcoes::default(), amb: None, p: Palette::new(true, Color::WHITE, 0.7), camada: None, _estilo: None, _vidro: None, sob: None, apertado: None, maximo: *TAMANHOS.end(), do_relogio: false, na_mao: None, pega: (0.0, 0.0), certeza: false, grupo: 0, busca: Edicao::default(), sobra: Cell::new(0.0), cursor: None, rol: 0, foco: None };
+        let mut e = Estado {
+            escala: 1.0,
+            o: Opcoes::default(),
+            amb: None,
+            p: Palette::new(true, Color::WHITE, 0.7),
+            camada: None,
+            _estilo: None,
+            _vidro: None,
+            sob: None,
+            apertado: None,
+            maximo: *TAMANHOS.end(),
+            do_relogio: false,
+            na_mao: None,
+            pega: (0.0, 0.0),
+            certeza: false,
+            grupo: 0,
+            busca: Edicao::default(),
+            sobra: Cell::new(0.0),
+            cursor: None,
+            rol: 0,
+            foco: None,
+        };
         for g in 0..GRUPOS.len() {
             e.grupo = g;
             assert_eq!(e.lugares(0).len(), e.vistas().len(), "um grupo não precisa rolar");

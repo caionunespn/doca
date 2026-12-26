@@ -178,7 +178,14 @@ fn main() -> Result<()> {
         dock.folga(m.rcMonitor.bottom - m.rcWork.bottom);
         let falsas = janelas()?;
         let mut lista = itens(&falsas);
-        dock.status(&Status { hora: "14:32".into(), data: "sex., 25 de dez.".into(), rede: Rede::Wifi(3), bateria: Some(Bateria { carga: 0.72, carregando: false }), volume: Some(Volume { nivel: 0.5, mudo: false }), uso: Uso { processador: 0.27, memoria: 0.62 } });
+        dock.status(&Status {
+            hora: "14:32".into(),
+            data: "sex., 25 de dez.".into(),
+            rede: Rede::Wifi(3),
+            bateria: Some(Bateria { carga: 0.72, carregando: false }),
+            volume: Some(Volume { nivel: 0.5, mudo: false }),
+            uso: Uso { processador: 0.27, memoria: 0.62 },
+        });
         dock.itens(&lista);
         dock.titulos(&["Notícias & mapas", "Um título comprido demais para caber na miniatura", "Conversa", "Minimizada"].iter().zip(&falsas).map(|(t, j)| (*j, t.to_string())).collect::<Vec<_>>());
         if let Some(w) = faixa {
@@ -187,7 +194,15 @@ fn main() -> Result<()> {
         }
         println!("monitores {}; canto {:?} em {:?}", doca_dock::monitores().len(), dock.canto(), m.rcMonitor);
         if cena.starts_with("esconde") || cena == "fundo" {
-            dock.opcoes(&Opcoes { no_lugar_da_barra: false, icones: Recolher::Esconder, relogio: Recolher::Esconder, tecla_windows: true, iniciar_com_windows: false, guardar_copiados: true, ..Default::default() });
+            dock.opcoes(&Opcoes {
+                no_lugar_da_barra: false,
+                icones: Recolher::Esconder,
+                relogio: Recolher::Esconder,
+                tecla_windows: true,
+                iniciar_com_windows: false,
+                guardar_copiados: true,
+                ..Default::default()
+            });
         }
         // `separa-icones-relogio`, cada um 0, 1 ou 2: à vista, só um ícone, escondida.
         if let Some((a, b)) = cena.strip_prefix("separa-").and_then(|n| n.split_once('-')) {
@@ -224,7 +239,9 @@ fn main() -> Result<()> {
         }
         if cena.starts_with("troca") {
             let nomes = ["Relatório de março", "Navegador com um título bem comprido", "Mensagens", "Minimizada"];
-            let abertas = (0..if cena == "troca-muitas" { 14 } else { 4 }).map(|i| Aberta { janela: falsas[i % 4], titulo: nomes[i % 4].into(), minimizada: i % 4 == 3, app: lista[i % 8].app.clone(), icone: lista[i % 8].icone.clone() }).collect();
+            let abertas = (0..if cena == "troca-muitas" { 14 } else { 4 })
+                .map(|i| Aberta { janela: falsas[i % 4], titulo: nomes[i % 4].into(), minimizada: i % 4 == 3, app: lista[i % 8].app.clone(), icone: lista[i % 8].icone.clone() })
+                .collect();
             dock.trocar(abertas, 1);
         }
         // `estica-0` a `estica-3`: grudadas de cada lado, puxadas pela ponta esquerda até soltar.
@@ -247,7 +264,9 @@ fn main() -> Result<()> {
         }
         // Muitos ícones, em pé e deitada: o tamanho pedido não cabe e cede.
         if cena.starts_with("cheia") {
-            let mais: Vec<_> = (0..12).map(|i| ItemDock { app: App { id: format!("m{i}"), nome: format!("M{i}"), exe: None }, fixado: false, janelas: vec![1], ativo: false, icone: None, marca: Default::default() }).collect();
+            let mais: Vec<_> = (0..12)
+                .map(|i| ItemDock { app: App { id: format!("m{i}"), nome: format!("M{i}"), exe: None }, fixado: false, janelas: vec![1], ativo: false, icone: None, marca: Default::default() })
+                .collect();
             lista.extend(mais);
             let lado = if cena == "cheia-pe" { Lado::Esquerda } else { Lado::Embaixo };
             dock.opcoes(&Opcoes { lado, tamanho: 130, ..Default::default() });
@@ -267,7 +286,14 @@ fn main() -> Result<()> {
         }
         // Acima da dock de verdade, se ela estiver aberta.
         if ["leva", "compacta", "tamanho", "fixa", "lente", "leva-compacta", "marcas", "solta", "espia"].contains(&cena.as_str()) {
-            dock.opcoes(&Opcoes { icones: if cena.ends_with("compacta") { Recolher::Um } else { Recolher::Nunca }, relogio: if cena.ends_with("compacta") { Recolher::Um } else { Recolher::Nunca }, coluna: -1, linha: 1, relogio_linha: 1, ..Default::default() });
+            dock.opcoes(&Opcoes {
+                icones: if cena.ends_with("compacta") { Recolher::Um } else { Recolher::Nunca },
+                relogio: if cena.ends_with("compacta") { Recolher::Um } else { Recolher::Nunca },
+                coluna: -1,
+                linha: 1,
+                relogio_linha: 1,
+                ..Default::default()
+            });
             dock.refazer();
         }
         if cena == "marcas" {
@@ -281,7 +307,16 @@ fn main() -> Result<()> {
                 lista[i].marca = m;
             }
             dock.itens(&lista);
-            dock.musica(Some(&Musica { titulo: "Canção".into(), artista: "Alguém".into(), capa: lista[0].icone.clone(), tocando: true, posicao: 0.0, duracao: 0.0, pode_voltar: true, pode_avancar: true }));
+            dock.musica(Some(&Musica {
+                titulo: "Canção".into(),
+                artista: "Alguém".into(),
+                capa: lista[0].icone.clone(),
+                tocando: true,
+                posicao: 0.0,
+                duracao: 0.0,
+                pode_voltar: true,
+                pode_avancar: true,
+            }));
         }
         // `vidro-0` a `vidro-3`: jeitos diferentes, com o timer à mostra e o ponteiro num ícone.
         if let Some(n) = cena.strip_prefix("vidro-").and_then(|n| n.parse::<usize>().ok()) {
@@ -292,12 +327,14 @@ fn main() -> Result<()> {
                 Aparencia { tema: Tema::Claro, cor: Cor::Rosa, lupa: 30, ..n0 },
                 Aparencia { tema: Tema::Claro, vidro: Vidro::Fosco, cor: Cor::Verde, cantos: Cantos::Redondos, ..n0 },
             ][n];
-            dock.timer(Some([
-                Timer { resta: 754, total: 1500, pausado: false, acabou: false, descanso: false },
-                Timer { resta: 61, total: 300, pausado: false, acabou: false, descanso: true },
-                Timer { resta: 1200, total: 3600, pausado: true, acabou: false, descanso: false },
-                Timer { resta: 0, total: 300, pausado: false, acabou: true, descanso: false },
-            ][n]));
+            dock.timer(Some(
+                [
+                    Timer { resta: 754, total: 1500, pausado: false, acabou: false, descanso: false },
+                    Timer { resta: 61, total: 300, pausado: false, acabou: false, descanso: true },
+                    Timer { resta: 1200, total: 3600, pausado: true, acabou: false, descanso: false },
+                    Timer { resta: 0, total: 300, pausado: false, acabou: true, descanso: false },
+                ][n],
+            ));
             dock.opcoes(&Opcoes { aparencia: jeito, coluna: -1, linha: 1, relogio_linha: 1, ..Default::default() });
         }
         // Só o ícone apontado cresce: `so-60`, `so-90`.
@@ -371,7 +408,14 @@ fn main() -> Result<()> {
                         dock.itens(&lista);
                     }
                     3 => {
-                        lista.extend(itens(&falsas).into_iter().skip(7).chain((0..3).map(|i| ItemDock { app: App { id: format!("n{i}"), nome: ["Zebra", "Xadrez", "Editor"][i].into(), exe: None }, fixado: false, janelas: vec![1], ativo: false, icone: None, marca: Default::default() })));
+                        lista.extend(itens(&falsas).into_iter().skip(7).chain((0..3).map(|i| ItemDock {
+                            app: App { id: format!("n{i}"), nome: ["Zebra", "Xadrez", "Editor"][i].into(), exe: None },
+                            fixado: false,
+                            janelas: vec![1],
+                            ativo: false,
+                            icone: None,
+                            marca: Default::default(),
+                        })));
                         dock.itens(&lista);
                     }
                     // Aponta para os pontinhos da barra dos ícones (30) ou da do relógio (31), onde quer que estejam.
@@ -392,9 +436,34 @@ fn main() -> Result<()> {
                         // A mesma lista muitas vezes: nada pode mudar na tela.
                         (0..200).for_each(|_| dock.itens(&lista));
                     }
-                    7 => dock.itens(&(0..40).map(|i| ItemDock { app: App { id: format!("m{i}"), nome: format!("{}", (b'A' + i % 26) as char), exe: None }, fixado: i < 20, janelas: vec![1], ativo: false, icone: None, marca: Default::default() }).collect::<Vec<_>>()),
-                    8 => dock.status(&Status { hora: "14:33".into(), data: "sex., 25 de dez.".into(), rede: Rede::Nenhuma, bateria: Some(Bateria { carga: 0.15, carregando: false }), volume: Some(Volume { nivel: 0.3, mudo: true }), uso: Uso { processador: 0.27, memoria: 0.62 } }),
-                    9 => dock.status(&Status { hora: "14:34".into(), data: "sex., 25 de dez.".into(), rede: Rede::Cabo, bateria: Some(Bateria { carga: 0.6, carregando: true }), volume: Some(Volume { nivel: 0.9, mudo: false }), uso: Uso { processador: 0.27, memoria: 0.62 } }),
+                    7 => dock.itens(
+                        &(0..40)
+                            .map(|i| ItemDock {
+                                app: App { id: format!("m{i}"), nome: format!("{}", (b'A' + i % 26) as char), exe: None },
+                                fixado: i < 20,
+                                janelas: vec![1],
+                                ativo: false,
+                                icone: None,
+                                marca: Default::default(),
+                            })
+                            .collect::<Vec<_>>(),
+                    ),
+                    8 => dock.status(&Status {
+                        hora: "14:33".into(),
+                        data: "sex., 25 de dez.".into(),
+                        rede: Rede::Nenhuma,
+                        bateria: Some(Bateria { carga: 0.15, carregando: false }),
+                        volume: Some(Volume { nivel: 0.3, mudo: true }),
+                        uso: Uso { processador: 0.27, memoria: 0.62 },
+                    }),
+                    9 => dock.status(&Status {
+                        hora: "14:34".into(),
+                        data: "sex., 25 de dez.".into(),
+                        rede: Rede::Cabo,
+                        bateria: Some(Bateria { carga: 0.6, carregando: true }),
+                        volume: Some(Volume { nivel: 0.9, mudo: false }),
+                        uso: Uso { processador: 0.27, memoria: 0.62 },
+                    }),
                     _ => {}
                 }
                 continue;

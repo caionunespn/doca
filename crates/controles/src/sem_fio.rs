@@ -177,11 +177,8 @@ pub fn ler_wifi(sinal: &Arc<Sinal>) -> Option<Wifi> {
         return Some(Wifi { ligado, conectando: false, rede: None, redes: Some(vec![]) });
     }
     let redes = w.redes();
-    let rede = if w.estado == wlan_interface_state_connected {
-        redes.iter().flatten().find(|r| r.conectada).map(|r| r.nome.clone()).or_else(em_uso).or_else(|| Some("Conectado".into()))
-    } else {
-        None
-    };
+    let rede =
+        if w.estado == wlan_interface_state_connected { redes.iter().flatten().find(|r| r.conectada).map(|r| r.nome.clone()).or_else(em_uso).or_else(|| Some("Conectado".into())) } else { None };
     let conectando = [wlan_interface_state_associating, wlan_interface_state_authenticating, wlan_interface_state_discovering].contains(&w.estado);
     Some(Wifi { ligado, conectando, rede, redes })
 }
@@ -291,7 +288,10 @@ mod testes {
     #[test]
     fn uma_linha_por_rede_e_as_conhecidas_primeiro() {
         let r = |nome: &str, perfil: Option<&str>, sinal, conectada| RedeWifi { nome: nome.into(), perfil: perfil.map(Into::into), sinal, conectada, segura: true };
-        let v = juntar([r("vizinho", None, 4, false), r("", None, 4, false), r("casa", None, 4, false), r("casa", Some("casa 2"), 2, true), r("bar", Some("bar"), 1, false), r("alto", None, 4, false)].into_iter());
+        let v = juntar(
+            [r("vizinho", None, 4, false), r("", None, 4, false), r("casa", None, 4, false), r("casa", Some("casa 2"), 2, true), r("bar", Some("bar"), 1, false), r("alto", None, 4, false)]
+                .into_iter(),
+        );
         assert_eq!(v, [r("casa", Some("casa 2"), 4, true), r("bar", Some("bar"), 1, false), r("alto", None, 4, false), r("vizinho", None, 4, false)]);
         assert_eq!(juntar((0..20).map(|i| r(&i.to_string(), None, 1, false))).len(), REDES);
     }

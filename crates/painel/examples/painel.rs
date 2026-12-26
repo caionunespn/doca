@@ -50,23 +50,56 @@ fn controles(programas: usize, musica: bool) -> Controles {
         volume: Some(Volume { nivel: 0.64, mudo: false }),
         microfone: Some(Volume { nivel: 0.78, mudo: false }),
         brilho: Some(0.8),
-        musica: musica.then(|| Musica { titulo: "Uma canção com um título bem comprido".into(), artista: "Banda Inventada".into(), capa: Some(figura([0.75, 0.3, 0.55], 200, 0.0)), tocando: true, posicao: 74.0, duracao: 215.0, pode_voltar: true, pode_avancar: true }),
+        musica: musica.then(|| Musica {
+            titulo: "Uma canção com um título bem comprido".into(),
+            artista: "Banda Inventada".into(),
+            capa: Some(figura([0.75, 0.3, 0.55], 200, 0.0)),
+            tocando: true,
+            posicao: 74.0,
+            duracao: 215.0,
+            pode_voltar: true,
+            pode_avancar: true,
+        }),
         wifi: Some(Wifi {
             ligado: true,
             conectando: false,
             rede: Some("Casa 5G".into()),
-            redes: Some([("Casa 5G", true, 4, true), ("Escritório", true, 2, false), ("Café da esquina", false, 3, false)].map(|(n, salva, sinal, conectada)| RedeWifi { nome: n.into(), perfil: salva.then(|| n.into()), sinal, conectada, segura: true }).into()),
+            redes: Some(
+                [("Casa 5G", true, 4, true), ("Escritório", true, 2, false), ("Café da esquina", false, 3, false)]
+                    .map(|(n, salva, sinal, conectada)| RedeWifi { nome: n.into(), perfil: salva.then(|| n.into()), sinal, conectada, segura: true })
+                    .into(),
+            ),
         }),
-        bluetooth: Some(Bluetooth { ligado: true, aparelhos: [("Fones sem fio", true, true), ("Caixa da sala", false, true), ("Mouse", true, false)].map(|(n, conectado, de_som)| Aparelho { id: n.into(), nome: n.into(), conectado, de_som }).into() }),
+        bluetooth: Some(Bluetooth {
+            ligado: true,
+            aparelhos: [("Fones sem fio", true, true), ("Caixa da sala", false, true), ("Mouse", true, false)]
+                .map(|(n, conectado, de_som)| Aparelho { id: n.into(), nome: n.into(), conectado, de_som })
+                .into(),
+        }),
     }
 }
 fn bandeja(n: usize) -> Vec<IconeBandeja> {
-    (0..n).map(|i| IconeBandeja { id: format!("b{i}"), dica: ["Nuvem\nTudo em dia", "Antivírus", "Teclado", "Mensagens: 3 novas"][i % 4].into(), icone: (i != 4).then(|| figura(CORES[(i + 2) % 6], 32, [16.0, 7.0][i % 2])) }).collect()
+    (0..n)
+        .map(|i| IconeBandeja {
+            id: format!("b{i}"),
+            dica: ["Nuvem\nTudo em dia", "Antivírus", "Teclado", "Mensagens: 3 novas"][i % 4].into(),
+            icone: (i != 4).then(|| figura(CORES[(i + 2) % 6], 32, [16.0, 7.0][i % 2])),
+        })
+        .collect()
 }
 fn avisos(n: usize) -> Vec<Aviso> {
     let longo = "Um texto comprido para ver como ele quebra em linhas: a reunião mudou de sala, o café é no segundo andar e quem puder leve o caderno, porque o projetor está em manutenção até a semana que vem.";
-    let v = [("Correio", "Ana Exemplo", "O relatório ficou pronto. Pode olhar quando der?", "14:32"), ("Correio", "Equipe", longo, "13:05"), ("Agenda", "Dentista em 30 minutos", "", "11:00"), ("Mensagens", "Grupo da família", "Quem leva a sobremesa?", "10:41"), ("Correio", "Loja Fictícia", "Seu pedido saiu para entrega.", "24 de dez.")];
-    (0..n).map(|i| (i, v[i % 5])).map(|(i, (app, titulo, texto, hora))| Aviso { id: i as u32, app: app.into(), nome: app.into(), titulo: titulo.into(), texto: texto.into(), hora: hora.into() }).collect()
+    let v = [
+        ("Correio", "Ana Exemplo", "O relatório ficou pronto. Pode olhar quando der?", "14:32"),
+        ("Correio", "Equipe", longo, "13:05"),
+        ("Agenda", "Dentista em 30 minutos", "", "11:00"),
+        ("Mensagens", "Grupo da família", "Quem leva a sobremesa?", "10:41"),
+        ("Correio", "Loja Fictícia", "Seu pedido saiu para entrega.", "24 de dez."),
+    ];
+    (0..n)
+        .map(|i| (i, v[i % 5]))
+        .map(|(i, (app, titulo, texto, hora))| Aviso { id: i as u32, app: app.into(), nome: app.into(), titulo: titulo.into(), texto: texto.into(), hora: hora.into() })
+        .collect()
 }
 
 /// O retângulo da tela num PNG.
@@ -80,7 +113,10 @@ fn print(r: RECT, nome: &str) -> Result<()> {
         let era = SelectObject(dc, b.into());
         let copiou = BitBlt(dc, 0, 0, w, h, Some(tela), r.left, r.top, SRCCOPY);
         SelectObject(dc, era);
-        let mut i = BITMAPINFO { bmiHeader: BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: w, biHeight: -h, biPlanes: 1, biBitCount: 32, ..Default::default() }, ..Default::default() };
+        let mut i = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: w, biHeight: -h, biPlanes: 1, biBitCount: 32, ..Default::default() },
+            ..Default::default()
+        };
         GetDIBits(dc, b, 0, h as u32, Some(px.as_mut_ptr() as _), &mut i, DIB_RGB_COLORS);
         let _ = DeleteObject(b.into());
         let _ = DeleteDC(dc);
@@ -283,17 +319,20 @@ fn main() -> Result<()> {
         let _fila = CreateDispatcherQueueController(DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA })?;
         let gfx = Gfx::new()?;
         let inicio = Instant::now();
-        let painel = Painel::novo(&gfx, Rc::new({
-            let toma = cena == "foco";
-            move |a| {
-                println!("{:>5} {a:?}", inicio.elapsed().as_millis());
-                if toma && matches!(a, AcaoPainel::Bandeja(..)) {
-                    if let Ok(w) = CreateWindowExW(WS_EX_TOOLWINDOW, w!("STATIC"), w!("Teste da Doca"), WS_POPUP | WS_VISIBLE, 0, 0, 1, 1, None, None, None, None) {
-                        println!("outra janela na frente: {}", SetForegroundWindow(w).as_bool() && GetForegroundWindow() == w);
+        let painel = Painel::novo(
+            &gfx,
+            Rc::new({
+                let toma = cena == "foco";
+                move |a| {
+                    println!("{:>5} {a:?}", inicio.elapsed().as_millis());
+                    if toma && matches!(a, AcaoPainel::Bandeja(..)) {
+                        if let Ok(w) = CreateWindowExW(WS_EX_TOOLWINDOW, w!("STATIC"), w!("Teste da Doca"), WS_POPUP | WS_VISIBLE, 0, 0, 1, 1, None, None, None, None) {
+                            println!("outra janela na frente: {}", SetForegroundWindow(w).as_bool() && GetForegroundWindow() == w);
+                        }
                     }
                 }
-            }
-        }))?;
+            }),
+        )?;
         println!("novo em {:?}", inicio.elapsed());
         let simula = !matches!(cena.as_str(), "" | "foco");
         painel.forcar(escuro, simula);

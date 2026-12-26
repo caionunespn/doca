@@ -10,8 +10,10 @@ use std::time::{Duration, Instant};
 use windows::Win32::Storage::FileSystem::{FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_HIDDEN, FILE_ATTRIBUTE_SYSTEM, FILE_ATTRIBUTE_TEMPORARY};
 use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE};
 use windows::Win32::System::Search::*;
-use windows::Win32::UI::Shell::{FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads, FOLDERID_Music, FOLDERID_Pictures, FOLDERID_Profile, FOLDERID_Videos, SHGetKnownFolderPath, KF_FLAG_DEFAULT};
-use windows_core::{w, Interface, IUnknown, GUID, HSTRING};
+use windows::Win32::UI::Shell::{
+    FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads, FOLDERID_Music, FOLDERID_Pictures, FOLDERID_Profile, FOLDERID_Videos, SHGetKnownFolderPath, KF_FLAG_DEFAULT,
+};
+use windows_core::{w, IUnknown, Interface, GUID, HSTRING};
 
 const MAXIMO: usize = 6;
 const LIMITE: Duration = Duration::from_millis(500);
@@ -214,7 +216,13 @@ mod testes {
             assert!(serve(Path::new(p), &base), "{p}");
         }
         for p in [
-            r"C:\Users\Eu\AppData\Local\a.txt", r"C:\Users\Eu\Documents\~$a.docx", r"C:\Users\Eu\.ssh\id", r"C:\Users\Eu\x\TEMP\a.txt", r"C:\Users\Eu\Downloads\a.crdownload", r"C:\Windows\a.txt", r"C:\Users\Eurico\a.txt",
+            r"C:\Users\Eu\AppData\Local\a.txt",
+            r"C:\Users\Eu\Documents\~$a.docx",
+            r"C:\Users\Eu\.ssh\id",
+            r"C:\Users\Eu\x\TEMP\a.txt",
+            r"C:\Users\Eu\Downloads\a.crdownload",
+            r"C:\Windows\a.txt",
+            r"C:\Users\Eurico\a.txt",
         ] {
             assert!(!serve(Path::new(p), &base), "{p}");
         }

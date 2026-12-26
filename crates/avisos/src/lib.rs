@@ -112,7 +112,11 @@ fn abrir() -> Result<UserNotificationListener, String> {
     if acesso == Acesso::Unspecified {
         acesso = ouvinte.RequestAccessAsync().and_then(|o| o.join()).map_err(falhou)?;
     }
-    if acesso == Acesso::Allowed { Ok(ouvinte) } else { Err(NEGADO.into()) }
+    if acesso == Acesso::Allowed {
+        Ok(ouvinte)
+    } else {
+        Err(NEGADO.into())
+    }
 }
 
 /// Uma notificação já lida, com o instante dela em FILETIME (UTC).
@@ -268,7 +272,15 @@ mod testes {
         let mut lidas = vec![];
         let mut passo = |agora: &[u32]| {
             let leu = std::cell::RefCell::new(vec![]);
-            let mudou = atualizar(&mut lidas, agora, |n| *n, |n| { leu.borrow_mut().push(*n); lida(*n, 0) });
+            let mudou = atualizar(
+                &mut lidas,
+                agora,
+                |n| *n,
+                |n| {
+                    leu.borrow_mut().push(*n);
+                    lida(*n, 0)
+                },
+            );
             (mudou, leu.into_inner(), lidas.iter().map(|l| l.aviso.id).collect::<Vec<_>>())
         };
         assert_eq!(passo(&[1, 2]), (true, vec![1, 2], vec![1, 2]));

@@ -16,8 +16,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let avisos = Avisos::novo(move |l| drop(envia.send(l)))?;
     println!("aberto em {:?}", t.elapsed());
     let primeira = listas.recv_timeout(Duration::from_secs(5))?;
-    println!("primeira lista em {:?}: {} notificações, {} sem app, {} sem nome, {} sem título", t.elapsed(), primeira.len(),
-        conta(&primeira, |a| a.app.is_empty()), conta(&primeira, |a| a.nome.is_empty()), conta(&primeira, |a| a.titulo.is_empty()));
+    println!(
+        "primeira lista em {:?}: {} notificações, {} sem app, {} sem nome, {} sem título",
+        t.elapsed(),
+        primeira.len(),
+        conta(&primeira, |a| a.app.is_empty()),
+        conta(&primeira, |a| a.nome.is_empty()),
+        conta(&primeira, |a| a.titulo.is_empty())
+    );
 
     let xml = XmlDocument::new()?;
     xml.LoadXml(h!("<toast><visual><binding template='ToastGeneric'><text>teste da Doca</text><text>linha 1</text><text>linha 2</text></binding></visual><audio silent='true'/></toast>"))?;
@@ -29,8 +35,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let Some((lista, a)) = espera(&listas, |l| l.iter().find(|a| a.titulo == "teste da Doca").cloned()) else {
         return Err("a de teste não apareceu".into());
     };
-    println!("a de teste apareceu em {:?}; na frente: {}; texto certo: {}; app certo: {}; nome: {}; hora: {}", t.elapsed(),
-        lista[0].id == a.id, a.texto == "linha 1\nlinha 2", powershell == a.app.as_str(), a.nome, a.hora);
+    println!(
+        "a de teste apareceu em {:?}; na frente: {}; texto certo: {}; app certo: {}; nome: {}; hora: {}",
+        t.elapsed(),
+        lista[0].id == a.id,
+        a.texto == "linha 1\nlinha 2",
+        powershell == a.app.as_str(),
+        a.nome,
+        a.hora
+    );
 
     let t = Instant::now();
     avisos.tirar(a.id);

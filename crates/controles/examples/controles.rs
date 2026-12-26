@@ -65,8 +65,20 @@ fn main() -> Result<()> {
     println!("ler: {:?}", t.elapsed());
     println!("saidas {} (ativas {}, com nome {})", c.saidas.len(), c.saidas.iter().filter(|s| s.ativa).count(), c.saidas.iter().filter(|s| !s.nome.is_empty()).count());
     println!("entradas {} (ativas {}, com nome {})", c.entradas.len(), c.entradas.iter().filter(|s| s.ativa).count(), c.entradas.iter().filter(|s| !s.nome.is_empty()).count());
-    println!("programas {} (com icone {}, com nome que nao e o id {})", c.programas.len(), c.programas.iter().filter(|p| p.icone.is_some()).count(), c.programas.iter().filter(|p| p.nome != p.id).count());
-    println!("volume {} | microfone {} | brilho {} | musica {} (capa {})", c.volume.is_some(), c.microfone.is_some(), c.brilho.is_some(), c.musica.is_some(), c.musica.as_ref().is_some_and(|m| m.capa.is_some()));
+    println!(
+        "programas {} (com icone {}, com nome que nao e o id {})",
+        c.programas.len(),
+        c.programas.iter().filter(|p| p.icone.is_some()).count(),
+        c.programas.iter().filter(|p| p.nome != p.id).count()
+    );
+    println!(
+        "volume {} | microfone {} | brilho {} | musica {} (capa {})",
+        c.volume.is_some(),
+        c.microfone.is_some(),
+        c.brilho.is_some(),
+        c.musica.is_some(),
+        c.musica.as_ref().is_some_and(|m| m.capa.is_some())
+    );
 
     let lento = Arc::new(AtomicBool::new(false));
     let quantos = Arc::new(AtomicU32::new(0));
@@ -252,7 +264,14 @@ fn musica(avisos: &Avisos, quantos: &AtomicU32, completo: bool) -> Result<()> {
     std::thread::sleep(Duration::from_millis(500));
     let m = ler().musica;
     println!("capa {:?}", m.as_ref().and_then(|m| m.capa.as_ref()).map(|i| (i.largura, i.altura, i.bgra[0], i.bgra[3])));
-    println!("posicao {:?} duracao {:?} tocando {:?} voltar {:?} avancar {:?}", m.as_ref().map(|m| m.posicao), m.as_ref().map(|m| m.duracao), m.as_ref().map(|m| m.tocando), m.as_ref().map(|m| m.pode_voltar), m.as_ref().map(|m| m.pode_avancar));
+    println!(
+        "posicao {:?} duracao {:?} tocando {:?} voltar {:?} avancar {:?}",
+        m.as_ref().map(|m| m.posicao),
+        m.as_ref().map(|m| m.duracao),
+        m.as_ref().map(|m| m.tocando),
+        m.as_ref().map(|m| m.pode_voltar),
+        m.as_ref().map(|m| m.pode_avancar)
+    );
     let (n0, base) = (quantos.load(SeqCst), Instant::now());
     for i in 1..=4 {
         std::thread::sleep(Duration::from_secs(1).saturating_sub(base.elapsed().saturating_sub(Duration::from_secs(i - 1))));

@@ -2,7 +2,7 @@
 //! sai só qual janela a pessoa escolheu.
 use crate::cena::Ambiente;
 use crate::{pintura, tamanho, Dpi};
-use doca_tipos::{AcaoDock, Aberta, Janela};
+use doca_tipos::{Aberta, AcaoDock, Janela};
 use smooth_compose::glass::fade;
 use smooth_compose::parts::Frame;
 use smooth_compose::{Align, Backdrop, Gfx, Glass, GlassStyle, Layer, Shape, TextStyle, Thumbs};
@@ -19,8 +19,8 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::WinRT::Composition::ICompositorDesktopInterop;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
-use windows::UI::Composition::Desktop::DesktopWindowTarget;
 use windows::UI::Composition::ContainerVisual;
+use windows::UI::Composition::Desktop::DesktopWindowTarget;
 use windows_numerics::{Vector2, Vector3};
 
 /// Em volta do vidro, para a sombra.
@@ -69,15 +69,18 @@ fn grade(proporcoes: &[f32], (largura, altura): (f32, f32)) -> (Vec<Rect>, (f32,
 
 /// Sem acento e em minúsculas, para a busca.
 pub fn liso(s: &str) -> String {
-    s.to_lowercase().chars().map(|c| match c {
-        'á' | 'à' | 'â' | 'ã' | 'ä' => 'a',
-        'é' | 'ê' | 'è' | 'ë' => 'e',
-        'í' | 'î' | 'ì' | 'ï' => 'i',
-        'ó' | 'ô' | 'õ' | 'ò' | 'ö' => 'o',
-        'ú' | 'ü' | 'ù' | 'û' => 'u',
-        'ç' => 'c',
-        c => c,
-    }).collect()
+    s.to_lowercase()
+        .chars()
+        .map(|c| match c {
+            'á' | 'à' | 'â' | 'ã' | 'ä' => 'a',
+            'é' | 'ê' | 'è' | 'ë' => 'e',
+            'í' | 'î' | 'ì' | 'ï' => 'i',
+            'ó' | 'ô' | 'õ' | 'ò' | 'ö' => 'o',
+            'ú' | 'ü' | 'ù' | 'û' => 'u',
+            'ç' => 'c',
+            c => c,
+        })
+        .collect()
 }
 
 /// Se todas as palavras de `filtro` estão em `onde`.
@@ -143,7 +146,21 @@ impl Trocador {
                 let alvo = gfx.compositor.cast::<ICompositorDesktopInterop>()?.CreateDesktopWindowTarget(janela, false)?;
                 let raiz = gfx.compositor.CreateContainerVisual()?;
                 alvo.SetRoot(&raiz)?;
-                let est = Estado { amb: None, p: None, todas: vec![], filtro: String::new(), vistas: vec![], lugares: vec![], escolhida: 0, ponteiro: None, a_mostra: false, miniaturas: Thumbs::new(janela.0 as isize), camada: None, realce: None, _vidro: None };
+                let est = Estado {
+                    amb: None,
+                    p: None,
+                    todas: vec![],
+                    filtro: String::new(),
+                    vistas: vec![],
+                    lugares: vec![],
+                    escolhida: 0,
+                    ponteiro: None,
+                    a_mostra: false,
+                    miniaturas: Thumbs::new(janela.0 as isize),
+                    camada: None,
+                    realce: None,
+                    _vidro: None,
+                };
                 Ok(Trocador { d: Rc::new(Interno { gfx: gfx.clone(), acao, janela, raiz, _alvo: alvo, aberto: Cell::new(false), antes: Cell::new(HWND::default()), est: RefCell::new(est) }) })
             };
             let t = monta().inspect_err(|_| {
@@ -227,7 +244,14 @@ impl Estado {
     }
     fn mostra_miniaturas(&mut self) {
         let Some(amb) = self.amb.filter(|_| self.a_mostra) else { return };
-        let v: Vec<_> = self.vistas.iter().zip(&self.lugares).map(|(&i, r)| (&self.todas[i], self.foto(r))).filter(|(a, _)| !a.minimizada).map(|(a, r)| (a.janela, r.offset(MARGEM, MARGEM).scale(amb.escala))).collect();
+        let v: Vec<_> = self
+            .vistas
+            .iter()
+            .zip(&self.lugares)
+            .map(|(&i, r)| (&self.todas[i], self.foto(r)))
+            .filter(|(a, _)| !a.minimizada)
+            .map(|(a, r)| (a.janela, r.offset(MARGEM, MARGEM).scale(amb.escala)))
+            .collect();
         self.miniaturas.show(&v, 7.0 * amb.escala);
     }
 }

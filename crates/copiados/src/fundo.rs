@@ -19,7 +19,10 @@ pub fn fotografar((x, y, lw, lh): (i32, i32, i32, i32)) -> Option<Foto> {
         let tela = GetDC(None);
         let dc = CreateCompatibleDC(Some(tela));
         // Altura negativa: a primeira linha é a de cima.
-        let info = BITMAPINFO { bmiHeader: BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: w, biHeight: -h, biPlanes: 1, biBitCount: 32, ..Default::default() }, ..Default::default() };
+        let info = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: w, biHeight: -h, biPlanes: 1, biBitCount: 32, ..Default::default() },
+            ..Default::default()
+        };
         let mut bits = std::ptr::null_mut();
         let lido = CreateDIBSection(Some(tela), &info, DIB_RGB_COLORS, &mut bits, None, 0).ok().and_then(|b| {
             let antes = SelectObject(dc, b.into());

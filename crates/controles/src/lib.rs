@@ -16,7 +16,17 @@ use windows::Win32::System::Com::CoIncrementMTAUsage;
 pub fn ler() -> Controles {
     com();
     let l = som::ler();
-    Controles { saidas: l.saidas, entradas: l.entradas, programas: l.programas, volume: l.volume, microfone: l.microfone, brilho: brilho::ler(), musica: musica::ler(), wifi: sem_fio::ler_wifi(&Arc::default()), bluetooth: sem_fio::ler_bluetooth(&Arc::default()) }
+    Controles {
+        saidas: l.saidas,
+        entradas: l.entradas,
+        programas: l.programas,
+        volume: l.volume,
+        microfone: l.microfone,
+        brilho: brilho::ler(),
+        musica: musica::ler(),
+        wifi: sem_fio::ler_wifi(&Arc::default()),
+        bluetooth: sem_fio::ler_bluetooth(&Arc::default()),
+    }
 }
 
 /// Pode demorar: chamar fora da thread da interface.
@@ -54,7 +64,13 @@ pub fn vigiar(aviso: impl Fn(Controles) + Send + 'static) -> Vigia {
     com();
     let quadro = Arc::new(Quadro(Mutex::new((Controles::default(), Instant::now(), Box::new(aviso)))));
     // Cada parte tem a sua thread: um monitor ou um tocador lento não segura o volume.
-    let partes: [(&str, fn(&Arc<Sinal>, &Quadro)); 5] = [("doca-som", som::vigiar), ("doca-musica", |s, q| musica::vigiar(s, true, |m| q.musica(m))), ("doca-brilho", brilho::vigiar), ("doca-wifi", sem_fio::vigiar_wifi), ("doca-bluetooth", sem_fio::vigiar_bluetooth)];
+    let partes: [(&str, fn(&Arc<Sinal>, &Quadro)); 5] = [
+        ("doca-som", som::vigiar),
+        ("doca-musica", |s, q| musica::vigiar(s, true, |m| q.musica(m))),
+        ("doca-brilho", brilho::vigiar),
+        ("doca-wifi", sem_fio::vigiar_wifi),
+        ("doca-bluetooth", sem_fio::vigiar_bluetooth),
+    ];
     let partes = partes.into_iter().filter_map(|(nome, laco)| {
         let quadro = quadro.clone();
         parte(nome, move |sinal| laco(sinal, &quadro))

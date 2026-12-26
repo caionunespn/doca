@@ -80,9 +80,11 @@ impl Copiados {
     pub fn novo(gfx: &Rc<Gfx>) -> Result<Copiados> {
         let janela = criar_janela()?;
         // Sem a proteção contra gravação de tela a janela não existe.
-        let alvo = unsafe { SetWindowDisplayAffinity(janela, WDA_EXCLUDEFROMCAPTURE) }.and_then(|_| unsafe { gfx.compositor.cast::<ICompositorDesktopInterop>()?.CreateDesktopWindowTarget(janela, true) }).inspect_err(|_| unsafe {
-            let _ = DestroyWindow(janela);
-        })?;
+        let alvo = unsafe { SetWindowDisplayAffinity(janela, WDA_EXCLUDEFROMCAPTURE) }
+            .and_then(|_| unsafe { gfx.compositor.cast::<ICompositorDesktopInterop>()?.CreateDesktopWindowTarget(janela, true) })
+            .inspect_err(|_| unsafe {
+                let _ = DestroyWindow(janela);
+            })?;
         let dentro = Rc::new(Dentro {
             gfx: gfx.clone(),
             janela,

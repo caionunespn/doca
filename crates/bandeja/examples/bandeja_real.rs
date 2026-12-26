@@ -84,9 +84,9 @@ fn icone() {
                 }
                 b'm' => Shell_NotifyIconW(NIM_MODIFY, &nid(j, IDI_WARNING)).as_bool(),
                 b'd' => Shell_NotifyIconW(NIM_DELETE, &nid(j, IDI_WARNING)).as_bool(),
-                _ => Shell_NotifyIconGetRect(&NOTIFYICONIDENTIFIER { cbSize: size_of::<NOTIFYICONIDENTIFIER>() as u32, hWnd: j, uID: 77, ..Default::default() })
-                    .map(|r| println!("rect {r:?}"))
-                    .is_ok(),
+                _ => {
+                    Shell_NotifyIconGetRect(&NOTIFYICONIDENTIFIER { cbSize: size_of::<NOTIFYICONIDENTIFIER>() as u32, hWnd: j, uID: 77, ..Default::default() }).map(|r| println!("rect {r:?}")).is_ok()
+                }
             };
             println!("feito {certo} {} ms", inicio.elapsed().as_millis());
         }
@@ -157,10 +157,13 @@ fn pai() {
     let fora = Filho::novo("barras").linha();
     let lista = Arc::new(Mutex::new((0, Vec::<IconeBandeja>::new())));
     let l = lista.clone();
-    let b = match Bandeja::nova(move |v| {
-        let mut l = l.lock().unwrap_or_else(|e| e.into_inner());
-        *l = (l.0 + 1, v);
-    }, |_| {}) {
+    let b = match Bandeja::nova(
+        move |v| {
+            let mut l = l.lock().unwrap_or_else(|e| e.into_inner());
+            *l = (l.0 + 1, v);
+        },
+        |_| {},
+    ) {
         Ok(b) => b,
         Err(e) => return println!("FALHOU {e}"),
     };
@@ -199,7 +202,12 @@ fn pai() {
     }
     std::thread::sleep(Duration::from_millis(500));
     let (avisos, todos) = ver();
-    println!("       {} ícones na lista, {} sem imagem, {} sem dica, {avisos} avisos", todos.len(), todos.iter().filter(|i| i.icone.is_none()).count(), todos.iter().filter(|i| i.dica.is_empty()).count());
+    println!(
+        "       {} ícones na lista, {} sem imagem, {} sem dica, {avisos} avisos",
+        todos.len(),
+        todos.iter().filter(|i| i.icone.is_none()).count(),
+        todos.iter().filter(|i| i.dica.is_empty()).count()
+    );
 
     let fecha = Instant::now();
     drop(b);

@@ -60,10 +60,7 @@ impl Estado {
     }
 
     pub fn launchpad(&self) -> Vec<ItemLaunchpad> {
-        self.instalados
-            .iter()
-            .map(|a| ItemLaunchpad { app: a.clone(), fixado: self.fixado(&a.id), icone: self.icones.get(&a.id).cloned().flatten() })
-            .collect()
+        self.instalados.iter().map(|a| ItemLaunchpad { app: a.clone(), fixado: self.fixado(&a.id), icone: self.icones.get(&a.id).cloned().flatten() }).collect()
     }
 
     /// Os apps cujo ícone ainda não foi pedido, os da dock primeiro. Passam a contar como pedidos.

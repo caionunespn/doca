@@ -281,7 +281,11 @@ fn proximo(m: HMONITOR) -> Option<HMONITOR> {
 
 fn metade(a: RECT, direita: bool) -> RECT {
     let meio = (a.left + a.right) / 2;
-    if direita { RECT { left: meio, ..a } } else { RECT { right: meio, ..a } }
+    if direita {
+        RECT { left: meio, ..a }
+    } else {
+        RECT { right: meio, ..a }
+    }
 }
 
 /// Mesmo lugar em relação ao canto, encolhendo e puxando para dentro o que não cabe.
