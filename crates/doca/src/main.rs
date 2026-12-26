@@ -54,8 +54,8 @@ const TECLA_WINDOWS: i32 = 2;
 const COPIADOS: i32 = 3;
 
 enum Evento {
-    /// A pessoa confirmou.
-    ApagarEspaco(String),
+    /// A pessoa confirmou, para este espaço como ele estava na pergunta.
+    ApagarEspaco(Espaco),
     Janelas(Vec<JanelaInfo>, bool),
     Status(Status),
     Apps(Vec<App>),
@@ -268,11 +268,13 @@ impl Doca {
                         _ = self.pede_icone.send(estado::lixeira());
                     }
                 }
-                Evento::ApagarEspaco(id) => {
-                    self.estado.apagar_espaco(&id);
+                // O id de um apagado volta a ser usado, e pode haver duas perguntas abertas.
+                Evento::ApagarEspaco(e) if self.estado.espacos.contains(&e) => {
+                    self.estado.apagar_espaco(&e.app().id);
                     self.gravar();
                     dock = true;
                 }
+                Evento::ApagarEspaco(_) => {}
                 Evento::Captura(c) if self.opcoes.mostrar_captura && !doca_janelas::tela_cheia() => self.mostrar_captura(c),
                 // Desligada, ou coberta por uma tela cheia, enquanto esta vinha.
                 Evento::Captura(_) => {}

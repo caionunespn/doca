@@ -29,11 +29,15 @@ pub fn ler(arquivo: &Path) -> Option<Config> {
     }
 }
 
-/// Até a 0.6.0 as duas barras se recolhiam juntas, e até a 0.6.1 subiam juntas.
+/// Até a 0.6.0 as duas barras se recolhiam juntas, e até a 0.6.1 subiam juntas. Até a 0.11.1, desligar os copiados
+/// era não olhar nada do que se copia: a captura começa desligada para quem fez isso.
 fn atualizar(mut v: serde_json::Value) -> serde_json::Value {
     if let Some(o) = v.get_mut("opcoes").and_then(|o| o.as_object_mut()) {
         if let Some(l) = o.get("linha").cloned().filter(|_| !o.contains_key("relogio_linha")) {
             o.insert("relogio_linha".into(), l);
+        }
+        if let Some(g) = o.get("guardar_copiados").cloned().filter(|_| !o.contains_key("mostrar_captura")) {
+            o.insert("mostrar_captura".into(), g);
         }
         let ligada = |n: &str| o.get(n).and_then(|v| v.as_bool()).unwrap_or(false);
         let (esconder, um) = (ligada("esconder_sozinha"), ligada("so_o_primeiro"));
@@ -116,7 +120,11 @@ mod testes {
         std::fs::write(&arquivo, r#"{"fixados":[]}"#).unwrap();
         assert_eq!(ler(&arquivo), Some(Config::default()), "um arquivo de antes das opções");
         std::fs::write(&arquivo, r#"{"opcoes":{"guardar_copiados":false}}"#).unwrap();
-        assert!(ler(&arquivo).unwrap().opcoes.mostrar_captura, "ligada para quem vem de uma versão sem ela");
+        assert!(!ler(&arquivo).unwrap().opcoes.mostrar_captura, "quem desligou os copiados não ganha a captura");
+        std::fs::write(&arquivo, r#"{"opcoes":{"guardar_copiados":true}}"#).unwrap();
+        assert!(ler(&arquivo).unwrap().opcoes.mostrar_captura, "ligada para os outros que vêm de uma versão sem ela");
+        std::fs::write(&arquivo, r#"{"opcoes":{"guardar_copiados":false,"mostrar_captura":true}}"#).unwrap();
+        assert!(ler(&arquivo).unwrap().opcoes.mostrar_captura, "depois disso, uma não muda a outra");
         for (antes, icones) in [("esconder_sozinha", Recolher::Esconder), ("so_o_primeiro", Recolher::Um)] {
             std::fs::write(&arquivo, format!(r#"{{"opcoes":{{"{antes}":true}}}}"#)).unwrap();
             assert_eq!(ler(&arquivo).unwrap().opcoes, Opcoes { icones, relogio: Recolher::Esconder, ..Default::default() });

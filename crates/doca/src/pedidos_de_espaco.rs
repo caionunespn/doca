@@ -13,11 +13,11 @@ impl Doca {
                 Ok(())
             }
             PedidoEspaco::Apagar(id) => {
-                let Some(nome) = self.estado.espaco(&id).map(|e| e.nome.clone()) else { return };
+                let Some(e) = self.estado.espaco(&id).cloned() else { return };
                 let f = self.fila.clone();
                 std::thread::spawn(move || {
-                    if confirma(&format!("Apagar o espaço {nome}?\nAs janelas abertas continuam como estão.")) {
-                        f.por(Evento::ApagarEspaco(id));
+                    if confirma(&format!("Apagar o espaço {}?\nAs janelas abertas continuam como estão.", e.nome)) {
+                        f.por(Evento::ApagarEspaco(e));
                     }
                 });
                 return;
