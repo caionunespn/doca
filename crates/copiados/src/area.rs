@@ -1,5 +1,5 @@
 //! A área de transferência: o que se aceita dela, quem avisa que mudou e como se põe algo lá.
-use crate::historico::{caminhos, Item, Novo, Tipo, MAX_ITEM};
+use crate::historico::{caminhos, Item, Novo, Tipo, MAX_ITEM, MAX_LISTA};
 use crate::imagem;
 use crate::segredo::Segredo;
 use std::cell::RefCell;
@@ -63,7 +63,7 @@ pub fn colher(a: &impl Area, n: &Nomes) -> Option<(Tipo, Segredo)> {
         return None;
     }
     if tem(CF_HDROP) {
-        let d = a.ler(CF_HDROP, 0, MAX_ITEM).ok()?;
+        let d = a.ler(CF_HDROP, 0, MAX_LISTA).ok()?;
         return (!caminhos(&d).is_empty()).then_some((Tipo::Arquivos, d));
     }
     if tem(CF_UNICODETEXT) {
@@ -176,11 +176,16 @@ fn por_formato(formato: u32, pedacos: &[&[u8]]) -> Result<()> {
     }
 }
 
+/// Folga sobre uma tela 5K; são 80 MB descomprimidos, duas vezes.
+const PIXELS_DO_DIB: u64 = 20_000_000;
+
 /// Copia de novo. Quem vigia sabe que foi a Doca porque `dono` fica sendo o dono.
 pub fn por(dono: HWND, n: &Nomes, item: &Item) -> bool {
     let d = &item.novo.dados;
     // Antes de abrir: decodificar demora, e os outros esperariam.
-    let dib = if item.novo.tipo == Tipo::Png { imagem::para_dib(d) } else { None };
+    // Isto é na thread da janela: acima do limite vai só o PNG.
+    let cabe = item.novo.medida.0 as u64 * item.novo.medida.1 as u64 <= PIXELS_DO_DIB;
+    let dib = if item.novo.tipo == Tipo::Png && cabe { imagem::para_dib(d) } else { None };
     let Some(_aberta) = Aberta::abrir(dono) else { return false };
     if unsafe { EmptyClipboard() }.is_err() {
         return false;

@@ -104,8 +104,8 @@ fn argumentos(do_atalho: &str, alvos: &[impl AsRef<str>]) -> Result<String, Stri
         if !s.is_empty() {
             s.push(' ');
         }
-        // Uma barra antes da aspa a anularia, como em "C:\".
-        s += &format!("\"{a}{}\"", if a.ends_with('\\') { "\\" } else { "" });
+        // Barras antes da aspa a anulariam, como em "C:\": cada uma vai em dobro.
+        s += &format!("\"{a}{}\"", &a[a.trim_end_matches('\\').len()..]);
     }
     // O limite do Windows é 32767, com o executável junto.
     (s.encode_utf16().count() < 32000).then_some(s).ok_or_else(|| "arquivos demais de uma vez".into())
@@ -192,6 +192,7 @@ mod testes {
     #[test]
     fn argumentos_entre_aspas() {
         assert_eq!(argumentos("", &[r"C:\a b.txt", r"D:\"]).unwrap(), r#""C:\a b.txt" "D:\\""#);
+        assert_eq!(argumentos("", &[r"C:\a\\", "b"]).unwrap(), r#""C:\a\\\\" "b""#);
         assert_eq!(argumentos(" --x ", &["https://a.b/"]).unwrap(), r#"--x "https://a.b/""#);
         assert!(argumentos("", &["a\" b"]).is_err());
         assert!(argumentos("", &vec!["x".repeat(200); 200]).is_err());

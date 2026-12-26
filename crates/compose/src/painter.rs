@@ -110,16 +110,21 @@ impl Shared {
             Ok(f)
         }
     }
+    /// Nothing on screen shows more than this, and laying out a huge string stalls the UI thread.
+    fn capped(text: &str) -> &str {
+        text.char_indices().nth(4096).map_or(text, |(i, _)| &text[..i])
+    }
     fn layout(&self, text: &str, size: f32, weight: u16, wrap: Option<f32>) -> Result<IDWriteTextLayout> {
         unsafe {
             let f = self.format(size, weight, Align::Left, wrap.is_some(), false)?;
-            let l = self.dwrite.CreateTextLayout(&text.encode_utf16().collect::<Vec<_>>(), &f, wrap.unwrap_or(1e5), 1e5)?;
+            let l = self.dwrite.CreateTextLayout(&Self::capped(text).encode_utf16().collect::<Vec<_>>(), &f, wrap.unwrap_or(1e5), 1e5)?;
             l.SetTypography(&self.tabular, DWRITE_TEXT_RANGE { startPosition: 0, length: u32::MAX })?;
             Ok(l)
         }
     }
     /// Width and height of one line, or of a wrapped paragraph.
     pub fn measure(&self, text: &str, size: f32, weight: u16, wrap: Option<f32>) -> (f32, f32) {
+        let text = Self::capped(text);
         let key = (text.to_string(), (size * 100.0) as u32, weight);
         if let Some(m) = self.widths.borrow().get(&key).filter(|_| wrap.is_none()) {
             return *m;
@@ -339,7 +344,7 @@ impl<'a> Painter<'a> {
         unsafe {
             let sh = &self.gfx.shared;
             let Ok(f) = sh.format(t.size, t.weight, t.align, t.wrap, false) else { return };
-            let utf: Vec<u16> = s.encode_utf16().collect();
+            let utf: Vec<u16> = Shared::capped(s).encode_utf16().collect();
             let Ok(l) = sh.dwrite.CreateTextLayout(&utf, &f, a.w, a.h) else { return };
             let _ = l.SetTypography(&sh.tabular, DWRITE_TEXT_RANGE { startPosition: 0, length: utf.len() as u32 });
             self.dc.DrawTextLayout(v2(a.x, a.y), &l, &b, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT | D2D1_DRAW_TEXT_OPTIONS_CLIP);

@@ -113,7 +113,16 @@ pub fn procurar(atual: &str) -> Result<Option<Nova>, String> {
     let mut texto = vec![];
     rede::baixar(&format!("{REPOSITORIO}/latest/download/atualizacao.txt"), 1024, &mut texto)?;
     let nova = std::str::from_utf8(&texto).ok().and_then(|t| Nova::ler(t, CHAVE)).ok_or("A versão publicada não tem a assinatura certa")?;
-    Ok(Some(nova).filter(|n| Versao::ler(atual).is_some_and(|a| n.versao > a)))
+    mais_nova(nova, Versao::ler(atual).ok_or("Esta versão não tem um número válido")?)
+}
+
+/// Uma publicada mais velha que a instalada é um `atualizacao.txt` antigo de volta, e não "em dia".
+/// shortcut: o que volta para a mesma versão instalada passa por "em dia"; só uma data assinada e renovada o pegaria.
+fn mais_nova(nova: Nova, atual: Versao) -> Result<Option<Nova>, String> {
+    if nova.versao < atual {
+        return Err(format!("O GitHub oferece a {}, mais antiga que esta", nova.versao));
+    }
+    Ok(Some(nova).filter(|n| n.versao > atual))
 }
 
 pub fn em_hexa(b: &[u8]) -> String {
@@ -139,6 +148,15 @@ fn pedacos(mut de: impl Read, mut cada: impl FnMut(&[u8]) -> Result<(), String>)
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    #[test]
+    fn publicada_mais_velha_e_erro() {
+        let nova = |v| Nova { versao: Versao::ler(v).unwrap(), tamanho: 1, resumo: [0; 32] };
+        let atual = Versao::ler("0.11.0").unwrap();
+        assert_eq!(mais_nova(nova("0.11.1"), atual), Ok(Some(nova("0.11.1"))));
+        assert_eq!(mais_nova(nova("0.11.0"), atual), Ok(None));
+        assert!(mais_nova(nova("0.10.9"), atual).is_err());
+    }
 
     #[test]
     fn versoes() {
@@ -211,7 +229,7 @@ mod testes {
     #[test]
     #[ignore]
     fn baixa_do_github_e_respeita_o_limite() {
-        let caminho = format!("{REPOSITORIO}/download/v0.10.0/Doca-Setup-0.10.0.exe");
+        let caminho = format!("{REPOSITORIO}/download/v0.11.0/Doca-Setup-0.11.0.exe");
         let mut b = vec![];
         rede::baixar(&caminho, MAIOR, &mut b).unwrap();
         assert!(b.starts_with(b"MZ") && b.len() > 1 << 20);

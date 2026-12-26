@@ -109,6 +109,12 @@ fn serve(p: &Path, pastas: &[PathBuf]) -> bool {
     !temporario && !resto.components().any(|c| fora(&c.as_os_str().to_string_lossy().to_lowercase()))
 }
 
+/// O ícone destes é escolhido por quem os fez e pode estar em outro computador, que o Windows iria procurar.
+fn aponta(nome: &str) -> bool {
+    let nome = nome.to_lowercase();
+    [".lnk", ".url", ".website", ".pif", ".scf", ".library-ms", ".searchconnector-ms", ".search-ms", ".theme", ".themepack", ".appref-ms"].iter().any(|f| nome.ends_with(f))
+}
+
 /// Confere no disco: o índice pode estar atrasado, e uma pasta oculta esconde o que há dentro.
 fn visivel(p: &Path, pastas: &[PathBuf]) -> bool {
     let atributos = |p: &Path| std::fs::symlink_metadata(p).map(|m| m.file_attributes()).ok();
@@ -133,7 +139,7 @@ unsafe fn trabalhar(sql: &str, pastas: &[PathBuf], manda: &Sender<Achado>) -> wi
         achados.push(a.clone());
         manda.send(a).is_ok() && achados.len() < MAXIMO
     })?;
-    for mut a in achados {
+    for mut a in achados.into_iter().filter(|a| !aponta(&a.id)) {
         a.icone = doca_apps::icone(&App { id: a.id.clone(), nome: String::new(), exe: None }, ICONE).map(Into::into);
         if manda.send(a).is_err() {
             break;
@@ -195,6 +201,11 @@ unsafe fn ler(sql: &str, mut cada: impl FnMut(&str) -> bool) -> windows_core::Re
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    #[test]
+    fn atalhos_ficam_sem_icone_proprio() {
+        assert!(aponta(r"C:\Users\a\Downloads\Nota.LNK") && aponta("site.url") && !aponta("nota.pdf") && !aponta("lnk"));
+    }
 
     #[test]
     fn escape_nao_deixa_sair_do_texto() {

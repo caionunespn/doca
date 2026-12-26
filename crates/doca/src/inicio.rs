@@ -20,7 +20,9 @@ pub fn instalada() -> bool {
 /// Fecha a que estiver aberta e só volta quando ela e o guarda saíram e a barra do Windows voltou.
 pub fn sair() -> std::result::Result<(), String> {
     let eu = std::process::id();
-    let abertas = || crate::alivio::processos().iter().any(|p| p.id != eu && p.nome.eq_ignore_ascii_case("doca.exe"));
+    // A de outra pessoa neste computador não abre para nós, e não atrapalha: cada uma tem a sua cópia.
+    let minha = |id| unsafe { OpenProcess(PROCESS_TERMINATE, false, id).map(|p| _ = CloseHandle(p)).is_ok() };
+    let abertas = || crate::alivio::processos().iter().any(|p| p.id != eu && p.nome.eq_ignore_ascii_case("doca.exe") && minha(p.id));
     let mut dono = 0;
     unsafe {
         if let Ok(aberta) = FindWindowW(crate::CENTRAL, None) {

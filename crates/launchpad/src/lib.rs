@@ -171,7 +171,12 @@ impl Launchpad {
             let _ = c.arrumar(&m, true, true);
         }
         d.varrer_logo();
-        if d.enter.take() {
+        // Um arquivo só abre depois de ter aparecido: quem apertou Enter ainda não sabia qual seria.
+        let arquivo = {
+            let m = d.modelo.borrow();
+            m.achado.and_then(|a| m.achados.get(a)).is_some_and(|a| a.tipo == doca_tipos::TipoAchado::Arquivo)
+        };
+        if d.enter.take() && !arquivo {
             d.abrir_escolhido();
         }
     }
