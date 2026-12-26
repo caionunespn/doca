@@ -35,7 +35,7 @@ fn folha(icones: &[&Imagem]) -> Vec<u8> {
     let mut px: Vec<u8> = (0..l * a).flat_map(|i| if i % l < l / 2 { [235, 225, 215, 255] } else { [50, 35, 30, 255] }).collect();
     for (n, icone) in icones.iter().enumerate() {
         let (x0, y0) = (n % COLUNAS * PASSO + 8, n / COLUNAS * PASSO + 8);
-        for (i, p) in icone.bgra.chunks_exact(4).enumerate() {
+        for (i, p) in icone.bgra.as_chunks::<4>().0.iter().enumerate() {
             let d = ((y0 + i / LADO) * l + x0 + i % LADO) * 4;
             for c in 0..3 {
                 px[d + c] = p[c].saturating_add((px[d + c] as u32 * (255 - p[3] as u32) / 255) as u8);

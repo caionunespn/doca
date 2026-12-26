@@ -45,7 +45,7 @@ fn repetir(sinal: &Arc<Sinal>, mut ler: impl FnMut()) {
 pub fn vigiar_wifi(sinal: &Arc<Sinal>, quadro: &Quadro) {
     let mut vez = 0u32;
     repetir(sinal, || {
-        if vez % 6 == 0 {
+        if vez.is_multiple_of(6) {
             Wlan::abrir().inspect(Wlan::procurar);
         }
         vez += 1;
@@ -226,7 +226,7 @@ fn pareados(sinal: &Arc<Sinal>, filtro: &HSTRING) -> Option<Vec<Aparelho>> {
     let achados = resultado!(sinal, DeviceInformation::FindAllAsyncWithKindAqsFilterAndAdditionalProperties(filtro, &campos, DeviceInformationKind::AssociationEndpoint).ok()?)?;
     let um = |d: DeviceInformation| {
         let p = d.Properties().ok()?;
-        let conectado = p.Lookup(&CONECTADO.into()).ok().and_then(|v| bool::try_from(v.cast::<windows::Foundation::IPropertyValue>().ok()?.GetBoolean().ok()?).ok()).unwrap_or(false);
+        let conectado = p.Lookup(&CONECTADO.into()).ok().and_then(|v| v.cast::<windows::Foundation::IPropertyValue>().ok()?.GetBoolean().ok()).unwrap_or(false);
         let caixa = p.Lookup(&CAIXA.into()).ok()?.cast::<windows::Foundation::IPropertyValue>().ok()?.GetGuid().ok()?;
         let nome = d.Name().ok()?.to_string();
         (!nome.is_empty()).then(|| Aparelho { id: format!("{caixa:?}"), nome, conectado, de_som: false })

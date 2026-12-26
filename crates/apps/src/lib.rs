@@ -193,15 +193,15 @@ pub fn icone(app: &App, lado: u32) -> Option<Imagem> {
 
 /// O shell devolve alfa reto quase sempre, às vezes pré-multiplicado, e nada de alfa em bitmaps antigos.
 fn acertar_alfa(bgra: &mut [u8]) {
-    if bgra.chunks_exact(4).all(|p| p[3] == 0) {
+    if bgra.as_chunks::<4>().0.iter().all(|p| p[3] == 0) {
         if bgra.iter().any(|b| *b != 0) {
-            bgra.chunks_exact_mut(4).for_each(|p| p[3] = 255);
+            bgra.as_chunks_mut::<4>().0.iter_mut().for_each(|p| p[3] = 255);
         }
         return;
     }
     // Pré-multiplicada, nenhuma cor passa do alfa, fora o arredondamento.
-    let reto = bgra.chunks_exact(4).any(|p| p[..3].iter().any(|c| *c > p[3].saturating_add(2)));
-    for p in bgra.chunks_exact_mut(4) {
+    let reto = bgra.as_chunks::<4>().0.iter().any(|p| p[..3].iter().any(|c| *c > p[3].saturating_add(2)));
+    for p in bgra.as_chunks_mut::<4>().0 {
         let a = p[3] as u32;
         for c in &mut p[..3] {
             *c = if reto { ((*c as u32 * a + 127) / 255) as u8 } else { (*c).min(a as u8) };
@@ -214,7 +214,7 @@ fn acertar_alfa(bgra: &mut [u8]) {
 fn enquadrar(img: Imagem, lado: u32) -> Option<Imagem> {
     let (l, a) = (img.largura as usize, img.altura as usize);
     let (mut x0, mut y0, mut x1, mut y1) = (l, a, 0, 0);
-    for (i, _) in img.bgra.chunks_exact(4).enumerate().filter(|(_, p)| p[3] > 8) {
+    for (i, _) in img.bgra.as_chunks::<4>().0.iter().enumerate().filter(|(_, p)| p[3] > 8) {
         let (x, y) = (i % l, i / l);
         (x0, y0, x1, y1) = (x0.min(x), y0.min(y), x1.max(x + 1), y1.max(y + 1));
     }
