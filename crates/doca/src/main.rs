@@ -14,17 +14,17 @@ use doca_avisos::Avisos;
 use doca_bandeja::Bandeja;
 use doca_copiados::Copiados;
 use doca_dock::Dock;
-use doca_teclas::Toque;
 use doca_launchpad::Launchpad;
 use doca_painel::{Aba, Painel};
+use doca_teclas::Toque;
 use doca_tipos::*;
 use estado::{Estado, Fazer};
 use smooth_compose::Gfx;
 use std::cell::{OnceCell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
-use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use windows::core::*;
@@ -291,7 +291,18 @@ impl Doca {
 
     fn agir_dock(&mut self, i: usize, a: AcaoDock) -> bool {
         // A dock não tira o foco do painel, então ele não percebe o clique.
-        if !matches!(a, AcaoDock::AbrirPainel | AcaoDock::AbrirRede | AcaoDock::AbrirAvisos | AcaoDock::Clicou(_) | AcaoDock::NovaJanela(_) | AcaoDock::IrPara(_) | AcaoDock::Musica(_) | AcaoDock::MudarVolume(_) | AcaoDock::AlternarMudo) {
+        if !matches!(
+            a,
+            AcaoDock::AbrirPainel
+                | AcaoDock::AbrirRede
+                | AcaoDock::AbrirAvisos
+                | AcaoDock::Clicou(_)
+                | AcaoDock::NovaJanela(_)
+                | AcaoDock::IrPara(_)
+                | AcaoDock::Musica(_)
+                | AcaoDock::MudarVolume(_)
+                | AcaoDock::AlternarMudo
+        ) {
             self.painel.fechar();
         }
         // Um grupo não tem janela própria: abre o que está fechado e traz o resto.
@@ -835,7 +846,8 @@ fn rodar(ao_lado: bool, segundos: Option<u32>) -> Result<()> {
         // Sobrou de uma vez em que nem o guarda conseguiu devolver.
         doca_barra::restaurar();
 
-        let _despachante = CreateDispatcherQueueController(DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA })?;
+        let _despachante =
+            CreateDispatcherQueueController(DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA })?;
         let hwnd = criar_central()?;
         let (envia, recebe) = channel();
         let fila = Fila { envia, janela: hwnd.0 as Janela };
@@ -966,8 +978,7 @@ fn main() {
     if args.iter().any(|a| a == "--restaurar") {
         return doca_barra::restaurar();
     }
-    let pedidos: [(&str, fn() -> std::result::Result<(), String>); 3] =
-        [("--instalar", inicio::instalar), ("--sair", inicio::sair), ("--desinstalar", inicio::desinstalar)];
+    let pedidos: [(&str, fn() -> std::result::Result<(), String>); 3] = [("--instalar", inicio::instalar), ("--sair", inicio::sair), ("--desinstalar", inicio::desinstalar)];
     if let Some((_, fazer)) = pedidos.iter().find(|(nome, _)| args.iter().any(|a| a == nome)) {
         let r = fazer();
         let codigo = i32::from(r.is_err());

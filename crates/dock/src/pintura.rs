@@ -93,12 +93,20 @@ pub fn partes(Canto { s, musica, timer, nivel }: Canto, letras: &Shared, em_pe: 
 /// O volume, de 0 a 1, com a mão em `x` dentro da parte `a`. Em pé, o mais alto é em cima.
 pub fn nivel_em(x: f32, a: Rect, em_pe: bool) -> f32 {
     let t = ((x - a.x - PONTA) / (a.w - 2.0 * PONTA)).clamp(0.0, 1.0);
-    if em_pe { 1.0 - t } else { t }
+    if em_pe {
+        1.0 - t
+    } else {
+        t
+    }
 }
 
 /// O que sobra de cada ponta com só a hora à vista: `presa` nos ícones, ela não tem pontinhos.
 pub fn margem_da_hora(presa: bool) -> f32 {
-    if presa { FOLGA } else { ATE_A_PEGA }
+    if presa {
+        FOLGA
+    } else {
+        ATE_A_PEGA
+    }
 }
 /// Das `partes`, só os pontinhos e a hora, com ela no meio da largura que a ilha passa a ter.
 pub fn so_a_hora(partes: Vec<(Parte, Rect)>, presa: bool) -> (Vec<(Parte, Rect)>, f32) {
@@ -173,7 +181,11 @@ pub fn status(q: &mut Painter, Canto { s, musica, timer, .. }: Canto, partes: &[
                 let falta = if t.acabou { 1.0 } else { t.resta as f32 / t.total.max(1) as f32 };
                 if em_pe {
                     q.ring(a.cx(), a.y + 14.0, 7.4, 2.2, falta, cor, p.text.alpha(0.18));
-                    q.text(&doca_tipos::formatar_tempo(t.resta), rect(a.x - 4.0, a.y + 25.0, a.w + 8.0, 16.0), TextStyle { size: 10.0, weight: RESTA.1, align: Align::Center, color: cor, wrap: false });
+                    q.text(
+                        &doca_tipos::formatar_tempo(t.resta),
+                        rect(a.x - 4.0, a.y + 25.0, a.w + 8.0, 16.0),
+                        TextStyle { size: 10.0, weight: RESTA.1, align: Align::Center, color: cor, wrap: false },
+                    );
                     continue;
                 }
                 q.ring(a.x + 16.0, a.cy(), 7.4, 2.2, falta, cor, p.text.alpha(0.18));

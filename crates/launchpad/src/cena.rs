@@ -1,7 +1,7 @@
 //! O que se vê: fundo, busca, ícones, achados, a pasta aberta e o app que se arrasta. O compositor anima; aqui só se pinta o que mudou.
 use crate::ambiente::Ambiente;
-use crate::fundo::Foto;
 use crate::faixa::{pintar_icone, quadro, Faixa, Vista};
+use crate::fundo::Foto;
 use crate::grade::{Grade, ICONE};
 use crate::modelo::{Coisa, Modelo};
 use doca_tipos::{Achado, Edicao, Imagem, TipoAchado};

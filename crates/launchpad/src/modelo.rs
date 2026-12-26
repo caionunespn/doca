@@ -476,7 +476,8 @@ mod testes {
         let (g, mut m) = (grade(), modelo(&["App", "Foto", "Mapa", "Nota"]));
         let ids = |m: &Modelo| (0..m.lista.len()).map(|p| m.coisa(p).unwrap().nome.to_string()).collect::<Vec<_>>();
         m.escolhido = Some(3);
-        let conjunto = [PastaLaunchpad { nome: "Fé".into(), apps: ["Nota", "sumido", "App"].map(Into::into).into() }, PastaLaunchpad { nome: "Só sumidos".into(), apps: ["x", "y"].map(Into::into).into() }];
+        let conjunto =
+            [PastaLaunchpad { nome: "Fé".into(), apps: ["Nota", "sumido", "App"].map(Into::into).into() }, PastaLaunchpad { nome: "Só sumidos".into(), apps: ["x", "y"].map(Into::into).into() }];
         assert!(m.mudar_pastas(&g, |p| p.trocar(&conjunto)));
         assert_eq!(ids(&m), ["Fé", "Foto", "Mapa"]);
         assert_eq!((m.escolhido, m.pastas.conjunto()), (None, conjunto.to_vec()));

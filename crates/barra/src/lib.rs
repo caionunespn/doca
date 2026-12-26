@@ -86,7 +86,12 @@ fn esconder_com(s: &impl Sistema, arquivo: &Path) -> Result<(), String> {
     let anotado = ler(arquivo)?;
     // Logo depois de o Explorer reiniciar, a barra pode levar um instante para responder.
     let estado = (0..5)
-        .find_map(|_| s.estado().or_else(|| { s.esperar(); None }))
+        .find_map(|_| {
+            s.estado().or_else(|| {
+                s.esperar();
+                None
+            })
+        })
         .ok_or("o Explorer não está respondendo")?;
     if anotado.is_none() {
         anotar(arquivo, estado).map_err(|e| format!("não deu para anotar o estado da barra: {e}"))?;
@@ -117,10 +122,7 @@ fn restaurar_com(s: &impl Sistema, arquivo: &Path) -> Result<(), String> {
         }
         s.esperar();
         // As mesmas barras de antes: se o Explorer reiniciou no meio, o pedido foi para as antigas.
-        let devolvida = !barras.is_empty()
-            && s.barras() == barras
-            && barras.iter().all(|&b| s.visivel(b))
-            && s.estado().is_some_and(|e| (e ^ alvo) & ABS_AUTOHIDE == 0);
+        let devolvida = !barras.is_empty() && s.barras() == barras && barras.iter().all(|&b| s.visivel(b)) && s.estado().is_some_and(|e| (e ^ alvo) & ABS_AUTOHIDE == 0);
         if devolvida {
             // Se a leitura falhou, a barra voltou, mas a preferência ainda está no arquivo.
             lido?;

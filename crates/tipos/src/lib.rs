@@ -262,7 +262,11 @@ impl Opcoes {
     /// a outra: a que se esconderia fica recolhida.
     pub fn modo(&self, relogio: bool) -> Recolher {
         let (dela, outra) = if relogio { (self.relogio, self.icones) } else { (self.icones, self.relogio) };
-        if self.juncao != Juncao::Nenhuma && dela == Recolher::Esconder && outra != Recolher::Esconder { Recolher::Um } else { dela }
+        if self.juncao != Juncao::Nenhuma && dela == Recolher::Esconder && outra != Recolher::Esconder {
+            Recolher::Um
+        } else {
+            dela
+        }
     }
     pub fn lugar(&self) -> Lugar {
         Lugar { lado: self.lado, coluna: self.coluna, linha: self.linha, relogio_coluna: self.relogio_coluna, relogio_linha: self.relogio_linha, juncao: self.juncao }
@@ -416,7 +420,25 @@ pub const TAMANHOS: std::ops::RangeInclusive<u8> = 70..=130;
 
 impl Default for Opcoes {
     fn default() -> Self {
-        Opcoes { no_lugar_da_barra: true, icones: Recolher::Nunca, relogio: Recolher::Nunca, janelas_por_baixo: true, tamanho: 100, lado: Lado::Embaixo, coluna: 0, linha: 0, relogio_coluna: 2, relogio_linha: 0, juncao: Juncao::Nenhuma, outro: Lugar::default(), tecla_windows: true, alt_tab: true, iniciar_com_windows: true, guardar_copiados: true, aparencia: Aparencia::default() }
+        Opcoes {
+            no_lugar_da_barra: true,
+            icones: Recolher::Nunca,
+            relogio: Recolher::Nunca,
+            janelas_por_baixo: true,
+            tamanho: 100,
+            lado: Lado::Embaixo,
+            coluna: 0,
+            linha: 0,
+            relogio_coluna: 2,
+            relogio_linha: 0,
+            juncao: Juncao::Nenhuma,
+            outro: Lugar::default(),
+            tecla_windows: true,
+            alt_tab: true,
+            iniciar_com_windows: true,
+            guardar_copiados: true,
+            aparencia: Aparencia::default(),
+        }
     }
 }
 
@@ -811,7 +833,13 @@ mod testes {
     fn fixados_primeiro_e_janelas_no_app_certo() {
         let fixados = [app("Edge", r"C:\e.exe"), app("Loja!App", "")];
         let todos = [app("Bloco", r"C:\n.exe")];
-        let js = [jan(1, r"C:\N.EXE", None, false), jan(2, r"C:\e.exe", None, true), jan(3, r"C:\host.exe", Some("loja!app"), false), jan(4, r"C:\x\Solto.exe", None, false), jan(5, r"c:\n.exe", None, false)];
+        let js = [
+            jan(1, r"C:\N.EXE", None, false),
+            jan(2, r"C:\e.exe", None, true),
+            jan(3, r"C:\host.exe", Some("loja!app"), false),
+            jan(4, r"C:\x\Solto.exe", None, false),
+            jan(5, r"c:\n.exe", None, false),
+        ];
         let r = agrupar(&fixados, &todos, &js);
         let v: Vec<_> = r.iter().map(|i| (i.app.nome.as_str(), i.fixado, i.janelas.clone(), i.ativo)).collect();
         assert_eq!(v, [("Edge", true, vec![2], true), ("Loja!App", true, vec![3], false), ("Bloco", false, vec![1, 5], false), ("Solto", false, vec![4], false)]);

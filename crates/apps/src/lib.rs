@@ -9,8 +9,9 @@ use windows::Win32::Graphics::Gdi::{DeleteObject, GetDC, GetDIBits, GetObjectW, 
 use windows::Win32::Storage::EnhancedStorage::{PKEY_Link_Arguments, PKEY_Link_TargetParsingPath};
 use windows::Win32::System::Com::{CoInitializeEx, CoTaskMemFree, CoUninitialize, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE};
 use windows::Win32::UI::Shell::{
-    BHID_EnumItems, COPYENGINE_E_USER_CANCELLED, FOLDERID_Downloads, FOLDERID_Windows, IEnumShellItems, IShellItem, IShellItem2, IShellItemImageFactory, SHCreateItemFromParsingName, SHGetIDListFromObject, SHGetKnownFolderPath, SHOpenFolderAndSelectItems, ShellExecuteExW,
-    ShellExecuteW, KF_FLAG_DEFAULT, SEE_MASK_FLAG_NO_UI, SEE_MASK_IDLIST, SEE_MASK_INVOKEIDLIST, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, SIGDN_NORMALDISPLAY, SIGDN_PARENTRELATIVEPARSING, SIIGBF_ICONONLY,
+    BHID_EnumItems, FOLDERID_Downloads, FOLDERID_Windows, IEnumShellItems, IShellItem, IShellItem2, IShellItemImageFactory, SHCreateItemFromParsingName, SHGetIDListFromObject, SHGetKnownFolderPath,
+    SHOpenFolderAndSelectItems, ShellExecuteExW, ShellExecuteW, COPYENGINE_E_USER_CANCELLED, KF_FLAG_DEFAULT, SEE_MASK_FLAG_NO_UI, SEE_MASK_IDLIST, SEE_MASK_INVOKEIDLIST, SEE_MASK_NOASYNC,
+    SHELLEXECUTEINFOW, SIGDN_NORMALDISPLAY, SIGDN_PARENTRELATIVEPARSING, SIIGBF_ICONONLY,
 };
 use windows::Win32::UI::WindowsAndMessaging::{AllowSetForegroundWindow, ASFW_ANY, SW_SHOWNORMAL};
 use windows_core::{w, Interface, GUID, HSTRING, PCWSTR, PWSTR};
@@ -355,7 +356,7 @@ fn endereco_valido(uri: &str) -> bool {
 mod testes {
     use super::*;
     use windows::Win32::Foundation::ERROR_FILE_NOT_FOUND;
-    use windows::Win32::UI::Shell::{IContextMenu, BHID_SFUIObject, CMF_NORMAL, GCS_VERBW};
+    use windows::Win32::UI::Shell::{BHID_SFUIObject, IContextMenu, CMF_NORMAL, GCS_VERBW};
     use windows::Win32::UI::WindowsAndMessaging::{CreatePopupMenu, DestroyMenu};
     use windows_core::PSTR;
 

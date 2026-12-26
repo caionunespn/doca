@@ -20,8 +20,30 @@ use windows::Win32::UI::HiDpi::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 const NOMES: [&str; 24] = [
-    "Agenda", "Bloco de Notas", "Calculadora", "Câmera", "Configurações", "Editor de Código", "Editor de Fotos Profissional 2026", "Explorador", "Fotos", "Gravador de Som",
-    "Histórico", "Jogos", "Loja", "Mapas", "Música", "Navegador", "Órbita", "Pintura", "Planilhas", "Relógio", "Terminal", "Tradução", "Vídeos", "Álbum",
+    "Agenda",
+    "Bloco de Notas",
+    "Calculadora",
+    "Câmera",
+    "Configurações",
+    "Editor de Código",
+    "Editor de Fotos Profissional 2026",
+    "Explorador",
+    "Fotos",
+    "Gravador de Som",
+    "Histórico",
+    "Jogos",
+    "Loja",
+    "Mapas",
+    "Música",
+    "Navegador",
+    "Órbita",
+    "Pintura",
+    "Planilhas",
+    "Relógio",
+    "Terminal",
+    "Tradução",
+    "Vídeos",
+    "Álbum",
 ];
 
 fn aplicativos() -> Vec<ItemLaunchpad> {

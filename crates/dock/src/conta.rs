@@ -3,8 +3,8 @@
 //! `espalha` leva uma posição em repouso à posição na tela. A derivada dela é o crescimento, então as
 //! bordas vizinhas continuam coladas, nada se sobrepõe, e o ponto sob o ponteiro não sai do lugar: o
 //! ícone acertado é o mesmo com ou sem crescimento.
-use smooth_shapes::Rect;
 use doca_tipos::{Juncao, TAMANHOS};
+use smooth_shapes::Rect;
 use std::f32::consts::PI;
 
 /// Quanto o ícone sob o ponteiro ganha, se a pessoa não escolheu.

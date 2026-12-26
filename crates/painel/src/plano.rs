@@ -116,21 +116,64 @@ pub enum Desenho {
     Secao(String),
     Texto(String, Align, Tom),
     Glifo(char, f32, Tom),
-    Musica { titulo: String, artista: String, capa: Foto },
-    Deslizante { valor: f32, apagado: bool, fino: bool, cor: Option<Color> },
+    Musica {
+        titulo: String,
+        artista: String,
+        capa: Foto,
+    },
+    Deslizante {
+        valor: f32,
+        apagado: bool,
+        fino: bool,
+        cor: Option<Color>,
+    },
     /// `None` é a linha que abre a lista.
-    Saida { nome: String, ativa: Option<bool>, aberta: bool, entrada: bool },
-    Programa { nome: String, icone: Foto },
-    Icone { nome: String, icone: Foto },
+    Saida {
+        nome: String,
+        ativa: Option<bool>,
+        aberta: bool,
+        entrada: bool,
+    },
+    Programa {
+        nome: String,
+        icone: Foto,
+    },
+    Icone {
+        nome: String,
+        icone: Foto,
+    },
     Atalho(usize),
-    Chave { glifo: char, ligado: bool },
-    Radio { nome: &'static str, estado: String, aberta: bool },
-    Linha { glifo: char, nome: String, detalhe: &'static str, ativa: bool },
+    Chave {
+        glifo: char,
+        ligado: bool,
+    },
+    Radio {
+        nome: &'static str,
+        estado: String,
+        aberta: bool,
+    },
+    Linha {
+        glifo: char,
+        nome: String,
+        detalhe: &'static str,
+        ativa: bool,
+    },
     Titulo(String),
     Semana(u32),
-    Dias { mes: Mes, hoje: (Mes, u32), inicio: u32 },
-    Grupo { nome: String, quantos: usize },
-    Aviso { titulo: String, texto: String, hora: String },
+    Dias {
+        mes: Mes,
+        hoje: (Mes, u32),
+        inicio: u32,
+    },
+    Grupo {
+        nome: String,
+        quantos: usize,
+    },
+    Aviso {
+        titulo: String,
+        texto: String,
+        hora: String,
+    },
     Recado(char, &'static str),
     Botao(&'static str),
 }
@@ -353,7 +396,9 @@ fn cabe(maximo: f32, minimo: f32, monta: impl Fn(f32) -> (Obra, Vista), rodape: 
 
 fn abas() -> Vec<Peca> {
     let meio = ABAS.w / 2.0;
-    [(Aba::Controles, 0.0), (Aba::Avisos, meio)].map(|(a, x)| Peca { id: Id::Aba(a), zona: Zona::Fixa, area: rect(ABAS.x + x, ABAS.y, meio, ABAS.h).inset(3.0, 3.0), desenho: Desenho::Nada, alvo: Some(9.0) }).into()
+    [(Aba::Controles, 0.0), (Aba::Avisos, meio)]
+        .map(|(a, x)| Peca { id: Id::Aba(a), zona: Zona::Fixa, area: rect(ABAS.x + x, ABAS.y, meio, ABAS.h).inset(3.0, 3.0), desenho: Desenho::Nada, alvo: Some(9.0) })
+        .into()
 }
 pub fn poco() -> Rect {
     ABAS
@@ -682,7 +727,12 @@ mod testes {
                 microfone: Some(Volume { nivel: 0.8, mudo: false }),
                 brilho: Some(0.7),
                 musica: Some(musica),
-                wifi: Some(Wifi { ligado: true, conectando: false, rede: Some("casa".into()), redes: Some(vec![RedeWifi { nome: "casa".into(), perfil: Some("casa".into()), sinal: 4, conectada: true, segura: true }]) }),
+                wifi: Some(Wifi {
+                    ligado: true,
+                    conectando: false,
+                    rede: Some("casa".into()),
+                    redes: Some(vec![RedeWifi { nome: "casa".into(), perfil: Some("casa".into()), sinal: 4, conectada: true, segura: true }]),
+                }),
                 bluetooth: Some(Bluetooth { ligado: true, aparelhos: [("f", true), ("m", false)].map(|(id, de_som)| Aparelho { id: id.into(), nome: id.into(), conectado: false, de_som }).into() }),
             },
             bandeja: (0..POR_LINHA + 2).map(|i| IconeBandeja { id: i.to_string(), dica: "D".into(), icone: None }).collect(),

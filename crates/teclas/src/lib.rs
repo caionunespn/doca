@@ -263,7 +263,8 @@ mod testes {
     #[test]
     fn numero_com_a_tecla_windows_e_engolido_uma_vez() {
         for (i, tecla) in [VK_1, VK_2, VK_3, VK_4, VK_5, VK_6, VK_7, VK_8, VK_9].into_iter().enumerate() {
-            let vista = correr(&[(VK_RWIN, true, 0), (tecla, true, 10), (tecla, true, 1010), (tecla, true, 1040), (tecla, false, 1050), (tecla, true, 1100), (tecla, false, 1110), (VK_RWIN, false, 1200)]);
+            let vista =
+                correr(&[(VK_RWIN, true, 0), (tecla, true, 10), (tecla, true, 1010), (tecla, true, 1040), (tecla, false, 1050), (tecla, true, 1100), (tecla, false, 1110), (VK_RWIN, false, 1200)]);
             let n = Numero(i as u8 + 1);
             assert_eq!(vista, [Passar, n, Engolir, Engolir, Engolir, n, Engolir, Passar]);
         }

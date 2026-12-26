@@ -6,7 +6,7 @@ use crate::papel;
 use crate::pintura::{self, Canto, Parte};
 use crate::previa::Previa;
 use crate::vidro::Vidro;
-use doca_tipos::{Aparencia, Cantos, Cor, ItemDock, Marca, Vidro as Jeito, Juncao, Lado, Opcoes, Recolher, Zoom};
+use doca_tipos::{Aparencia, Cantos, Cor, ItemDock, Juncao, Lado, Marca, Opcoes, Recolher, Vidro as Jeito, Zoom};
 use smooth_compose::glass::{fade, go, scale, ui_color};
 use smooth_compose::parts::{glide, Frame};
 use smooth_compose::play::hop;
@@ -77,12 +77,20 @@ impl Ambiente {
     }
     /// Quanto a onda abre os ícones.
     fn lupa(&self) -> f32 {
-        if self.jeito.zoom == Zoom::Onda { self.cresce() } else { 0.0 }
+        if self.jeito.zoom == Zoom::Onda {
+            self.cresce()
+        } else {
+            0.0
+        }
     }
     /// Quanto cresce o ícone apontado. Sozinho, só até o vão entre ele e os vizinhos.
     fn cresce(&self) -> f32 {
         let toda = f32::from(self.jeito.lupa.min(90)) / 100.0;
-        if self.jeito.zoom == Zoom::Onda { toda } else { toda * 0.4 }
+        if self.jeito.zoom == Zoom::Onda {
+            toda
+        } else {
+            toda * 0.4
+        }
     }
     /// O raio de um canto de `r` pixels lógicos numa placa com `alta` de altura.
     pub fn canto(&self, r: f32, alta: f32) -> f32 {
@@ -116,7 +124,11 @@ impl Ambiente {
     /// O mesmo para a do relógio, mais fina. Em pé, ela segue o eixo dos ícones, e a conta é a deles.
     pub fn cheio_do_relogio(&self) -> i32 {
         let m = self.medidas();
-        if self.em_pe() { self.cheio() } else { self.cheio() + (m.ilha - pintura::ALTURA_STATUS * self.escala) as i32 }
+        if self.em_pe() {
+            self.cheio()
+        } else {
+            self.cheio() + (m.ilha - pintura::ALTURA_STATUS * self.escala) as i32
+        }
     }
     /// A altura da barra do relógio: na linha dos ícones, a deles.
     pub fn sobe_do_relogio(&self, o: &Opcoes) -> i32 {
@@ -343,7 +355,29 @@ impl Cena {
         let p = amb.cores(0.0, None);
 
         let lente = c.CreatePropertySet()?;
-        for (n, v) in [(h!("x"), 0.0), (h!("o"), 0.0), (h!("q"), 0.0), (h!("k"), 0.0), (h!("r"), conta::ALCANCE * m.celula), (h!("a"), m.largura / 2.0), (h!("b"), m.largura / 2.0), (h!("i"), 0.0), (h!("j"), 0.0), (h!("z"), m.icone), (h!("dx"), 0.0), (h!("dp"), 0.0), (h!("dm"), 0.0), (h!("t"), 0.0), (h!("u"), 0.0), (h!("v"), 0.0), (h!("cm"), 0.0), (h!("cx"), 0.0), (h!("cy"), m.altura), (h!("s"), 1.0), (h!("dy"), 0.0)] {
+        for (n, v) in [
+            (h!("x"), 0.0),
+            (h!("o"), 0.0),
+            (h!("q"), 0.0),
+            (h!("k"), 0.0),
+            (h!("r"), conta::ALCANCE * m.celula),
+            (h!("a"), m.largura / 2.0),
+            (h!("b"), m.largura / 2.0),
+            (h!("i"), 0.0),
+            (h!("j"), 0.0),
+            (h!("z"), m.icone),
+            (h!("dx"), 0.0),
+            (h!("dp"), 0.0),
+            (h!("dm"), 0.0),
+            (h!("t"), 0.0),
+            (h!("u"), 0.0),
+            (h!("v"), 0.0),
+            (h!("cm"), 0.0),
+            (h!("cx"), 0.0),
+            (h!("cy"), m.altura),
+            (h!("s"), 1.0),
+            (h!("dy"), 0.0),
+        ] {
             lente.InsertScalar(n, v)?;
         }
         for (n, u) in [(h!("i"), "l.a"), (h!("j"), "l.b")] {
@@ -369,12 +403,7 @@ impl Cena {
         let tela = amb.altura as f32;
         // Com o relógio grudado, a placa dos ícones é a das duas: `e` e `d` são o que ele toma dos lados, e `p`, a
         // largura dele quando está acima ou abaixo. Acima (`v`), ele sobe com o ícone que cresce.
-        let placa = [
-            "((l.i + l.j - Max(l.j - l.i, g.p)) / 2 - g.e)",
-            "(g.y - l.v * l.k * l.z)",
-            "(Max(l.j - l.i, g.p) + g.e + g.d)",
-            "(g.h + l.v * l.k * l.z)",
-        ];
+        let placa = ["((l.i + l.j - Max(l.j - l.i, g.p)) / 2 - g.e)", "(g.y - l.v * l.k * l.z)", "(Max(l.j - l.i, g.p) + g.e + g.d)", "(g.h + l.v * l.k * l.z)"];
         let ilha = Vidro::novo(gfx, area, tela, "l.dx", "l.t", placa, &lente, &estilos[0], &p)?;
         let direita = Vidro::novo(gfx, area, tela, "0", "(l.u - l.v * l.k * l.z)", ["(g.x + g.m * (l.dx + l.i * (1 - g.n) + l.j * g.n))", "g.y", "g.w", "g.h"], &lente, &estilos[0], &p)?;
         let forte = amb.cores(0.2, None);
@@ -473,7 +502,16 @@ impl Cena {
         centro.SetCenterPoint(v3(m.largura / 2.0, m.altura))?;
         // Presa, a barra do relógio cresce em torno do mesmo ponto que a dos ícones, também enquanto ele anda.
         let ponto_do_canto = format!("Vector3(l.cm * ({} + l.dx) + l.cx, l.cy, 0)", m.largura / 2.0);
-        for (v, n, f) in [(&canto, h!("CenterPoint"), ponto_do_canto.as_str()), (&altura, h!("Offset"), "Vector3(0, l.t, 0)"), (&altura_etiqueta, h!("Offset"), "Vector3(0, l.t, 0)"), (&altura_relogio, h!("Offset"), "Vector3(0, l.u - l.v * l.k * l.z, 0)"), (&centro, h!("Offset"), "Vector3(l.dx, 0, 0)"), (&icones, h!("Offset"), "Vector3(0, l.dy, 0)"), (&centro, h!("Scale"), "Vector3(l.s, l.s, 1)"), (&canto, h!("Scale"), "Vector3(l.s, l.s, 1)")] {
+        for (v, n, f) in [
+            (&canto, h!("CenterPoint"), ponto_do_canto.as_str()),
+            (&altura, h!("Offset"), "Vector3(0, l.t, 0)"),
+            (&altura_etiqueta, h!("Offset"), "Vector3(0, l.t, 0)"),
+            (&altura_relogio, h!("Offset"), "Vector3(0, l.u - l.v * l.k * l.z, 0)"),
+            (&centro, h!("Offset"), "Vector3(l.dx, 0, 0)"),
+            (&icones, h!("Offset"), "Vector3(0, l.dy, 0)"),
+            (&centro, h!("Scale"), "Vector3(l.s, l.s, 1)"),
+            (&canto, h!("Scale"), "Vector3(l.s, l.s, 1)"),
+        ] {
             let e = c.CreateExpressionAnimationWithExpression(&HSTRING::from(f))?;
             e.SetReferenceParameter(h!("l"), &lente)?;
             v.StartAnimation(n, &e)?;
@@ -574,7 +612,21 @@ impl Cena {
         let pe = c.CreateContainerVisual()?;
         pe.SetTransformMatrix(lado::desvira(self.amb.lado, m.maior))?;
         dentro.Children()?.InsertAtTop(&pe)?;
-        let mut feito = Elem { chave: chave.into(), tipo, props: props.clone(), casa: casa.clone(), dentro: dentro.clone(), pe: pe.clone(), camada: None, marca: None, ponto: None, escuro: None, c: c0, w: 0.0, saindo: None };
+        let mut feito = Elem {
+            chave: chave.into(),
+            tipo,
+            props: props.clone(),
+            casa: casa.clone(),
+            dentro: dentro.clone(),
+            pe: pe.clone(),
+            camada: None,
+            marca: None,
+            ponto: None,
+            escuro: None,
+            c: c0,
+            w: 0.0,
+            saindo: None,
+        };
         if tipo == Tipo::Traco {
             let (w, h) = ((1.0 * self.amb.escala).round(), (34.0 * self.amb.escala).round());
             let v = c.CreateSpriteVisual()?;
@@ -792,7 +844,11 @@ impl Cena {
         let limites = |metade: f32| {
             let metade = metade.max(minima);
             let (menor, maior) = ((esquerda + metade) * s, m.largura - (direita + metade) * s);
-            if menor <= maior { (menor, maior) } else { ((menor + maior) / 2.0, (menor + maior) / 2.0) }
+            if menor <= maior {
+                (menor, maior)
+            } else {
+                ((menor + maior) / 2.0, (menor + maior) / 2.0)
+            }
         };
         self.limites = limites(self.metade);
         // Sem lugar no meio, fica o mais perto dele que dá, com os ícones do mesmo tamanho.
@@ -870,7 +926,13 @@ impl Cena {
         let t = if anima { self.mov.content_in() } else { Duration::ZERO };
         fade(&self.pontos, None, f32::from(!sim), t, Duration::ZERO)?;
         // Ao encolher não passa do ponto: na volta, um balanço parece defeito.
-        self.arruma(if !anima { None } else if sim { self.mov.retreat() } else { self.mov.panel() })
+        self.arruma(if !anima {
+            None
+        } else if sim {
+            self.mov.retreat()
+        } else {
+            self.mov.panel()
+        })
     }
 
     pub(crate) fn cores_fortes(&self) -> Palette {
@@ -1017,7 +1079,11 @@ impl Cena {
             Juncao::Direita => (f, f + self.ret_status.w),
             Juncao::Nenhuma if self.juntas => {
                 let toma = self.inteira.w + 2.0 * f;
-                if matches!(self.onde_relogio, Onde::Coluna(..0)) { (toma, f) } else { (f, toma) }
+                if matches!(self.onde_relogio, Onde::Coluna(..0)) {
+                    (toma, f)
+                } else {
+                    (f, toma)
+                }
             }
             _ => (f, f),
         };
@@ -1034,7 +1100,11 @@ impl Cena {
     }
     /// Em pé, a do relógio, mais fina, anda isto para ficar no mesmo eixo da dos ícones.
     fn para_o_eixo(&self) -> f32 {
-        if self.amb.em_pe() { ((self.m.ilha - self.ret_status.h) / 2.0).round() } else { 0.0 }
+        if self.amb.em_pe() {
+            ((self.m.ilha - self.ret_status.h) / 2.0).round()
+        } else {
+            0.0
+        }
     }
     /// Quanto a do relógio está acima do lugar normal, vista onde está, junta ou não.
     pub fn relogio_visto(&self) -> i32 {
@@ -1358,7 +1428,11 @@ impl Cena {
     }
     /// Quanto cada barra está acima do lugar normal.
     pub fn sobe(&self, qual: usize) -> i32 {
-        if qual == 0 || self.juncao != Juncao::Nenhuma { self.amb.sobe - self.empilha().0 } else { self.sobe_relogio }
+        if qual == 0 || self.juncao != Juncao::Nenhuma {
+            self.amb.sobe - self.empilha().0
+        } else {
+            self.sobe_relogio
+        }
     }
     fn leva(&self, v: &ContainerVisual, visivel: bool, sobe: i32) -> Result<()> {
         let y = if visivel { 0.0 } else { self.fundura() };
@@ -1419,7 +1493,21 @@ mod testes {
     #[test]
     fn cabe_em_monitores_de_origem_e_escala_diferentes() {
         for (x, fundo, largura, altura, escala) in [(0, 1080, 1920, 1080, 1.25), (-2560, 1240, 2560, 1440, 1.5), (1920, -40, 1280, 720, 1.0), (-1080, 1500, 1080, 1920, 2.0)] {
-            let amb = Ambiente { x, fundo, largura, altura, escala, escuro: true, transparente: false, destaque: Color::WHITE, calmo: false, sobe: 0, jeito: Aparencia::default(), lado: Lado::Embaixo, tela: (0, 0, 0, 0) };
+            let amb = Ambiente {
+                x,
+                fundo,
+                largura,
+                altura,
+                escala,
+                escuro: true,
+                transparente: false,
+                destaque: Color::WHITE,
+                calmo: false,
+                sobe: 0,
+                jeito: Aparencia::default(),
+                lado: Lado::Embaixo,
+                tela: (0, 0, 0, 0),
+            };
             let m = Medidas::novas(largura, escala, conta::CRESCE, false);
             let y = amb.topo(48, &m);
             assert_eq!(y + m.altura as i32, fundo - 48);
@@ -1432,7 +1520,21 @@ mod testes {
         for escuro in [true, false] {
             for cor in [Cor::Nenhuma, Cor::Capa, Cor::Azul, Cor::Roxo, Cor::Rosa, Cor::Vermelho, Cor::Laranja, Cor::Verde] {
                 let jeito = Aparencia { cor, vidro: Jeito::Fosco, ..Default::default() };
-                let amb = Ambiente { x: 0, fundo: 1080, largura: 1920, altura: 1080, escala: 1.0, escuro, transparente: false, destaque: Color::WHITE, calmo: false, sobe: 0, jeito, lado: Lado::Embaixo, tela: (0, 0, 0, 0) };
+                let amb = Ambiente {
+                    x: 0,
+                    fundo: 1080,
+                    largura: 1920,
+                    altura: 1080,
+                    escala: 1.0,
+                    escuro,
+                    transparente: false,
+                    destaque: Color::WHITE,
+                    calmo: false,
+                    sobe: 0,
+                    jeito,
+                    lado: Lado::Embaixo,
+                    tela: (0, 0, 0, 0),
+                };
                 for capa in [None, Some(Color::from_hsl(210.0, 0.8, 0.6)), Some(Color::from_hsl(45.0, 0.85, 0.65))] {
                     let p = amb.cores(0.0, capa);
                     for c in [p.tint.0, p.tint.1] {
@@ -1445,7 +1547,21 @@ mod testes {
     #[test]
     fn a_mesma_folga_nas_bordas_e_no_meio_o_meio() {
         for lado in [Lado::Embaixo, Lado::Esquerda] {
-            let mut amb = Ambiente { x: 0, fundo: 1080, largura: 1920, altura: 1080, escala: 1.25, escuro: true, transparente: false, destaque: Color::WHITE, calmo: false, sobe: 0, jeito: Aparencia::default(), lado, tela: (0, 0, 0, 0) };
+            let mut amb = Ambiente {
+                x: 0,
+                fundo: 1080,
+                largura: 1920,
+                altura: 1080,
+                escala: 1.25,
+                escuro: true,
+                transparente: false,
+                destaque: Color::WHITE,
+                calmo: false,
+                sobe: 0,
+                jeito: Aparencia::default(),
+                lado,
+                tela: (0, 0, 0, 0),
+            };
             let m = amb.medidas();
             // O alto e o pé do vidro dos ícones, no monitor.
             let vidro = |a: &Ambiente| (a.topo(0, &m) as f32 + m.fundo - m.ilha, a.topo(0, &m) as f32 + m.fundo);

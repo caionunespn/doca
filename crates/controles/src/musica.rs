@@ -45,7 +45,11 @@ pub fn agir(c: &Controle) -> Option<()> {
 fn destino(segundos: f32, inicio: i64, min: i64, max: i64) -> i64 {
     let alvo = inicio.saturating_add((f64::from(segundos.max(0.0)) * SEGUNDO) as i64);
     // Quem não diz até onde dá para ir manda zero nos dois.
-    if max > min { alvo.clamp(min, max) } else { alvo }
+    if max > min {
+        alvo.clamp(min, max)
+    } else {
+        alvo
+    }
 }
 
 /// Chama `ao_ler` no começo e a cada evento, mude ou não a música. Sem `posicao`, os eventos dela nem são pedidos.
@@ -102,10 +106,8 @@ impl Ouvinte<Gerente> {
 
 impl Ouvinte<Sessao> {
     fn da_sessao(sinal: &Arc<Sinal>, s: Sessao, posicao: bool) -> Self {
-        let mut registros: Vec<(Result<i64>, fn(&Sessao, i64) -> Result<()>)> = vec![
-            (s.MediaPropertiesChanged(&ao_mudar(sinal, MIDIA)), Sessao::RemoveMediaPropertiesChanged),
-            (s.PlaybackInfoChanged(&ao_mudar(sinal, NIVEL)), Sessao::RemovePlaybackInfoChanged),
-        ];
+        let mut registros: Vec<(Result<i64>, fn(&Sessao, i64) -> Result<()>)> =
+            vec![(s.MediaPropertiesChanged(&ao_mudar(sinal, MIDIA)), Sessao::RemoveMediaPropertiesChanged), (s.PlaybackInfoChanged(&ao_mudar(sinal, NIVEL)), Sessao::RemovePlaybackInfoChanged)];
         if posicao {
             registros.push((s.TimelinePropertiesChanged(&ao_mudar(sinal, TEMPO)), Sessao::RemoveTimelinePropertiesChanged));
         }
@@ -217,7 +219,11 @@ fn tempo(posicao: i64, duracao: i64, medida: i64, agora_unix: f64, velocidade: f
 /// Onde a música está `passou` segundos depois de medida: a mesma conta de quem mostra.
 pub fn adiantada(m: &Musica, passou: f32) -> f32 {
     let posicao = if m.tocando { m.posicao + passou } else { m.posicao };
-    if m.duracao > 0.0 { posicao.min(m.duracao) } else { posicao }
+    if m.duracao > 0.0 {
+        posicao.min(m.duracao)
+    } else {
+        posicao
+    }
 }
 
 /// A posição só conta quando foge da que quem mostra já calcula sozinho.

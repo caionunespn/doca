@@ -161,7 +161,28 @@ impl Cena {
         for g in [&vidro, &etiqueta] {
             palco.Children()?.InsertAtTop(&g.root)?;
         }
-        Ok(Cena { gfx: gfx.clone(), amb, mov, p, palco, vidro, pilula, folhas, nomes, pintadas: None, etiqueta, camada_etiqueta, dica: None, papel, _estilos: estilos, folha: None, restos: vec![], borda: 0.0, desce: false, pinturas: 0 })
+        Ok(Cena {
+            gfx: gfx.clone(),
+            amb,
+            mov,
+            p,
+            palco,
+            vidro,
+            pilula,
+            folhas,
+            nomes,
+            pintadas: None,
+            etiqueta,
+            camada_etiqueta,
+            dica: None,
+            papel,
+            _estilos: estilos,
+            folha: None,
+            restos: vec![],
+            borda: 0.0,
+            desce: false,
+            pinturas: 0,
+        })
     }
 
     /// Encosta o painel no canto pedido, sem sair do monitor. Devolve o retângulo da janela que mostra.
@@ -181,7 +202,11 @@ impl Cena {
         self.espaco() / self.amb.escala - 10.0
     }
     fn espaco(&self) -> f32 {
-        if self.desce { self.amb.altura as f32 - self.borda } else { self.borda }
+        if self.desce {
+            self.amb.altura as f32 - self.borda
+        } else {
+            self.borda
+        }
     }
     /// O painel dentro da janela que mostra, parado, para uma altura lógica.
     pub fn ret(&self, altura: f32) -> Rect {
@@ -432,7 +457,11 @@ impl Cena {
     /// Sobe da ilha. Se ainda estava saindo, só dá meia-volta.
     /// Para que lado fica a barra de onde ele sai: 1 embaixo, -1 no alto.
     fn para_fora(&self) -> f32 {
-        if self.desce { -1.0 } else { 1.0 }
+        if self.desce {
+            -1.0
+        } else {
+            1.0
+        }
     }
     pub fn entrar(&self, do_zero: bool) -> Result<()> {
         let (k, mola) = (self.amb.escala, self.mov.panel());

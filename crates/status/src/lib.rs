@@ -6,22 +6,17 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 use windows::Networking::Connectivity::{ConnectionProfile, NetworkConnectivityLevel, NetworkInformation};
 use windows::Win32::Foundation::FILETIME;
-use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
-use windows::Win32::System::Threading::GetSystemTimes;
 use windows::Win32::Foundation::{PROPERTYKEY, SYSTEMTIME};
-use windows::Win32::Globalization::{
-    GetDateFormatEx, GetLocaleInfoEx, GetTimeFormatEx, ENUM_DATE_FORMATS_FLAGS, LOCALE_SMONTHDAY, TIME_NOSECONDS,
-};
-use windows::Win32::Media::Audio::Endpoints::{
-    IAudioEndpointVolume, IAudioEndpointVolumeCallback, IAudioEndpointVolumeCallback_Impl,
-};
+use windows::Win32::Globalization::{GetDateFormatEx, GetLocaleInfoEx, GetTimeFormatEx, ENUM_DATE_FORMATS_FLAGS, LOCALE_SMONTHDAY, TIME_NOSECONDS};
+use windows::Win32::Media::Audio::Endpoints::{IAudioEndpointVolume, IAudioEndpointVolumeCallback, IAudioEndpointVolumeCallback_Impl};
 use windows::Win32::Media::Audio::{
-    eConsole, eRender, EDataFlow, ERole, IMMDeviceEnumerator, IMMNotificationClient, IMMNotificationClient_Impl,
-    MMDeviceEnumerator, AUDIO_VOLUME_NOTIFICATION_DATA, DEVICE_STATE,
+    eConsole, eRender, EDataFlow, ERole, IMMDeviceEnumerator, IMMNotificationClient, IMMNotificationClient_Impl, MMDeviceEnumerator, AUDIO_VOLUME_NOTIFICATION_DATA, DEVICE_STATE,
 };
 use windows::Win32::System::Com::{CoCreateInstance, CoIncrementMTAUsage, CLSCTX_ALL};
 use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
 use windows::Win32::System::SystemInformation::GetLocalTime;
+use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+use windows::Win32::System::Threading::GetSystemTimes;
 use windows_core::{implement, Result, HSTRING, PCWSTR};
 
 /// Rede e bateria são conferidas nesse passo; também é o máximo que o relógio fica errado se a hora mudar.
@@ -196,12 +191,9 @@ fn rede() -> Rede {
         return r;
     }
     // Sem internet, ou por VPN: vale a ligação física que estiver de pé.
-    let fisica = NetworkInformation::GetConnectionProfiles().ok().and_then(|perfis| {
-        perfis
-            .into_iter()
-            .filter(|p| p.GetNetworkConnectivityLevel().is_ok_and(|n| n != NetworkConnectivityLevel::None))
-            .find_map(|p| tipo(&p))
-    });
+    let fisica = NetworkInformation::GetConnectionProfiles()
+        .ok()
+        .and_then(|perfis| perfis.into_iter().filter(|p| p.GetNetworkConnectivityLevel().is_ok_and(|n| n != NetworkConnectivityLevel::None)).find_map(|p| tipo(&p)));
     fisica.unwrap_or(if internet.is_some() { Rede::Cabo } else { Rede::Nenhuma })
 }
 

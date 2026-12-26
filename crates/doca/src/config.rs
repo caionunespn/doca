@@ -99,7 +99,11 @@ mod testes {
         let pasta = std::env::temp_dir().join(format!("doca-config-{}", std::process::id()));
         let arquivo = pasta.join("config.json");
         assert_eq!(ler(&arquivo), None);
-        let c = Config { fixados: vec![app("a", "Á")], opcoes: Opcoes { tecla_windows: false, ..Default::default() }, pastas: vec![PastaLaunchpad { nome: "Jogos".into(), apps: vec!["a".into(), "b".into()] }] };
+        let c = Config {
+            fixados: vec![app("a", "Á")],
+            opcoes: Opcoes { tecla_windows: false, ..Default::default() },
+            pastas: vec![PastaLaunchpad { nome: "Jogos".into(), apps: vec!["a".into(), "b".into()] }],
+        };
         gravar(&arquivo, &c).unwrap();
         gravar(&arquivo, &c).unwrap();
         assert_eq!(ler(&arquivo), Some(c));

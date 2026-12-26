@@ -18,7 +18,7 @@ use windows::Win32::Storage::Packaging::Appx::GetApplicationUserModelId;
 use windows::Win32::System::Com::{CoCreateInstance, CoTaskMemFree, CLSCTX_ALL, STGM_READ};
 use windows::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION};
 use windows::Win32::UI::Shell::{IShellItem2, SHCreateItemFromParsingName, SIGDN_NORMALDISPLAY};
-use windows_core::{implement, interface, Interface, Ref, Result, BOOL, GUID, HRESULT, HSTRING, IUnknown, IUnknown_Vtbl, PCWSTR, PWSTR};
+use windows_core::{implement, interface, IUnknown, IUnknown_Vtbl, Interface, Ref, Result, BOOL, GUID, HRESULT, HSTRING, PCWSTR, PWSTR};
 
 /// O id dos sons do sistema, que não são de programa nenhum.
 const SISTEMA: &str = "sistema";
@@ -321,7 +321,11 @@ fn nome(id: &str) -> String {
     if !achado.is_empty() {
         return achado;
     }
-    if caminho.is_absolute() { caminho.file_stem().map_or_else(|| id.into(), |n| n.to_string_lossy().into_owned()) } else { id.into() }
+    if caminho.is_absolute() {
+        caminho.file_stem().map_or_else(|| id.into(), |n| n.to_string_lossy().into_owned())
+    } else {
+        id.into()
+    }
 }
 
 /// Tudo aberto e com os eventos ligados; soltar desliga.

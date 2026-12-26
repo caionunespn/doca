@@ -21,7 +21,16 @@ struct Falso {
 impl Falso {
     fn novo(nome: &str, estado: u32) -> Falso {
         let pasta = pasta(nome);
-        Falso { arquivo: pasta.join("Doca").join("barra.json"), barras: vec![1, 2].into(), visivel: true.into(), estado: estado.into(), recusa_esconder: false, fila: vec![].into(), volta_em: None.into(), feitos: vec![].into() }
+        Falso {
+            arquivo: pasta.join("Doca").join("barra.json"),
+            barras: vec![1, 2].into(),
+            visivel: true.into(),
+            estado: estado.into(),
+            recusa_esconder: false,
+            fila: vec![].into(),
+            volta_em: None.into(),
+            feitos: vec![].into(),
+        }
     }
     fn anota(&self, texto: &str) {
         std::fs::create_dir_all(self.arquivo.parent().unwrap()).unwrap();
@@ -245,7 +254,10 @@ fn guarda_nao_espera_pid_alheio_nem_inexistente() {
     let mut filho = ajudante();
     let inicio = Instant::now();
     let vezes = Cell::new(0);
-    let conta = || { vezes.set(vezes.get() + 1); true };
+    let conta = || {
+        vezes.set(vezes.get() + 1);
+        true
+    };
     // A hora de criação não bate: o pid foi reutilizado.
     guarda::esperar_e_devolver(filho.id(), Some(1), conta);
     // Pids são múltiplos de 4; este não existe.

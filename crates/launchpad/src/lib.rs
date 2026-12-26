@@ -771,7 +771,11 @@ impl Dentro {
             };
         }
         if let Some(i) = c.grade.lugar_em(x, y).and_then(|l| m.coisa(m.pagina * c.grade.por_pagina() + l)) {
-            if i.pasta { Alvo::Pasta(i.id.into()) } else { Alvo::App(i.id.into()) }
+            if i.pasta {
+                Alvo::Pasta(i.id.into())
+            } else {
+                Alvo::App(i.id.into())
+            }
         } else if let Some(i) = m.cartoes(&c.grade).iter().position(|r| r.contains(x, y)) {
             Alvo::Achado(m.achados[i].id.clone())
         } else if let Some(p) = c.grade.ponto_em(x, y, c.grade.paginas(m.lista.len())) {
