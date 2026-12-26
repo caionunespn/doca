@@ -76,7 +76,7 @@ fn guid(d: &[u8]) -> u128 {
 }
 
 fn texto(d: &[u8]) -> String {
-    let u: Vec<u16> = d.chunks_exact(2).map(|p| u16::from_le_bytes([p[0], p[1]])).take_while(|&c| c != 0).collect();
+    let u: Vec<u16> = d.as_chunks::<2>().0.iter().map(|p| u16::from_le_bytes([p[0], p[1]])).take_while(|&c| c != 0).collect();
     String::from_utf16_lossy(&u)
 }
 

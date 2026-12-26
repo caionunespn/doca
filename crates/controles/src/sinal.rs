@@ -97,9 +97,15 @@ mod testes {
     #[test]
     fn operacao_pronta_e_vigia_solto() {
         let s = Arc::new(Sinal::default());
-        assert!(aguardar(&s, |ao| Ok(ao())));
+        assert!(aguardar(&s, |ao| {
+            let _: () = ao();
+            Ok(())
+        }));
         s.avisar(FIM);
         let mut guardado = None;
-        assert!(!aguardar(&s, |ao| Ok(guardado = Some(ao))));
+        assert!(!aguardar(&s, |ao| {
+            let _: () = guardado = Some(ao);
+            Ok(())
+        }));
     }
 }

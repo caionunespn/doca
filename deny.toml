@@ -1,0 +1,14 @@
+[graph]
+targets = ["x86_64-pc-windows-msvc", "x86_64-pc-windows-gnullvm"]
+
+[licenses]
+# Nada de GPL: a Doca é MIT.
+allow = ["MIT", "Apache-2.0", "Unlicense", "Unicode-3.0"]
+
+[bans]
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

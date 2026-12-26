@@ -1,6 +1,7 @@
 //! Confere tudo no Windows de verdade. Só imprime quantidades: nada de nomes de programas, dispositivos ou músicas.
 //! Com `musica`, confere só ela, sem pedir nada a tocador nenhum nem mexer em som e brilho.
 //! Muda volume geral e brilho em 2 pontos e devolve; o resto mexe só no som e na música do próprio exemplo.
+#![allow(clippy::zombie_processes)]
 use doca_controles::{agir, ler, vigiar, vigiar_musica};
 use doca_tipos::{Controle, Controles, SomPrograma};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::SeqCst};

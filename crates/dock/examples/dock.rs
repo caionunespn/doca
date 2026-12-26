@@ -68,7 +68,7 @@ fn janelas() -> Result<Vec<Janela>> {
                 FillRect(dc, &RECT { left: x, top: y, right: x + l, bottom: y + a }, b);
                 let _ = DeleteObject(b.into());
             };
-            let (fundo, texto) = if n % 2 == 0 { (0xffffff, 0xd8d4d0) } else { (0x2a2420, 0x5a504a) };
+            let (fundo, texto) = if n.is_multiple_of(2) { (0xffffff, 0xd8d4d0) } else { (0x2a2420, 0x5a504a) };
             pinta(0, 0, r.right, r.bottom, fundo);
             pinta(0, 0, r.right, 70, [0xd08a3c, 0x7a4ad0, 0x5aa83c, 0x3c6ff0][n % 4]);
             pinta(40, 110, r.right / 3, r.bottom - 150, texto);

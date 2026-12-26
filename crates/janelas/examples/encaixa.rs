@@ -1,4 +1,5 @@
 //! Abre uma janela de teste, a encaixa de todos os jeitos e diz onde ela ficou à vista.
+#![allow(clippy::zombie_processes)]
 use doca_tipos::Encaixe::*;
 use std::time::Duration;
 use windows::Win32::{Foundation::*, Graphics::Dwm::*, UI::HiDpi::*};

@@ -31,8 +31,8 @@ fn juntar(cor: Option<Imagem>, mut mascara: Imagem) -> Option<Imagem> {
         return None;
     }
     // Ícones antigos têm o alfa todo zerado; neles vale a máscara, onde preto é opaco.
-    let sem_alfa = img.bgra.chunks_exact(4).all(|p| p[3] == 0);
-    for (p, m) in img.bgra.chunks_exact_mut(4).zip(mascara.bgra.chunks_exact(4)) {
+    let sem_alfa = img.bgra.as_chunks::<4>().0.iter().all(|p| p[3] == 0);
+    for (p, m) in img.bgra.as_chunks_mut::<4>().0.iter_mut().zip(mascara.bgra.as_chunks::<4>().0) {
         if sem_alfa {
             p[3] = if m[0] == 0 { 255 } else { 0 };
         }
