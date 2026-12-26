@@ -1,7 +1,9 @@
 //! O que as partes trocam entre si. Sem nada de Windows aqui.
 mod edicao;
+mod espaco;
 
 pub use edicao::Edicao;
+pub use espaco::*;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -225,6 +227,8 @@ pub struct Opcoes {
     pub alt_tab: bool,
     pub iniciar_com_windows: bool,
     pub guardar_copiados: bool,
+    /// A miniatura de cada captura de tela, por uns segundos junto da dock.
+    pub mostrar_captura: bool,
     /// Perguntar ao GitHub, ao abrir e uma vez por dia, se há versão nova. Instalar é sempre a pessoa que manda.
     pub procurar_atualizacao: bool,
     pub aparencia: Aparencia,
@@ -452,6 +456,7 @@ impl Default for Opcoes {
             alt_tab: true,
             iniciar_com_windows: true,
             guardar_copiados: true,
+            mostrar_captura: true,
             procurar_atualizacao: true,
             aparencia: Aparencia::default(),
         }
@@ -643,6 +648,7 @@ pub enum AcaoDock {
     AreaDeTrabalho,
     Encaixar(Janela, Encaixe),
     Timer(PedidoTimer),
+    Espaco(PedidoEspaco),
     Musica(Controle),
     /// A nova ordem dos fixados, depois de arrastar.
     Reordenou(Vec<String>),
@@ -664,6 +670,8 @@ pub enum AcaoDock {
     /// Uma opção mudou; vem o conjunto inteiro, já com a mudança.
     Opcoes(Opcoes),
     MudarVolume(f32),
+    /// A roda no ícone de um programa, em passos: só o som dele.
+    VolumeDoApp(String, f32),
     AlternarMudo,
     ProcurarAtualizacao,
     /// Baixar e instalar a que foi achada.

@@ -1,13 +1,16 @@
 //! A dock de vidro e a ilha de status de um monitor.
 mod ajustes;
+mod captura;
 mod cena;
 mod conta;
+mod espacos;
 mod espia;
 mod lado;
 mod menu;
 mod papel;
 mod pintura;
 mod previa;
+mod roda;
 mod soltar;
 mod tempo;
 mod trocador;
@@ -72,6 +75,8 @@ const ESPIA: usize = 9;
 const FECHA_NIVEL: usize = 10;
 /// Abre a barra recolhida, se o ponteiro não estava só a caminho dos pontinhos.
 const ABRE: usize = 11;
+/// Tira o volume do programa da etiqueta.
+const SOME_VOLUME: usize = 20;
 const DESISTE: Duration = Duration::from_secs(8);
 
 pub struct Dock {
@@ -101,6 +106,7 @@ struct Interno {
     /// A janela de configurações, também só quando pedida.
     ajustes: RefCell<Option<Ajustes>>,
     trocador: RefCell<Option<Trocador>>,
+    captura: RefCell<Option<captura::Cartao>>,
     /// Já tem hora para sumir; os movimentos seguintes não a adiam.
     sumindo: Cell<bool>,
     /// O mesmo para a barra recolhida abrir.
@@ -114,6 +120,8 @@ struct Interno {
 enum Escolha {
     Acao(AcaoDock),
     OutroTempo,
+    /// O espaço com este ícone.
+    Renomear(App),
     Ajustes,
     Sobre,
     /// Com o resultado à vista, no Sobre.
@@ -190,6 +198,8 @@ struct Estado {
     espera: Option<Vec<ItemDock>>,
     recebeu: bool,
     titulos: Vec<(Janela, String)>,
+    /// Todos, também os que não estão na dock.
+    espacos: Vec<App>,
     status: Status,
     musica: Option<Musica>,
     timer: Option<Timer>,
@@ -204,6 +214,8 @@ struct Estado {
     ouvindo_saida: bool,
     /// O nível já pedido, enquanto o status não o confirma.
     volume: Option<f32>,
+    /// O volume de um programa que a roda acabou de mudar, na etiqueta dele.
+    volume_app: Option<(String, Volume)>,
     /// O volume está aberto na barra, para ser arrastado.
     nivel: bool,
 }
@@ -339,6 +351,7 @@ impl Dock {
                     espera: None,
                     recebeu: false,
                     titulos: vec![],
+                    espacos: vec![],
                     status,
                     musica: None,
                     timer: None,
@@ -353,6 +366,7 @@ impl Dock {
                     no_menu: false,
                     ouvindo_saida: false,
                     volume: None,
+                    volume_app: None,
                 };
                 Ok(Dock {
                     d: Rc::new(Interno {
@@ -370,6 +384,7 @@ impl Dock {
                         tempo: RefCell::new(None),
                         ajustes: RefCell::new(None),
                         trocador: RefCell::new(None),
+                        captura: RefCell::new(None),
                         sumindo: Cell::new(false),
                         abrindo: Cell::new(false),
                         origem: Cell::new(0),
@@ -423,6 +438,11 @@ impl Dock {
             let _ = e.previa_de_novo(self.d.vista);
         }
         self.d.regiao();
+    }
+
+    /// Os ícones dos espaços guardados, para o menu do fundo.
+    pub fn espacos(&self, espacos: Vec<App>) {
+        self.d.est.borrow_mut().espacos = espacos;
     }
 
     pub fn status(&self, s: &Status) {
@@ -480,7 +500,7 @@ impl Dock {
         let Some(i) = e.itens.iter().find(|i| i.app.id == id) else { return };
         let janelas = i.janelas.len();
         // Destes a janela é do Explorador: não haveria o que esperar.
-        if i.app.pasta().is_some() || i.app.grupo().is_some() || i.app.lixeira() {
+        if i.app.pasta().is_some() || i.app.grupo().is_some() || i.app.espaco() || i.app.lixeira() {
             let _ = e.cena.pula(id);
             return;
         }
@@ -532,6 +552,7 @@ impl Dock {
     /// O monitor, a escala ou o tema mudaram: refaz medidas, vidro e pintura.
     pub fn refazer(&self) {
         self.d.larga();
+        self.sem_captura();
         self.d.gfx.recover();
         self.d.est.borrow_mut().cena.papel = None;
         self.d.refaz();
@@ -565,6 +586,9 @@ impl Dock {
         d.posiciona(true);
         d.regiao();
         d.agenda_recolher();
+        if !o.mostrar_captura {
+            self.sem_captura();
+        }
         if let Some(a) = d.ajustes.borrow().as_ref() {
             let (amb, p) = d.para_janelinha();
             let maximo = d.est.borrow().maximo();
@@ -899,7 +923,8 @@ impl Estado {
             }
             Some(Alvo::Elem(c)) => self.cena.centro(c).and_then(|x| {
                 let nome = if c == cena::LANCADOR { "Launchpad".into() } else { self.itens.iter().find(|i| i.app.id == *c)?.app.nome.clone() };
-                Some((nome, x, true))
+                let volume = self.volume_app.as_ref().filter(|v| v.0 == *c).map(|v| roda::texto(&nome, v.1));
+                Some((volume.unwrap_or(nome), x, true))
             }),
             Some(Alvo::Parte(p)) => pintura::dica(*p, Canto { s: &self.status, musica: self.musica.as_ref(), timer: self.timer.as_ref(), nivel: self.nivel, nova: self.ha_nova() }).and_then(|t| {
                 let r = self.cena.partes.iter().find(|x| x.0 == *p)?.1;
@@ -967,7 +992,7 @@ impl Estado {
         match alvo {
             Alvo::Elem(c) if c != cena::LANCADOR => {
                 let a = &self.itens.iter().find(|i| i.app.id == *c)?.app;
-                if a.grupo().is_some() {
+                if a.grupo().is_some() || a.espaco() {
                     return None;
                 }
                 Some(match a.pasta() {
@@ -1015,7 +1040,7 @@ impl Estado {
         }
         let Alvo::Elem(id) = sobre else {
             let o = self.opcoes;
-            let mut out = vec![Linha::Opcao("Configurações…".into(), Escolha::Ajustes), Linha::Sub("Timer".into(), self.do_timer())];
+            let mut out = vec![Linha::Opcao("Configurações…".into(), Escolha::Ajustes), Linha::Sub("Timer".into(), self.do_timer()), self.dos_espacos()];
             if (o.coluna, o.linha, o.relogio_coluna, o.relogio_linha, o.juncao) != (0, 0, 2, 0, Juncao::Nenhuma) {
                 v.push(Linha::Opcao("Voltar ao lugar normal".into(), AcaoDock::Opcoes(Opcoes { coluna: 0, linha: 0, relogio_coluna: 2, relogio_linha: 0, juncao: Juncao::Nenhuma, ..o })));
             }
@@ -1057,6 +1082,9 @@ impl Estado {
                 op("Sair da Doca", AcaoDock::Sair),
             ]);
         };
+        if i.app.espaco() {
+            return espacos::linhas(&i.app, true);
+        }
         if i.app.grupo().is_some() {
             v.push(Linha::Opcao("Abrir todos".into(), AcaoDock::Clicou(id.clone())));
             v.push(Linha::Traco);
@@ -1218,16 +1246,20 @@ impl Interno {
     }
 
     fn pedir_tempo(&self) {
-        let ((amb, p), (direita, y, desce)) = (self.para_janelinha(), self.canto(252.0));
+        let (direita, y, desce) = self.canto(252.0);
         // Descendo da barra: a caixinha tem 90 de altura.
-        let canto = (direita, if desce { y + (110.0 * amb.escala) as i32 } else { y });
+        let desce = if desce { (110.0 * self.para_janelinha().0.escala) as i32 } else { 0 };
+        self.abrir_caixinha((direita, y + desce), None);
+    }
+    /// Para o timer ou, com o ícone de um espaço, para o nome dele.
+    fn abrir_caixinha(&self, canto: (i32, i32), espaco: Option<App>) {
+        let (amb, p) = self.para_janelinha();
         let mut slot = self.tempo.borrow_mut();
         if slot.is_none() {
-            let acao = self.acao.clone();
-            *slot = PedirTempo::novo(&self.gfx, Rc::new(move |s| acao(AcaoDock::Timer(PedidoTimer::Comecar(s))))).ok();
+            *slot = PedirTempo::novo(&self.gfx, self.acao.clone()).ok();
         }
         if let Some(pt) = slot.as_ref() {
-            let _ = pt.abrir(amb, canto, p);
+            let _ = pt.abrir(amb, canto, p, espaco);
         }
         self.posiciona(false);
     }
@@ -1989,6 +2021,7 @@ impl Interno {
         match escolha {
             Some(Escolha::Acao(a)) => (self.acao)(a),
             Some(Escolha::OutroTempo) => self.pedir_tempo(),
+            Some(Escolha::Renomear(a)) => self.pedir_nome(a, (x, y)),
             Some(Escolha::Ajustes) => self.abrir_ajustes(false),
             Some(Escolha::Sobre) => self.abrir_ajustes(true),
             Some(Escolha::Procurar) => {
@@ -2021,6 +2054,9 @@ impl Interno {
     }
 
     fn roda(&self, x: f32, y: f32, passos: f32) {
+        if self.roda_no_app(x, y, passos) {
+            return;
+        }
         let nivel = {
             let e = &mut *self.est.borrow_mut();
             let Some(v) = e.status.volume.filter(|_| matches!(e.alvo_em(x, y), Some(Alvo::Parte(Parte::Som | Parte::Nivel)))) else { return };
@@ -2113,6 +2149,12 @@ impl Interno {
                 if fecha {
                     self.canto_novo();
                 }
+            }
+            SOME_VOLUME => {
+                mata(SOME_VOLUME);
+                let e = &mut *self.est.borrow_mut();
+                e.volume_app = None;
+                let _ = e.rotula();
             }
             TRAZ => {
                 mata(TRAZ);

@@ -5,7 +5,7 @@ mod sem_fio;
 mod sinal;
 mod som;
 
-use doca_tipos::{Bluetooth, Controle, Controles, Musica, Wifi};
+use doca_tipos::{Bluetooth, Controle, Controles, Musica, Volume, Wifi};
 use sinal::{Sinal, FIM};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
@@ -51,6 +51,13 @@ pub fn agir(c: Controle) {
         Controle::ConectarBluetooth(id, sim) => drop(std::thread::spawn(move || sem_fio::conectar_bluetooth(&id, sim))),
         Controle::TocarPausar | Controle::Anterior | Controle::Proxima | Controle::IrPara(_) => drop(musica::agir(&c)),
     }
+}
+
+/// Gira o volume do programa que tem um destes nomes (AUMID ou caminho do executável), em passos de 2%. Devolve como
+/// ficou, ou `None` se ele não está com o som aberto. Pode demorar: chamar fora da thread da interface.
+pub fn rodar_programa(nomes: &[String], passos: f32) -> Option<Volume> {
+    com();
+    som::rodar_programa(nomes, passos).ok().flatten()
 }
 
 /// Enquanto existir, `aviso` é chamado (de outra thread) com o estado novo, só quando ele muda.
@@ -173,7 +180,6 @@ fn com() {
 #[cfg(test)]
 mod testes {
     use super::*;
-    use doca_tipos::Volume;
 
     #[test]
     fn avisa_so_quando_muda_e_com_a_posicao_de_agora() {

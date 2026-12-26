@@ -81,6 +81,12 @@ Drag the clock bar next to the icons and the two become one, on whichever side y
 </tr>
 </table>
 
+### More than a taskbar
+
+- **Spaces.** Right-click the dock to save the windows you have open, where each one is and on which monitor. One click opens the apps again and puts everything back.
+- **Screenshots at hand.** Take one and it waits by the dock for a few seconds: drag it into a chat, or copy the text in it.
+- **Volume on the icon.** Roll the mouse wheel over an app to change only its sound.
+
 And also: clipboard history kept only in memory, timer and pomodoro, recent files, app groups, Recycle Bin and Downloads on the dock, and bars that shrink or hide when you are not using them.
 
 > [!NOTE]
@@ -136,11 +142,11 @@ cmd /c "taskkill /f /im doca.exe & taskkill /f /im explorer.exe & start explorer
 
 - **No telemetry, no account, no ads.** Doca only goes online to ask GitHub, when it opens and once a day, whether there is a new version. You can turn that off. GitHub sees what any connection shows, such as your IP address.
 - **Signed updates.** Doca refuses any update not signed with a key that is kept off GitHub.
-- **Clipboard history stays in memory.** It is gone in 8 hours or when Doca closes, and what password managers mark as secret is never kept.
+- **Clipboard history stays in memory.** It is gone in 8 hours or when Doca closes, and what password managers mark as secret is never kept. Text in screenshots is read by Windows, on your PC.
 - **It does not see your Wi-Fi passwords:** new networks open the Windows dialog.
 - **No admin rights** and no code injected into other programs.
 
-On disk: the program in `%LOCALAPPDATA%\Programs\Doca`, and your preferences, pinned apps and icons in `%LOCALAPPDATA%\Doca`. Uninstalling removes both.
+On disk: the program in `%LOCALAPPDATA%\Programs\Doca`, and your preferences, pinned apps, spaces and icons in `%LOCALAPPDATA%\Doca`. Uninstalling removes both. A space keeps the apps and where their windows were, never window titles or open files.
 
 Found a security problem? Please [report it privately](https://github.com/caionunespn/doca/security/advisories/new).
 

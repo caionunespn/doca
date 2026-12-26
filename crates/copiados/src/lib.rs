@@ -2,6 +2,8 @@
 //! Nada daqui vai para disco, log ou nome de janela, nem aparece em gravação de tela.
 mod ambiente;
 mod area;
+mod arraste;
+mod captura;
 mod cena;
 mod colar;
 mod fundo;
@@ -10,14 +12,18 @@ mod imagem;
 mod segredo;
 
 use ambiente::{em_pixels, Ambiente};
-use area::{Nomes, Vigia};
+use area::{Nomes, Quer, Vigia};
+pub use captura::{copiar_texto, Captura, Lido};
 use cena::{Alvo, Cena};
 use colar::Colagem;
 use doca_tipos::Edicao;
 use historico::Modelo;
+pub use segredo::zerar;
 use smooth_compose::Gfx;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 use windows::core::*;
 use windows::Win32::Foundation::*;
@@ -59,6 +65,8 @@ struct Dentro {
     cena: RefCell<Option<Cena>>,
     modelo: RefCell<Modelo>,
     vigia: RefCell<Option<Vigia>>,
+    quer: Arc<Quer>,
+    ao_capturar: RefCell<Option<Rc<dyn Fn(Captura)>>>,
     colagem: RefCell<Option<Colagem>>,
     aberto: Cell<bool>,
     fundo: Cell<i32>,
@@ -93,6 +101,8 @@ impl Copiados {
             cena: Default::default(),
             modelo: Default::default(),
             vigia: Default::default(),
+            quer: Default::default(),
+            ao_capturar: Default::default(),
             colagem: Default::default(),
             aberto: Default::default(),
             fundo: Default::default(),
@@ -113,16 +123,27 @@ impl Copiados {
         if d.demonstra.get().is_some() {
             return;
         }
+        let era = d.ligado();
+        d.quer.guardar.store(sim, Ordering::Relaxed);
+        d.vigiar_ou_nao();
         if !sim {
-            d.vigia.take();
+            // O que já vinha a caminho.
+            d.chegou();
             d.modelo.borrow_mut().apagar_tudo();
-        } else if d.vigia.borrow().is_none() {
-            let v = Vigia::novo(d.janela, CHEGOU).ok();
-            d.vigia.replace(v);
-        } else {
+        } else if era {
             return;
         }
         d.mudou();
+    }
+    /// Quem recebe cada captura de tela, na thread da interface; `None` para não olhar. Não depende de `guardar`.
+    pub fn capturar(&self, ao_capturar: Option<Rc<dyn Fn(Captura)>>) {
+        let d = &self.dentro;
+        if d.demonstra.get().is_some() {
+            return;
+        }
+        d.quer.capturar.store(ao_capturar.is_some(), Ordering::Relaxed);
+        d.ao_capturar.replace(ao_capturar);
+        d.vigiar_ou_nao();
     }
     /// Abre no centro, embaixo, com o fundo neste ponto da tela em pixels físicos.
     pub fn abrir(&self, fundo: i32) {
@@ -215,7 +236,16 @@ fn criar_janela() -> Result<HWND> {
 
 impl Dentro {
     fn ligado(&self) -> bool {
-        self.demonstra.get().unwrap_or_else(|| self.vigia.borrow().is_some())
+        self.demonstra.get().unwrap_or_else(|| self.quer.guardar.load(Ordering::Relaxed) && self.vigia.borrow().is_some())
+    }
+    /// Sem ninguém querendo, a área de transferência não é vigiada.
+    fn vigiar_ou_nao(&self) {
+        if !self.quer.guardar.load(Ordering::Relaxed) && !self.quer.capturar.load(Ordering::Relaxed) {
+            self.vigia.take();
+        } else if self.vigia.borrow().is_none() {
+            let v = Vigia::novo(self.janela, CHEGOU, self.quer.clone()).ok();
+            self.vigia.replace(v);
+        }
     }
     fn relogio(&self, qual: usize, daqui: Option<Duration>) {
         unsafe {
@@ -339,7 +369,14 @@ impl Dentro {
         let mut algum = false;
         if let Some(v) = &*self.vigia.borrow() {
             while let Ok(n) = v.chegam.try_recv() {
-                algum |= self.modelo.borrow_mut().guardar(n, agora);
+                // Pode ter sido desligado enquanto este vinha.
+                algum |= self.quer.guardar.load(Ordering::Relaxed) && self.modelo.borrow_mut().guardar(n, agora);
+            }
+            let ao_capturar = self.ao_capturar.borrow().clone();
+            while let Ok(c) = v.capturas.try_recv() {
+                if let Some(f) = &ao_capturar {
+                    f(c);
+                }
             }
         }
         if algum {

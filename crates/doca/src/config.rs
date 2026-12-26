@@ -1,5 +1,5 @@
 //! O que a pessoa escolheu, em `%LOCALAPPDATA%\Doca\config.json`.
-use doca_tipos::{App, Opcoes, PastaLaunchpad};
+use doca_tipos::{App, Espaco, Opcoes, PastaLaunchpad};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -10,6 +10,7 @@ pub struct Config {
     pub opcoes: Opcoes,
     /// As do launchpad.
     pub pastas: Vec<PastaLaunchpad>,
+    pub espacos: Vec<Espaco>,
 }
 
 pub fn caminho() -> Option<PathBuf> {
@@ -28,11 +29,15 @@ pub fn ler(arquivo: &Path) -> Option<Config> {
     }
 }
 
-/// Até a 0.6.0 as duas barras se recolhiam juntas, e até a 0.6.1 subiam juntas.
+/// Até a 0.6.0 as duas barras se recolhiam juntas, e até a 0.6.1 subiam juntas. Até a 0.11.1, desligar os copiados
+/// era não olhar nada do que se copia: a captura começa desligada para quem fez isso.
 fn atualizar(mut v: serde_json::Value) -> serde_json::Value {
     if let Some(o) = v.get_mut("opcoes").and_then(|o| o.as_object_mut()) {
         if let Some(l) = o.get("linha").cloned().filter(|_| !o.contains_key("relogio_linha")) {
             o.insert("relogio_linha".into(), l);
+        }
+        if let Some(g) = o.get("guardar_copiados").cloned().filter(|_| !o.contains_key("mostrar_captura")) {
+            o.insert("mostrar_captura".into(), g);
         }
         let ligada = |n: &str| o.get(n).and_then(|v| v.as_bool()).unwrap_or(false);
         let (esconder, um) = (ligada("esconder_sozinha"), ligada("so_o_primeiro"));
@@ -76,7 +81,7 @@ fn escolher(instalados: &[App], atalhos: Vec<App>) -> Vec<App> {
 #[cfg(test)]
 mod testes {
     use super::*;
-    use doca_tipos::{Juncao, Recolher};
+    use doca_tipos::{JanelaSalva, Juncao, LugarDaJanela, ModoDaJanela, Recolher};
 
     #[test]
     fn cada_barra_tem_o_seu_modo_tambem_juntas() {
@@ -103,12 +108,23 @@ mod testes {
             fixados: vec![app("a", "Á")],
             opcoes: Opcoes { tecla_windows: false, ..Default::default() },
             pastas: vec![PastaLaunchpad { nome: "Jogos".into(), apps: vec!["a".into(), "b".into()] }],
+            espacos: vec![Espaco {
+                id: 1,
+                nome: "Espaço 1".into(),
+                janelas: vec![JanelaSalva { app: app("a", "Á"), lugar: LugarDaJanela { monitor: "m".into(), x: 0.1, y: 1.0 / 3.0, largura: 0.5, altura: 1.0, modo: ModoDaJanela::Maximizada } }],
+            }],
         };
         gravar(&arquivo, &c).unwrap();
         gravar(&arquivo, &c).unwrap();
         assert_eq!(ler(&arquivo), Some(c));
         std::fs::write(&arquivo, r#"{"fixados":[]}"#).unwrap();
         assert_eq!(ler(&arquivo), Some(Config::default()), "um arquivo de antes das opções");
+        std::fs::write(&arquivo, r#"{"opcoes":{"guardar_copiados":false}}"#).unwrap();
+        assert!(!ler(&arquivo).unwrap().opcoes.mostrar_captura, "quem desligou os copiados não ganha a captura");
+        std::fs::write(&arquivo, r#"{"opcoes":{"guardar_copiados":true}}"#).unwrap();
+        assert!(ler(&arquivo).unwrap().opcoes.mostrar_captura, "ligada para os outros que vêm de uma versão sem ela");
+        std::fs::write(&arquivo, r#"{"opcoes":{"guardar_copiados":false,"mostrar_captura":true}}"#).unwrap();
+        assert!(ler(&arquivo).unwrap().opcoes.mostrar_captura, "depois disso, uma não muda a outra");
         for (antes, icones) in [("esconder_sozinha", Recolher::Esconder), ("so_o_primeiro", Recolher::Um)] {
             std::fs::write(&arquivo, format!(r#"{{"opcoes":{{"{antes}":true}}}}"#)).unwrap();
             assert_eq!(ler(&arquivo).unwrap().opcoes, Opcoes { icones, relogio: Recolher::Esconder, ..Default::default() });

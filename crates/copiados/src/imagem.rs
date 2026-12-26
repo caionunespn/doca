@@ -3,7 +3,7 @@ use crate::historico::Miniatura;
 use crate::segredo::Segredo;
 use windows::core::*;
 use windows::Win32::Graphics::Imaging::*;
-use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_INPROC_SERVER};
+use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_INPROC_SERVER, STREAM_SEEK_CUR};
 
 /// O BITMAPFILEHEADER, que falta num DIB copiado para ele ser um arquivo BMP.
 pub const CABECALHO: usize = 14;
@@ -37,10 +37,9 @@ pub fn cabecalho(b: &mut [u8]) -> Option<()> {
     Some(())
 }
 
-/// O primeiro quadro, em BGRA pré-multiplicado, menor se não couber em `caixa`, e a medida original.
-fn abrir(b: &[u8], caixa: Option<(f32, f32)>) -> Result<((u32, u32), u32, u32, Segredo)> {
+/// O primeiro quadro e a medida dele.
+fn quadro(f: &IWICImagingFactory, b: &[u8]) -> Result<(IWICBitmapFrameDecode, u32, u32)> {
     unsafe {
-        let f: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;
         // Só estes dois: outro formato disfarçado não chega a um decodificador qualquer.
         let qual = if b.starts_with(b"BM") { &CLSID_WICBmpDecoder } else { &CLSID_WICPngDecoder };
         let fluxo = f.CreateStream()?;
@@ -53,6 +52,15 @@ fn abrir(b: &[u8], caixa: Option<(f32, f32)>) -> Result<((u32, u32), u32, u32, S
         if w == 0 || h == 0 || w as u64 * h as u64 > PIXELS {
             return Err(windows::Win32::Foundation::E_BOUNDS.into());
         }
+        Ok((quadro, w, h))
+    }
+}
+
+/// O primeiro quadro, em BGRA pré-multiplicado, menor se não couber em `caixa`, e a medida original.
+pub fn abrir(b: &[u8], caixa: Option<(f32, f32)>) -> Result<((u32, u32), u32, u32, Segredo)> {
+    unsafe {
+        let f: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;
+        let (quadro, w, h) = quadro(&f, b)?;
         let c = f.CreateFormatConverter()?;
         c.Initialize(&quadro, &GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, None, 0.0, WICBitmapPaletteTypeCustom)?;
         let mut fonte: IWICBitmapSource = c.cast()?;
@@ -72,6 +80,32 @@ fn abrir(b: &[u8], caixa: Option<(f32, f32)>) -> Result<((u32, u32), u32, u32, S
 pub fn miniatura(b: &[u8]) -> Option<((u32, u32), Miniatura)> {
     let (medida, largura, altura, bgra) = abrir(b, Some(MAIOR)).ok()?;
     Some((medida, Miniatura { largura, altura, bgra }))
+}
+
+/// Só os buffers de dentro do codificador do Windows ficam sem ser apagados.
+pub fn para_png(b: &[u8]) -> Result<Segredo> {
+    unsafe {
+        let f: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;
+        let (quadro, w, h) = quadro(&f, b)?;
+        // Um PNG de três bytes por pixel não passa disto nem quando nada se comprime.
+        let mut png = Segredo::novo(vec![0; w as usize * h as usize * 4 + (64 << 10)]);
+        let fluxo = f.CreateStream()?;
+        fluxo.InitializeFromMemory(png.mexer())?;
+        let c = f.CreateEncoder(&GUID_ContainerFormatPng, std::ptr::null())?;
+        c.Initialize(&fluxo, WICBitmapEncoderNoCache)?;
+        let mut novo = None;
+        c.CreateNewFrame(&mut novo, std::ptr::null_mut())?;
+        let novo = novo.ok_or(Error::from(windows::Win32::Foundation::E_FAIL))?;
+        novo.Initialize(None)?;
+        novo.SetSize(w, h)?;
+        novo.SetPixelFormat(&mut { GUID_WICPixelFormat24bppBGR })?;
+        novo.WriteSource(&quadro, std::ptr::null())?;
+        novo.Commit()?;
+        c.Commit()?;
+        let mut n = 0;
+        fluxo.Seek(0, STREAM_SEEK_CUR, Some(&mut n))?;
+        Ok(Segredo::novo(png.get(..n as usize).unwrap_or_default().to_vec()))
+    }
 }
 
 /// O CF_DIB para os programas que não leem PNG, sobre branco: eles ignoram a transparência.

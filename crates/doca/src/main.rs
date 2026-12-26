@@ -3,17 +3,20 @@
 mod alivio;
 mod config;
 mod energia;
+mod espacos;
 mod estado;
 mod icones;
 mod inicio;
+mod pedidos_de_espaco;
 mod timer;
+mod volume;
 
 use config::Config;
 use doca_apps::Desinstalador;
 use doca_atualizacao::Nova;
 use doca_avisos::Avisos;
 use doca_bandeja::Bandeja;
-use doca_copiados::Copiados;
+use doca_copiados::{Captura, Copiados};
 use doca_dock::Dock;
 use doca_launchpad::Launchpad;
 use doca_painel::{Aba, Painel};
@@ -24,13 +27,13 @@ use smooth_compose::Gfx;
 use std::cell::{OnceCell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use windows::core::*;
 use windows::Win32::Foundation::*;
-use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, HMONITOR, MONITORINFO};
+use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromPoint, HMONITOR, MONITORINFO, MONITOR_DEFAULTTONEAREST};
 use windows::Win32::System::Diagnostics::Debug::MessageBeep;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::CreateMutexW;
@@ -51,6 +54,8 @@ const TECLA_WINDOWS: i32 = 2;
 const COPIADOS: i32 = 3;
 
 enum Evento {
+    /// A pessoa confirmou, para este espaço como ele estava na pergunta.
+    ApagarEspaco(Espaco),
     Janelas(Vec<JanelaInfo>, bool),
     Status(Status),
     Apps(Vec<App>),
@@ -71,8 +76,11 @@ enum Evento {
     Segundo,
     Marcas(HashMap<Janela, Marca>),
     Musica(Option<Musica>),
+    /// O id do app e como ficou o volume dele.
+    VolumeDoApp(String, Volume),
     /// Se está vazia.
     Lixeira(bool),
+    Captura(Captura),
     TelaMudou,
     HoraDeProcurar,
     Procurou(std::result::Result<Option<Nova>, String>),
@@ -143,6 +151,7 @@ struct Doca {
     viu_lixeira: Option<Instant>,
     /// Para uma thread só, na ordem: com o som parado o Windows leva até um terço de segundo para acordá-lo.
     age: Sender<Controle>,
+    gira: Sender<volume::Giro>,
     arquivo: Option<std::path::PathBuf>,
     primeira_vez: bool,
     escondendo: bool,
@@ -164,6 +173,8 @@ struct Doca {
     avisos: Option<Avisos>,
     atualizacao: Atualizacao,
     nova: Option<Nova>,
+    /// Um espaço está sendo remontado; só um por vez.
+    remontando: Arc<AtomicBool>,
 }
 
 type Grupos = Rc<RefCell<HashMap<String, Vec<Recente>>>>;
@@ -179,6 +190,9 @@ impl Doca {
                     self.estado.janelas(js);
                     self.docks.iter().for_each(|d| d.titulos(&self.titulos));
                     _ = self.docks.first().map(|d| d.mostrar(!cheia));
+                    if cheia {
+                        self.docks.iter().for_each(Dock::sem_captura);
+                    }
                     self.ver_lixeira();
                     self.vigiar_ou_nao();
                     dock = true;
@@ -248,11 +262,22 @@ impl Doca {
                     self.docks.iter().for_each(|d| d.musica(m.as_ref()));
                     self.musica = m;
                 }
+                Evento::VolumeDoApp(id, v) => self.docks.iter().for_each(|d| d.volume_do_app(&id, v)),
                 Evento::Lixeira(vazia) => {
                     if self.lixeira_vazia.replace(vazia).is_some_and(|era| era != vazia) {
                         _ = self.pede_icone.send(estado::lixeira());
                     }
                 }
+                // O id de um apagado volta a ser usado, e pode haver duas perguntas abertas.
+                Evento::ApagarEspaco(e) if self.estado.espacos.contains(&e) => {
+                    self.estado.apagar_espaco(&e.app().id);
+                    self.gravar();
+                    dock = true;
+                }
+                Evento::ApagarEspaco(_) => {}
+                Evento::Captura(c) if self.opcoes.mostrar_captura && !doca_janelas::tela_cheia() => self.mostrar_captura(c),
+                // Desligada, ou coberta por uma tela cheia, enquanto esta vinha.
+                Evento::Captura(_) => {}
                 Evento::Atalho(COPIADOS) => self.abrir_copiados(0),
                 Evento::Atalho(_) => self.alternar_launchpad(),
                 Evento::TelaMudou => tela = true,
@@ -283,6 +308,7 @@ impl Doca {
         }
         if dock {
             *self.grupos.borrow_mut() = self.estado.grupos();
+            self.docks.iter().for_each(|d| d.espacos(self.estado.espacos.iter().map(Espaco::app).collect()));
             let itens = self.estado.dock();
             self.docks.iter().for_each(|d| d.itens(itens));
         }
@@ -322,6 +348,7 @@ impl Doca {
                 | AcaoDock::IrPara(_)
                 | AcaoDock::Musica(_)
                 | AcaoDock::MudarVolume(_)
+                | AcaoDock::VolumeDoApp(..)
                 | AcaoDock::AlternarMudo
         ) {
             self.painel.fechar();
@@ -339,10 +366,15 @@ impl Doca {
                 }
                 return true;
             }
+            if let Some(e) = self.estado.espaco(id).cloned() {
+                self.remontar(e);
+                return true;
+            }
         }
         match a {
             AcaoDock::Encaixar(j, onde) => _ = std::thread::spawn(move || doca_janelas::encaixar(j, onde)),
             AcaoDock::Timer(p) => self.pedir_timer(p),
+            AcaoDock::Espaco(p) => self.pedir_espaco(p),
             AcaoDock::Clicou(id) => match self.estado.clique(&id) {
                 Fazer::Abrir(_) => self.abrir(&id),
                 Fazer::Ativar(j) => doca_janelas::ativar(j),
@@ -416,6 +448,7 @@ impl Doca {
             AcaoDock::AbrirCopiados => self.abrir_copiados(i),
             AcaoDock::AbrirTarefas => em_outra_thread(|| doca_apps::abrir(&gerenciador_de_tarefas())),
             AcaoDock::MudarVolume(v) => _ = self.age.send(Controle::Volume(v)),
+            AcaoDock::VolumeDoApp(id, passos) => _ = self.gira.send(volume::Giro { nomes: self.estado.nomes(&id), id, passos }),
             AcaoDock::AlternarMudo => _ = self.age.send(Controle::AlternarMudo),
             AcaoDock::Opcoes(o) => {
                 self.aplicar(o);
@@ -510,6 +543,18 @@ impl Doca {
             self.copiados.abrir(d.topo() - FOLGA);
             d.por_cima();
         }
+    }
+
+    /// Na dock do monitor em que a pessoa está.
+    fn mostrar_captura(&self, c: Captura) {
+        let mut p = POINT::default();
+        let monitor = unsafe {
+            _ = GetCursorPos(&mut p);
+            MonitorFromPoint(p, MONITOR_DEFAULTTONEAREST).0 as isize
+        };
+        self.docks.iter().for_each(Dock::sem_captura);
+        let i = self.monitores.iter().position(|m| *m == monitor).unwrap_or(0);
+        _ = self.docks.get(i).map(|d| d.captura(c));
     }
 
     fn buscar(&self, texto: String) {
@@ -655,6 +700,8 @@ impl Doca {
             avisar_erro(inicio::ligar(novas.iniciar_com_windows));
         }
         self.copiados.guardar(novas.guardar_copiados);
+        let f = self.fila.clone();
+        self.copiados.capturar(novas.mostrar_captura.then(|| Rc::new(move |c| longe_da_tela_cheia(f.clone(), c)) as _));
         let quais = |o: &Opcoes| (o.tecla_windows, o.alt_tab);
         if quais(&novas) == (false, false) {
             self.tecla = None;
@@ -749,8 +796,10 @@ impl Doca {
             let grupos = self.grupos.clone();
             dock.recentes(move |a| match a.grupo() {
                 Some(n) => grupos.borrow().get(n).cloned().unwrap_or_default(),
+                None if a.espaco() => vec![],
                 None => recentes(a),
             });
+            dock.espacos(self.estado.espacos.iter().map(Espaco::app).collect());
             dock.itens(self.estado.dock());
             self.docks.push(dock);
         }
@@ -794,9 +843,25 @@ impl Doca {
     }
     fn gravar(&self) {
         if let Some(a) = &self.arquivo {
-            avisar_erro(config::gravar(a, &Config { fixados: self.estado.fixados.clone(), opcoes: self.opcoes, pastas: self.estado.pastas.clone() }).map_err(|e| e.to_string()));
+            avisar_erro(
+                config::gravar(a, &Config { fixados: self.estado.fixados.clone(), opcoes: self.opcoes, pastas: self.estado.pastas.clone(), espacos: self.estado.espacos.clone() })
+                    .map_err(|e| e.to_string()),
+            );
         }
     }
+}
+
+/// Só entrega a captura quando não há tela cheia. O recorte do Windows também cobre a tela e ainda pode estar saindo
+/// dela; um jogo ou um vídeo continua, e aí a imagem é apagada.
+fn longe_da_tela_cheia(f: Fila, c: Captura) {
+    std::thread::spawn(move || {
+        for _ in 0..15 {
+            if !doca_janelas::tela_cheia() {
+                return f.por(Evento::Captura(c));
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    });
 }
 
 /// Quem arrasta um controle manda valores mais rápido do que o Windows os aplica: só o mais novo interessa.
@@ -923,25 +988,28 @@ fn rodar(ao_lado: bool, segundos: Option<u32>, nao_atualizou: bool) -> Result<()
         let copiados = Copiados::novo(&gfx)?;
 
         let (pede_icone, pedidos) = channel::<App>();
-        let f = fila.clone();
         let (age, controles) = channel::<Controle>();
         std::thread::spawn(move || {
             while let Ok(c) = controles.recv() {
                 so_os_ultimos(std::iter::once(c).chain(controles.try_iter()).collect()).into_iter().for_each(doca_controles::agir);
             }
         });
+        let f = fila.clone();
+        let gira = volume::comecar(move |id, v| f.por(Evento::VolumeDoApp(id, v)));
+        let f = fila.clone();
         let arquivo = config::caminho();
         let pasta = arquivo.as_ref().map_or_else(|| std::env::temp_dir().join("Doca"), |a| a.with_file_name("icones"));
         std::thread::spawn(move || pedidos.iter().for_each(|a| f.por(Evento::Icone(a.id.clone(), icones::obter(&pasta, &a, LADO, doca_apps::icone)))));
 
         let lida = arquivo.as_deref().and_then(config::ler);
         let primeira_vez = lida.is_none();
-        let Config { fixados, mut opcoes, pastas } = lida.unwrap_or_default();
+        let Config { fixados, mut opcoes, pastas, espacos } = lida.unwrap_or_default();
         opcoes.no_lugar_da_barra &= !ao_lado;
         opcoes.encostar();
         let mut estado = Estado::default();
         estado.fixados = fixados;
         estado.pastas = pastas;
+        estado.trazer_espacos(espacos);
         estado.janelas(doca_janelas::listar());
         let mut doca = Doca {
             fila: fila.clone(),
@@ -962,6 +1030,7 @@ fn rodar(ao_lado: bool, segundos: Option<u32>, nao_atualizou: bool) -> Result<()
             lixeira_vazia: None,
             viu_lixeira: None,
             age,
+            gira,
             // Ao lado é só para experimentar: não muda o que foi escolhido.
             arquivo: arquivo.filter(|_| !ao_lado),
             primeira_vez,
@@ -981,6 +1050,7 @@ fn rodar(ao_lado: bool, segundos: Option<u32>, nao_atualizou: bool) -> Result<()
             avisos: None,
             atualizacao: Atualizacao::default(),
             nova: None,
+            remontando: Arc::default(),
         };
         let atalho = |id, m: HOT_KEY_MODIFIERS, t: VIRTUAL_KEY| RegisterHotKey(Some(hwnd), id, m | MOD_NOREPEAT, t.0 as u32).is_ok();
         // O primeiro costuma ser do aplicativo do Claude; vale o que estiver livre.

@@ -34,9 +34,9 @@ As partes visíveis não se conhecem. A dock, por exemplo, recebe uma lista de i
 | `dock` | A dock, a ilha do relógio, as Configurações e a troca de janelas |
 | `launchpad` | Tela cheia de aplicativos, com pastas e busca |
 | `painel` | Painel de vidro: controles, segundo plano e avisos |
-| `copiados` | Histórico do que foi copiado, só na memória |
+| `copiados` | Histórico do que foi copiado e a última captura de tela, só na memória |
 | `apps` | Programas instalados: lista, ícones, abertura, arquivos recentes |
-| `janelas` | Janelas abertas: lista, ações e aviso de mudanças |
+| `janelas` | Janelas abertas: lista, ações, aviso de mudanças e a volta de cada uma ao lugar |
 | `barra` | Esconde a barra do Windows e sempre a devolve |
 | `bandeja` | Ícones dos programas em segundo plano |
 | `teclas` | O gancho de teclado, para a tecla Windows e o Alt+Tab |

@@ -364,7 +364,7 @@ fn endereco_valido(uri: &str) -> bool {
 mod testes {
     use super::*;
     use windows::Win32::Foundation::ERROR_FILE_NOT_FOUND;
-    use windows::Win32::UI::Shell::{BHID_SFUIObject, IContextMenu, CMF_NORMAL, GCS_VERBW};
+    use windows::Win32::UI::Shell::{BHID_SFUIObject, IContextMenu, CMF_OPTIMIZEFORINVOKE, GCS_VERBW};
     use windows::Win32::UI::WindowsAndMessaging::{CreatePopupMenu, DestroyMenu};
     use windows_core::PSTR;
 
@@ -486,7 +486,8 @@ mod testes {
         let tem = |i: IShellItem| unsafe {
             let menu: IContextMenu = i.BindToHandler(None, &BHID_SFUIObject).unwrap();
             let h = CreatePopupMenu().unwrap();
-            let n = menu.QueryContextMenu(h, 0, 1, 0x7fff, CMF_NORMAL).0 & 0xffff;
+            // O menu completo carrega extensões de outros programas, e uma delas pode nunca responder.
+            let n = menu.QueryContextMenu(h, 0, 1, 0x7fff, CMF_OPTIMIZEFORINVOKE).0 & 0xffff;
             let achou = (0..n as usize).any(|c| {
                 let mut nome = [0u16; 64];
                 menu.GetCommandString(c, GCS_VERBW, None, PSTR(nome.as_mut_ptr() as *mut u8), 64).is_ok() && String::from_utf16_lossy(&nome).trim_end_matches('\0').eq_ignore_ascii_case("runas")
