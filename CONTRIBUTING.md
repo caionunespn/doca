@@ -21,8 +21,8 @@ Security problems go [here, in private](https://github.com/caionunespn/doca/secu
 
 You need 64-bit Windows 11 and [Rust](https://rustup.rs) stable. Either toolchain works:
 
-- `x86_64-pc-windows-msvc`, with the Visual Studio C++ Build Tools. The checks on GitHub use this one.
-- `x86_64-pc-windows-gnullvm`, with llvm-mingw on the PATH. The published versions use this one.
+- `x86_64-pc-windows-msvc`, with the Visual Studio C++ Build Tools. The checks on GitHub and the published versions use this one.
+- `x86_64-pc-windows-gnullvm`, with llvm-mingw on the PATH.
 
 ```sh
 git clone https://github.com/caionunespn/doca

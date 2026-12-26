@@ -21,8 +21,8 @@ A [Arquitetura](docs/ARCHITECTURE.pt-BR.md) explica como as partes se encaixam.
 
 Você precisa do Windows 11 de 64 bits e do [Rust](https://rustup.rs) estável. Serve qualquer uma destas ferramentas:
 
-- `x86_64-pc-windows-msvc`, com as ferramentas de C++ do Visual Studio. É a das checagens no GitHub.
-- `x86_64-pc-windows-gnullvm`, com o llvm-mingw no PATH. É a das versões publicadas.
+- `x86_64-pc-windows-msvc`, com as ferramentas de C++ do Visual Studio. É a das checagens no GitHub e a das versões publicadas.
+- `x86_64-pc-windows-gnullvm`, com o llvm-mingw no PATH.
 
 ```sh
 git clone https://github.com/caionunespn/doca

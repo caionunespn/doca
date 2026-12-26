@@ -148,7 +148,7 @@ How releases are built and signed: [Code signing policy](docs/CODE_SIGNING.md).
 
 ## Build from source
 
-You need Rust with the `x86_64-pc-windows-gnullvm` target, llvm-mingw on the PATH and Inno Setup 6.
+You need Rust, with either the Visual Studio C++ Build Tools or llvm-mingw, and Inno Setup 6.
 
 ```sh
 cargo test --workspace
