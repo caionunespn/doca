@@ -6,8 +6,8 @@ use crate::papel;
 use crate::pintura::{self, Canto, Parte};
 use crate::previa::Previa;
 use crate::vidro::Vidro;
-use doca_tipos::{Aparencia, Cantos, Cor, ItemDock, Marca, Vidro as Jeito, Juncao, Lado, Opcoes, Recolher};
-use smooth_compose::glass::{fade, go, scale, span, ui_color};
+use doca_tipos::{Aparencia, Cantos, Cor, ItemDock, Marca, Vidro as Jeito, Juncao, Lado, Opcoes, Recolher, Zoom};
+use smooth_compose::glass::{fade, go, scale, ui_color};
 use smooth_compose::parts::{glide, Frame};
 use smooth_compose::play::hop;
 use smooth_compose::{Align, Backdrop, Gfx, GlassStyle, Layer, TextStyle};
@@ -69,14 +69,20 @@ impl Ambiente {
     }
     /// Em pé, a prévia e a etiqueta pedem mais espaço para longe da borda.
     fn medidas(&self) -> Medidas {
-        Medidas::novas(self.largura, self.escala, self.lupa(), self.em_pe())
+        Medidas::novas(self.largura, self.escala, self.cresce(), self.em_pe())
     }
     /// O topo das janelas da dock, com `folga` pixels livres embaixo delas.
     pub fn topo(&self, folga: i32, m: &Medidas) -> i32 {
         self.fundo - self.sobe - folga - m.altura as i32
     }
+    /// Quanto a onda abre os ícones.
     fn lupa(&self) -> f32 {
-        f32::from(self.jeito.lupa.min(90)) / 100.0
+        if self.jeito.zoom == Zoom::Onda { self.cresce() } else { 0.0 }
+    }
+    /// Quanto cresce o ícone apontado. Sozinho, só até o vão entre ele e os vizinhos.
+    fn cresce(&self) -> f32 {
+        let toda = f32::from(self.jeito.lupa.min(90)) / 100.0;
+        if self.jeito.zoom == Zoom::Onda { toda } else { toda * 0.4 }
     }
     /// O raio de um canto de `r` pixels lógicos numa placa com `alta` de altura.
     pub fn canto(&self, r: f32, alta: f32) -> f32 {
@@ -228,6 +234,11 @@ pub struct Cena {
     camada_status: Layer,
     realce: Frame,
     _pega: [Layer; 2],
+    /// Os pontinhos da do relógio, que somem quando ela está recolhida e grudada: aí se leva pelos dos ícones.
+    pega_relogio: ContainerVisual,
+    margem: f32,
+    /// O traço entre as duas quando estão juntas.
+    divisa: SpriteVisual,
     etiqueta: Vidro,
     camada_etiqueta: Layer,
     pe_etiqueta: ContainerVisual,
@@ -284,6 +295,12 @@ pub struct Cena {
     pub sobre: bool,
     /// O ponteiro acabou de sair, e a lente ainda está encolhendo onde ele estava.
     saiu: Option<Instant>,
+    /// Onde o ponteiro pôs a lente.
+    olho: f32,
+    /// O ícone que cresceu sozinho.
+    foco: Option<String>,
+    /// Quando os ícones começaram a sair de trás do primeiro.
+    abriu: Option<Instant>,
     /// O ícone na mão, que `arruma` não leva para o lugar.
     pub solto: Option<String>,
     /// Quanto a ilha está à direita do meio do monitor.
@@ -299,9 +316,10 @@ pub struct Cena {
 
 /// Preenche os quadros entre um aviso do mouse e outro, sem atraso que se note.
 pub const SEGUE: Spring = Spring::new(110.0, 1.0);
-/// Quanto a lente leva para chegar ao ponteiro, e para sumir depois que ele sai.
-const ALCANCA: Duration = Duration::from_millis(28);
+/// Quanto a lente leva para sumir depois que o ponteiro sai.
 const ENCOLHE: Duration = Duration::from_millis(350);
+/// O que os ícones levam para quase chegar ao lugar quando a barra se abre.
+const ABRE: Duration = Duration::from_millis(150);
 const FAXINA: Duration = Duration::from_millis(500);
 
 fn v3(x: f32, y: f32) -> Vector3 {
@@ -319,7 +337,7 @@ impl Cena {
         let p = amb.cores(0.0, None);
 
         let lente = c.CreatePropertySet()?;
-        for (n, v) in [(h!("x"), 0.0), (h!("k"), 0.0), (h!("r"), conta::ALCANCE * m.celula), (h!("a"), m.largura / 2.0), (h!("b"), m.largura / 2.0), (h!("i"), 0.0), (h!("j"), 0.0), (h!("z"), m.icone), (h!("dx"), 0.0), (h!("dp"), 0.0), (h!("dm"), 0.0), (h!("t"), 0.0), (h!("u"), 0.0), (h!("v"), 0.0), (h!("cm"), 0.0), (h!("cx"), 0.0), (h!("cy"), m.altura), (h!("s"), 1.0)] {
+        for (n, v) in [(h!("x"), 0.0), (h!("o"), 0.0), (h!("q"), 0.0), (h!("k"), 0.0), (h!("r"), conta::ALCANCE * m.celula), (h!("a"), m.largura / 2.0), (h!("b"), m.largura / 2.0), (h!("i"), 0.0), (h!("j"), 0.0), (h!("z"), m.icone), (h!("dx"), 0.0), (h!("dp"), 0.0), (h!("dm"), 0.0), (h!("t"), 0.0), (h!("u"), 0.0), (h!("v"), 0.0), (h!("cm"), 0.0), (h!("cx"), 0.0), (h!("cy"), m.altura), (h!("s"), 1.0)] {
             lente.InsertScalar(n, v)?;
         }
         for (n, u) in [(h!("i"), "l.a"), (h!("j"), "l.b")] {
@@ -327,9 +345,11 @@ impl Cena {
             e.SetReferenceParameter(h!("l"), &lente)?;
             lente.StartAnimation(n, &e)?;
         }
-        let e = c.CreateExpressionAnimationWithExpression(h!("l.dp + l.dm"))?;
-        e.SetReferenceParameter(h!("l"), &lente)?;
-        lente.StartAnimation(h!("dx"), &e)?;
+        for (n, u) in [(h!("dx"), h!("l.dp + l.dm")), (h!("x"), h!("l.o + l.q"))] {
+            let e = c.CreateExpressionAnimationWithExpression(u)?;
+            e.SetReferenceParameter(h!("l"), &lente)?;
+            lente.StartAnimation(n, &e)?;
+        }
         // shortcut: em pé sem as transparências do Windows o vidro é liso; o papel de parede teria de ser virado também.
         let papel = if amb.transparente || amb.lado != Lado::Embaixo { None } else { papel.or_else(|| papel::borrado(gfx, m.largura, amb.altura as f32).and_then(|l| l.brush().cast()).ok()) };
         let fundo = || match &papel {
@@ -391,7 +411,6 @@ impl Cena {
         // Os pontinhos ficam parados na ponta, e o que corre some antes de chegar neles.
         let (h, pega_w) = ((pintura::ALTURA_STATUS * k).round(), (pintura::ATE_A_PEGA * k).round());
         let (recorte, pe_pega, pega_relogio) = (c.CreateContainerVisual()?, c.CreateContainerVisual()?, gfx.layer()?);
-        recorte.SetOffset(v3(pega_w, 0.0))?;
         recorte.SetClip(&c.CreateInsetClip()?)?;
         recorte.Children()?.InsertAtTop(&correm)?;
         let onde = lado::para_tela(amb.lado, h / k, rect(pintura::ATE_A_PEGA - 14.0, 0.0, 14.0, h / k));
@@ -402,11 +421,16 @@ impl Cena {
         for v in [&realce.visual.cast::<Visual>()?, &recorte.cast()?, &pe_pega.cast()?] {
             direita.janela.Children()?.InsertAtTop(v)?;
         }
-        for (v, n, f) in [(&correm, h!("Offset"), format!("Vector3(g.o - {pega_w}, 0, 0)")), (&recorte, h!("Size"), format!("Vector2(Max(g.w - {pega_w} - g.f, 0), g.h)"))] {
+        for (v, n, f) in [(&correm, h!("Offset"), "Vector3(g.o - g.i, 0, 0)"), (&recorte, h!("Offset"), "Vector3(g.i, 0, 0)"), (&recorte, h!("Size"), "Vector2(Max(g.w - g.i - g.f, 0), g.h)")] {
             let e = c.CreateExpressionAnimationWithExpression(&HSTRING::from(f))?;
             e.SetReferenceParameter(h!("g"), &direita.props)?;
             v.StartAnimation(n, &e)?;
         }
+        direita.props.InsertScalar(h!("i"), pega_w)?;
+        let divisa = c.CreateSpriteVisual()?;
+        divisa.SetBrush(&c.CreateColorBrushWithColor(ui_color(p.text.alpha(0.20)))?)?;
+        divisa.SetOpacity(0.0)?;
+        direita.conteudo.Children()?.InsertAtTop(&divisa)?;
         pe_etiqueta.Children()?.InsertAtTop(&camada_etiqueta.visual)?;
         etiqueta.conteudo.Children()?.InsertAtTop(&pe_etiqueta)?;
 
@@ -470,6 +494,9 @@ impl Cena {
             camada_status,
             realce,
             _pega: [pega, pega_relogio],
+            pega_relogio: pe_pega,
+            margem: pega_w,
+            divisa,
             etiqueta,
             camada_etiqueta,
             pe_etiqueta,
@@ -506,6 +533,9 @@ impl Cena {
             so_o_primeiro: false,
             sobre: false,
             saiu: None,
+            olho: 0.0,
+            foco: None,
+            abriu: None,
             solto: None,
             dx: 0.0,
             ponto: 0.0,
@@ -520,7 +550,7 @@ impl Cena {
         let c = &self.gfx.compositor;
         let m = &self.m;
         let props = c.CreatePropertySet()?;
-        for (n, v) in [(h!("c"), c0), (h!("w"), 0.0), (h!("i"), 0.0), (h!("j"), 0.0)] {
+        for (n, v) in [(h!("c"), c0), (h!("w"), 0.0), (h!("i"), 0.0), (h!("j"), 0.0), (h!("z"), 0.0)] {
             props.InsertScalar(n, v)?;
         }
         let liga = |o: &CompositionObject, nome: &HSTRING, f: &str| -> Result<()> {
@@ -546,7 +576,7 @@ impl Cena {
             dentro.Children()?.InsertAtTop(&v)?;
             liga(&casa.cast()?, h!("Offset"), &format!("Vector3((e.i + e.j) / 2 - {}, {} - l.z / 2, 0)", (w / 2.0).floor(), m.chao - (h / 2.0).round()))?;
             casa.SetCenterPoint(v3(0.0, h / 2.0))?;
-            liga(&casa.cast()?, h!("Scale"), &format!("Vector3(Min(e.j - e.i, 1), l.z / {}, 1)", m.icone))?;
+            liga(&casa.cast()?, h!("Scale"), &format!("Vector3(1, l.z / {} * Min((e.j - e.i) / {}, 1), 1)", m.icone, m.traco * 0.8))?;
         } else {
             let s = m.maior;
             for v in [&casa, &dentro] {
@@ -555,7 +585,7 @@ impl Cena {
             }
             liga(&casa.cast()?, h!("Offset"), &format!("Vector3((e.i + e.j) / 2 - {}, {}, 0)", s / 2.0, m.chao - s))?;
             let f = m.icone / m.celula / s;
-            liga(&casa.cast()?, h!("Scale"), &format!("Vector3((e.j - e.i) * {f}, (e.j - e.i) * {f}, 1)"))?;
+            liga(&casa.cast()?, h!("Scale"), &format!("Vector3((e.j - e.i) * {f} * (1 + e.z), (e.j - e.i) * {f} * (1 + e.z), 1)"))?;
             let l = self.gfx.layer()?;
             pe.Children()?.InsertAtTop(&l.visual)?;
             let preto = c.CreateMaskBrush()?;
@@ -824,6 +854,7 @@ impl Cena {
 
     /// Encolhe a dock até o primeiro ícone, ou a abre de novo. Com largura zero os outros somem.
     pub fn compacta(&mut self, sim: bool, anima: bool) -> Result<()> {
+        self.abriu = (!sim && anima && self.compacta).then(Instant::now);
         self.compacta = sim;
         let t = if anima { self.mov.content_in() } else { Duration::ZERO };
         fade(&self.pontos, None, f32::from(!sim), t, Duration::ZERO)?;
@@ -860,18 +891,21 @@ impl Cena {
         let (lw, lh) = if em_pe { (h / k, self.inteira.w / k) } else { (self.inteira.w / k, h / k) };
         self.camada_status.paint(lw, lh, k, |q| pintura::status(q, s, &vistas, em_pe, &self.p, cor_capa))?;
         // Com só a hora, a sobra à direita iguala a dos pontinhos e não mostra o vizinho.
-        let (mut corre, mut sobra) = (0.0, 0.0);
+        let (mut corre, mut sobra, mut margem) = (0.0, 0.0, (pintura::ATE_A_PEGA * k).round());
+        let presa = self.juncao != Juncao::Nenhuma;
         if self.so_a_hora {
-            sobra = (pintura::ATE_A_PEGA * k).round();
+            margem = (pintura::margem_da_hora(presa) * k).round();
+            sobra = margem;
             let hora = |v: &[(Parte, Rect)]| v.iter().find(|p| p.0 == Parte::Relogio).map_or(0.0, |p| p.1.x);
             let era = hora(&partes);
-            (partes, w) = pintura::so_a_hora(partes);
+            (partes, w) = pintura::so_a_hora(partes, presa);
             corre = ((hora(&partes) - era) * k).round();
         }
+        fade(&self.pega_relogio, None, f32::from(!(self.so_a_hora && presa)), self.mov.content_in(), Duration::ZERO)?;
         let w = (w * k).ceil();
         self.partes = partes.into_iter().map(|(p, a)| (p, a.scale(k))).collect();
         self.ret_status.h = h;
-        for (n, era, v) in [(h!("w"), &mut self.ret_status.w, w), (h!("o"), &mut self.corre, corre), (h!("f"), &mut self.sobra, sobra)] {
+        for (n, era, v) in [(h!("w"), &mut self.ret_status.w, w), (h!("o"), &mut self.corre, corre), (h!("f"), &mut self.sobra, sobra), (h!("i"), &mut self.margem, margem)] {
             if std::mem::replace(era, v) != v {
                 go(&self.direita.props, n, None, v, mola, Duration::ZERO)?;
             }
@@ -883,7 +917,7 @@ impl Cena {
     /// Os pontos escolhidos para as duas barras.
     pub fn lugares(&mut self, o: &Opcoes) -> Result<()> {
         self.onde = Onde::Coluna(o.coluna);
-        self.so_o_primeiro = o.icones == Recolher::Um;
+        self.so_o_primeiro = o.modo(false) == Recolher::Um;
         self.junta(o.juncao)?;
         self.perto = None;
         self.juntas = o.linha == o.relogio_linha && o.juncao == Juncao::Nenhuma;
@@ -892,7 +926,25 @@ impl Cena {
     }
     /// Gruda as duas barras, ou as separa. O vidro do relógio dá lugar ao dos ícones, que cresce até ele.
     pub fn junta(&mut self, como: Juncao) -> Result<()> {
+        if como != Juncao::Nenhuma && como != self.juncao {
+            let k = self.amb.escala;
+            let (t, alta) = (k.round().max(1.0), (34.0 * k).round());
+            let deitada = |y: String| (format!("Vector3({}, {y}, 0)", 14.0 * k), format!("Vector2(Max(g.w - {}, 0), {t})", 28.0 * k));
+            let em_pe = |x: String| (format!("Vector3({x}, (g.h - {alta}) / 2, 0)"), format!("Vector2({t}, {alta})"));
+            let (onde, medida) = match como {
+                Juncao::Esquerda => em_pe(format!("g.w - {t}")),
+                Juncao::Direita => em_pe("0".into()),
+                Juncao::Acima => deitada(format!("g.h - {}", (3.0 * k).round())),
+                _ => deitada(format!("{}", (3.0 * k).round())),
+            };
+            for (n, f) in [(h!("Offset"), onde), (h!("Size"), medida)] {
+                let e = self.gfx.compositor.CreateExpressionAnimationWithExpression(&HSTRING::from(f))?;
+                e.SetReferenceParameter(h!("g"), &self.direita.props)?;
+                self.divisa.StartAnimation(n, &e)?;
+            }
+        }
         self.juncao = como;
+        fade(&self.divisa, None, f32::from(como != Juncao::Nenhuma), self.mov.content_in(), Duration::ZERO)?;
         self.direita.some(f32::from(como == Juncao::Nenhuma), self.mov.content_in())
     }
     /// Vê de que lado as duas grudariam, com uma delas na mão. O vidro do relógio esmaece para avisar.
@@ -1085,8 +1137,17 @@ impl Cena {
     }
     /// Quais barras este ponto chama, a dos ícones e a do relógio.
     pub fn barras_em(&self, x: f32, y: f32, faixa: f32) -> [bool; 2] {
-        if self.juncao != Juncao::Nenhuma {
-            return [true; 2];
+        let r = self.ret_status;
+        let no_relogio = match self.juncao {
+            Juncao::Nenhuma => None,
+            Juncao::Esquerda => Some(x < r.right()),
+            Juncao::Direita => Some(x >= r.x),
+            Juncao::Acima => Some(y < r.bottom()),
+            Juncao::Abaixo => Some(y >= r.y),
+        };
+        if let Some(sim) = no_relogio {
+            let na_previa = self.previa.dona.is_some() && self.previa.ret.contains(x, y);
+            return [!sim || na_previa, sim && !na_previa];
         }
         if self.previa.dona.is_some() && self.previa.ret.contains(x, y) {
             return [true, false];
@@ -1135,27 +1196,48 @@ impl Cena {
     /// O ponteiro anda sobre a ilha central. Devolve se acabou de entrar.
     pub fn lente(&mut self, x: f32) -> Result<bool> {
         let entrou = !std::mem::replace(&mut self.sobre, true);
-        let x = x - self.dx;
-        if entrou && self.saiu.take().is_none_or(|t| t.elapsed() > ENCOLHE) {
-            go(&self.lente, h!("x"), None, x, None, Duration::ZERO)?;
-        } else {
-            // Parte sempre de onde a lente está de verdade na tela; adivinhar esse ponto a faria tremer.
-            let c = &self.gfx.compositor;
-            let anda = c.CreateScalarKeyFrameAnimation()?;
-            anda.InsertKeyFrameWithEasingFunction(1.0, x, &c.CreateLinearEasingFunction()?)?;
-            anda.SetDuration(span(ALCANCA))?;
-            self.lente.StartAnimation(h!("x"), &anda)?;
+        if self.amb.jeito.zoom == Zoom::Icone {
+            let quem = self.elem_em(x).filter(|i| self.elems[*i].tipo != Tipo::Traco).map(|i| self.elems[i].chave.clone());
+            self.foca(quem)?;
+            return Ok(entrou);
         }
+        let x = x - self.dx;
+        let antes = std::mem::replace(&mut self.olho, x);
+        let perto = !entrou || self.saiu.take().is_some_and(|t| t.elapsed() <= ENCOLHE);
+        // Uma animação até o ponteiro recomeçaria a cada aviso do mouse, antes do primeiro quadro, e a lente só
+        // andaria com ele parado. Ela vai direto; só um salto, com ela ainda à vista, é que desliza.
+        if perto && (entrou || (x - antes).abs() > self.m.celula) && !self.mov.reduced {
+            go(&self.lente, h!("q"), Some(antes - x), 0.0, Some(SEGUE), Duration::ZERO)?;
+        } else if entrou {
+            go(&self.lente, h!("q"), None, 0.0, None, Duration::ZERO)?;
+        }
+        self.lente.InsertScalar(h!("o"), x)?;
         if entrou {
-            go(&self.lente, h!("k"), None, self.amb.lupa(), mola_lente(&self.mov), Duration::ZERO)?;
+            // Saindo de trás do primeiro, os ícones chegam ao lugar antes de crescer: as duas coisas de uma vez embolam.
+            let espera = if self.abriu.take().is_some_and(|t| t.elapsed() < ABRE) { ABRE } else { Duration::ZERO };
+            go(&self.lente, h!("k"), None, self.amb.lupa(), mola_lente(&self.mov), espera)?;
             self.situa_relogio(None)?;
         }
         Ok(entrou)
     }
     /// O ponteiro saiu, ou começou a arrastar. Devolve se estava lá.
+    /// Cresce só este ícone.
+    fn foca(&mut self, quem: Option<String>) -> Result<()> {
+        if self.foco == quem {
+            return Ok(());
+        }
+        let era = std::mem::replace(&mut self.foco, quem);
+        for (chave, z) in [(&era, 0.0), (&self.foco, self.amb.cresce())] {
+            if let Some(e) = self.elems.iter().find(|e| Some(&e.chave) == chave.as_ref()) {
+                go(&e.props, h!("z"), None, z, mola_lente(&self.mov), Duration::ZERO)?;
+            }
+        }
+        Ok(())
+    }
     pub fn solta_lente(&mut self) -> Result<bool> {
         let estava = std::mem::replace(&mut self.sobre, false);
         if estava {
+            self.foca(None)?;
             self.saiu = Some(Instant::now());
             go(&self.lente, h!("k"), None, 0.0, mola_lente(&self.mov), Duration::ZERO)?;
             self.situa_relogio(None)?;
@@ -1164,7 +1246,8 @@ impl Cena {
     }
 
     pub fn realca(&self, p: Option<Parte>) -> Result<()> {
-        match p.and_then(|p| self.partes.iter().find(|x| x.0 == p)) {
+        // Onde se arrasta o volume não é um botão.
+        match p.filter(|p| *p != Parte::Nivel).and_then(|p| self.partes.iter().find(|x| x.0 == p)) {
             Some((_, r)) => self.realce.go(*r, 11.0 * self.amb.escala, self.mov.follow(), self.mov.content_in()),
             None => self.realce.hide(self.mov.content_in()),
         }

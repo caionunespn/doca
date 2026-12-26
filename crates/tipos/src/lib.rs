@@ -258,6 +258,12 @@ impl Default for Lugar {
 }
 
 impl Opcoes {
+    /// O que a barra dos ícones, ou a do relógio, faz longe do ponteiro. Juntas, uma não tem como sair da tela sem
+    /// a outra: a que se esconderia fica recolhida.
+    pub fn modo(&self, relogio: bool) -> Recolher {
+        let (dela, outra) = if relogio { (self.relogio, self.icones) } else { (self.icones, self.relogio) };
+        if self.juncao != Juncao::Nenhuma && dela == Recolher::Esconder && outra != Recolher::Esconder { Recolher::Um } else { dela }
+    }
     pub fn lugar(&self) -> Lugar {
         Lugar { lado: self.lado, coluna: self.coluna, linha: self.linha, relogio_coluna: self.relogio_coluna, relogio_linha: self.relogio_linha, juncao: self.juncao }
     }
@@ -319,14 +325,24 @@ pub struct Aparencia {
     pub vidro: Vidro,
     pub cor: Cor,
     pub cantos: Cantos,
+    pub zoom: Zoom,
     /// Quanto o ícone sob o ponteiro cresce, em por cento, até 90.
     pub lupa: u8,
 }
 
 impl Default for Aparencia {
     fn default() -> Self {
-        Aparencia { tema: Tema::Automatico, vidro: Vidro::Normal, cor: Cor::Nenhuma, cantos: Cantos::Normais, lupa: 60 }
+        Aparencia { tema: Tema::Automatico, vidro: Vidro::Normal, cor: Cor::Nenhuma, cantos: Cantos::Normais, zoom: Zoom::Onda, lupa: 60 }
     }
+}
+
+/// Quem cresce com o ponteiro na dock.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Zoom {
+    /// O ícone apontado e, cada vez menos, os do lado.
+    Onda,
+    /// Só o apontado, sem mexer nos outros.
+    Icone,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -593,8 +609,9 @@ pub enum AcaoDock {
     /// A nova ordem dos fixados, depois de arrastar.
     Reordenou(Vec<String>),
     AbrirLaunchpad,
+    /// Clique na rede: o painel, já com a lista do Wi-Fi.
     AbrirRede,
-    /// Clique no volume, na bateria ou no uso.
+    /// Clique na capa da música ou na bateria.
     AbrirPainel,
     /// Clique no relógio.
     AbrirAvisos,

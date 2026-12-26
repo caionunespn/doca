@@ -76,7 +76,7 @@ struct Interno {
 
 struct Estado {
     cena: Cena,
-    canto: (i32, i32),
+    canto: (i32, i32, bool),
     aba: Aba,
     dados: Dados,
     /// Posição da música e quando ela valia.
@@ -243,7 +243,7 @@ impl Painel {
                 raiz.Children()?.InsertAtTop(&cena.palco)?;
                 let est = Estado {
                     cena,
-                    canto: (0, 0),
+                    canto: (0, 0, false),
                     aba: Aba::Controles,
                     dados: Dados { avisos: Some(vec![]), ..Default::default() },
                     musica: (0.0, Instant::now()),
@@ -343,16 +343,22 @@ impl Painel {
         self.d.chegaram(Aba::Avisos);
     }
 
-    /// Encosta a direita e o fundo do painel neste ponto da tela, em pixels físicos.
-    pub fn abrir(&self, aba: Aba, direita: i32, fundo: i32) {
+    /// Mostra a lista do Wi-Fi, no painel já aberto nos controles. Devolve se ela já não estava à vista.
+    pub fn mostrar_wifi(&self) -> bool {
+        let era = self.d.est.borrow_mut().sem_fio.replace(SemFio::Wifi);
+        self.d.arruma(true);
+        era != Some(SemFio::Wifi)
+    }
+    /// Encosta neste canto da tela, em pixels físicos: a direita, e o fundo do painel, ou o topo se ele `desce`.
+    pub fn abrir(&self, aba: Aba, canto: (i32, i32, bool)) {
         let d = &self.d;
         let ja = d.aberto.get().is_some();
-        if ja && self.d.est.borrow().canto == (direita, fundo) {
+        if ja && self.d.est.borrow().canto == canto {
             return d.troca(aba);
         }
         {
             let e = &mut *d.est.borrow_mut();
-            e.canto = (direita, fundo);
+            e.canto = canto;
             if !ja {
                 (e.saidas, e.entradas, e.sem_fio, e.mes, e.rol, e.foco, e.ponteiro) = (false, false, None, 0, (0.0, 0.0), None, None);
                 e.inicio = calendario::inicio();
@@ -484,7 +490,7 @@ impl Interno {
     fn arruma(&self, anima: bool) {
         let (vista, r, raio, falta) = {
             let e = &mut *self.est.borrow_mut();
-            let vista = e.cena.encosta(e.canto.0, e.canto.1).unwrap_or_default();
+            let vista = e.cena.encosta(e.canto).unwrap_or_default();
             let _ = e.refaz(anima);
             let toca = e.aba == Aba::Controles && e.dados.controles.musica.as_ref().is_some_and(|m| m.tocando && m.duracao > 0.0);
             self.relogio(TEMPO, toca.then_some(500));

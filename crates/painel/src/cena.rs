@@ -96,8 +96,9 @@ pub struct Cena {
     folha: Option<Folha>,
     /// O que está sumindo e de onde tirar depois.
     restos: Vec<(ContainerVisual, Visual)>,
-    /// O fundo do painel, a partir do topo do monitor.
-    fundo: f32,
+    /// A borda parada do painel, a partir do topo do monitor: o fundo dele, ou o topo se ele `desce` de uma barra no alto.
+    borda: f32,
+    desce: bool,
     pub pinturas: u32,
 }
 
@@ -160,15 +161,15 @@ impl Cena {
         for g in [&vidro, &etiqueta] {
             palco.Children()?.InsertAtTop(&g.root)?;
         }
-        Ok(Cena { gfx: gfx.clone(), amb, mov, p, palco, vidro, pilula, folhas, nomes, pintadas: None, etiqueta, camada_etiqueta, dica: None, papel, _estilos: estilos, folha: None, restos: vec![], fundo: 0.0, pinturas: 0 })
+        Ok(Cena { gfx: gfx.clone(), amb, mov, p, palco, vidro, pilula, folhas, nomes, pintadas: None, etiqueta, camada_etiqueta, dica: None, papel, _estilos: estilos, folha: None, restos: vec![], borda: 0.0, desce: false, pinturas: 0 })
     }
 
     /// Encosta o painel no canto pedido, sem sair do monitor. Devolve o retângulo da janela que mostra.
-    pub fn encosta(&mut self, direita: i32, fundo: i32) -> Result<(i32, i32, i32, i32)> {
+    pub fn encosta(&mut self, (direita, borda, desce): (i32, i32, bool)) -> Result<(i32, i32, i32, i32)> {
         let (a, k) = (self.amb, self.amb.escala);
         let (l, m) = ((LARGURA * k).round() as i32, (MARGEM * k).round() as i32);
         let direita = direita.min(a.x + a.largura).max(a.x + l);
-        self.fundo = (fundo - a.y).clamp(1, a.altura) as f32;
+        (self.borda, self.desce) = ((borda - a.y).clamp(1, a.altura) as f32, desce);
         let x = direita - l - m;
         if let Some(b) = &self.papel {
             b.brush().SetOffset(v2((a.x - x) as f32, 0.0))?;
@@ -177,13 +178,16 @@ impl Cena {
     }
     /// A altura que o painel pode ter.
     pub fn maximo(&self) -> f32 {
-        self.fundo / self.amb.escala - 10.0
+        self.espaco() / self.amb.escala - 10.0
+    }
+    fn espaco(&self) -> f32 {
+        if self.desce { self.amb.altura as f32 - self.borda } else { self.borda }
     }
     /// O painel dentro da janela que mostra, parado, para uma altura lógica.
     pub fn ret(&self, altura: f32) -> Rect {
         let k = self.amb.escala;
-        let h = (altura * k).round().min(self.fundo);
-        rect((MARGEM * k).round(), self.fundo - h, (LARGURA * k).round(), h)
+        let h = (altura * k).round().min(self.espaco());
+        rect((MARGEM * k).round(), if self.desce { self.borda } else { self.borda - h }, (LARGURA * k).round(), h)
     }
 
     fn zoninha(&self) -> Result<Zoninha> {
@@ -426,18 +430,22 @@ impl Cena {
     }
 
     /// Sobe da ilha. Se ainda estava saindo, só dá meia-volta.
+    /// Para que lado fica a barra de onde ele sai: 1 embaixo, -1 no alto.
+    fn para_fora(&self) -> f32 {
+        if self.desce { -1.0 } else { 1.0 }
+    }
     pub fn entrar(&self, do_zero: bool) -> Result<()> {
         let (k, mola) = (self.amb.escala, self.mov.panel());
-        self.palco.SetCenterPoint(Vector3 { X: ((MARGEM + LARGURA) * k).round(), Y: self.fundo, Z: 0.0 })?;
+        self.palco.SetCenterPoint(Vector3 { X: ((MARGEM + LARGURA) * k).round(), Y: self.borda, Z: 0.0 })?;
         let de = |v: f32| do_zero.then_some(v);
-        go(&self.palco, h!("Offset.Y"), de(34.0 * k), 0.0, mola, JA)?;
+        go(&self.palco, h!("Offset.Y"), de(self.para_fora() * 34.0 * k), 0.0, mola, JA)?;
         scale(&self.palco, de(0.92), 1.0, mola, JA)?;
         fade(&self.palco, de(0.0), 1.0, self.mov.popover(), JA)
     }
     /// Devolve quanto leva.
     pub fn sair(&self) -> Result<Duration> {
         let (k, t) = (self.amb.escala, self.mov.popover());
-        go(&self.palco, h!("Offset.Y"), None, 22.0 * k, self.mov.retreat(), JA)?;
+        go(&self.palco, h!("Offset.Y"), None, self.para_fora() * 22.0 * k, self.mov.retreat(), JA)?;
         scale(&self.palco, None, 0.95, self.mov.retreat(), JA)?;
         fade(&self.palco, None, 0.0, t, JA)?;
         Ok(t)

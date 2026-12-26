@@ -4,7 +4,7 @@ use crate::conta;
 use crate::lado;
 use crate::trocador::acha;
 use crate::Dpi;
-use doca_tipos::{Cantos, Cor, Edicao, Juncao, Lado, Opcoes, Recolher, Tema, Vidro, TAMANHOS};
+use doca_tipos::{Cantos, Cor, Edicao, Juncao, Lado, Opcoes, Recolher, Tema, Vidro, TAMANHOS, Zoom};
 use smooth_compose::glass::{fade, go, scale};
 use smooth_compose::parts::Caret;
 use smooth_compose::{Align, Backdrop, Gfx, Glass, GlassStyle, Layer, Painter, Shape, TextStyle};
@@ -82,6 +82,7 @@ const CORES: [(Cor, &str); 8] = [
     (Cor::Laranja, "Laranja"),
     (Cor::Verde, "Verde"),
 ];
+const ZOOMS: [Zoom; 2] = [Zoom::Onda, Zoom::Icone];
 const RECOLHER: [Recolher; 3] = [Recolher::Nunca, Recolher::Um, Recolher::Esconder];
 const LUPA: u8 = 10;
 const TAMANHO: u8 = 5;
@@ -140,7 +141,9 @@ fn mini(o: &Opcoes, tela: Rect) -> [Rect; 2] {
     const BORDA: f32 = 5.0;
     const ICONES: f32 = 13.0;
     const RELOGIO: f32 = 9.0;
-    let (li, lr) = (l * 0.44, l * 0.22);
+    let compacta = |relogio| o.modo(relogio) == Recolher::Um;
+    let li = if compacta(false) { ICONES * 1.5 } else { l * 0.44 };
+    let lr = if compacta(true) { l * 0.12 } else { l * 0.22 };
     let em = |c: i8, larga: f32, de: f32, ate: f32| conta::coluna(c, de + larga / 2.0, l / 2.0, ate - larga / 2.0) - larga / 2.0;
     let pe = |linha: u8, grossa: f32| alta - BORDA - (alta - 2.0 * BORDA - grossa) * f32::from(linha.min(4)) / 4.0;
     let (icones, relogio) = match o.juncao {
@@ -162,7 +165,8 @@ fn mini(o: &Opcoes, tela: Rect) -> [Rect; 2] {
             (rect(if esquerda { x + lr } else { x }, y, li, ICONES), rect(if esquerda { x } else { x + li }, y + (ICONES - RELOGIO) / 2.0, lr, RELOGIO))
         }
         j => {
-            let x = em(coluna(o, false), li, BORDA, l - BORDA);
+            let larga = li.max(lr);
+            let x = em(coluna(o, false), larga, BORDA, l - BORDA) + (larga - li) / 2.0;
             let y = pe(o.linha, ICONES + RELOGIO) - ICONES - RELOGIO;
             let acima = j == Juncao::Acima;
             (rect(x, if acima { y + RELOGIO } else { y }, li, ICONES), rect(x + (li - lr) / 2.0, if acima { y } else { y + ICONES }, lr, RELOGIO))
@@ -206,9 +210,10 @@ const GRUPOS: [(&str, char, &[Linha]); 4] = [
             ler: |o| usize::from(o.tamanho.saturating_sub(*TAMANHOS.start()) / TAMANHO),
             por: |o, i| o.tamanho = TAMANHOS.start() + i as u8 * TAMANHO,
         },
+        Linha { nome: "Zoom ao passar o mouse", palavras: "lupa onda wave hover crescer", tipo: Tipo::Escolha(&["Em onda", "Só o ícone"]), ler: |o| lugar(&ZOOMS, &o.aparencia.zoom), por: |o, i| o.aparencia.zoom = ZOOMS[i] },
         Linha {
-            nome: "Lupa",
-            palavras: "zoom aumentar ícone ampliar",
+            nome: "Tamanho do zoom",
+            palavras: "lupa aumentar ícone ampliar",
             tipo: Tipo::Desliza(0, 90, LUPA, |o| o.aparencia.lupa),
             ler: |o| usize::from(o.aparencia.lupa / LUPA),
             por: |o, i| o.aparencia.lupa = i as u8 * LUPA,
@@ -229,7 +234,7 @@ const GRUPOS: [(&str, char, &[Linha]); 4] = [
         Linha { nome: "Barra dos ícones", palavras: "recolher esconder sozinha ocultar", tipo: Tipo::Escolha(&["À vista", "Um ícone", "Esconder"]), ler: |o| lugar(&RECOLHER, &o.icones), por: |o, i| o.icones = RECOLHER[i] },
         Linha { nome: "Barra do relógio", palavras: "recolher esconder sozinha ocultar", tipo: Tipo::Escolha(&["À vista", "Só a hora", "Esconder"]), ler: |o| lugar(&RECOLHER, &o.relogio), por: |o, i| o.relogio = RECOLHER[i] },
         Linha { nome: "No lugar da barra do Windows", palavras: "tarefas substituir", tipo: Tipo::Liga, ler: |o| o.no_lugar_da_barra.into(), por: |o, i| o.no_lugar_da_barra = i > 0 },
-        Linha { nome: "Janelas por baixo da dock", palavras: "maximizar reservar espaço", tipo: Tipo::Liga, ler: |o| o.janelas_por_baixo.into(), por: |o, i| o.janelas_por_baixo = i > 0 },
+        Linha { nome: "Janela maximizada", palavras: "maximizar tela cheia full screen reservar espaço por baixo acima", tipo: Tipo::Escolha(&["Tela toda", "Até a dock"]), ler: |o| (!o.janelas_por_baixo).into(), por: |o, i| o.janelas_por_baixo = i == 0 },
     ]),
     ("Atalhos e sistema", '\u{E765}', &[
         Linha { nome: "Tecla Windows abre os aplicativos", palavras: "atalho launchpad iniciar teclado", tipo: Tipo::Liga, ler: |o| o.tecla_windows.into(), por: |o, i| o.tecla_windows = i > 0 },
@@ -745,9 +750,16 @@ impl Estado {
         }
         let barra = |r: Rect, relogio: bool, forca: f32| {
             let redondo = r.w.min(r.h) / 2.6;
+            // A que se esconde fica apagada; a recolhida, com um ícone ou só a hora.
+            let modo = self.o.modo(relogio);
+            let forca = if modo == Recolher::Esconder { 0.4 * forca } else { forca };
             q.fill(r, redondo, Color::WHITE.alpha(if relogio { 0.62 } else { 0.92 } * forca));
             // Os ícones, para se saber qual é qual.
-            let n = if relogio { 0 } else { 6 };
+            let n = match (relogio, modo) {
+                (true, _) => 0,
+                (_, Recolher::Um) => 1,
+                _ => 6,
+            };
             for i in 0..n {
                 let t = (i as f32 + 0.5) / n as f32;
                 let (x, y) = if r.w > r.h { (r.x + 4.0 + t * (r.w - 8.0), r.cy()) } else { (r.cx(), r.y + 4.0 + t * (r.h - 8.0)) };
@@ -1178,10 +1190,10 @@ mod testes {
     #[test]
     fn na_miniatura_cada_ponto_e_o_seu() {
         let tela = rect(100.0, 50.0, 270.0, 152.0);
-        for em_pe in [false, true] {
+        for (em_pe, modo) in [false, true].into_iter().flat_map(|e| RECOLHER.map(|m| (e, m))) {
             for relogio in [false, true] {
                 for i in 0..25 {
-                    let mut o = Opcoes::default();
+                    let mut o = Opcoes { icones: modo, relogio: modo, ..Default::default() };
                     o.orientar(em_pe);
                     // A outra num canto em que não atrapalha este ponto.
                     let quer = (i % 5, i / 5);
@@ -1242,7 +1254,7 @@ mod testes {
             assert_eq!(e.em(a.cx(), a.cy()), Some(Alvo::Grupo(g)));
         }
         assert_eq!(e.em(RESTAURA.cx(), RESTAURA.cy()), Some(Alvo::Restaurar));
-        let lupa = &GRUPOS[0].2[5];
+        let lupa = GRUPOS[0].2.last().unwrap();
         assert_eq!((lupa.no_trilho(-50.0), lupa.no_trilho(999.0)), (0, 9));
         assert_eq!((e.em(X.cx(), X.cy()), e.em(BUSCA.cx(), BUSCA.cy())), (Some(Alvo::Fechar), Some(Alvo::Busca)));
     }

@@ -291,7 +291,7 @@ impl Doca {
 
     fn agir_dock(&mut self, i: usize, a: AcaoDock) -> bool {
         // A dock não tira o foco do painel, então ele não percebe o clique.
-        if !matches!(a, AcaoDock::AbrirPainel | AcaoDock::AbrirAvisos | AcaoDock::Clicou(_) | AcaoDock::NovaJanela(_) | AcaoDock::IrPara(_) | AcaoDock::Musica(_) | AcaoDock::MudarVolume(_) | AcaoDock::AlternarMudo) {
+        if !matches!(a, AcaoDock::AbrirPainel | AcaoDock::AbrirRede | AcaoDock::AbrirAvisos | AcaoDock::Clicou(_) | AcaoDock::NovaJanela(_) | AcaoDock::IrPara(_) | AcaoDock::Musica(_) | AcaoDock::MudarVolume(_) | AcaoDock::AlternarMudo) {
             self.painel.fechar();
         }
         // Um grupo não tem janela própria: abre o que está fechado e traz o resto.
@@ -367,7 +367,16 @@ impl Doca {
             AcaoDock::Musica(c) => _ = self.age.send(c),
             AcaoDock::Reordenou(ids) => self.estado.reordenar(&ids),
             AcaoDock::AbrirLaunchpad => self.alternar_launchpad(),
-            AcaoDock::AbrirRede => endereco("ms-availablenetworks:"),
+            AcaoDock::AbrirRede => {
+                if self.painel.aberto() != Some(Aba::Controles) {
+                    self.alternar_painel(i, Aba::Controles);
+                    if self.painel.aberto().is_some() {
+                        self.painel.mostrar_wifi();
+                    }
+                } else if !self.painel.mostrar_wifi() {
+                    self.painel.fechar();
+                }
+            }
             AcaoDock::AbrirPainel => self.alternar_painel(i, Aba::Controles),
             AcaoDock::AbrirAvisos => self.alternar_painel(i, Aba::Avisos),
             AcaoDock::AbrirCopiados => self.abrir_copiados(i),
@@ -441,8 +450,8 @@ impl Doca {
         if self.painel_fechou.take().is_some_and(|t| t.elapsed() < Duration::from_millis(250)) {
             return;
         }
-        let Some((direita, topo)) = self.docks.get(i).map(Dock::canto) else { return };
-        self.painel.abrir(aba, direita, topo - FOLGA);
+        let Some((direita, borda, desce)) = self.docks.get(i).map(Dock::canto) else { return };
+        self.painel.abrir(aba, (direita, if desce { borda + FOLGA } else { borda - FOLGA }, desce));
         if self.controles.is_none() {
             let f = self.fila.clone();
             self.controles = Some(doca_controles::vigiar(move |c| f.por(Evento::Controles(c))));
@@ -494,8 +503,8 @@ impl Doca {
     /// Alguma das barras está sempre à vista na borda da tela.
     fn fica_na_borda(&self) -> bool {
         let o = &self.opcoes;
-        let relogio = if o.juncao == Juncao::Nenhuma { (o.relogio, o.relogio_linha) } else { (o.icones, o.linha) };
-        [(o.icones, o.linha), relogio].iter().any(|(r, l)| *r != Recolher::Esconder && *l == 0)
+        let do_relogio = if o.juncao == Juncao::Nenhuma { o.relogio_linha } else { o.linha };
+        [(o.modo(false), o.linha), (o.modo(true), do_relogio)].iter().any(|(r, l)| *r != Recolher::Esconder && *l == 0)
     }
 
     /// Uma tecla do Alt+Tab: a primeira o abre.
@@ -517,9 +526,13 @@ impl Doca {
         }
         self.launchpad.itens(&self.estado.launchpad());
         // Levada para cima, a dock ficaria no meio da grade.
-        self.launchpad.abrir(self.docks.first().filter(|_| self.opcoes.lado == Lado::Embaixo && self.fica_na_borda()).map_or(0, Dock::altura));
-        // No alto da tela ela cobriria a busca.
-        if self.opcoes.linha == 0 && self.opcoes.lado != Lado::Cima {
+        let alta = self.docks.first().filter(|_| self.fica_na_borda()).map_or(0, Dock::altura);
+        self.launchpad.abrir(match self.opcoes.lado {
+            Lado::Embaixo => (alta, 0),
+            Lado::Cima => (0, alta),
+            _ => (0, 0),
+        });
+        if self.opcoes.linha == 0 {
             self.docks.iter().for_each(Dock::por_cima);
         }
         self.listar_apps();

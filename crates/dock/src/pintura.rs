@@ -11,6 +11,8 @@ const PEGA: f32 = 14.0;
 /// Até onde vão os pontinhos de pegar, que não correm com o resto.
 pub const ATE_A_PEGA: f32 = FOLGA + PEGA;
 const BOTAO: f32 = 36.0;
+/// Do trilho do volume até as pontas do lugar dele.
+const PONTA: f32 = 12.0;
 const HORA: (f32, u16) = (14.0, 600);
 const DATA: (f32, u16) = (11.5, 400);
 const RESTA: (f32, u16) = (13.0, 600);
@@ -21,6 +23,8 @@ pub struct Canto<'a> {
     pub s: &'a Status,
     pub musica: Option<&'a Musica>,
     pub timer: Option<&'a Timer>,
+    /// O volume está aberto para ser arrastado.
+    pub nivel: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,6 +38,8 @@ pub enum Parte {
     Uso,
     Rede,
     Som,
+    /// Onde se arrasta o volume; enquanto aberto, fica no lugar do que vem depois do som.
+    Nivel,
     Bateria,
     Relogio,
     /// O botão que mostra a área de trabalho.
@@ -42,7 +48,7 @@ pub enum Parte {
 
 /// Cada parte da ilha direita com seu lugar, e a largura da ilha.
 /// `em_pe`: as partes vão uma embaixo da outra, e a hora é a única letra que cabe.
-pub fn partes(Canto { s, musica, timer }: Canto, letras: &Shared, em_pe: bool) -> (Vec<(Parte, Rect)>, f32) {
+pub fn partes(Canto { s, musica, timer, nivel }: Canto, letras: &Shared, em_pe: bool) -> (Vec<(Parte, Rect)>, f32) {
     let musica = musica.is_some();
     // Largura fixa: com a de cada segundo, a ilha tremeria.
     let resta = timer.map_or(0.0, |t| {
@@ -76,18 +82,33 @@ pub fn partes(Canto { s, musica, timer }: Canto, letras: &Shared, em_pe: bool) -
             x += w;
         }
     }
+    if let Some(i) = v.iter().position(|p| nivel && p.0 == Parte::Som) {
+        v.truncate(i + 1);
+        let r = v[i].1;
+        v.push((Parte::Nivel, rect(r.right(), r.y, x - r.right(), r.h)));
+    }
     (v, x + FOLGA)
 }
 
+/// O volume, de 0 a 1, com a mão em `x` dentro da parte `a`. Em pé, o mais alto é em cima.
+pub fn nivel_em(x: f32, a: Rect, em_pe: bool) -> f32 {
+    let t = ((x - a.x - PONTA) / (a.w - 2.0 * PONTA)).clamp(0.0, 1.0);
+    if em_pe { 1.0 - t } else { t }
+}
+
+/// O que sobra de cada ponta com só a hora à vista: `presa` nos ícones, ela não tem pontinhos.
+pub fn margem_da_hora(presa: bool) -> f32 {
+    if presa { FOLGA } else { ATE_A_PEGA }
+}
 /// Das `partes`, só os pontinhos e a hora, com ela no meio da largura que a ilha passa a ter.
-pub fn so_a_hora(partes: Vec<(Parte, Rect)>) -> (Vec<(Parte, Rect)>, f32) {
-    let na_ponta = |p| if p == Parte::Relogio { ATE_A_PEGA } else { FOLGA };
-    let v: Vec<_> = partes.into_iter().filter(|p| matches!(p.0, Parte::Pega | Parte::Relogio)).map(|(p, r)| (p, rect(na_ponta(p), r.y, r.w, r.h))).collect();
-    let w = v.last().map_or(0.0, |p| p.1.right()) + ATE_A_PEGA;
+pub fn so_a_hora(partes: Vec<(Parte, Rect)>, presa: bool) -> (Vec<(Parte, Rect)>, f32) {
+    let na_ponta = |p| if p == Parte::Relogio { margem_da_hora(presa) } else { FOLGA };
+    let v: Vec<_> = partes.into_iter().filter(|p| p.0 == Parte::Relogio || p.0 == Parte::Pega && !presa).map(|(p, r)| (p, rect(na_ponta(p), r.y, r.w, r.h))).collect();
+    let w = v.last().map_or(0.0, |p| p.1.right()) + margem_da_hora(presa);
     (v, w)
 }
 
-pub fn dica(p: Parte, Canto { s, musica, timer }: Canto) -> Option<String> {
+pub fn dica(p: Parte, Canto { s, musica, timer, .. }: Canto) -> Option<String> {
     let cento = |v: f32| (v * 100.0).round() as i32;
     match p {
         Parte::Pega => None,
@@ -110,13 +131,13 @@ pub fn dica(p: Parte, Canto { s, musica, timer }: Canto) -> Option<String> {
             Rede::Cabo => "Rede cabeada".into(),
             Rede::Wifi(n) => format!("Wi-Fi, sinal {} de 4", n.min(4)),
         }),
-        Parte::Som => s.volume.map(|v| if v.mudo { "Sem som".into() } else { format!("Volume {}%", cento(v.nivel)) }),
+        Parte::Som | Parte::Nivel => s.volume.map(|v| if v.mudo { "Sem som".into() } else { format!("Volume {}%", cento(v.nivel)) }),
         Parte::Bateria => s.bateria.map(|b| format!("Bateria {}%{}", cento(b.carga), if b.carregando { ", carregando" } else { "" })),
         Parte::Relogio => Some(format!("{}, {}", s.hora, s.data)),
     }
 }
 
-pub fn status(q: &mut Painter, Canto { s, musica, timer }: Canto, partes: &[(Parte, Rect)], em_pe: bool, p: &Palette, cor_capa: Option<Color>) {
+pub fn status(q: &mut Painter, Canto { s, musica, timer, .. }: Canto, partes: &[(Parte, Rect)], em_pe: bool, p: &Palette, cor_capa: Option<Color>) {
     if let (Some(cor), Some((_, a)), Some((_, b))) = (cor_capa, partes.iter().find(|p| p.0 == Parte::Capa), partes.iter().find(|p| p.0 == Parte::Proxima)) {
         let faixa = rect(a.x, a.y, b.right() - a.x, b.bottom() - a.y);
         let (esq, dir, borda) = if p.dark { (0.30, 0.08, 0.22) } else { (0.24, 0.06, 0.20) };
@@ -162,6 +183,16 @@ pub fn status(q: &mut Painter, Canto { s, musica, timer }: Canto, partes: &[(Par
             Parte::Uso => uso(q, s.uso, *a, p),
             Parte::Rede => rede(q, s.rede, *a, p),
             Parte::Som => som(q, s.volume.unwrap_or(Volume { nivel: 0.0, mudo: true }), *a, p),
+            Parte::Nivel => {
+                let v = s.volume.unwrap_or(Volume { nivel: 0.0, mudo: true });
+                let t = if em_pe { a.center(5.0, a.h - 2.0 * PONTA) } else { a.center(a.w - 2.0 * PONTA, 5.0) };
+                let n = v.nivel.clamp(0.0, 1.0);
+                let (cheio, x, y) = if em_pe { (rect(t.x, t.bottom() - t.h * n, t.w, t.h * n), t.cx(), t.bottom() - t.h * n) } else { (rect(t.x, t.y, t.w * n, t.h), t.x + t.w * n, t.cy()) };
+                q.fill(t, 2.5, p.text.alpha(0.18));
+                q.fill(cheio, 2.5, if v.mudo { p.text.alpha(0.4) } else { p.accent });
+                q.circle(x, y, 7.5, Color::BLACK.alpha(0.18));
+                q.circle(x, y, 6.5, Color::WHITE);
+            }
             Parte::Bateria => {
                 if let Some(b) = s.bateria {
                     bateria(q, b, *a, p)
@@ -387,7 +418,7 @@ mod testes {
         let letras = smooth_compose::Gfx::fonts().unwrap();
         let mut s = Status { hora: "14:32".into(), ..Default::default() };
         fn so(s: &Status) -> Canto<'_> {
-            Canto { s, musica: None, timer: None }
+            Canto { s, musica: None, timer: None, nivel: false }
         }
         assert_eq!(partes(so(&s), &letras, false).0.iter().map(|p| p.0).collect::<Vec<_>>(), [Parte::Pega, Parte::Uso, Parte::Rede, Parte::Relogio, Parte::Mesa]);
         s.volume = Some(Volume { nivel: 0.5, mudo: false });
@@ -398,6 +429,18 @@ mod testes {
         assert_eq!(v.len(), 11);
         assert!(v.windows(2).all(|p| p[0].1.right() == p[1].1.x) && v[10].1.right() < w);
         assert_eq!(dica(Parte::Som, so(&s)).as_deref(), Some("Volume 50%"));
+        // Aberto, o volume não muda a largura nem tira o som do lugar.
+        let (aberto, wn) = partes(Canto { musica: Some(&musica), timer: Some(&timer), nivel: true, ..so(&s) }, &letras, false);
+        let (som, nivel) = (aberto[aberto.len() - 2], aberto[aberto.len() - 1]);
+        assert!(wn == w && v.contains(&som) && nivel.0 == Parte::Nivel && nivel.1.right() == v[10].1.right());
+        let a = nivel.1;
+        assert_eq!([a.x, a.cx(), a.right()].map(|x| (nivel_em(x, a, false) * 100.0).round()), [0.0, 50.0, 100.0]);
+        assert_eq!(nivel_em(a.x, a, true), 1.0);
+        // Presa nos ícones, só a hora, no meio.
+        for presa in [false, true] {
+            let (h, w) = so_a_hora(v.clone(), presa);
+            assert_eq!((h.len(), h.last().unwrap().1.cx()), (if presa { 1 } else { 2 }, w / 2.0));
+        }
         s.uso = Uso { processador: 0.12, memoria: 0.6 };
         assert_eq!(dica(Parte::Uso, so(&s)).as_deref(), Some("Processador 12%, memória 60%"));
     }

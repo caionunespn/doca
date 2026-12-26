@@ -76,7 +76,20 @@ fn escolher(instalados: &[App], atalhos: Vec<App>) -> Vec<App> {
 #[cfg(test)]
 mod testes {
     use super::*;
-    use doca_tipos::Recolher;
+    use doca_tipos::{Juncao, Recolher};
+
+    #[test]
+    fn cada_barra_tem_o_seu_modo_tambem_juntas() {
+        use Recolher::*;
+        for juncao in [Juncao::Nenhuma, Juncao::Direita] {
+            for (icones, relogio) in [(Nunca, Um), (Um, Nunca), (Um, Um), (Esconder, Esconder)] {
+                let o = Opcoes { icones, relogio, juncao, ..Default::default() };
+                assert_eq!((o.modo(false), o.modo(true)), (icones, relogio));
+            }
+        }
+        let o = Opcoes { icones: Esconder, relogio: Nunca, juncao: Juncao::Acima, ..Default::default() };
+        assert_eq!((o.modo(false), o.modo(true)), (Um, Nunca));
+    }
     fn app(id: &str, nome: &str) -> App {
         App { id: id.into(), nome: nome.into(), exe: None }
     }

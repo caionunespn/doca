@@ -31,6 +31,8 @@ pub struct Grade {
     todas: usize,
     celula: (f32, f32),
     origem: (f32, f32),
+    /// O que há acima de tudo, de uma dock no alto da tela.
+    alto: f32,
     /// Altura dos pontinhos quando a grade está inteira.
     pontos: f32,
 }
@@ -42,7 +44,12 @@ impl Grade {
         let linhas = ((util_h / CAIXA.1) as usize).clamp(1, 5);
         let celula = ((util_w / colunas as f32).min(190.0), (util_h / linhas as f32).min(160.0));
         let origem = ((w - celula.0 * colunas as f32) / 2.0, TOPO + (util_h - celula.1 * linhas as f32) / 2.0);
-        Grade { w, h, colunas, linhas, todas: linhas, celula, origem, pontos: h - 48.0 }
+        Grade { w, h, colunas, linhas, todas: linhas, celula, origem, alto: 0.0, pontos: h - 48.0 }
+    }
+    /// A mesma tela com `alto` tomado em cima.
+    pub fn abaixo_de(alto: f32, w: f32, h: f32) -> Grade {
+        let g = Grade::nova(w, h - alto);
+        Grade { h, alto, origem: (g.origem.0, g.origem.1 + alto), pontos: g.pontos + alto, ..g }
     }
     /// O cartão de uma pasta com tantos apps, no centro da tela, e a grade de dentro, contada a partir do canto dele.
     pub fn pasta(&self, apps: usize) -> (Rect, Grade) {
@@ -52,7 +59,7 @@ impl Grade {
         let linhas = apps.div_ceil(colunas).clamp(1, cabem);
         let pe = if apps > colunas * linhas { 48.0 } else { 22.0 };
         let (w, h) = (celula.0 * colunas as f32 + 44.0, TITULO + celula.1 * linhas as f32 + pe);
-        (rect(0.0, 0.0, self.w, self.h).center(w, h), Grade { w, h, colunas, linhas, todas: linhas, celula, origem: (22.0, TITULO), pontos: h - 38.0 })
+        (rect(0.0, 0.0, self.w, self.h).center(w, h), Grade { w, h, colunas, linhas, todas: linhas, celula, origem: (22.0, TITULO), alto: 0.0, pontos: h - 38.0 })
     }
     /// Onde fica o nome num cartão desta largura, a partir do canto dele.
     pub fn titulo(largura: f32) -> Rect {
@@ -78,7 +85,7 @@ impl Grade {
         (0..self.por_pagina()).find(|&i| self.caixa(i).contains(x, y))
     }
     pub fn busca(&self) -> Rect {
-        rect((self.w - 300.0) / 2.0, 44.0, 300.0, 38.0)
+        rect((self.w - 300.0) / 2.0, self.alto + 44.0, 300.0, 38.0)
     }
     /// A área do pontinho de uma página.
     pub fn ponto(&self, i: usize, paginas: usize) -> Rect {
@@ -144,6 +151,13 @@ mod testes {
         let (a, b) = (g.caixa(0), g.caixa(6));
         assert!((a.x - (g.w - b.right())).abs() < 0.01);
         assert_eq!(g.lugar_em((a.right() + g.caixa(1).x) / 2.0, a.cy()), None);
+    }
+
+    #[test]
+    fn dock_no_alto_nao_cobre_nada() {
+        let g = Grade::abaixo_de(90.0, 1536.0, 864.0);
+        assert!(g.busca().y >= 90.0 && g.caixa(0).y >= g.busca().bottom());
+        assert!(g.caixa(g.por_pagina() - 1).bottom() <= g.ponto(0, 3).y && g.ponto(0, 3).bottom() <= g.h);
     }
 
     #[test]
