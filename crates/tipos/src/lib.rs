@@ -667,6 +667,8 @@ pub enum AcaoDock {
     /// Uma opção mudou; vem o conjunto inteiro, já com a mudança.
     Opcoes(Opcoes),
     MudarVolume(f32),
+    /// A roda no ícone de um programa, em passos: só o som dele.
+    VolumeDoApp(String, f32),
     AlternarMudo,
     ProcurarAtualizacao,
     /// Baixar e instalar a que foi achada.

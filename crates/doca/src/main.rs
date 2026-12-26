@@ -9,6 +9,7 @@ mod icones;
 mod inicio;
 mod pedidos_de_espaco;
 mod timer;
+mod volume;
 
 use config::Config;
 use doca_apps::Desinstalador;
@@ -73,6 +74,8 @@ enum Evento {
     Segundo,
     Marcas(HashMap<Janela, Marca>),
     Musica(Option<Musica>),
+    /// O id do app e como ficou o volume dele.
+    VolumeDoApp(String, Volume),
     /// Se está vazia.
     Lixeira(bool),
     TelaMudou,
@@ -145,6 +148,7 @@ struct Doca {
     viu_lixeira: Option<Instant>,
     /// Para uma thread só, na ordem: com o som parado o Windows leva até um terço de segundo para acordá-lo.
     age: Sender<Controle>,
+    gira: Sender<volume::Giro>,
     arquivo: Option<std::path::PathBuf>,
     primeira_vez: bool,
     escondendo: bool,
@@ -252,6 +256,7 @@ impl Doca {
                     self.docks.iter().for_each(|d| d.musica(m.as_ref()));
                     self.musica = m;
                 }
+                Evento::VolumeDoApp(id, v) => self.docks.iter().for_each(|d| d.volume_do_app(&id, v)),
                 Evento::Lixeira(vazia) => {
                     if self.lixeira_vazia.replace(vazia).is_some_and(|era| era != vazia) {
                         _ = self.pede_icone.send(estado::lixeira());
@@ -327,6 +332,7 @@ impl Doca {
                 | AcaoDock::IrPara(_)
                 | AcaoDock::Musica(_)
                 | AcaoDock::MudarVolume(_)
+                | AcaoDock::VolumeDoApp(..)
                 | AcaoDock::AlternarMudo
         ) {
             self.painel.fechar();
@@ -426,6 +432,7 @@ impl Doca {
             AcaoDock::AbrirCopiados => self.abrir_copiados(i),
             AcaoDock::AbrirTarefas => em_outra_thread(|| doca_apps::abrir(&gerenciador_de_tarefas())),
             AcaoDock::MudarVolume(v) => _ = self.age.send(Controle::Volume(v)),
+            AcaoDock::VolumeDoApp(id, passos) => _ = self.gira.send(volume::Giro { nomes: self.estado.nomes(&id), id, passos }),
             AcaoDock::AlternarMudo => _ = self.age.send(Controle::AlternarMudo),
             AcaoDock::Opcoes(o) => {
                 self.aplicar(o);
@@ -938,13 +945,15 @@ fn rodar(ao_lado: bool, segundos: Option<u32>, nao_atualizou: bool) -> Result<()
         let copiados = Copiados::novo(&gfx)?;
 
         let (pede_icone, pedidos) = channel::<App>();
-        let f = fila.clone();
         let (age, controles) = channel::<Controle>();
         std::thread::spawn(move || {
             while let Ok(c) = controles.recv() {
                 so_os_ultimos(std::iter::once(c).chain(controles.try_iter()).collect()).into_iter().for_each(doca_controles::agir);
             }
         });
+        let f = fila.clone();
+        let gira = volume::comecar(move |id, v| f.por(Evento::VolumeDoApp(id, v)));
+        let f = fila.clone();
         let arquivo = config::caminho();
         let pasta = arquivo.as_ref().map_or_else(|| std::env::temp_dir().join("Doca"), |a| a.with_file_name("icones"));
         std::thread::spawn(move || pedidos.iter().for_each(|a| f.por(Evento::Icone(a.id.clone(), icones::obter(&pasta, &a, LADO, doca_apps::icone)))));
@@ -978,6 +987,7 @@ fn rodar(ao_lado: bool, segundos: Option<u32>, nao_atualizou: bool) -> Result<()
             lixeira_vazia: None,
             viu_lixeira: None,
             age,
+            gira,
             // Ao lado é só para experimentar: não muda o que foi escolhido.
             arquivo: arquivo.filter(|_| !ao_lado),
             primeira_vez,

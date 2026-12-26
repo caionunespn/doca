@@ -91,6 +91,14 @@ impl Estado {
         self.itens.iter().find(|i| i.app.id == id).map(|i| i.janelas.clone()).unwrap_or_default()
     }
 
+    /// Tudo por que o app pode ser conhecido no som: o id, o executável dele e os das janelas.
+    pub fn nomes(&self, id: &str) -> Vec<String> {
+        let js = self.janelas_de(id);
+        let exe = |e: &Option<std::path::PathBuf>| e.as_ref().map(|e| e.to_string_lossy().into_owned());
+        let das_janelas = self.janelas.iter().filter(|j| js.contains(&j.id)).flat_map(|j| [j.aumid.clone(), exe(&j.exe)]);
+        [Some(id.to_string()), self.app(id).and_then(|a| exe(&a.exe))].into_iter().chain(das_janelas).flatten().collect()
+    }
+
     /// Fechado abre; atrás vem para a frente; na frente minimiza, ou passa para a próxima janela do app.
     pub fn clique(&self, id: &str) -> Fazer {
         let js = self.janelas_de(id);
@@ -228,6 +236,16 @@ mod testes {
     }
     fn jan(id: Janela, dono: &str, ativa: bool) -> JanelaInfo {
         JanelaInfo { id, titulo: String::new(), exe: None, aumid: Some(dono.into()), minimizada: false, ativa }
+    }
+
+    #[test]
+    fn os_nomes_do_app_no_som() {
+        let mut e = Estado { fixados: vec![App { exe: Some(r"C:\Discord\Update.exe".into()), ..app("Discord") }, app("Loja!App")], ..Default::default() };
+        let j = |id, exe: &str, aumid: &str| JanelaInfo { exe: Some(exe.into()), aumid: Some(aumid.into()), ..jan(id, "", false) };
+        e.janelas(vec![j(1, r"C:\Discord\app-1\Discord.exe", "discord"), j(2, r"C:\outro.exe", "outro")]);
+        e.dock();
+        assert_eq!(e.nomes("Discord"), ["Discord", r"C:\Discord\Update.exe", "discord", r"C:\Discord\app-1\Discord.exe"]);
+        assert_eq!(e.nomes("Loja!App"), ["Loja!App"]);
     }
 
     #[test]

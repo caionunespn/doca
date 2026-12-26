@@ -9,6 +9,7 @@ mod menu;
 mod papel;
 mod pintura;
 mod previa;
+mod roda;
 mod soltar;
 mod tempo;
 mod trocador;
@@ -73,6 +74,8 @@ const ESPIA: usize = 9;
 const FECHA_NIVEL: usize = 10;
 /// Abre a barra recolhida, se o ponteiro não estava só a caminho dos pontinhos.
 const ABRE: usize = 11;
+/// Tira o volume do programa da etiqueta.
+const SOME_VOLUME: usize = 20;
 const DESISTE: Duration = Duration::from_secs(8);
 
 pub struct Dock {
@@ -209,6 +212,8 @@ struct Estado {
     ouvindo_saida: bool,
     /// O nível já pedido, enquanto o status não o confirma.
     volume: Option<f32>,
+    /// O volume de um programa que a roda acabou de mudar, na etiqueta dele.
+    volume_app: Option<(String, Volume)>,
     /// O volume está aberto na barra, para ser arrastado.
     nivel: bool,
 }
@@ -359,6 +364,7 @@ impl Dock {
                     no_menu: false,
                     ouvindo_saida: false,
                     volume: None,
+                    volume_app: None,
                 };
                 Ok(Dock {
                     d: Rc::new(Interno {
@@ -910,7 +916,8 @@ impl Estado {
             }
             Some(Alvo::Elem(c)) => self.cena.centro(c).and_then(|x| {
                 let nome = if c == cena::LANCADOR { "Launchpad".into() } else { self.itens.iter().find(|i| i.app.id == *c)?.app.nome.clone() };
-                Some((nome, x, true))
+                let volume = self.volume_app.as_ref().filter(|v| v.0 == *c).map(|v| roda::texto(&nome, v.1));
+                Some((volume.unwrap_or(nome), x, true))
             }),
             Some(Alvo::Parte(p)) => pintura::dica(*p, Canto { s: &self.status, musica: self.musica.as_ref(), timer: self.timer.as_ref(), nivel: self.nivel, nova: self.ha_nova() }).and_then(|t| {
                 let r = self.cena.partes.iter().find(|x| x.0 == *p)?.1;
@@ -2040,6 +2047,9 @@ impl Interno {
     }
 
     fn roda(&self, x: f32, y: f32, passos: f32) {
+        if self.roda_no_app(x, y, passos) {
+            return;
+        }
         let nivel = {
             let e = &mut *self.est.borrow_mut();
             let Some(v) = e.status.volume.filter(|_| matches!(e.alvo_em(x, y), Some(Alvo::Parte(Parte::Som | Parte::Nivel)))) else { return };
@@ -2132,6 +2142,12 @@ impl Interno {
                 if fecha {
                     self.canto_novo();
                 }
+            }
+            SOME_VOLUME => {
+                mata(SOME_VOLUME);
+                let e = &mut *self.est.borrow_mut();
+                e.volume_app = None;
+                let _ = e.rotula();
             }
             TRAZ => {
                 mata(TRAZ);

@@ -1,3 +1,5 @@
+mod roda;
+
 use crate::sinal::{Sinal, DISPOSITIVO, FIM, NIVEL};
 use crate::Quadro;
 use doca_tipos::{App, Imagem, Saida, SomPrograma, Volume};
@@ -19,6 +21,8 @@ use windows::Win32::System::Com::{CoCreateInstance, CoTaskMemFree, CLSCTX_ALL, S
 use windows::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION};
 use windows::Win32::UI::Shell::{IShellItem2, SHCreateItemFromParsingName, SIGDN_NORMALDISPLAY};
 use windows_core::{implement, interface, IUnknown, IUnknown_Vtbl, Interface, Ref, Result, BOOL, GUID, HRESULT, HSTRING, PCWSTR, PWSTR};
+
+pub use roda::rodar_programa;
 
 /// O id dos sons do sistema, que não são de programa nenhum.
 const SISTEMA: &str = "sistema";
