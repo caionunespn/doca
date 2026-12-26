@@ -82,7 +82,7 @@ enum Sobre {
 }
 
 struct Dentro {
-    pe: Cell<i32>,
+    dock: Cell<(i32, i32)>,
     gfx: Rc<Gfx>,
     acao: Rc<dyn Fn(AcaoLaunchpad)>,
     janela: Cell<HWND>,
@@ -107,7 +107,7 @@ struct Dentro {
 impl Launchpad {
     /// Na thread da interface. As ações saem por `acao`, que não pode chamar o launchpad de volta na hora.
     pub fn novo(gfx: &Rc<Gfx>, acao: Rc<dyn Fn(AcaoLaunchpad)>) -> Result<Launchpad> {
-        let amb = Ambiente::ler(gfx.generation(), 0);
+        let amb = Ambiente::ler(gfx.generation(), (0, 0));
         let janela = criar_janela(&amb)?;
         let feito = (|| -> Result<_> {
             let alvo = unsafe { gfx.compositor.cast::<ICompositorDesktopInterop>()?.CreateDesktopWindowTarget(janela, true)? };
@@ -134,7 +134,7 @@ impl Launchpad {
             metade: Cell::new(0),
             roda: Default::default(),
             enter: Cell::new(false),
-            pe: Cell::new(0),
+            dock: Cell::default(),
         });
         unsafe { SetWindowLongPtrW(janela, GWLP_USERDATA, Rc::as_ptr(&dentro) as isize) };
         Ok(Launchpad { dentro })
@@ -175,14 +175,14 @@ impl Launchpad {
             d.abrir_escolhido();
         }
     }
-    /// Deixa `pe` pixels livres embaixo, para a dock.
-    pub fn abrir(&self, pe: i32) {
+    /// Deixa livres para a dock estes pixels, embaixo e no alto.
+    pub fn abrir(&self, dock: (i32, i32)) {
         let d = &self.dentro;
         if d.aberto.get() {
             return;
         }
-        d.pe.set(pe);
-        if d.cena.borrow().amb != Ambiente::ler(d.gfx.generation(), d.pe.get()) {
+        d.dock.set(dock);
+        if d.cena.borrow().amb != Ambiente::ler(d.gfx.generation(), d.dock.get()) {
             self.refazer();
         }
         d.zerar();
@@ -254,7 +254,7 @@ fn criar_janela(a: &Ambiente) -> Result<HWND> {
 impl Dentro {
     fn refazer(&self) -> Result<()> {
         self.largar();
-        let amb = Ambiente::ler(self.gfx.generation(), self.pe.get());
+        let amb = Ambiente::ler(self.gfx.generation(), self.dock.get());
         {
             let alvo = self.alvo.borrow();
             let Some(alvo) = alvo.as_ref() else { return Ok(()) };

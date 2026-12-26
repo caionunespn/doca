@@ -40,10 +40,12 @@ A barra dos ícones e a do relógio têm cada uma o seu jeito longe do ponteiro:
   na metade esquerda ou direita, a maximiza ou a leva ao outro monitor.
 - **Alt+Tab:** com o Alt apertado, Tab e as setas andam, digitar filtra pelo título ou programa, Delete fecha a janela e Esc
   desiste. Dá para devolver ao Windows em **Configurações…**.
-- **Wi-Fi e Bluetooth:** no painel de controles, ligue, desligue e conecte a redes conhecidas e a fones e caixas já pareados.
+- **Wi-Fi e Bluetooth:** no painel de controles, ligue, desligue e conecte a redes conhecidas e a fones e caixas já pareados. O Wi-Fi da barra do relógio já abre a lista de redes.
+- **Volume na barra:** clique no som para arrastar o volume ali mesmo, de novo para tirar o som, ou gire a roda em cima dele.
   Rede nova com senha abre a janela do Windows: a Doca nunca vê senhas.
 - **Timer:** botão direito no relógio, de 5 minutos a 1 hora, **Outro tempo…** (ex.: `12`, `1h30`, `90s`), pomodoro (25 de foco e 5 de descanso) ou pela busca do launchpad (`timer 15`). Clique nele para pausar.
-- **Aparência:** em **Configurações…**, tema, tamanho, transparência e cor do vidro (inclusive pela **Capa da música**), cantos e força da lupa.
+- **Aparência:** em **Configurações…**, tema, tamanho, transparência e cor do vidro (inclusive pela **Capa da música**), cantos e zoom: em onda ou só no ícone sob o mouse, e quanto ele cresce.
+- **Janela maximizada:** em **Comportamento**, usa a tela toda, com a dock por cima, ou vai só até a dock.
 - **Música:** o que está tocando aparece ao lado do relógio, com capa, pausar e próxima; no painel de controles o cartão acompanha a cor da capa, e há também controle e troca de microfone ao lado do som.
 
 ## Voltar para a barra do Windows

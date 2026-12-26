@@ -205,6 +205,15 @@ fn main() -> Result<()> {
             dock.opcoes(&Opcoes { linha: 1, icones: Recolher::Um, juncao: [Juncao::Acima, Juncao::Abaixo, Juncao::Esquerda, Juncao::Direita][n], ..Default::default() });
             dock.refazer();
         }
+        // `modos-LIR`: juntas do lado L, com o modo dos ícones e o do relógio. `modos-LIR-hora` aponta a hora, e
+        // `modos-LIR-som` abre o volume e o arrasta.
+        if let Some(n) = cena.strip_prefix("modos-") {
+            let d: Vec<usize> = n.chars().take(3).filter_map(|c| c.to_digit(10)).map(|d| d as usize).collect();
+            let modo = |i: usize| [Recolher::Nunca, Recolher::Um, Recolher::Esconder][d[i]];
+            let juncao = [Juncao::Acima, Juncao::Abaixo, Juncao::Esquerda, Juncao::Direita][d[0]];
+            dock.opcoes(&Opcoes { lado: if n.ends_with("pe") { Lado::Direita } else { Lado::Embaixo }, linha: 1, icones: modo(1), relogio: modo(2), juncao, ..Default::default() });
+            dock.refazer();
+        }
         // `pe-0` a `pe-3`: em pé de cada lado, separadas e grudadas; `pe-um-0`, recolhidas.
         if let Some(n) = cena.strip_prefix("pe-") {
             let um = n.starts_with("um-");
@@ -223,7 +232,7 @@ fn main() -> Result<()> {
             dock.opcoes(&Opcoes { linha: 1, tamanho: 80, juncao: [Juncao::Acima, Juncao::Abaixo, Juncao::Esquerda, Juncao::Direita][n], ..Default::default() });
             dock.refazer();
         }
-        if cena.starts_with("pega-um") {
+        if cena.starts_with("pega-um") || cena == "caminho" {
             dock.opcoes(&Opcoes { linha: 1, relogio_linha: 1, icones: Recolher::Um, relogio: Recolher::Um, ..Default::default() });
             dock.refazer();
         }
@@ -243,6 +252,10 @@ fn main() -> Result<()> {
             let lado = if cena == "cheia-pe" { Lado::Esquerda } else { Lado::Embaixo };
             dock.opcoes(&Opcoes { lado, tamanho: 130, ..Default::default() });
             dock.itens(&lista);
+        }
+        if cena == "separador" {
+            dock.opcoes(&Opcoes { linha: 1, relogio_linha: 1, ..Default::default() });
+            dock.refazer();
         }
         if cena == "desgruda" {
             dock.opcoes(&Opcoes { linha: 1, juncao: Juncao::Direita, ..Default::default() });
@@ -287,10 +300,16 @@ fn main() -> Result<()> {
             ][n]));
             dock.opcoes(&Opcoes { aparencia: jeito, coluna: -1, linha: 1, relogio_linha: 1, ..Default::default() });
         }
+        // Só o ícone apontado cresce: `so-60`, `so-90`.
+        if let Some(n) = cena.strip_prefix("so-") {
+            dock.opcoes(&Opcoes { linha: 1, relogio_linha: 1, aparencia: Aparencia { zoom: Zoom::Icone, lupa: n.parse().unwrap_or(60), ..Default::default() }, ..Default::default() });
+            dock.refazer();
+        }
         // Aplica o que muda na janela, como a Doca faz. Mande cliques para a janela `DocaAjustes`.
         let ajusta = cena == "ajustes";
         if ajusta {
-            dock.opcoes(&Opcoes { coluna: -1, linha: 1, relogio_linha: 1, ..Default::default() });
+            let um = if arg(4).is_some() { Recolher::Um } else { Recolher::Nunca };
+            dock.opcoes(&Opcoes { coluna: -1, linha: 1, relogio_linha: 1, icones: um, relogio: um, ..Default::default() });
             dock.mostrar_ajustes();
         }
         if cena == "solta" {
@@ -358,6 +377,11 @@ fn main() -> Result<()> {
                     // Aponta para os pontinhos da barra dos ícones (30) ou da do relógio (31), onde quer que estejam.
                     n @ 30..=31 => {
                         let (x, y) = if n == 30 { dock.meio("").map(|(x, y)| (x - 38, y)) } else { dock.meio("#pega") }.unwrap_or_default();
+                        let _ = PostMessageW(Some(HWND(janela as _)), WM_MOUSEMOVE, WPARAM(0), LPARAM((x as u16 as isize) | (y as isize) << 16));
+                    }
+                    // O que estiver à vista da barra do relógio (32) ou dos ícones (33).
+                    n @ 32..=33 => {
+                        let (x, y) = dock.meio(if n == 32 { "#0" } else { "" }).unwrap_or_default();
                         let _ = PostMessageW(Some(HWND(janela as _)), WM_MOUSEMOVE, WPARAM(0), LPARAM((x as u16 as isize) | (y as isize) << 16));
                     }
                     n @ 4..=5 => {
@@ -514,6 +538,8 @@ fn roteiro(cena: &str, janela: HWND, meio: impl Fn(&str) -> (i32, i32)) -> Vec<P
             v.extend([(1200, WM_LBUTTONUP, 0, p.0 - 700, p.1 - 40), (100, WM_MOUSELEAVE, 1, 0, 0)]);
         }
         "pega-um" => v.extend([comando(1500, 30), (2000, WM_MOUSELEAVE, 1, 0, 0), comando(0, 31)]),
+        // Passa pelo ícone a caminho dos pontinhos e fica neles; depois volta ao ícone e fica.
+        "caminho" => v.extend([comando(1500, 33), comando(150, 30), comando(1500, 33)]),
         "leva-borda" => {
             let p = (meio("").0, meio("").1 - 38);
             v.push((900, WM_MOUSEMOVE, 0, p.0, p.1));
@@ -524,6 +550,21 @@ fn roteiro(cena: &str, janela: HWND, meio: impl Fn(&str) -> (i32, i32)) -> Vec<P
         c if c.starts_with("borda") => {
             v.push((1500, WM_NULL, 0, 0, 0));
             v.extend(vai(meio("app5"), meio("app6"), 10));
+        }
+        c if c.starts_with("modos-") => {
+            v.push((1500, WM_NULL, 0, 0, 0));
+            if c.ends_with("som") {
+                let p = meio("#2");
+                v.extend(clique(p, WM_LBUTTONDOWN));
+                v.extend([(300, WM_LBUTTONDOWN, 0, p.0 + 50, p.1), (100, WM_MOUSEMOVE, 0, p.0 + 90, p.1), (600, WM_LBUTTONUP, 0, p.0 + 90, p.1)]);
+            } else {
+                v.push((0, COMANDO, if c.ends_with("hora") { 32 } else { 33 }, 0, 0));
+            }
+        }
+        // A lupa parada em cima do separador.
+        "separador" => {
+            let (a, b) = (meio("app5"), meio("app6"));
+            v.extend(vai(a, ((a.0 + b.0) / 2, a.1), 20));
         }
         "desgruda" => {
             let p = (meio("#0").0 - 28, meio("#0").1);
@@ -593,6 +634,16 @@ fn roteiro(cena: &str, janela: HWND, meio: impl Fn(&str) -> (i32, i32)) -> Vec<P
         // O ponteiro atravessa a ilha depressa.
         c if c.starts_with("vidro") => v.extend(vai(meio(""), meio("app2"), 20)),
         "marcas" => v.extend(vai(meio(""), meio("#0"), 1)),
+        // De ponta a ponta, depressa: sem prévia e, com ela aberta, `rapido-previa`.
+        "rapido" | "rapido-previa" => {
+            v.extend(vai(meio(""), meio("app0"), 10));
+            v.push((if cena == "rapido" { 0 } else { 900 }, WM_NULL, 0, 0, 0));
+            for _ in 0..6 {
+                v.extend(vai(meio("app0"), meio("app7"), 14));
+                v.extend(vai(meio("app7"), meio("app0"), 14));
+            }
+        }
+        c if c.starts_with("so-") => v.extend(vai(meio(""), meio("app3"), 30)),
         "lente" => v.extend(vai(meio(""), meio("app7"), 60)),
         "some" => v.extend([comando(0, 4), comando(1500, 5)]),
         "menu" => {

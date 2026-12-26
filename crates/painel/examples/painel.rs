@@ -124,7 +124,7 @@ fn clique(peca: &'static str) -> [Passo; 4] {
 }
 fn abre(p: &Painel, aba: Aba, c: (i32, i32)) {
     let t = Instant::now();
-    p.abrir(aba, c.0, c.1);
+    p.abrir(aba, (c.0, c.1, false));
     println!("abriu em {:?}", t.elapsed());
 }
 
@@ -140,6 +140,16 @@ fn roteiro(cena: &str) -> Vec<Passo> {
             v.extend(clique("Saida(\"s1\")"));
             v.push(Espera(300));
         }
+        // Descendo de uma barra no alto, já com o Wi-Fi.
+        "alto" => v.extend([
+            Faz(|p, c| {
+                p.abrir(Aba::Controles, (c.0, 90, true));
+                println!("abriu a lista: {}, de novo: {}", p.mostrar_wifi(), p.mostrar_wifi());
+            }),
+            Espera(900),
+            Faz(|p, _| println!("{:?}", p.janela().1)),
+            Print("alto"),
+        ]),
         "sem-fio" => {
             v.extend([controles_aberto(), Espera(900)]);
             v.extend(clique("Abrir(Wifi)"));
