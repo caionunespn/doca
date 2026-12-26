@@ -1,5 +1,5 @@
 ﻿; Gerar: cargo build --release && ISCC instalador\doca.iss  ->  target\instalador\Doca-Setup-<versão>.exe
-#define Versao "0.7.0"
+#define Versao "0.8.0"
 
 [Setup]
 AppId={{7C0B8F5E-3D0A-4E0E-9E55-D0CA00000001}

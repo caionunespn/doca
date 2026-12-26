@@ -764,6 +764,14 @@ impl Estado {
         if previa.dona.is_some() && x >= r.x && x < r.right() && y >= r.y && y < self.cena.topo_ilha() {
             return self.sob.clone();
         }
+        // Juntas, as pontas que mudam o tamanho são as do conjunto.
+        let placa = self.cena.ret_placa();
+        if self.cena.juncao != Juncao::Nenhuma && !self.escondida[ICONES] && placa.contains(x, y) {
+            let ponta = 7.0 * self.cena.amb.escala;
+            if x < placa.x + ponta || x >= placa.right() - ponta {
+                return Some(Alvo::Borda(if x < placa.cx() { -1 } else { 1 }));
+            }
+        }
         if !self.escondida[RELOGIO] && self.cena.ret_status.contains(x, y) {
             return Some(match self.cena.parte_em(x) {
                 Some(Parte::Pega) => Alvo::Borda(PEGA_RELOGIO),
@@ -1663,7 +1671,7 @@ impl Interno {
             }
             if let (Alvo::Borda(lado), WM_LBUTTONDOWN) = (&alvo, botao) {
                 let c = &e.cena;
-                let medida = if *lado == 0 { c.m.ilha } else { c.alvo().w };
+                let medida = if *lado == 0 { c.m.ilha } else if c.juncao == Juncao::Nenhuma { c.alvo().w } else { c.ret_placa().w };
                 e.puxada = Some(Puxada { lado: *lado, x, y, antes: e.opcoes, lugar: if *lado == PEGA_RELOGIO { (c.inteira.cx(), c.amb.sobe + (c.m.fundo - c.inteira.bottom()) as i32) } else { (c.centro_da_ilha, c.amb.sobe) }, medida });
             }
             e.apertado = Some((alvo, x, botao));

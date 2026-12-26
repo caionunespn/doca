@@ -218,6 +218,11 @@ fn main() -> Result<()> {
             let abertas = (0..if cena == "troca-muitas" { 14 } else { 4 }).map(|i| Aberta { janela: falsas[i % 4], titulo: nomes[i % 4].into(), minimizada: i % 4 == 3, app: lista[i % 8].app.clone(), icone: lista[i % 8].icone.clone() }).collect();
             dock.trocar(abertas, 1);
         }
+        // `estica-0` a `estica-3`: grudadas de cada lado, puxadas pela ponta esquerda até soltar.
+        if let Some(n) = cena.strip_prefix("estica-").and_then(|n| n.parse::<usize>().ok()) {
+            dock.opcoes(&Opcoes { linha: 1, tamanho: 80, juncao: [Juncao::Acima, Juncao::Abaixo, Juncao::Esquerda, Juncao::Direita][n], ..Default::default() });
+            dock.refazer();
+        }
         if cena == "desgruda" {
             dock.opcoes(&Opcoes { linha: 1, juncao: Juncao::Direita, ..Default::default() });
             dock.refazer();
@@ -514,6 +519,15 @@ fn roteiro(cena: &str, janela: HWND, meio: impl Fn(&str) -> (i32, i32)) -> Vec<P
             v.push((100, WM_LBUTTONDOWN, 0, p.0, p.1));
             v.extend(vai(p, (p.0 + 200, p.1 - 200), 60));
             v.push((300, WM_LBUTTONUP, 0, p.0 + 200, p.1 - 200));
+        }
+        c if c.starts_with("estica") => {
+            // A ponta do conjunto: a do relógio, se ele está à esquerda.
+            let p = if c.ends_with('2') { (meio("#0").0 - 36, meio("").1) } else { (meio("").0 - 42, meio("").1) };
+            v.push((900, WM_MOUSEMOVE, 0, p.0, p.1));
+            v.push((100, WM_LBUTTONDOWN, 0, p.0, p.1));
+            v.extend(vai(p, (p.0 - 170, p.1), 60));
+            v.push((1500, WM_LBUTTONUP, 0, p.0 - 170, p.1));
+            v.push((100, WM_MOUSELEAVE, 1, 0, 0));
         }
         // Puxa a ponta esquerda para fora e solta.
         "tamanho" => {

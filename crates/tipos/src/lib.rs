@@ -204,6 +204,8 @@ pub struct Opcoes {
     pub relogio_linha: u8,
     /// As duas barras viraram uma só, que anda e se recolhe com a dos ícones.
     pub juncao: Juncao,
+    /// O lugar das barras na outra orientação, deitada ou em pé.
+    pub outro: Lugar,
     /// A tecla Windows abre o launchpad.
     pub tecla_windows: bool,
     /// O Alt+Tab daqui no lugar do que é do Windows.
@@ -219,6 +221,38 @@ pub enum Lado {
     Embaixo,
     Esquerda,
     Direita,
+}
+
+/// Onde estão as duas barras.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Lugar {
+    pub coluna: i8,
+    pub linha: u8,
+    pub relogio_coluna: i8,
+    pub relogio_linha: u8,
+    pub juncao: Juncao,
+}
+
+impl Default for Lugar {
+    fn default() -> Self {
+        Lugar { coluna: 0, linha: 0, relogio_coluna: 2, relogio_linha: 0, juncao: Juncao::Nenhuma }
+    }
+}
+
+impl Opcoes {
+    pub fn lugar(&self) -> Lugar {
+        Lugar { coluna: self.coluna, linha: self.linha, relogio_coluna: self.relogio_coluna, relogio_linha: self.relogio_linha, juncao: self.juncao }
+    }
+    /// Deita a dock ou a põe em pé. Cada orientação lembra o lugar das suas barras.
+    pub fn orientar(&mut self, lado: Lado) {
+        if (self.lado == Lado::Embaixo) != (lado == Lado::Embaixo) {
+            let daqui = self.lugar();
+            let novo = std::mem::replace(&mut self.outro, daqui);
+            (self.coluna, self.linha, self.relogio_coluna, self.relogio_linha, self.juncao) = (novo.coluna, novo.linha, novo.relogio_coluna, novo.relogio_linha, novo.juncao);
+        }
+        self.lado = lado;
+    }
 }
 
 /// De que lado dos ícones o relógio está grudado.
@@ -329,7 +363,7 @@ pub const TAMANHOS: std::ops::RangeInclusive<u8> = 60..=140;
 
 impl Default for Opcoes {
     fn default() -> Self {
-        Opcoes { no_lugar_da_barra: true, icones: Recolher::Nunca, relogio: Recolher::Nunca, janelas_por_baixo: true, tamanho: 100, lado: Lado::Embaixo, coluna: 0, linha: 0, relogio_coluna: 2, relogio_linha: 0, juncao: Juncao::Nenhuma, tecla_windows: true, alt_tab: true, iniciar_com_windows: true, guardar_copiados: true, aparencia: Aparencia::default() }
+        Opcoes { no_lugar_da_barra: true, icones: Recolher::Nunca, relogio: Recolher::Nunca, janelas_por_baixo: true, tamanho: 100, lado: Lado::Embaixo, coluna: 0, linha: 0, relogio_coluna: 2, relogio_linha: 0, juncao: Juncao::Nenhuma, outro: Lugar::default(), tecla_windows: true, alt_tab: true, iniciar_com_windows: true, guardar_copiados: true, aparencia: Aparencia::default() }
     }
 }
 

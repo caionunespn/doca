@@ -68,7 +68,7 @@ fn grade(proporcoes: &[f32], (largura, altura): (f32, f32)) -> (Vec<Rect>, (f32,
 }
 
 /// Sem acento e em minúsculas, para a busca.
-fn liso(s: &str) -> String {
+pub fn liso(s: &str) -> String {
     s.to_lowercase().chars().map(|c| match c {
         'á' | 'à' | 'â' | 'ã' | 'ä' => 'a',
         'é' | 'ê' | 'è' | 'ë' => 'e',
@@ -80,9 +80,14 @@ fn liso(s: &str) -> String {
     }).collect()
 }
 
-fn casa(a: &Aberta, filtro: &str) -> bool {
-    let onde = liso(&format!("{} {}", a.titulo, a.app.nome));
+/// Se todas as palavras de `filtro` estão em `onde`.
+pub fn acha(onde: &str, filtro: &str) -> bool {
+    let onde = liso(onde);
     liso(filtro).split_whitespace().all(|p| onde.contains(p))
+}
+
+fn casa(a: &Aberta, filtro: &str) -> bool {
+    acha(&format!("{} {}", a.titulo, a.app.nome), filtro)
 }
 
 pub struct Trocador {
