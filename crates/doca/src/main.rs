@@ -267,8 +267,22 @@ impl Doca {
     }
 
     fn acao_dock(&mut self, i: usize, a: AcaoDock) -> bool {
+        if !matches!(a, AcaoDock::Clicou(_) | AcaoDock::NovaJanela(_) | AcaoDock::IrPara(_)) {
+            return self.agir_dock(i, a);
+        }
+        // Primeiro o app: ao fechar, as nossas janelas devolvem a frente a quem a tinha, e com ela iria o direito
+        // de chamar outro.
+        unsafe { _ = AllowSetForegroundWindow(ASFW_ANY) }
+        let fica = self.agir_dock(i, a);
+        self.painel.fechar();
+        self.copiados.fechar();
+        self.launchpad.fechar();
+        fica
+    }
+
+    fn agir_dock(&mut self, i: usize, a: AcaoDock) -> bool {
         // A dock não tira o foco do painel, então ele não percebe o clique.
-        if !matches!(a, AcaoDock::AbrirPainel | AcaoDock::AbrirAvisos | AcaoDock::Musica(_) | AcaoDock::MudarVolume(_) | AcaoDock::AlternarMudo) {
+        if !matches!(a, AcaoDock::AbrirPainel | AcaoDock::AbrirAvisos | AcaoDock::Clicou(_) | AcaoDock::NovaJanela(_) | AcaoDock::IrPara(_) | AcaoDock::Musica(_) | AcaoDock::MudarVolume(_) | AcaoDock::AlternarMudo) {
             self.painel.fechar();
         }
         // Um grupo não tem janela própria: abre o que está fechado e traz o resto.
@@ -438,7 +452,8 @@ impl Doca {
         if self.copiados.aberto() {
             self.copiados.fechar();
         } else if let Some(d) = self.docks.get(i) {
-            self.copiados.abrir(d.canto().1 - FOLGA);
+            self.copiados.abrir(d.topo() - FOLGA);
+            d.por_cima();
         }
     }
 
@@ -467,12 +482,23 @@ impl Doca {
         em_outra_thread(move || doca_apps::abrir(&app));
     }
 
+    /// Alguma das barras está sempre à vista na borda de baixo.
+    fn fica_embaixo(&self) -> bool {
+        let o = &self.opcoes;
+        let relogio = if o.juncao == Juncao::Nenhuma { (o.relogio, o.relogio_linha) } else { (o.icones, o.linha) };
+        [(o.icones, o.linha), relogio].iter().any(|(r, l)| *r != Recolher::Esconder && *l == 0)
+    }
+
     fn alternar_launchpad(&mut self) {
         if self.launchpad.aberto() {
             return self.launchpad.fechar();
         }
         self.launchpad.itens(&self.estado.launchpad());
-        self.launchpad.abrir();
+        // Levada para cima, a dock ficaria no meio da grade.
+        self.launchpad.abrir(self.docks.first().filter(|_| self.fica_embaixo()).map_or(0, Dock::altura));
+        if self.opcoes.linha == 0 {
+            self.docks.iter().for_each(Dock::por_cima);
+        }
         self.listar_apps();
     }
 
@@ -633,7 +659,7 @@ impl Doca {
             avisar_erro(doca_barra::esconder());
         }
         for (d, &m) in self.docks.iter().zip(&self.monitores) {
-            let reserva = self.escondendo && (self.opcoes.icones, self.opcoes.relogio) != (Recolher::Esconder, Recolher::Esconder) && !self.opcoes.janelas_por_baixo && self.opcoes.linha == 0;
+            let reserva = self.escondendo && self.fica_embaixo() && !self.opcoes.janelas_por_baixo;
             if !reserva {
                 doca_barra::liberar(d.janela());
             }

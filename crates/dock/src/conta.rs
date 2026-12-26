@@ -3,7 +3,8 @@
 //! `espalha` leva uma posição em repouso à posição na tela. A derivada dela é o crescimento, então as
 //! bordas vizinhas continuam coladas, nada se sobrepõe, e o ponto sob o ponteiro não sai do lugar: o
 //! ícone acertado é o mesmo com ou sem crescimento.
-use doca_tipos::TAMANHOS;
+use smooth_shapes::Rect;
+use doca_tipos::{Juncao, TAMANHOS};
 use std::f32::consts::PI;
 
 /// Quanto o ícone sob o ponteiro ganha, se a pessoa não escolheu.
@@ -76,6 +77,36 @@ pub fn coluna(i: i8, menor: f32, normal: f32, maior: f32) -> f32 {
     normal + (ponta - normal) * f32::from(i.unsigned_abs().min(2)) / 2.0
 }
 
+/// De que lado dos ícones o relógio gruda, se está a menos de `perto` deles. Enquanto só encosta, vale onde ele
+/// está; já por cima, vale por onde ele entrou (`antes`).
+pub fn lado(icones: Rect, relogio: Rect, perto: f32, antes: Option<Juncao>) -> Option<Juncao> {
+    let vao_x = (icones.x - relogio.right()).max(relogio.x - icones.right());
+    let vao_y = (icones.y - relogio.bottom()).max(relogio.y - icones.bottom());
+    if vao_x.max(vao_y) >= perto {
+        return None;
+    }
+    if antes.is_some() && vao_x.max(vao_y) < 0.0 {
+        return antes;
+    }
+    let x = (relogio.cx() - icones.cx()) / (relogio.w + icones.w);
+    let y = (relogio.cy() - icones.cy()) / (relogio.h + icones.h);
+    Some(match x.abs() > y.abs() {
+        true if x < 0.0 => Juncao::Esquerda,
+        true => Juncao::Direita,
+        false if y < 0.0 => Juncao::Acima,
+        false => Juncao::Abaixo,
+    })
+}
+
+/// Na linha dos ícones, a barra do relógio só cabe nas pontas.
+pub fn coluna_do_relogio(i: i8, juntas: bool) -> i8 {
+    match i {
+        _ if !juntas => i,
+        ..0 => -2,
+        _ => 2,
+    }
+}
+
 /// A altura da linha `i`, de 0 a 4.
 pub fn linha(i: u8, maior: i32) -> i32 {
     maior * i32::from(i.min(4)) / 4
@@ -95,8 +126,29 @@ pub fn mover<T>(v: &mut Vec<T>, de: usize, para: usize) {
 #[cfg(test)]
 mod testes {
     use super::*;
+    use smooth_shapes::rect;
 
     const R: f32 = 180.0;
+
+    #[test]
+    fn gruda_do_lado_por_onde_chegou() {
+        let i = rect(600.0, 900.0, 700.0, 80.0);
+        let em = |x: f32, y: f32, antes| lado(i, rect(x - 190.0, y - 24.0, 380.0, 48.0), 16.0, antes);
+        assert_eq!(em(950.0, 700.0, None), None);
+        assert_eq!(em(1600.0, 940.0, None), None, "na mesma linha, mas longe");
+        assert_eq!(em(700.0, 870.0, None), Some(Juncao::Acima));
+        assert_eq!(em(1200.0, 1010.0, None), Some(Juncao::Abaixo));
+        assert_eq!(em(1495.0, 930.0, None), Some(Juncao::Direita));
+        assert_eq!(em(405.0, 950.0, None), Some(Juncao::Esquerda));
+        assert_eq!(em(950.0, 940.0, Some(Juncao::Direita)), Some(Juncao::Direita));
+        assert_eq!(em(950.0, 700.0, Some(Juncao::Direita)), None);
+    }
+
+    #[test]
+    fn relogio_na_linha_dos_icones_vai_para_a_ponta() {
+        assert_eq!([-2, -1, 0, 1, 2].map(|i| coluna_do_relogio(i, true)), [-2, -2, 2, 2, 2]);
+        assert_eq!([-2, -1, 0, 1, 2].map(|i| coluna_do_relogio(i, false)), [-2, -1, 0, 1, 2]);
+    }
 
     #[test]
     fn puxar_muda_dentro_do_limite() {

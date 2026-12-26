@@ -15,6 +15,8 @@ pub struct Ambiente {
     pub y: i32,
     pub w: i32,
     pub h: i32,
+    /// Quanto de baixo é da dock, que fica por cima.
+    pub pe: i32,
     /// Pixels por pixel lógico, já com o aumento da grade.
     pub escala: f32,
     pub destaque: Color,
@@ -41,7 +43,7 @@ fn numero(chave: PCWSTR, nome: PCWSTR) -> Option<u32> {
 }
 
 impl Ambiente {
-    pub fn ler(geracao: u64) -> Ambiente {
+    pub fn ler(geracao: u64, pe: i32) -> Ambiente {
         let (r, dpi) = em_pixels(|| unsafe {
             let m = MonitorFromPoint(POINT::default(), MONITOR_DEFAULTTOPRIMARY);
             let mut i = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
@@ -66,6 +68,7 @@ impl Ambiente {
             y: r.top,
             w,
             h,
+            pe,
             escala: dpi * grade::zoom(w as f32 / dpi, h as f32 / dpi),
             destaque: vivid(rgb(cor)),
             movimento: Motion { reduced: !anima.as_bool(), ..Default::default() },

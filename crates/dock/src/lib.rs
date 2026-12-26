@@ -12,7 +12,7 @@ mod tempo;
 mod vidro;
 
 use cena::{mesmo_icone, Ambiente, Cena, Onde, Tipo};
-use doca_tipos::{AcaoDock, Aparencia, App, Controle, Encaixe, Energia, ItemDock, Janela, Musica, Opcoes, PedidoTimer, Recente, Recolher, Status, Tema, Timer};
+use doca_tipos::{AcaoDock, Aparencia, App, Controle, Encaixe, Energia, ItemDock, Janela, Juncao, Musica, Opcoes, PedidoTimer, Recente, Recolher, Status, Tema, Timer};
 use espia::Espia;
 use menu::Linha;
 use pintura::{Canto, Parte};
@@ -55,6 +55,8 @@ const RELOGIO: usize = 1;
 const FAIXA: f32 = 2.0;
 const ENTRE_PULOS: u32 = 640;
 const PEGA: i8 = 2;
+/// O lugar de pegar da barra do relógio.
+const PEGA_RELOGIO: i8 = 3;
 /// Hora de repintar no tamanho novo, com a dock já parada nele.
 const REPINTA: usize = 7;
 /// Segurar um arquivo sobre um app traz a janela dele.
@@ -91,6 +93,8 @@ struct Interno {
     ajustes: RefCell<Option<Ajustes>>,
     /// Já tem hora para sumir; os movimentos seguintes não a adiam.
     sumindo: Cell<bool>,
+    /// Onde, na janela que recebe o ponteiro, começam as contas da cena: o topo da barra dos ícones.
+    origem: Cell<i32>,
     est: RefCell<Estado>,
 }
 
@@ -106,7 +110,8 @@ enum Alvo {
     Parte(Parte),
     /// O vidro entre os ícones.
     Fundo,
-    /// O que se puxa: -1 e 1 são as pontas da ilha e 0 o separador, que mudam o tamanho; `PEGA` leva a dock.
+    /// O que se puxa: -1 e 1 são as pontas da ilha e 0 o separador, que mudam o tamanho; `PEGA` e
+    /// `PEGA_RELOGIO` levam cada barra.
     Borda(i8),
     /// Uma janela na prévia, e se é no X dela.
     Miniatura(Janela, bool),
@@ -323,7 +328,7 @@ impl Dock {
                     ouvindo_saida: false,
                     volume: None,
                 };
-                Ok(Dock { d: Rc::new(Interno { gfx: gfx.clone(), acao: acao.clone(), vista, entrada, monitor, raiz, _alvo: alvo, tema: Cell::new(None), recentes: RefCell::new(None), espia: RefCell::new(None), espiada: Cell::new(None), tempo: RefCell::new(None), ajustes: RefCell::new(None), sumindo: Cell::new(false), est: RefCell::new(est) }) })
+                Ok(Dock { d: Rc::new(Interno { gfx: gfx.clone(), acao: acao.clone(), vista, entrada, monitor, raiz, _alvo: alvo, tema: Cell::new(None), recentes: RefCell::new(None), espia: RefCell::new(None), espiada: Cell::new(None), tempo: RefCell::new(None), ajustes: RefCell::new(None), sumindo: Cell::new(false), origem: Cell::new(0), est: RefCell::new(est) }) })
             };
             let dock = monta().inspect_err(|_| {
                 let _ = DestroyWindow(vista);
@@ -333,7 +338,9 @@ impl Dock {
             // Sem isto a dock só não recebe arquivos.
             let _ = OleInitialize(None).and_then(|_| RegisterDragDrop(entrada, &soltar::Recebe::novo(&dock.d)));
             // Do tamanho do monitor, ela pareceria um programa em tela cheia, e o Windows calaria os avisos.
-            let _ = SetPropW(vista, w!("NonRudeHWND"), Some(HANDLE(1 as _)));
+            for w in [vista, entrada] {
+                let _ = SetPropW(w, w!("NonRudeHWND"), Some(HANDLE(1 as _)));
+            }
             dock.d.posiciona(false);
             dock.d.regiao();
             dock.mostrar(true);
@@ -481,8 +488,7 @@ impl Dock {
             jeito = e.opcoes.aparencia != o.aparencia;
             let era = [e.modo(ICONES), e.modo(RELOGIO)];
             e.opcoes = *o;
-            e.cena.onde = Onde::Coluna(o.coluna);
-            e.cena.so_o_primeiro = o.icones == Recolher::Um;
+            let _ = e.cena.lugares(o);
             if e.recebeu {
                 let _ = e.estica(e.cena.mov.panel());
             }
@@ -507,9 +513,17 @@ impl Dock {
             a.atualizar(amb, p, *o);
         }
     }
+    /// Volta para cima de uma janela nossa que acabou de abrir, para o clique na dock não cair nela.
+    pub fn por_cima(&self) {
+        self.d.posiciona(false);
+    }
     /// A janela de configurações, a mesma do menu do fundo.
     pub fn abrir_ajustes(&self) {
         self.d.abrir_ajustes();
+    }
+    /// O topo da barra dos ícones, em pixels físicos da tela, ou o fundo dela se acima não há espaço.
+    pub fn topo(&self) -> i32 {
+        self.d.acima(self.d.est.borrow().cena.ret_placa().y)
     }
     /// O canto da ilha da direita: a borda direita e o topo dela, em pixels físicos da tela.
     pub fn canto(&self) -> (i32, i32) {
@@ -524,7 +538,8 @@ impl Dock {
     pub fn altura(&self) -> i32 {
         let e = self.d.est.borrow();
         let m = e.cena.m;
-        ((m.ilha + m.folga) * f32::from(e.opcoes.tamanho) / f32::from(e.pintada)) as i32
+        let (abaixo, acima) = e.cena.empilha();
+        ((m.ilha + m.folga + (abaixo + acima) as f32) * f32::from(e.opcoes.tamanho) / f32::from(e.pintada)) as i32
     }
 
     /// Pixels físicos a deixar livres embaixo da dock.
@@ -545,15 +560,16 @@ impl Dock {
     #[doc(hidden)]
     pub fn meio(&self, id: &str) -> Option<(i32, i32)> {
         let c = &self.d.est.borrow().cena;
-        let y = c.m.altura - c.m.folga - c.m.ilha / 2.0;
+        let origem = self.d.origem.get();
+        let y = c.m.altura - c.m.folga - c.m.ilha / 2.0 + origem as f32;
         // Uma miniatura da prévia aberta, em fração do cartão.
         if let Some((a, b)) = id.strip_prefix('%').and_then(|n| n.split_once('x')) {
             let (r, a, b) = (c.previa.ret, a.parse::<f32>().ok()?, b.parse::<f32>().ok()?);
-            return Some(((r.x + r.w * a) as i32, (r.y + r.h * b) as i32));
+            return Some(((r.x + r.w * a) as i32, (r.y + r.h * b) as i32 + origem));
         }
         if let Some(n) = id.strip_prefix('#').and_then(|n| n.parse::<usize>().ok()) {
-            let r = c.partes.get(n)?.1.offset(c.ret_status.x, c.ret_status.y);
-            return Some((r.cx() as i32, r.cy() as i32));
+            let r = c.partes.iter().filter(|p| p.0 != Parte::Pega).nth(n)?.1.offset(c.ret_status.x, c.ret_status.y);
+            return Some((r.cx() as i32, r.cy() as i32 + origem));
         }
         c.centro(if id.is_empty() { cena::LANCADOR } else { id }).map(|x| (x as i32, y as i32))
     }
@@ -584,7 +600,7 @@ impl Estado {
     }
 
     fn modo(&self, qual: usize) -> Recolher {
-        if qual == ICONES { self.opcoes.icones } else { self.opcoes.relogio }
+        if qual == ICONES || self.opcoes.juncao != Juncao::Nenhuma { self.opcoes.icones } else { self.opcoes.relogio }
     }
     fn fechada(&self, qual: usize) -> bool {
         self.escondida[qual] || if qual == ICONES { self.cena.compacta } else { self.cena.so_a_hora }
@@ -600,12 +616,6 @@ impl Estado {
         let mola = self.cena.mov.panel();
         self.cena.status(Canto { s: &self.status, musica: self.musica.as_ref(), timer: self.timer.as_ref() }, mola)
     }
-    /// De qual barra é este ponto da janela que recebe o ponteiro.
-    fn barra_em(&self, x: f32, y: f32) -> usize {
-        let previa = &self.cena.previa;
-        if x >= self.cena.inteira && !(previa.dona.is_some() && previa.ret.contains(x, y)) { RELOGIO } else { ICONES }
-    }
-
     fn aperta(&self, alvo: &Alvo, sim: bool) -> Result<()> {
         let c = &self.cena;
         match alvo {
@@ -625,12 +635,13 @@ impl Estado {
     fn mostra_previa(&mut self, chave: &str, vista: HWND) -> Result<()> {
         let item = self.itens.iter().find(|i| i.app.id == chave && !i.janelas.is_empty());
         // Com a dock perto do alto da tela, a prévia ficaria do lado de fora.
-        let cabe = self.cena.amb.sobe + self.cena.m.altura as i32 <= self.cena.amb.altura;
+        let acima = self.cena.empilha().1;
+        let cabe = self.cena.amb.sobe + self.cena.m.altura as i32 + acima <= self.cena.amb.altura;
         let (Some(i), Some(centro)) = (item.filter(|_| cabe), self.cena.centro(chave)) else { return self.fecha_previa() };
         let titulo = |j: Janela| self.titulos.iter().find(|t| t.0 == j).map(|t| t.1.clone()).unwrap_or_default();
         let minis = i.janelas.iter().map(|j| Mini { janela: *j, titulo: titulo(*j), tamanho: tamanho(vista, *j) }).collect();
         let c = &mut self.cena;
-        let base = c.topo_crescido() - 9.0 * c.amb.escala;
+        let base = c.topo_crescido() - acima as f32 - 9.0 * c.amb.escala;
         if let Some(lugares) = c.previa.abre(&c.m, &c.amb, &c.mov, (centro, base), i, minis)? {
             // As contas da cena partem do topo da dock, e a janela que mostra, do topo do monitor.
             let topo = c.amb.topo(self.folga, &c.m) - (c.amb.fundo - c.amb.altura);
@@ -669,9 +680,6 @@ impl Estado {
     }
 
     fn alvo_em(&self, x: f32, y: f32) -> Option<Alvo> {
-        if !self.escondida[RELOGIO] && self.cena.ret_status.contains(x, y) {
-            return Some(self.cena.parte_em(x).map_or(Alvo::Fundo, Alvo::Parte));
-        }
         let previa = &self.cena.previa;
         if let Some(j) = previa.em(x, y, self.cena.amb.escala) {
             return Some(j.map_or(Alvo::Cartao, |(j, no_x)| Alvo::Miniatura(j, no_x)));
@@ -681,6 +689,12 @@ impl Estado {
         if previa.dona.is_some() && x >= r.x && x < r.right() && y >= r.y && y < self.cena.topo_ilha() {
             return self.sob.clone();
         }
+        if !self.escondida[RELOGIO] && self.cena.ret_status.contains(x, y) {
+            return Some(match self.cena.parte_em(x) {
+                Some(Parte::Pega) => Alvo::Borda(PEGA_RELOGIO),
+                p => p.map_or(Alvo::Fundo, Alvo::Parte),
+            });
+        }
         (!self.escondida[ICONES] && self.cena.alvo().contains(x, y)).then(|| match self.cena.elem_em(x) {
             Some(i) if self.cena.elems[i].tipo != Tipo::Traco => Alvo::Elem(self.cena.elems[i].chave.clone()),
             Some(_) => Alvo::Borda(0),
@@ -688,6 +702,7 @@ impl Estado {
             None if x < self.cena.meio() => Alvo::Borda(-1),
             None => Alvo::Borda(1),
         })
+        .or_else(|| (self.cena.juncao != Juncao::Nenhuma && !self.escondida[ICONES] && self.cena.ret_placa().contains(x, y)).then_some(Alvo::Fundo))
     }
 
     /// Etiqueta e realce de acordo com o que está sob o ponteiro.
@@ -718,7 +733,7 @@ impl Estado {
 
     /// Devolve se a região que recebe o ponteiro mudou.
     fn aponta(&mut self, sob: Option<Alvo>, x: f32) -> Result<bool> {
-        let na_ilha = matches!(sob, Some(Alvo::Elem(_))) || (sob == Some(Alvo::Fundo) && x < self.cena.ret_status.x);
+        let na_ilha = matches!(sob, Some(Alvo::Elem(_)));
         // Com o ponteiro no cartão, o ícone dele continua crescido.
         let mudou = if matches!(sob, Some(Alvo::Miniatura(..) | Alvo::Cartao)) {
             false
@@ -812,8 +827,8 @@ impl Estado {
                 Linha::Opcao("Configurações…".into(), Escolha::Ajustes),
                 Linha::Sub("Timer".into(), self.do_timer()),
             ];
-            if (o.coluna, o.linha) != (0, 0) {
-                v.push(Linha::Opcao("Voltar ao lugar normal".into(), AcaoDock::Opcoes(Opcoes { coluna: 0, linha: 0, ..o })));
+            if (o.coluna, o.linha, o.relogio_coluna, o.relogio_linha, o.juncao) != (0, 0, 2, 0, Juncao::Nenhuma) {
+                v.push(Linha::Opcao("Voltar ao lugar normal".into(), AcaoDock::Opcoes(Opcoes { coluna: 0, linha: 0, relogio_coluna: 2, relogio_linha: 0, juncao: Juncao::Nenhuma, ..o })));
             }
             v.push(Linha::Traco);
             v.push(Linha::Opcao("Mostrar a área de trabalho".into(), AcaoDock::AreaDeTrabalho));
@@ -932,10 +947,16 @@ impl Interno {
     fn canto(&self) -> (i32, i32) {
         let e = self.est.borrow();
         let c = &e.cena;
-        let topo = c.amb.topo(e.folga, &c.m) + c.ret_status.y as i32;
-        // Com a dock lá em cima, o que abre sobre ela não caberia: vai para o canto de baixo.
+        (c.amb.x + c.ret_status.right() as i32, self.acima(if c.juncao == Juncao::Nenhuma { c.ret_status.y } else { c.ret_placa().y }))
+    }
+    /// Esta altura da cena, em pixels da tela.
+    fn acima(&self, y: f32) -> i32 {
+        let e = self.est.borrow();
+        let c = &e.cena;
+        let topo = c.amb.topo(e.folga, &c.m) + y as i32;
+        // Com a barra lá em cima, o que abre sobre ela não caberia: vai para o canto de baixo.
         let cabe = topo - (c.amb.fundo - c.amb.altura) > (560.0 * c.amb.escala) as i32;
-        (c.amb.x + c.ret_status.right() as i32, if cabe { topo } else { c.amb.fundo })
+        if cabe { topo } else { c.amb.fundo }
     }
 
     /// O que as janelinhas daqui usam: a escala do monitor, não a da dock encolhida, e as cores de agora.
@@ -956,8 +977,10 @@ impl Interno {
         }
         let ((amb, p), o) = (self.para_janelinha(), self.est.borrow().opcoes);
         if let Some(a) = self.ajustes.borrow().as_ref() {
-            let _ = a.abrir(amb, self.canto().1, p, o);
+            let topo = self.acima(self.est.borrow().cena.ret_placa().y);
+            let _ = a.abrir(amb, topo, p, o);
         }
+        self.posiciona(false);
     }
 
     fn pedir_tempo(&self) {
@@ -970,6 +993,7 @@ impl Interno {
         if let Some(pt) = slot.as_ref() {
             let _ = pt.abrir(amb, canto, p);
         }
+        self.posiciona(false);
     }
 
     /// A cena de novo, com as medidas de agora, sem mexer no que o ponteiro está fazendo.
@@ -982,9 +1006,10 @@ impl Interno {
                 let mut amb = ambiente(d.tema.get(), e.opcoes.aparencia, d.monitor)?;
                 amb.escala *= f32::from(e.opcoes.tamanho) / 100.0;
                 amb.sobe = conta::linha(e.opcoes.linha, amb.alto());
+                let sobe_relogio = conta::linha(e.opcoes.relogio_linha, amb.alto());
                 let mut c = Cena::nova(&d.gfx, amb, e.cena.papel.clone())?;
-                c.onde = Onde::Coluna(e.opcoes.coluna);
-                c.so_o_primeiro = e.opcoes.icones == Recolher::Um;
+                c.sobe_relogio = sobe_relogio;
+                c.lugares(&e.opcoes)?;
                 c.so_a_hora = e.cena.so_a_hora;
                 c.status(Canto { s: &e.status, musica: e.musica.as_ref(), timer: e.timer.as_ref() }, None)?;
                 c.itens(&[], &e.itens, false)?;
@@ -1027,6 +1052,11 @@ impl Interno {
         }
     }
 
+    /// Abre o que este ponto chama.
+    fn chama(&self, x: f32, y: f32) {
+        let quais = self.est.borrow().cena.barras_em(x, y, FAIXA);
+        [ICONES, RELOGIO].into_iter().filter(|q| quais[*q]).for_each(|q| self.abre(q));
+    }
     /// Traz de volta a barra que se recolheu sozinha.
     fn abre(&self, qual: usize) {
         {
@@ -1048,11 +1078,11 @@ impl Interno {
         if !e.visivel {
             return;
         }
-        let falta = |modo| [ICONES, RELOGIO].into_iter().any(|q| e.modo(q) == modo && !e.fechada(q));
+        let falta = |f: &dyn Fn(usize) -> bool| [ICONES, RELOGIO].into_iter().any(|q| e.modo(q) != Recolher::Nunca && !e.fechada(q) && f(q));
         // Chamada pela borda da tela, a dock que foi levada para cima dá tempo de chegar até ela.
-        if e.cena.amb.sobe > 0 && falta(Recolher::Esconder) {
+        if falta(&|q| e.modo(q) == Recolher::Esconder && e.cena.sobe(q) > 0) {
             self.relogio(RECOLHE, 2000);
-        } else if falta(Recolher::Esconder) || falta(Recolher::Um) {
+        } else if falta(&|_| true) {
             self.relogio(RECOLHE, 600);
         }
     }
@@ -1069,14 +1099,18 @@ impl Interno {
             let mut p = POINT::default();
             // Depois de um menu o ponteiro pode estar parado aqui sem ter avisado.
             let parado = unsafe { GetCursorPos(&mut p).is_ok() && WindowFromPoint(p) == self.entrada && ScreenToClient(self.entrada, &mut p).as_bool() };
-            let sob = if e.ouvindo_saida { Some(e.barra_em(e.ponto.0, e.ponto.1)) } else { parado.then(|| e.barra_em(p.x as f32, p.y as f32)) };
+            let sob = match (e.ouvindo_saida, parado) {
+                (true, _) => e.cena.barras_em(e.ponto.0, e.ponto.1, FAIXA),
+                (_, true) => e.cena.barras_em(p.x as f32, (p.y - self.origem.get()) as f32, FAIXA),
+                _ => [false; 2],
+            };
             // Cada uma tem a caixinha ou a prévia que nasce dela.
             let presa = [e.cena.previa.dona.is_some(), self.tempo.borrow().as_ref().is_some_and(PedirTempo::aberto)];
             for q in [ICONES, RELOGIO] {
                 if e.modo(q) == Recolher::Nunca || e.fechada(q) {
                     continue;
                 }
-                if ocupada || presa[q] || sob == Some(q) {
+                if ocupada || presa[q] || sob[q] {
                     falta = true;
                 } else if e.modo(q) == Recolher::Esconder {
                     e.escondida[q] = true;
@@ -1145,28 +1179,36 @@ impl Interno {
         }
     }
 
-    /// A janela que mostra é o monitor inteiro e não sai do lugar: quem anda é o desenho dentro dela, no
-    /// ritmo da tela. A que recebe o ponteiro acompanha de uma vez, sem ninguém ver, e vai até a borda da
-    /// tela, por onde uma barra escondida é chamada.
+    /// As duas janelas são o monitor inteiro e não saem do lugar: quem anda é o desenho dentro da que mostra,
+    /// no ritmo da tela, e a região da que recebe o ponteiro, de uma vez.
     fn posiciona(&self, anima: bool) {
-        let (a, m, y) = {
+        let a = {
             let e = &mut *self.est.borrow_mut();
             let mut a = e.cena.amb;
             if e.puxada.is_none() {
                 // Do tamanho para onde ela vai, ou ao ser repintada ela daria um salto.
                 let vai = Ambiente { escala: a.escala * f32::from(e.opcoes.tamanho) / f32::from(e.pintada), ..a };
-                a.sobe = conta::linha(e.opcoes.linha, vai.alto());
+                let k = vai.escala / a.escala;
+                let (abaixo, acima) = e.cena.empilha();
+                let (abaixo, acima) = ((abaixo as f32 * k) as i32, (acima as f32 * k) as i32);
+                a.sobe = abaixo + conta::linha(e.opcoes.linha, vai.alto() - abaixo - acima);
                 e.cena.amb.sobe = a.sobe;
+                e.cena.sobe_relogio = conta::linha(e.opcoes.relogio_linha, vai.alto());
             }
             let y = a.topo(e.folga, &e.cena.m);
             let mola = if anima { e.cena.mov.panel() } else { None };
-            let _ = e.cena.no_topo((y - (a.fundo - a.altura)) as f32, mola);
-            (a, e.cena.m, y)
+            let topo = y - (a.fundo - a.altura);
+            let c = &mut e.cena;
+            let _ = c.no_topo(topo as f32, mola).and_then(|_| c.situa_relogio(mola));
+            if e.puxada.is_none() {
+                self.origem.set(topo);
+            }
+            a
         };
         let _dpi = Dpi::novo();
-        for (w, y, h) in [(self.vista, a.fundo - a.altura, a.altura), (self.entrada, y, m.altura as i32 + a.sobe)] {
+        for w in [self.vista, self.entrada] {
             unsafe {
-                let _ = SetWindowPos(w, Some(HWND_TOPMOST), a.x, y, a.largura, h, SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+                let _ = SetWindowPos(w, Some(HWND_TOPMOST), a.x, a.fundo - a.altura, a.largura, a.altura, SWP_NOACTIVATE | SWP_NOOWNERZORDER);
             }
         }
     }
@@ -1180,21 +1222,30 @@ impl Interno {
             let r = 2.0 * c.amb.canto(22.0, 70.0);
             // Onde o ponteiro na borda da tela chama cada barra.
             let faixa = |q: usize| {
-                let (x, fim) = if q == ICONES { (0.0, c.inteira) } else { (c.inteira, m.largura) };
-                (rect(x, m.altura + c.amb.sobe as f32 - FAIXA, fim - x, FAIXA), 0.0)
+                let (de, ate) = c.trecho();
+                let trechos = match q {
+                    _ if c.juncao != Juncao::Nenhuma => [(0.0, m.largura), (0.0, 0.0)],
+                    RELOGIO => [(de, ate), (0.0, 0.0)],
+                    _ if c.juntas => [(0.0, de), (ate, m.largura)],
+                    _ => [(0.0, m.largura), (0.0, 0.0)],
+                };
+                trechos.into_iter().filter(|(de, ate)| de < ate).map(|(de, ate)| (rect(de, m.altura + c.amb.sobe as f32 - FAIXA, ate - de, FAIXA), 0.0))
             };
             let mut partes = vec![];
             for (q, mut ret) in [(ICONES, c.alvo()), (RELOGIO, c.ret_status)] {
                 if e.escondida[q] {
-                    partes.push(faixa(q));
+                    partes.extend(faixa(q));
                     continue;
                 }
-                if e.modo(q) == Recolher::Esconder && c.amb.sobe == 0 {
+                if e.modo(q) == Recolher::Esconder && c.sobe(q) == 0 {
                     // Sem isto a barra fugiria do ponteiro que a chamou, ainda encostado na borda.
-                    ret.h = m.altura - ret.y;
-                    partes.push(faixa(q));
+                    ret.h = m.altura + c.amb.sobe as f32 - ret.y;
+                    partes.extend(faixa(q));
                 }
                 partes.push((ret, r));
+            }
+            if c.juncao != Juncao::Nenhuma && !e.escondida[ICONES] {
+                partes.push((c.ret_placa(), r));
             }
             if c.previa.dona.is_some() {
                 // Até a ilha, para o ponteiro atravessar.
@@ -1205,7 +1256,9 @@ impl Interno {
         };
         unsafe {
             let tudo = CreateRectRgn(0, 0, 0, 0);
+            let origem = self.origem.get() as f32;
             for (q, canto) in partes {
+                let q = q.offset(0.0, origem);
                 let canto = if canto > 0.0 { r } else { 0 };
                 let uma = CreateRoundRectRgn(q.x as i32, q.y as i32, q.right() as i32 + 1, q.bottom() as i32 + 1, canto, canto);
                 CombineRgn(Some(tudo), Some(tudo), Some(uma), RGN_OR);
@@ -1279,10 +1332,26 @@ impl Interno {
     fn puxa(&self, x: f32, y: f32) -> bool {
         let e = &mut *self.est.borrow_mut();
         let Some(p) = &e.puxada else { return false };
-        if p.lado == PEGA {
-            // A janela do ponteiro fica parada até soltar, então as contas são todas na mesma régua.
+        if p.lado == PEGA || p.lado == PEGA_RELOGIO {
+            // A origem fica parada até soltar, então as contas são todas na mesma régua.
             let (mut meio, sobe) = (p.lugar.0 + x - p.x, p.lugar.1 + (p.y - y) as i32);
             let c = &mut e.cena;
+            if c.juncao == Juncao::Nenhuma {
+                let _ = c.solta_as_duas();
+            }
+            if p.lado == PEGA_RELOGIO {
+                if c.juncao != Juncao::Nenhuma {
+                    // Um clique nos pontinhos não separa.
+                    if (x - p.x).hypot(y - p.y) < 6.0 * c.amb.escala {
+                        return true;
+                    }
+                    let _ = c.junta(Juncao::Nenhuma).and_then(|_| c.solta_as_duas());
+                }
+                c.onde_relogio = Onde::Solta(meio);
+                c.sobe_relogio = sobe.clamp(0, c.amb.alto());
+                let _ = c.situa_relogio(None).and_then(|_| c.encosta());
+                return true;
+            }
             if c.so_o_primeiro {
                 if !c.compacta {
                     if (x - p.x).hypot(y - p.y) < 4.0 {
@@ -1293,9 +1362,13 @@ impl Interno {
                 meio = c.meio_na_mao(x);
             }
             c.onde = Onde::Solta(meio);
-            c.amb.sobe = sobe.clamp(0, c.amb.alto());
+            let (abaixo, acima) = c.empilha();
+            c.amb.sobe = sobe.clamp(abaixo, (c.amb.alto() - acima).max(abaixo));
             let topo = c.amb.topo(e.folga, &c.m) - (c.amb.fundo - c.amb.altura);
-            let _ = c.situa(None).and_then(|_| c.no_topo(topo as f32, None));
+            let _ = c.no_topo(topo as f32, None).and_then(|_| c.situa(None));
+            if c.juncao == Juncao::Nenhuma {
+                let _ = c.encosta();
+            }
             return true;
         }
         // A ilha fica no meio: puxar uma ponta anda com as duas.
@@ -1311,7 +1384,7 @@ impl Interno {
     fn assenta(&self) {
         let repinta = {
             let e = &mut *self.est.borrow_mut();
-            e.cena.onde = Onde::Coluna(e.opcoes.coluna);
+            let _ = e.cena.lugares(&e.opcoes);
             let _ = e.estica(e.cena.mov.panel());
             e.pintada != e.opcoes.tamanho
         };
@@ -1326,7 +1399,7 @@ impl Interno {
     fn larga(&self) {
         let desiste = {
             let e = &mut *self.est.borrow_mut();
-            e.puxada.take().is_some_and(|p| std::mem::replace(&mut e.opcoes, p.antes) != p.antes || p.lado == PEGA)
+            e.puxada.take().is_some_and(|p| std::mem::replace(&mut e.opcoes, p.antes) != p.antes || p.lado >= PEGA)
         };
         if desiste {
             self.assenta();
@@ -1366,8 +1439,7 @@ impl Interno {
         if self.puxa(x, y) {
             return;
         }
-        let barra = self.est.borrow().barra_em(x, y);
-        self.abre(barra);
+        self.chama(x, y);
         let (mut regiao, mut mudou) = (false, false);
         {
             let e = &mut *self.est.borrow_mut();
@@ -1418,9 +1490,8 @@ impl Interno {
             let _dpi = Dpi::novo();
             let _ = ScreenToClient(self.entrada, &mut p);
         }
-        let (x, y) = (p.x as f32, p.y as f32);
-        let barra = self.est.borrow().barra_em(x, y);
-        self.abre(barra);
+        let (x, y) = (p.x as f32, (p.y - self.origem.get()) as f32);
+        self.chama(x, y);
         let (regiao, quer) = {
             let e = &mut *self.est.borrow_mut();
             e.ponto = (x, y);
@@ -1483,7 +1554,7 @@ impl Interno {
             if let (Alvo::Borda(lado), WM_LBUTTONDOWN) = (&alvo, botao) {
                 let c = &e.cena;
                 let medida = if *lado == 0 { c.m.ilha } else { c.alvo().w };
-                e.puxada = Some(Puxada { lado: *lado, x, y, antes: e.opcoes, lugar: (c.centro_da_ilha, c.amb.sobe), medida });
+                e.puxada = Some(Puxada { lado: *lado, x, y, antes: e.opcoes, lugar: if *lado == PEGA_RELOGIO { (c.inteira.cx(), c.amb.sobe + (c.m.fundo - c.inteira.bottom()) as i32) } else { (c.centro_da_ilha, c.amb.sobe) }, medida });
             }
             e.apertado = Some((alvo, x, botao));
         }
@@ -1500,10 +1571,17 @@ impl Interno {
                 return;
             }
             e.puxada.take().map(|p| {
+                let c = &e.cena;
+                if p.lado >= PEGA {
+                    e.opcoes.juncao = c.perto.unwrap_or(c.juncao);
+                }
+                if p.lado == PEGA_RELOGIO && c.juncao == Juncao::Nenhuma {
+                    (e.opcoes.relogio_coluna, e.opcoes.relogio_linha) = conta::mais_perto(c.inteira.cx(), c.sobe_relogio, c.limites_relogio(), c.amb.alto());
+                }
                 if p.lado == PEGA {
-                    let c = &e.cena;
-                    let l = (c.limites.0, c.m.largura / 2.0, c.limites.1);
-                    (e.opcoes.coluna, e.opcoes.linha) = conta::mais_perto(c.centro_da_ilha, c.amb.sobe, l, c.amb.alto());
+                    let l = (c.limites.0, c.normal, c.limites.1);
+                    let (abaixo, acima) = c.empilha();
+                    (e.opcoes.coluna, e.opcoes.linha) = conta::mais_perto(c.centro_da_ilha, c.amb.sobe - abaixo, l, c.amb.alto() - abaixo - acima);
                 }
                 (p.antes != e.opcoes, e.opcoes)
             })
@@ -1566,6 +1644,7 @@ impl Interno {
             (WM_MBUTTONDOWN, Alvo::Elem(c)) if c != cena::LANCADOR => AcaoDock::NovaJanela(c),
             (WM_MBUTTONDOWN, Alvo::Parte(Parte::Som)) => AcaoDock::AlternarMudo,
             (WM_LBUTTONDOWN, Alvo::Parte(p)) => match p {
+                Parte::Pega => return,
                 Parte::Capa => AcaoDock::AbrirPainel,
                 Parte::Tocar => AcaoDock::Musica(Controle::TocarPausar),
                 Parte::Proxima => AcaoDock::Musica(Controle::Proxima),
@@ -1596,7 +1675,7 @@ impl Interno {
             let (mx, my) = match &alvo {
                 Alvo::Elem(id) => c.elems.iter().position(|e| e.chave == *id).map_or((x, 0.0), |i| c.topo(i)),
                 Alvo::Miniatura(..) => (x, c.previa.ret.y - 8.0),
-                _ if x >= c.ret_status.x => (x, c.ret_status.y - 8.0),
+                Alvo::Parte(_) | Alvo::Fundo | Alvo::Borda(PEGA_RELOGIO) => (x, c.ret_status.y - 8.0),
                 _ => (x, c.alvo().y - 8.0),
             };
             let (tx, ty) = (c.amb.x + mx as i32, c.amb.topo(e.folga, &c.m) + my as i32);
@@ -1729,12 +1808,12 @@ unsafe extern "system" fn recebe(w: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRE
     Rc::increment_strong_count(p);
     let d = Rc::from_raw(p);
     let (x, y) = ((lp.0 & 0xffff) as i16, (lp.0 >> 16 & 0xffff) as i16);
-    let (fx, fy) = (x as f32, y as f32);
+    let (fx, fy) = (x as f32, f32::from(y) - d.origem.get() as f32);
     match m {
         WM_SETCURSOR => {
             let Some(Alvo::Borda(lado)) = d.est.try_borrow().ok().and_then(|e| e.sob.clone()) else { return DefWindowProcW(w, m, wp, lp) };
             let _ = LoadCursorW(None, match lado {
-                PEGA => IDC_SIZEALL,
+                PEGA | PEGA_RELOGIO => IDC_SIZEALL,
                 0 => IDC_SIZENS,
                 _ => IDC_SIZEWE,
             }).map(|c| SetCursor(Some(c)));
@@ -1768,7 +1847,7 @@ unsafe extern "system" fn recebe(w: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRE
         WM_MOUSEWHEEL => {
             let mut p = POINT { x: x as i32, y: y as i32 };
             let _ = ScreenToClient(w, &mut p);
-            d.roda(p.x as f32, p.y as f32, (wp.0 >> 16 & 0xffff) as i16 as f32 / WHEEL_DELTA as f32);
+            d.roda(p.x as f32, (p.y - d.origem.get()) as f32, (wp.0 >> 16 & 0xffff) as i16 as f32 / WHEEL_DELTA as f32);
         }
         WM_TIMER => d.tempo(wp.0),
         _ => return DefWindowProcW(w, m, wp, lp),

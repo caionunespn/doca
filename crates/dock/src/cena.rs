@@ -5,7 +5,7 @@ use crate::papel;
 use crate::pintura::{self, Canto, Parte};
 use crate::previa::Previa;
 use crate::vidro::Vidro;
-use doca_tipos::{Aparencia, Cantos, Cor, ItemDock, Marca, Vidro as Jeito};
+use doca_tipos::{Aparencia, Cantos, Cor, ItemDock, Marca, Vidro as Jeito, Juncao, Opcoes, Recolher};
 use smooth_compose::glass::{fade, go, scale, span, ui_color};
 use smooth_compose::parts::{glide, Frame};
 use smooth_compose::play::hop;
@@ -111,7 +111,7 @@ pub struct Medidas {
     /// Onde os ícones pisam.
     chao: f32,
     /// Fundo das ilhas.
-    fundo: f32,
+    pub fundo: f32,
 }
 
 impl Medidas {
@@ -181,7 +181,7 @@ pub struct Cena {
     /// Desliza para fora da tela com tudo dentro.
     pub palco: ContainerVisual,
     /// O que as fórmulas chamam de `l`: a lente (x, k, r), a ilha (a, b), quanto ela está para o lado (dx),
-    /// o topo da dock no monitor (t) e a escala enquanto muda de tamanho (s).
+    /// o topo da dock no monitor (t), o da barra do relógio (u) e a escala enquanto muda de tamanho (s).
     lente: CompositionPropertySet,
     /// O papel de parede borrado, que não muda quando só a dock muda.
     pub papel: Option<CompositionBrush>,
@@ -192,6 +192,7 @@ pub struct Cena {
     marca: Layer,
     ilha: Vidro,
     direita: Vidro,
+    canto: ContainerVisual,
     camada_status: Layer,
     realce: Frame,
     _pega: Layer,
@@ -211,8 +212,25 @@ pub struct Cena {
     pub ret_status: Rect,
     /// Da ilha da direita só a hora está à vista.
     pub so_a_hora: bool,
-    /// Onde a ilha da direita começa quando está inteira: a dos ícones nunca passa daqui.
-    pub inteira: f32,
+    /// O lugar dela quando está aberta.
+    pub inteira: Rect,
+    /// O ponto da barra do relógio, e quanto ela está acima do lugar normal.
+    pub onde_relogio: Onde,
+    pub sobe_relogio: i32,
+    /// As duas barras estão na mesma linha, e a dos ícones desvia.
+    pub juntas: bool,
+    /// O que a dos ícones deixa livre à esquerda e à direita.
+    reserva: (f32, f32),
+    topo_relogio: f32,
+    /// As duas são uma só, com o relógio deste lado.
+    pub juncao: Juncao,
+    /// Onde ele grudaria se fosse solto agora.
+    pub perto: Option<Juncao>,
+    /// O `x`, o `m` e o `n` da placa do relógio, e os números da placa dos ícones, para só animar o que muda.
+    preso: (f32, f32, f32),
+    placa: [f32; 6],
+    /// O meio da tela para a ilha dos ícones, contando o que o relógio toma de um dos lados.
+    pub normal: f32,
     /// O ponto em que a ilha fica, ou o meio dela enquanto está na mão ou a caminho de um.
     pub onde: Onde,
     /// O meio da ilha: agora, e o menor e o maior que cabem na tela.
@@ -261,7 +279,7 @@ impl Cena {
         let p = amb.cores(0.0, None);
 
         let lente = c.CreatePropertySet()?;
-        for (n, v) in [(h!("x"), 0.0), (h!("k"), 0.0), (h!("r"), conta::ALCANCE * m.celula), (h!("a"), m.largura / 2.0), (h!("b"), m.largura / 2.0), (h!("i"), 0.0), (h!("j"), 0.0), (h!("z"), m.icone), (h!("dx"), 0.0), (h!("dp"), 0.0), (h!("dm"), 0.0), (h!("t"), 0.0), (h!("s"), 1.0)] {
+        for (n, v) in [(h!("x"), 0.0), (h!("k"), 0.0), (h!("r"), conta::ALCANCE * m.celula), (h!("a"), m.largura / 2.0), (h!("b"), m.largura / 2.0), (h!("i"), 0.0), (h!("j"), 0.0), (h!("z"), m.icone), (h!("dx"), 0.0), (h!("dp"), 0.0), (h!("dm"), 0.0), (h!("t"), 0.0), (h!("u"), 0.0), (h!("v"), 0.0), (h!("s"), 1.0)] {
             lente.InsertScalar(n, v)?;
         }
         for (n, u) in [(h!("i"), "l.a"), (h!("j"), "l.b")] {
@@ -282,12 +300,20 @@ impl Cena {
         // A sombra da etiqueta é menor: ela tem a altura de uma linha.
         let estilos = [GlassStyle::new(gfx, fundo(), k, forca)?, GlassStyle::new(gfx, fundo(), k * 0.4, forca)?];
         let tela = amb.altura as f32;
-        let ilha = Vidro::novo(gfx, area, tela, "l.dx", "l.i", "(l.j - l.i)", &lente, &estilos[0], &p)?;
-        let direita = Vidro::novo(gfx, area, tela, "0", "g.x", "g.w", &lente, &estilos[0], &p)?;
+        // Com o relógio grudado, a placa dos ícones é a das duas: `e` e `d` são o que ele toma dos lados, e `p`, a
+        // largura dele quando está acima ou abaixo. Acima (`v`), ele sobe com o ícone que cresce.
+        let placa = [
+            "((l.i + l.j - Max(l.j - l.i, g.p)) / 2 - g.e)",
+            "(g.y - l.v * l.k * l.z)",
+            "(Max(l.j - l.i, g.p) + g.e + g.d)",
+            "(g.h + l.v * l.k * l.z)",
+        ];
+        let ilha = Vidro::novo(gfx, area, tela, "l.dx", "l.t", placa, &lente, &estilos[0], &p)?;
+        let direita = Vidro::novo(gfx, area, tela, "0", "(l.u - l.v * l.k * l.z)", ["(g.x + g.m * (l.dx + l.i * (1 - g.n) + l.j * g.n))", "g.y", "g.w", "g.h"], &lente, &estilos[0], &p)?;
         let forte = amb.cores(0.2, None);
         let folga = m.folga;
         let meio = format!("Clamp({} + l.dx * g.x - g.w / 2, {folga}, {} - {folga} - g.w)", conta::formula("g.c"), m.largura);
-        let etiqueta = Vidro::novo(gfx, area, tela, "0", &meio, "g.w", &lente, &estilos[1], &forte)?;
+        let etiqueta = Vidro::novo(gfx, area, tela, "0", "l.t", [&meio, "g.y", "g.w", "g.h"], &lente, &estilos[1], &forte)?;
         let previa = Previa::nova(gfx, &m, &amb, &lente, &estilos[0], forte)?;
         for (v, n, x) in [
             (&ilha, h!("y"), m.fundo - m.ilha),
@@ -309,11 +335,7 @@ impl Cena {
 
         let pega = gfx.layer()?;
         let (w, h) = (m.pega, (18.0 * k).round());
-        pega.paint(w / k, h / k, k, |q| {
-            for i in 0..6 {
-                q.circle(3.5 + (i % 2) as f32 * 5.0, 3.0 + (i / 2) as f32 * 6.0, 1.25, p.text.alpha(0.45));
-            }
-        })?;
+        pega.paint(w / k, h / k, k, |q| pintura::pega(q, 0.0, 0.0, &p))?;
         let e = c.CreateExpressionAnimationWithExpression(&HSTRING::from(format!("Vector3({}, {}, 0)", conta::formula(&format!("(l.a + {})", m.recuo)), (m.fundo - (m.ilha + h) / 2.0).round())))?;
         e.SetReferenceParameter(h!("l"), &lente)?;
         pega.visual.StartAnimation(h!("Offset"), &e)?;
@@ -322,8 +344,9 @@ impl Cena {
         let (camada_status, camada_etiqueta) = (gfx.layer()?, gfx.layer()?);
         direita.conteudo.Children()?.InsertAtTop(&realce.visual)?;
         direita.conteudo.Children()?.InsertAtTop(&camada_status.visual)?;
-        // Preso à borda direita: enquanto a ilha abre, o que está pintado não sai do lugar.
-        let e = c.CreateExpressionAnimationWithExpression(h!("Vector3(g.w - g.c, 0, 0)"))?;
+        direita.props.InsertScalar(h!("a"), 1.0)?;
+        // Preso ao lado em que a ilha se apoia: enquanto ela abre, o que está pintado não sai do lugar.
+        let e = c.CreateExpressionAnimationWithExpression(h!("Vector3((g.w - g.c) * g.a, 0, 0)"))?;
         e.SetReferenceParameter(h!("g"), &direita.props)?;
         camada_status.visual.StartAnimation(h!("Offset"), &e)?;
         etiqueta.conteudo.Children()?.InsertAtTop(&camada_etiqueta.visual)?;
@@ -342,13 +365,19 @@ impl Cena {
         let barras = [c.CreateContainerVisual()?, c.CreateContainerVisual()?];
         barras[0].Children()?.InsertAtTop(&centro)?;
         barras[1].Children()?.InsertAtTop(&canto)?;
-        for v in [previa.raiz(), &barras[0], &barras[1], &etiqueta.raiz] {
+        let altura_relogio = c.CreateContainerVisual()?;
+        // Entre a placa dos ícones, que pode ser a dela também, e a etiqueta.
+        let altura_etiqueta = c.CreateContainerVisual()?;
+        palco.Children()?.InsertAtTop(&altura_relogio)?;
+        palco.Children()?.InsertAtTop(&altura_etiqueta)?;
+        altura_etiqueta.Children()?.InsertAtTop(&etiqueta.raiz)?;
+        altura_relogio.Children()?.InsertAtTop(&barras[1])?;
+        for v in [previa.raiz(), &barras[0]] {
             altura.Children()?.InsertAtTop(v)?;
         }
         // Mudando de tamanho, cada ilha cresce a partir da borda em que está; refeita, fica no mesmo lugar.
         centro.SetCenterPoint(v3(m.largura / 2.0, m.altura))?;
-        canto.SetCenterPoint(v3(m.largura, m.altura))?;
-        for (v, n, f) in [(&altura, h!("Offset"), "Vector3(0, l.t, 0)"), (&centro, h!("Offset"), "Vector3(l.dx, 0, 0)"), (&centro, h!("Scale"), "Vector3(l.s, l.s, 1)"), (&canto, h!("Scale"), "Vector3(l.s, l.s, 1)")] {
+        for (v, n, f) in [(&altura, h!("Offset"), "Vector3(0, l.t, 0)"), (&altura_etiqueta, h!("Offset"), "Vector3(0, l.t, 0)"), (&altura_relogio, h!("Offset"), "Vector3(0, l.u - l.v * l.k * l.z, 0)"), (&centro, h!("Offset"), "Vector3(l.dx, 0, 0)"), (&centro, h!("Scale"), "Vector3(l.s, l.s, 1)"), (&canto, h!("Scale"), "Vector3(l.s, l.s, 1)")] {
             let e = c.CreateExpressionAnimationWithExpression(&HSTRING::from(f))?;
             e.SetReferenceParameter(h!("l"), &lente)?;
             v.StartAnimation(n, &e)?;
@@ -369,6 +398,7 @@ impl Cena {
             marca,
             ilha,
             direita,
+            canto,
             camada_status,
             realce,
             _pega: pega,
@@ -384,7 +414,17 @@ impl Cena {
             partes: vec![],
             ret_status: Rect::default(),
             so_a_hora: false,
-            inteira: m.largura,
+            inteira: Rect::default(),
+            onde_relogio: Onde::Coluna(2),
+            sobe_relogio: 0,
+            juntas: true,
+            reserva: (m.folga, m.folga),
+            topo_relogio: 0.0,
+            juncao: Juncao::Nenhuma,
+            perto: None,
+            preso: (0.0, 0.0, 0.0),
+            placa: [0.0; 6],
+            normal: m.largura / 2.0,
             onde: Onde::Coluna(0),
             centro_da_ilha: m.largura / 2.0,
             limites: (m.largura / 2.0, m.largura / 2.0),
@@ -568,8 +608,8 @@ impl Cena {
         let fica = |e: &&Elem| e.saindo.is_none();
         let tracos = self.elems.iter().filter(fica).filter(|e| e.tipo == Tipo::Traco).count() as f32 * m.traco;
         let n = self.elems.iter().filter(fica).filter(|e| e.tipo != Tipo::Traco).count();
-        // A ilha é centrada: o que a da direita toma falta dos dois lados.
-        let livre = m.largura - 2.0 * (m.largura - self.inteira + m.folga) - 2.0 * m.recuo - m.pega - tracos;
+        // A ilha é centrada: o que a do relógio toma falta dos dois lados.
+        let livre = m.largura - if self.juncao == Juncao::Nenhuma { 2.0 * self.reserva.0.max(self.reserva.1) } else { self.reserva.0 + self.reserva.1 } - 2.0 * m.recuo - m.pega - tracos;
         let celula = conta::celula(n, livre, m.celula);
         let mut larguras: Vec<f32> = self
             .elems
@@ -606,11 +646,8 @@ impl Cena {
         let cabe = celula / m.celula;
         if std::mem::replace(&mut self.cabe, cabe) != cabe {
             let z = (m.icone * cabe).round();
-            let h = m.ilha - m.icone + z;
             self.lente.InsertScalar(h!("r"), conta::ALCANCE * celula)?;
-            for (o, n, v) in [(&self.lente, h!("z"), z), (&self.ilha.props, h!("y"), m.fundo - h), (&self.ilha.props, h!("h"), h)] {
-                go(o, n, None, v, mola, Duration::ZERO)?;
-            }
+            go(&self.lente, h!("z"), None, z, mola, Duration::ZERO)?;
         }
         self.situa(mola)
     }
@@ -620,9 +657,18 @@ impl Cena {
         self.situa_com(1.0, mola)
     }
     fn situa_com(&mut self, s: f32, mola: Option<Spring>) -> Result<()> {
-        let (m, normal) = (self.m, self.m.largura / 2.0);
-        let direita = (m.largura - self.inteira + m.folga) * s;
-        let limites = |metade: f32| (((m.folga + metade) * s).min(normal), (m.largura - direita - metade * s).max(normal));
+        let m = self.m;
+        let (esquerda, direita) = self.reserva;
+        let ao_lado = matches!(self.juncao, Juncao::Esquerda | Juncao::Direita);
+        // Do lado, é o conjunto que fica no meio.
+        let normal = m.largura / 2.0 + if ao_lado { (esquerda - direita) * s / 2.0 } else { 0.0 };
+        self.normal = normal;
+        // Acima ou abaixo, o relógio pode ser o mais largo.
+        let minima = if matches!(self.juncao, Juncao::Acima | Juncao::Abaixo) { self.inteira.w / 2.0 } else { 0.0 };
+        let limites = |metade: f32| {
+            let metade = metade.max(minima);
+            (((esquerda + metade) * s).min(normal), (m.largura - (direita + metade) * s).max(normal))
+        };
         self.limites = limites(self.metade);
         // Aberta, ela fica no meio do mesmo ponto em que estava recolhida, até onde a tela deixa.
         let pontos = limites(if self.so_o_primeiro { self.metade_recolhida } else { self.metade });
@@ -631,7 +677,7 @@ impl Cena {
             Onde::Solta(x) => x.clamp(self.limites.0, self.limites.1),
         }
         .round();
-        let dx = self.centro_da_ilha - normal;
+        let dx = self.centro_da_ilha - m.largura / 2.0;
         self.dx = dx;
         let ponto = if let Onde::Solta(_) = self.onde { self.ponto } else { dx };
         for (n, era, v) in [(h!("dp"), &mut self.ponto, ponto), (h!("dm"), &mut self.mao, dx - ponto)] {
@@ -639,7 +685,7 @@ impl Cena {
                 go(&self.lente, n, None, v, mola, Duration::ZERO)?;
             }
         }
-        Ok(())
+        self.situa_relogio(mola)
     }
     /// Onde fica o meio da ilha recolhida com o lugar de pegar em `x`.
     pub fn meio_na_mao(&self, x: f32) -> f32 {
@@ -718,29 +764,189 @@ impl Cena {
         }
         let k = self.amb.escala;
         let (mut partes, mut w) = pintura::partes(s, &self.gfx.shared);
-        let inteira = self.m.largura - self.m.folga - (w * k).ceil();
+        self.inteira.w = (w * k).ceil();
         if self.so_a_hora {
             (partes, w) = pintura::so_a_hora(partes);
         }
         let (w, h) = ((w * k).ceil(), (pintura::ALTURA_STATUS * k).round());
         self.camada_status.paint(w / k, h / k, k, |q| pintura::status(q, s, &partes, &self.p, cor_capa))?;
-        let r = rect(self.m.largura - self.m.folga - w, self.m.fundo - h, w, h);
         self.partes = partes.into_iter().map(|(p, a)| (p, a.scale(k))).collect();
-        if r != self.ret_status {
-            self.ret_status = r;
-            self.direita.props.InsertScalar(h!("c"), r.w)?;
-            go(&self.direita.props, h!("x"), None, r.x, mola, Duration::ZERO)?;
-            go(&self.direita.props, h!("w"), None, r.w, mola, Duration::ZERO)?;
+        self.ret_status.h = h;
+        if std::mem::replace(&mut self.ret_status.w, w) != w {
+            self.direita.props.InsertScalar(h!("c"), w)?;
+            go(&self.direita.props, h!("w"), None, w, mola, Duration::ZERO)?;
             if mola.is_some() {
                 fade(&self.camada_status.visual, Some(0.0), 1.0, self.mov.content_in(), Duration::ZERO)?;
             }
         }
-        if std::mem::replace(&mut self.inteira, inteira) != inteira {
-            if !self.elems.is_empty() {
-                self.arruma(self.mov.panel())?;
+        self.situa_relogio(mola)?;
+        self.desvia()
+    }
+
+    /// Os pontos escolhidos para as duas barras.
+    pub fn lugares(&mut self, o: &Opcoes) -> Result<()> {
+        self.onde = Onde::Coluna(o.coluna);
+        self.so_o_primeiro = o.icones == Recolher::Um;
+        self.junta(o.juncao)?;
+        self.perto = None;
+        self.juntas = o.linha == o.relogio_linha && o.juncao == Juncao::Nenhuma;
+        self.onde_relogio = Onde::Coluna(conta::coluna_do_relogio(o.relogio_coluna, self.juntas));
+        self.desvia()
+    }
+    /// Gruda as duas barras, ou as separa. O vidro do relógio dá lugar ao dos ícones, que cresce até ele.
+    pub fn junta(&mut self, como: Juncao) -> Result<()> {
+        self.juncao = como;
+        self.direita.some(f32::from(como == Juncao::Nenhuma), self.mov.content_in())
+    }
+    /// Vê de que lado as duas grudariam, com uma delas na mão. O vidro do relógio esmaece para avisar.
+    pub fn encosta(&mut self) -> Result<()> {
+        let icones = rect(self.a + self.dx, self.topo_ilha(), self.b - self.a, self.m.fundo - self.topo_ilha());
+        let lado = conta::lado(icones, self.inteira, 16.0 * self.amb.escala, self.perto);
+        if lado.is_some() != std::mem::replace(&mut self.perto, lado).is_some() {
+            self.direita.some(if lado.is_some() { 0.35 } else { 1.0 }, self.mov.content_in())?;
+        }
+        Ok(())
+    }
+    /// Quanto o relógio acrescenta à altura da dos ícones.
+    fn andar(&self) -> f32 {
+        self.ret_status.h - (4.0 * self.amb.escala).round()
+    }
+    /// O menor `sobe` da dos ícones, para o relógio caber embaixo dela, e o que ele toma em cima.
+    pub fn empilha(&self) -> (i32, i32) {
+        match self.juncao {
+            Juncao::Abaixo => (self.andar() as i32, 0),
+            Juncao::Acima => (0, self.andar() as i32),
+            _ => (0, 0),
+        }
+    }
+    /// O vidro à vista em volta dos ícones, com o relógio quando estão juntos.
+    pub fn ret_placa(&self) -> Rect {
+        let [y, h, e, d, p, _] = self.placa;
+        let w = (self.b - self.a).max(p);
+        rect((self.a + self.b - w) / 2.0 + self.dx - e, y, w + e + d, h)
+    }
+    fn veste_ilha(&mut self, mola: Option<Spring>) -> Result<()> {
+        let m = self.m;
+        let h = m.fundo - self.topo_ilha();
+        let (w, andar) = (self.ret_status.w, self.andar());
+        let nova = match self.juncao {
+            Juncao::Nenhuma => [m.fundo - h, h, 0.0, 0.0, 0.0, 0.0],
+            Juncao::Esquerda => [m.fundo - h, h, w, 0.0, 0.0, 0.0],
+            Juncao::Direita => [m.fundo - h, h, 0.0, w, 0.0, 0.0],
+            Juncao::Acima => [m.fundo - h - andar, h + andar, 0.0, 0.0, w, 1.0],
+            Juncao::Abaixo => [m.fundo - h, h + andar, 0.0, 0.0, w, 0.0],
+        };
+        let era = std::mem::replace(&mut self.placa, nova);
+        for (i, n) in [h!("y"), h!("h"), h!("e"), h!("d"), h!("p"), h!("v")].into_iter().enumerate() {
+            if era[i] != nova[i] {
+                go(if i == 5 { &self.lente } else { &self.ilha.props }, n, None, nova[i], mola, Duration::ZERO)?;
             }
         }
         Ok(())
+    }
+    /// Na mão, uma barra passa por qualquer lugar; ao ser solta é que a dos ícones desvia.
+    pub fn solta_as_duas(&mut self) -> Result<()> {
+        self.juntas = false;
+        self.desvia()
+    }
+    fn desvia(&mut self) -> Result<()> {
+        let f = self.m.folga;
+        let reserva = match self.juncao {
+            Juncao::Esquerda => (f + self.inteira.w, f),
+            Juncao::Direita => (f, f + self.inteira.w),
+            Juncao::Nenhuma if self.juntas => {
+                let toma = self.inteira.w + 2.0 * f;
+                if matches!(self.onde_relogio, Onde::Coluna(..0)) { (toma, f) } else { (f, toma) }
+            }
+            _ => (f, f),
+        };
+        if std::mem::replace(&mut self.reserva, reserva) != reserva && !self.elems.is_empty() {
+            self.arruma(self.mov.panel())?;
+        }
+        Ok(())
+    }
+
+    /// O menor, o normal e o maior meio que a barra do relógio pode ter.
+    pub fn limites_relogio(&self) -> (f32, f32, f32) {
+        let ponta = self.m.folga + self.inteira.w / 2.0;
+        (ponta, self.m.largura / 2.0, self.m.largura - ponta)
+    }
+    /// Leva a barra do relógio para `onde_relogio`, à altura de `sobe_relogio`.
+    pub fn situa_relogio(&mut self, mola: Option<Spring>) -> Result<()> {
+        let (m, w) = (self.m, self.inteira.w);
+        let l = self.limites_relogio();
+        // `apoio`: a borda que fica parada quando ela encolhe até a hora.
+        let (meio, apoio) = match self.onde_relogio {
+            Onde::Coluna(i) => (conta::coluna(i, l.0, l.1, l.2), f32::from(i.clamp(-2, 2) / 2) / 2.0 + 0.5),
+            Onde::Solta(x) => (x.clamp(l.0, l.2), 0.5),
+        };
+        let (h, visivel) = (self.ret_status.h, self.ret_status.w);
+        let (a, b) = (self.a + self.dx, self.b + self.dx);
+        let ilha = m.fundo - self.topo_ilha();
+        let no_meio = m.fundo - ((ilha + h) / 2.0).round();
+        // Preso, o lugar é contado a partir de uma borda da ilha (`n`: 0 a esquerda, 1 a direita), que se mexe com a lente.
+        let (x, y, gx, preso, n, apoio) = match self.juncao {
+            // As contas partem do topo da dos ícones.
+            Juncao::Nenhuma => {
+                let x = (meio - w / 2.0).round();
+                (x, m.fundo - h + (self.amb.sobe - self.sobe_relogio) as f32, (x + (w - visivel) * apoio).round(), 0.0, 0.0, apoio)
+            }
+            Juncao::Esquerda => (a - w, no_meio, -visivel, 1.0, 0.0, 1.0),
+            Juncao::Direita => (b, no_meio, 0.0, 1.0, 1.0, 0.0),
+            Juncao::Acima => ((a + b - w) / 2.0, m.fundo - ilha - self.andar(), -visivel / 2.0, 1.0, 0.5, 0.5),
+            Juncao::Abaixo => ((a + b - w) / 2.0, m.fundo - h + self.andar(), -visivel / 2.0, 1.0, 0.5, 0.5),
+        };
+        let centro = match apoio {
+            _ if preso == 1.0 => self.centro_da_ilha,
+            0.5 => meio,
+            _ => m.largura * apoio,
+        };
+        self.canto.SetCenterPoint(v3(centro, m.altura))?;
+        self.direita.props.InsertScalar(h!("a"), apoio)?;
+        let era = std::mem::replace(&mut self.preso, (gx, preso, n));
+        if era.2 != n {
+            self.direita.props.InsertScalar(h!("n"), n)?;
+        }
+        for (nome, era, v) in [(h!("x"), era.0, gx), (h!("m"), era.1, preso)] {
+            if era != v {
+                go(&self.direita.props, nome, None, v, mola, Duration::ZERO)?;
+            }
+        }
+        self.relogio_no_topo(self.topo + y - (m.fundo - h), mola)?;
+        // Com o ponteiro nos ícones, o que está acima deles sobe.
+        let y = if self.sobre && self.juncao == Juncao::Acima { y - self.amb.lupa() * m.icone * self.cabe } else { y };
+        self.inteira = rect(x, y, w, h);
+        (self.ret_status.x, self.ret_status.y) = (x + (w - visivel) * apoio, y);
+        self.veste_ilha(mola)
+    }
+    /// O topo da barra do relógio dentro do monitor.
+    fn relogio_no_topo(&mut self, y: f32, mola: Option<Spring>) -> Result<()> {
+        if std::mem::replace(&mut self.topo_relogio, y) != y {
+            go(&self.lente, h!("u"), None, y, mola, Duration::ZERO)?;
+        }
+        Ok(())
+    }
+    /// O trecho da borda de baixo da tela que chama a barra do relógio.
+    pub fn trecho(&self) -> (f32, f32) {
+        let (r, f) = (self.inteira, self.m.folga + 1.0);
+        (if r.x <= f { 0.0 } else { r.x }, if r.right() >= self.m.largura - f { self.m.largura } else { r.right() })
+    }
+    /// Quais barras este ponto chama, a dos ícones e a do relógio.
+    pub fn barras_em(&self, x: f32, y: f32, faixa: f32) -> [bool; 2] {
+        if self.juncao != Juncao::Nenhuma {
+            return [true; 2];
+        }
+        if self.previa.dona.is_some() && self.previa.ret.contains(x, y) {
+            return [true, false];
+        }
+        let (de, ate) = self.trecho();
+        let no_trecho = x >= de && x < ate;
+        if y >= self.m.altura + self.amb.sobe as f32 - faixa {
+            // Uma acima da outra, o mesmo pedaço da borda é das duas.
+            return [!no_trecho || !self.juntas, no_trecho];
+        }
+        let nela = no_trecho && y >= self.inteira.y && (self.sobe_relogio == 0 || y < self.inteira.bottom());
+        [!nela, nela]
     }
 
     /// A ilha central que recebe o ponteiro. Com o ponteiro nela, sobe até o topo do ícone crescido.
@@ -790,6 +996,7 @@ impl Cena {
         }
         if entrou {
             go(&self.lente, h!("k"), None, self.amb.lupa(), mola_lente(&self.mov), Duration::ZERO)?;
+            self.situa_relogio(None)?;
         }
         Ok(entrou)
     }
@@ -799,6 +1006,7 @@ impl Cena {
         if estava {
             self.saiu = Some(Instant::now());
             go(&self.lente, h!("k"), None, 0.0, mola_lente(&self.mov), Duration::ZERO)?;
+            self.situa_relogio(None)?;
         }
         Ok(estava)
     }
@@ -832,7 +1040,7 @@ impl Cena {
             self.camada_etiqueta.paint(w / k, 28.0, k, |q| q.text(&texto, rect(8.0, 0.0, q.size.0 - 16.0, 27.0), estilo))?;
             self.etiqueta.props.InsertScalar(h!("w"), w)?;
         }
-        let base = if no_icone { self.topo_crescido() } else { self.ret_status.y };
+        let base = if no_icone { self.topo_crescido() - self.empilha().1 as f32 } else { self.ret_status.y };
         self.etiqueta.props.InsertScalar(h!("x"), f32::from(no_icone))?;
         // Nos ícones a fórmula já soma o quanto a ilha está para o lado.
         let c = if no_icone { c - self.dx } else { c };
@@ -891,12 +1099,16 @@ impl Cena {
     }
 
     pub fn desliza(&self, visivel: bool) -> Result<()> {
-        self.leva(&self.palco, visivel)
+        self.leva(&self.palco, visivel, self.amb.sobe.max(self.sobe_relogio))
     }
-    fn leva(&self, v: &ContainerVisual, visivel: bool) -> Result<()> {
+    /// Quanto cada barra está acima do lugar normal.
+    pub fn sobe(&self, qual: usize) -> i32 {
+        if qual == 0 || self.juncao != Juncao::Nenhuma { self.amb.sobe - self.empilha().0 } else { self.sobe_relogio }
+    }
+    fn leva(&self, v: &ContainerVisual, visivel: bool, sobe: i32) -> Result<()> {
         let y = if visivel { 0.0 } else { self.fundura() };
         // Longe da borda da tela não há para onde sair: some no lugar.
-        let some = !visivel && self.amb.sobe > 0;
+        let some = !visivel && sobe > 0;
         fade(v, None, f32::from(!some), self.mov.content_in(), Duration::ZERO)?;
         go(v, h!("Offset.Y"), None, y, if visivel { self.mov.panel() } else { self.mov.retreat() }, Duration::ZERO)
     }
@@ -905,16 +1117,17 @@ impl Cena {
     }
     /// O mesmo só com uma das barras.
     pub fn desliza_barra(&self, qual: usize, visivel: bool) -> Result<()> {
-        self.leva(&self.barras[qual], visivel)
+        self.leva(&self.barras[qual], visivel, self.sobe(qual))
     }
     pub fn barra_fora(&self, qual: usize) -> Result<()> {
         // Longe da borda da tela, descer não basta para ela sumir.
-        fade(&self.barras[qual], None, f32::from(self.amb.sobe == 0), Duration::ZERO, Duration::ZERO)?;
+        fade(&self.barras[qual], None, f32::from(self.sobe(qual) == 0), Duration::ZERO, Duration::ZERO)?;
         glide(&self.barras[qual], 0.0, self.fundura(), None)
     }
     /// Quanto descer para sair da tela, com a sombra.
     fn fundura(&self) -> f32 {
-        self.m.ilha + self.m.folga + 40.0 * self.amb.escala
+        let (abaixo, acima) = self.empilha();
+        self.m.ilha + self.m.folga + 40.0 * self.amb.escala + (abaixo + acima) as f32
     }
 }
 

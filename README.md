@@ -18,7 +18,9 @@ Ela passa a iniciar com o Windows; dá para desligar isso em **Configurações�
 | Win+1 a Win+9 | o programa naquele lugar da dock |
 
 Para mover a dock, arraste pelos pontinhos à esquerda do primeiro ícone; solta, ela vai para o
-mais perto de 25 pontos da tela. As pontas e o separador mudam o
+mais perto de 25 pontos da tela. A barra do relógio tem os seus pontinhos e anda separada. Solta encostada
+na dos ícones, as duas viram uma só, com o relógio do lado por onde chegou: em cima, embaixo, à esquerda ou à
+direita. Para separar, puxe o relógio pelos pontinhos. As pontas e o separador mudam o
 tamanho. O resto fica em **Configurações…**, no menu do botão direito do fundo, e cada mudança vale na hora.
 A barra dos ícones e a do relógio têm cada uma o seu jeito longe do ponteiro: ficar à vista, encolher até um ícone (ou só a hora) ou se esconder.
 
