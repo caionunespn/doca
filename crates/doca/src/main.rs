@@ -266,7 +266,9 @@ impl Doca {
                         _ = self.pede_icone.send(estado::lixeira());
                     }
                 }
-                Evento::Captura(c) => self.mostrar_captura(c),
+                Evento::Captura(c) if self.opcoes.mostrar_captura => self.mostrar_captura(c),
+                // Desligada enquanto esta vinha.
+                Evento::Captura(_) => {}
                 Evento::Atalho(COPIADOS) => self.abrir_copiados(0),
                 Evento::Atalho(_) => self.alternar_launchpad(),
                 Evento::TelaMudou => tela = true,

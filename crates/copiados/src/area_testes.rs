@@ -271,6 +271,8 @@ fn captura_dentro_da_area_isolada() {
     assert!(por_texto(outro, &utf16("lido")[..8]));
     nada();
     assert!(Aberta::abrir(outro).unwrap().ler(CF_UNICODETEXT, 0, 64).unwrap().starts_with(&utf16("lido")));
+    assert_eq!(Aberta::abrir(outro).unwrap().ler(n.nuvem, 0, 64).unwrap()[..4], [0; 4], "não vai para a nuvem");
+    assert!(permitidos(&Aberta::abrir(outro).unwrap(), &n).is_some(), "e fica no histórico");
     // As duas coisas ligadas: chega nos dois lados.
     quer.guardar.store(true, Ordering::Relaxed);
     copiar(outro, &[(CF_DIB, &imagem(6))]);

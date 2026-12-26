@@ -41,6 +41,8 @@ struct Interno {
     _alvo: DesktopWindowTarget,
     aberto: Cell<bool>,
     antes: Cell<HWND>,
+    /// A primeira metade de um emoji, que chega em duas mensagens.
+    metade: Cell<u16>,
     est: RefCell<Estado>,
 }
 
@@ -93,7 +95,19 @@ impl PedirTempo {
                     marcado: false,
                     sobre_botao: false,
                 };
-                Ok(PedirTempo { d: Rc::new(Interno { gfx: gfx.clone(), ao_pedir, janela, raiz, _alvo: alvo, aberto: Cell::new(false), antes: Cell::new(HWND::default()), est: RefCell::new(est) }) })
+                Ok(PedirTempo {
+                    d: Rc::new(Interno {
+                        gfx: gfx.clone(),
+                        ao_pedir,
+                        janela,
+                        raiz,
+                        _alvo: alvo,
+                        aberto: Cell::new(false),
+                        antes: Cell::new(HWND::default()),
+                        metade: Cell::new(0),
+                        est: RefCell::new(est),
+                    }),
+                })
             };
             let pt = monta().inspect_err(|_| {
                 let _ = DestroyWindow(janela);
@@ -309,7 +323,14 @@ impl Interno {
                 _ => return None,
             },
             WM_CHAR => {
-                let Some(c) = char::from_u32(wp.0 as u32).filter(|c| !c.is_control()) else { return Some(LRESULT(0)) };
+                let unidade = wp.0 as u16;
+                if (0xD800..=0xDBFF).contains(&unidade) {
+                    self.metade.set(unidade);
+                    return Some(LRESULT(0));
+                }
+                let antes = self.metade.take();
+                let c = char::decode_utf16([antes, unidade].into_iter().skip((antes == 0) as usize)).next();
+                let Some(c) = c.and_then(|c| c.ok()).filter(|c| !c.is_control()) else { return Some(LRESULT(0)) };
                 let e = &mut *self.est.borrow_mut();
                 if std::mem::take(&mut e.marcado) {
                     e.texto.clear();

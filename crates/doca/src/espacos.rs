@@ -87,6 +87,8 @@ struct Programa<'a> {
     /// Quando abri-lo, se até lá ainda faltar janela; `None` depois de aberto.
     abre: Option<Instant>,
     desiste: Instant,
+    /// Quantas vezes ainda se pode abri-lo: um que fecha logo depois de abrir não prende a remontagem.
+    vezes: usize,
     desistiu: bool,
 }
 
@@ -97,7 +99,7 @@ pub fn remontar(e: &Espaco, fixados: &[App], instalados: &[App], abrir: fn(&App)
     let mut programas: Vec<Programa> = vec![];
     for j in &e.janelas {
         if !programas.iter().any(|p| p.app.id == j.app.id) {
-            programas.push(Programa { app: &j.app, abre: Some(inicio), desiste: inicio, desistiu: false });
+            programas.push(Programa { app: &j.app, abre: Some(inicio), desiste: inicio, vezes: vezes(&e.janelas, &j.app.id), desistiu: false });
         }
     }
     let mut postas: Vec<Option<Janela>> = vec![None; e.janelas.len()];
@@ -141,12 +143,12 @@ pub fn remontar(e: &Espaco, fixados: &[App], instalados: &[App], abrir: fn(&App)
             if faltam(&postas).is_empty() {
                 continue;
             }
-            if p.abre.is_some_and(|t| agora >= t) {
-                (p.abre, p.desiste) = (None, agora + ESPERA);
+            if p.vezes > 0 && p.abre.is_some_and(|t| agora >= t) {
+                (p.abre, p.desiste, p.vezes) = (None, agora + ESPERA, p.vezes - 1);
                 // Numa thread só dele: um pedido de administrador espera a pessoa responder.
                 let (app, envia) = (p.app.clone(), envia.clone());
                 std::thread::spawn(move || abrir(&app).map_err(|_| envia.send(app.id)));
-            } else if p.abre.is_none() && (agora >= p.desiste || falharam.contains(&p.app.id)) {
+            } else if (p.abre.is_none() || p.vezes == 0) && (agora >= p.desiste || falharam.contains(&p.app.id)) {
                 p.desistiu = true;
                 faltaram.push(p.app.nome.clone());
             }
@@ -157,7 +159,10 @@ pub fn remontar(e: &Espaco, fixados: &[App], instalados: &[App], abrir: fn(&App)
         for (i, quando) in &mut novas {
             if quando.is_some_and(|t| Instant::now() >= t) {
                 *quando = None;
-                _ = postas[*i].map(|j| doca_janelas::repor(j, &e.janelas[*i].lugar));
+                let salva = &e.janelas[*i];
+                if postas[*i].is_some_and(|j| !doca_janelas::repor(j, &salva.lugar)) {
+                    faltaram.push(salva.app.nome.clone());
+                }
             }
         }
         let acabou = |p: &Programa| p.desistiu || (0..postas.len()).all(|i| postas[i].is_some() || e.janelas[i].app.id != p.app.id);
@@ -173,6 +178,11 @@ pub fn remontar(e: &Espaco, fixados: &[App], instalados: &[App], abrir: fn(&App)
     faltaram.sort();
     faltaram.dedup();
     faltaram
+}
+
+/// Cada abertura pode trazer uma janela só; mais duas para a que se perde no caminho.
+fn vezes(janelas: &[JanelaSalva], id: &str) -> usize {
+    janelas.iter().filter(|j| j.app.id == id).count() + 2
 }
 
 fn a_vista(e: &Espaco, postas: &[Option<Janela>]) -> Vec<Janela> {

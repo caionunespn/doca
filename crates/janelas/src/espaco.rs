@@ -36,7 +36,7 @@ pub fn repor(j: Janela, l: &LugarDaJanela) -> bool {
             return colocar(h, com_moldura, m, SW_SHOWMINNOACTIVE);
         }
         let especial = || IsZoomed(h).as_bool() || IsIconic(h).as_bool();
-        if l.modo == ModoDaJanela::Maximizada && IsZoomed(h).as_bool() && !IsIconic(h).as_bool() && MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST) == m {
+        if l.modo == ModoDaJanela::Maximizada && perto(vista, alvo) && IsZoomed(h).as_bool() && !IsIconic(h).as_bool() && MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST) == m {
             return true;
         }
         if especial() {
@@ -152,6 +152,11 @@ fn nome(m: HMONITOR) -> String {
 fn em_partes(r: RECT, a: RECT) -> [f32; 4] {
     let (l, h) = ((a.right - a.left).max(1) as f32, (a.bottom - a.top).max(1) as f32);
     [(r.left - a.left) as f32 / l, (r.top - a.top) as f32 / h, (r.right - r.left) as f32 / l, (r.bottom - r.top) as f32 / h]
+}
+
+/// Iguais, a menos do arredondamento.
+fn perto(a: RECT, b: RECT) -> bool {
+    [a.left - b.left, a.top - b.top, a.right - b.right, a.bottom - b.bottom].iter().all(|d| d.abs() <= 2)
 }
 
 /// A volta de `em_partes`, toda dentro da área. Os limites valem para um arquivo mexido à mão.

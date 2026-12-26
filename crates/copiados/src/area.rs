@@ -85,21 +85,24 @@ pub fn colher(a: &impl Area, n: &Nomes) -> Option<(Tipo, Segredo)> {
             return Some((Tipo::Texto, if fim * 2 == d.len() { d } else { Segredo::novo(d[..fim * 2].to_vec()) }));
         }
     }
-    imagem_de(a, n, &formatos)
+    imagem_de(a, n, &formatos, MAX_ITEM)
 }
+
+/// Maior que no histórico, porque só há uma por vez: a tela inteira em 5K, sem compressão, tem 59 MB.
+const MAX_CAPTURA: usize = 64 << 20;
 
 /// Só a imagem, mesmo que com ela venha um arquivo ou um texto.
 fn colher_imagem(a: &impl Area, n: &Nomes) -> Option<(Tipo, Segredo)> {
-    imagem_de(a, n, &permitidos(a, n)?)
+    imagem_de(a, n, &permitidos(a, n)?, MAX_CAPTURA)
 }
 
-fn imagem_de(a: &impl Area, n: &Nomes, formatos: &[u32]) -> Option<(Tipo, Segredo)> {
+fn imagem_de(a: &impl Area, n: &Nomes, formatos: &[u32], maior: usize) -> Option<(Tipo, Segredo)> {
     let tem = |f: u32| f != 0 && formatos.contains(&f);
     if tem(n.png) {
-        return a.ler(n.png, 0, MAX_ITEM).ok().map(|d| (Tipo::Png, d));
+        return a.ler(n.png, 0, maior).ok().map(|d| (Tipo::Png, d));
     }
     if tem(CF_DIB) {
-        let mut d = a.ler(CF_DIB, imagem::CABECALHO, MAX_ITEM - imagem::CABECALHO).ok()?;
+        let mut d = a.ler(CF_DIB, imagem::CABECALHO, maior - imagem::CABECALHO).ok()?;
         imagem::cabecalho(d.mexer())?;
         return Some((Tipo::Bmp, d));
     }
@@ -240,7 +243,12 @@ pub fn por(dono: HWND, n: &Nomes, item: &Item) -> bool {
 /// Põe um texto, em UTF-16 e sem o zero do fim, como uma cópia comum.
 pub fn por_texto(dono: HWND, texto: &[u8]) -> bool {
     let Some(_aberta) = Aberta::abrir(dono) else { return false };
-    unsafe { EmptyClipboard() }.and_then(|_| por_formato(CF_UNICODETEXT, &[texto, &[0, 0]])).is_ok()
+    let nuvem = Nomes::novos().nuvem;
+    if nuvem == 0 {
+        return false;
+    }
+    // O texto de uma tela não vai para a nuvem. No histórico ele fica, como tudo que a pessoa copia.
+    unsafe { EmptyClipboard() }.and_then(|_| por_formato(nuvem, &[&[0; 4]])).and_then(|_| por_formato(CF_UNICODETEXT, &[texto, &[0, 0]])).is_ok()
 }
 
 /// O que interessa a quem vigia. Muda com a vigia no ar.

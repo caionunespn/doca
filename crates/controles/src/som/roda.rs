@@ -10,13 +10,10 @@ pub fn rodar_programa(nomes: &[String], passos: f32) -> Result<Option<Volume>> {
     // Com o mesmo id, viram um programa só.
     let Some(visto) = agrupar(dele.iter().map(|(l, _)| Lida { id: String::new(), ..l.clone() })).pop() else { return Ok(None) };
     let novo = rodado(Volume { nivel: visto.nivel, mudo: visto.mudo }, passos);
-    for (_, s) in &dele {
-        unsafe {
-            s.SetMasterVolume(novo.nivel, std::ptr::null())?;
-            s.SetMute(novo.mudo, std::ptr::null())?;
-        }
-    }
-    Ok(Some(novo))
+    // Uma sessão que acabou de fechar não impede as outras.
+    let mudar = |s: &ISimpleAudioVolume| unsafe { s.SetMasterVolume(novo.nivel, std::ptr::null()).and_then(|_| s.SetMute(novo.mudo, std::ptr::null())) };
+    let mudaram = dele.iter().filter(|(_, s)| mudar(s).is_ok()).count();
+    Ok((mudaram > 0).then_some(novo))
 }
 
 /// Subir tira do mudo; descer, não.

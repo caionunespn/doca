@@ -116,6 +116,7 @@ struct Estado {
     sob: Option<Parte>,
     apertou: Option<(Parte, f32, f32)>,
     ouvindo_saida: bool,
+    arrastando: bool,
     fala: Fala,
     lendo: Option<Receiver<Lido>>,
 }
@@ -173,7 +174,7 @@ impl Cartao {
         vidro.content.Children()?.InsertAtTop(&camada.visual)?;
         let (fw, fh, px) = captura.miniatura();
         let foto = Bitmap::new(fw, fh, px.to_vec());
-        let e = Estado { captura, foto, k, p, mov, camada, vidro, _estilo: estilo, sob: None, apertou: None, ouvindo_saida: false, fala: Fala::Pronto, lendo: None };
+        let e = Estado { captura, foto, k, p, mov, camada, vidro, _estilo: estilo, sob: None, apertou: None, ouvindo_saida: false, arrastando: false, fala: Fala::Pronto, lendo: None };
         e.pintar()?;
         d.raiz.SetSize(Vector2 { X: area.0, Y: area.1 })?;
         let filhos = d.raiz.Children()?;
@@ -232,14 +233,18 @@ impl Dentro {
     fn fechar(&self) {
         let _ = unsafe { KillTimer(Some(self.entrada), VIVE) };
         let tempo = {
-            let e = self.est.borrow();
-            let Some(e) = e.as_ref() else { return };
+            let mut e = self.est.borrow_mut();
+            let Some(e) = e.as_mut() else { return };
+            // Fechada, não mexe mais no que está copiado.
+            e.lendo = None;
             let _ = e.vidro.pop_out(e.mov.content_out());
             e.mov.content_out()
         };
         unsafe {
             let _ = ShowWindow(self.entrada, SW_HIDE);
-            SetTimer(Some(self.entrada), SOME, tempo.as_millis() as u32 + 20, None);
+            if SetTimer(Some(self.entrada), SOME, tempo.as_millis() as u32 + 20, None) == 0 {
+                self.some();
+            }
         }
     }
     /// A imagem sai da memória aqui.
@@ -257,13 +262,13 @@ impl Dentro {
             SetTimer(Some(self.entrada), VIVE, TEMPO, None);
         }
     }
-    /// Acabou o tempo; com o ponteiro em cima ou o texto sendo lido, espera mais.
+    /// Acabou o tempo; com o ponteiro em cima, num arraste ou com o texto sendo lido, espera mais.
     fn venceu(&self) {
         let _dpi = Dpi::novo();
         let (mut p, mut r) = (POINT::default(), RECT::default());
         let em_cima = unsafe { GetCursorPos(&mut p).is_ok() && GetWindowRect(self.entrada, &mut r).is_ok() };
         let em_cima = em_cima && (r.left..r.right).contains(&p.x) && (r.top..r.bottom).contains(&p.y);
-        if !em_cima && self.est.borrow().as_ref().is_none_or(|e| e.lendo.is_none()) {
+        if !em_cima && self.est.borrow().as_ref().is_none_or(|e| e.lendo.is_none() && !e.arrastando) {
             self.fechar();
         }
     }
@@ -315,7 +320,7 @@ impl Dentro {
             }
             let longe = matches!(e.apertou, Some((Parte::Foto, x0, y0)) if (x - x0).hypot(y - y0) > 5.0);
             longe.then(|| {
-                e.apertou = None;
+                (e.apertou, e.arrastando) = (None, true);
                 e.captura.clone()
             })
         };
@@ -324,7 +329,11 @@ impl Dentro {
             let _ = ReleaseCapture();
             let _ = KillTimer(Some(self.entrada), VIVE);
         }
-        if c.arrastar(self.entrada) {
+        let foi = c.arrastar(self.entrada);
+        if let Some(e) = self.est.borrow_mut().as_mut() {
+            e.arrastando = false;
+        }
+        if foi {
             self.fechar();
         } else {
             self.conta_de_novo();
