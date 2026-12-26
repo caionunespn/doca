@@ -31,12 +31,12 @@ doca-teclas = { path = "crates/teclas" }
 doca-tipos = { path = "crates/tipos" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-windows-numerics = "0.3"
-windows-collections = "0.3"
-windows-core = "=0.62.2"
+windows-numerics = "0.101"
+windows-collections = "0.101"
+windows-core = "=0.101.0"
 
 [workspace.dependencies.windows]
-version = "=0.62.2"
+version = "=0.101.0"
 features = [
   "ApplicationModel", "Data_Xml_Dom", "Devices_Bluetooth", "Devices_Enumeration", "Devices_Radios",
   "Foundation", "Foundation_Collections", "Foundation_Numerics",
