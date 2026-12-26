@@ -12,6 +12,7 @@ pub const SESSAO: u32 = 16;
 pub const MIDIA: u32 = 32;
 pub const TEMPO: u32 = 64;
 pub const BRILHO: u32 = 128;
+pub const SEM_FIO: u32 = 256;
 
 /// O que mudou desde a última olhada. Mil eventos iguais ocupam o mesmo bit, então nada se acumula.
 #[derive(Default)]

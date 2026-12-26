@@ -19,9 +19,9 @@ fn main() -> windows::core::Result<()> {
         let j = CreateWindowExW(WINDOW_EX_STYLE(0), w!("Static"), w!("doca reserva"), WS_POPUP, 0, 0, 1, 1, None, None, None, None)?;
         let id = j.0 as isize;
         area("antes");
-        doca_barra::reservar(id, 8);
+        doca_barra::reservar(id, doca_tipos::Lado::Embaixo, 8);
         area("reservou 8");
-        doca_barra::reservar(id, 12);
+        doca_barra::reservar(id, doca_tipos::Lado::Embaixo, 12);
         area("mudou para 12");
         doca_barra::liberar(id);
         area("liberou");

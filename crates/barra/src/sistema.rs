@@ -1,12 +1,12 @@
 //! As chamadas de verdade ao Windows.
 use crate::Sistema;
-use doca_tipos::Janela;
+use doca_tipos::{Janela, Lado};
 use std::time::Duration;
 use windows::core::{w, PCWSTR};
 use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND, LPARAM, WAIT_ABANDONED, WAIT_OBJECT_0, WPARAM};
 use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTOPRIMARY};
 use windows::Win32::System::Threading::{CreateMutexW, ReleaseMutex, WaitForSingleObject};
-use windows::Win32::UI::Shell::{SHAppBarMessage, ABE_BOTTOM, ABM_GETSTATE, ABM_NEW, ABM_QUERYPOS, ABM_REMOVE, ABM_SETPOS, ABM_SETSTATE, APPBARDATA};
+use windows::Win32::UI::Shell::{SHAppBarMessage, ABE_BOTTOM, ABE_LEFT, ABE_RIGHT, ABM_GETSTATE, ABM_NEW, ABM_QUERYPOS, ABM_REMOVE, ABM_SETPOS, ABM_SETSTATE, APPBARDATA};
 use windows::Win32::UI::WindowsAndMessaging::{FindWindowExW, InternalGetWindowText, IsWindowVisible, SendMessageTimeoutW, ShowWindowAsync, SMTO_ABORTIFHUNG, SW_HIDE, SW_SHOWNA, WM_NULL};
 
 pub struct Windows;
@@ -81,8 +81,8 @@ fn appbar(mensagem: u32, dados: &mut APPBARDATA) -> usize {
     unsafe { SHAppBarMessage(mensagem, dados) }
 }
 
-pub fn reservar(janela: Janela, altura: i32) {
-    if altura <= 0 {
+pub fn reservar(janela: Janela, lado: Lado, grossura: i32) {
+    if grossura <= 0 {
         return liberar(janela);
     }
     if responde().is_none() {
@@ -95,12 +95,16 @@ pub fn reservar(janela: Janela, altura: i32) {
     let mut d = dados(HWND(janela as _));
     // Já registrada, o Explorer só recusa; depois de ele reiniciar, é preciso registrar de novo.
     appbar(ABM_NEW, &mut d);
-    d.uEdge = ABE_BOTTOM;
     d.rc = monitor.rcMonitor;
-    d.rc.top = d.rc.bottom - altura;
+    let encosta = |d: &mut APPBARDATA| match lado {
+        Lado::Embaixo => (d.uEdge, d.rc.top) = (ABE_BOTTOM, d.rc.bottom - grossura),
+        Lado::Esquerda => (d.uEdge, d.rc.right) = (ABE_LEFT, d.rc.left + grossura),
+        Lado::Direita => (d.uEdge, d.rc.left) = (ABE_RIGHT, d.rc.right - grossura),
+    };
+    encosta(&mut d);
     appbar(ABM_QUERYPOS, &mut d);
-    // O Explorer pode subir o fundo, se já houver outra barra ali.
-    d.rc.top = d.rc.bottom - altura;
+    // O Explorer pode afastar da borda, se já houver outra barra ali.
+    encosta(&mut d);
     appbar(ABM_SETPOS, &mut d);
 }
 

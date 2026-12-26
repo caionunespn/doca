@@ -1,10 +1,11 @@
-//! Volume por programa, saídas de som, brilho e a música tocando.
+//! Volume por programa, saídas de som, brilho, a música tocando, Wi-Fi e Bluetooth.
 mod brilho;
 mod musica;
+mod sem_fio;
 mod sinal;
 mod som;
 
-use doca_tipos::{Controle, Controles, Musica};
+use doca_tipos::{Bluetooth, Controle, Controles, Musica, Wifi};
 use sinal::{Sinal, FIM};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
@@ -15,7 +16,7 @@ use windows::Win32::System::Com::CoIncrementMTAUsage;
 pub fn ler() -> Controles {
     com();
     let l = som::ler();
-    Controles { saidas: l.saidas, entradas: l.entradas, programas: l.programas, volume: l.volume, microfone: l.microfone, brilho: brilho::ler(), musica: musica::ler() }
+    Controles { saidas: l.saidas, entradas: l.entradas, programas: l.programas, volume: l.volume, microfone: l.microfone, brilho: brilho::ler(), musica: musica::ler(), wifi: sem_fio::ler_wifi(&Arc::default()), bluetooth: sem_fio::ler_bluetooth(&Arc::default()) }
 }
 
 /// Pode demorar: chamar fora da thread da interface.
@@ -32,6 +33,12 @@ pub fn agir(c: Controle) {
         Controle::VolumePrograma(id, n) => drop(som::volume_programa(&id, n)),
         Controle::MudoPrograma(id) => drop(som::mudo_programa(&id)),
         Controle::Brilho(n) => brilho::definir(n),
+        Controle::LigarWifi(sim) => sem_fio::ligar_wifi(sim),
+        Controle::ConectarWifi(perfil) => sem_fio::conectar_wifi(&perfil),
+        Controle::DesconectarWifi => sem_fio::desconectar_wifi(),
+        Controle::LigarBluetooth(sim) => sem_fio::ligar_bluetooth(sim),
+        // Um fone desligado leva segundos para não responder, e o volume não pode esperar por ele.
+        Controle::ConectarBluetooth(id, sim) => drop(std::thread::spawn(move || sem_fio::conectar_bluetooth(&id, sim))),
         Controle::TocarPausar | Controle::Anterior | Controle::Proxima | Controle::IrPara(_) => drop(musica::agir(&c)),
     }
 }
@@ -47,7 +54,7 @@ pub fn vigiar(aviso: impl Fn(Controles) + Send + 'static) -> Vigia {
     com();
     let quadro = Arc::new(Quadro(Mutex::new((Controles::default(), Instant::now(), Box::new(aviso)))));
     // Cada parte tem a sua thread: um monitor ou um tocador lento não segura o volume.
-    let partes: [(&str, fn(&Arc<Sinal>, &Quadro)); 3] = [("doca-som", som::vigiar), ("doca-musica", |s, q| musica::vigiar(s, true, |m| q.musica(m))), ("doca-brilho", brilho::vigiar)];
+    let partes: [(&str, fn(&Arc<Sinal>, &Quadro)); 5] = [("doca-som", som::vigiar), ("doca-musica", |s, q| musica::vigiar(s, true, |m| q.musica(m))), ("doca-brilho", brilho::vigiar), ("doca-wifi", sem_fio::vigiar_wifi), ("doca-bluetooth", sem_fio::vigiar_bluetooth)];
     let partes = partes.into_iter().filter_map(|(nome, laco)| {
         let quadro = quadro.clone();
         parte(nome, move |sinal| laco(sinal, &quadro))
@@ -102,6 +109,18 @@ impl Quadro {
     }
     fn brilho(&self, brilho: Option<f32>) {
         self.trocar(|c, _| std::mem::replace(&mut c.brilho, brilho) != brilho);
+    }
+    fn wifi(&self, wifi: Option<Wifi>) {
+        self.trocar(|c, _| {
+            let era = std::mem::replace(&mut c.wifi, wifi);
+            era != c.wifi
+        });
+    }
+    fn bluetooth(&self, bluetooth: Option<Bluetooth>) {
+        self.trocar(|c, _| {
+            let era = std::mem::replace(&mut c.bluetooth, bluetooth);
+            era != c.bluetooth
+        });
     }
     fn musica(&self, musica: Option<Musica>) {
         self.trocar(|c, medida| {

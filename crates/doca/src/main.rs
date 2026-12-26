@@ -14,6 +14,7 @@ use doca_avisos::Avisos;
 use doca_bandeja::Bandeja;
 use doca_copiados::Copiados;
 use doca_dock::Dock;
+use doca_teclas::Toque;
 use doca_launchpad::Launchpad;
 use doca_painel::{Aba, Painel};
 use doca_tipos::*;
@@ -63,8 +64,8 @@ enum Evento {
     Avisos(Vec<Aviso>),
     LeitorDeAvisos(std::result::Result<Avisos, String>),
     Atalho(i32),
-    /// Win+1 a Win+9.
-    Numero(u8),
+    /// Win+número e o Alt+Tab.
+    Tecla(Toque),
     /// Mais um segundo do timer.
     Segundo,
     Marcas(HashMap<Janela, Marca>),
@@ -220,7 +221,14 @@ impl Doca {
                     eprintln!("doca: {e}");
                     self.painel.avisos(None);
                 }
-                Evento::Numero(n) => {
+                Evento::Tecla(Toque::Troca(vk, shift)) => self.trocar(vk, shift),
+                Evento::Tecla(Toque::Soltou) => {
+                    if let Some(j) = self.docks.first().and_then(Dock::escolhida_da_troca) {
+                        self.acao_dock(0, AcaoDock::IrPara(j));
+                    }
+                    self.docks.iter().for_each(Dock::fim_da_troca);
+                }
+                Evento::Tecla(Toque::Numero(n)) => {
                     if let Some(id) = self.estado.numero(n) {
                         self.acao_dock(0, AcaoDock::Clicou(id));
                     }
@@ -277,6 +285,7 @@ impl Doca {
         self.painel.fechar();
         self.copiados.fechar();
         self.launchpad.fechar();
+        self.docks.iter().for_each(Dock::fim_da_troca);
         fica
     }
 
@@ -482,11 +491,24 @@ impl Doca {
         em_outra_thread(move || doca_apps::abrir(&app));
     }
 
-    /// Alguma das barras está sempre à vista na borda de baixo.
-    fn fica_embaixo(&self) -> bool {
+    /// Alguma das barras está sempre à vista na borda da tela.
+    fn fica_na_borda(&self) -> bool {
         let o = &self.opcoes;
         let relogio = if o.juncao == Juncao::Nenhuma { (o.relogio, o.relogio_linha) } else { (o.icones, o.linha) };
         [(o.icones, o.linha), relogio].iter().any(|(r, l)| *r != Recolher::Esconder && *l == 0)
+    }
+
+    /// Uma tecla do Alt+Tab: a primeira o abre.
+    fn trocar(&mut self, vk: u16, shift: bool) {
+        let Some(d) = self.docks.first() else { return };
+        if d.trocando() {
+            return d.tecla_da_troca(vk, shift);
+        }
+        if vk == VK_TAB.0 {
+            let (janelas, inicio) = self.estado.para_trocar(&doca_janelas::em_ordem());
+            let ultima = janelas.len().saturating_sub(1);
+            d.trocar(janelas, if shift { ultima } else { inicio });
+        }
     }
 
     fn alternar_launchpad(&mut self) {
@@ -495,7 +517,7 @@ impl Doca {
         }
         self.launchpad.itens(&self.estado.launchpad());
         // Levada para cima, a dock ficaria no meio da grade.
-        self.launchpad.abrir(self.docks.first().filter(|_| self.fica_embaixo()).map_or(0, Dock::altura));
+        self.launchpad.abrir(self.docks.first().filter(|_| self.opcoes.lado == Lado::Embaixo && self.fica_na_borda()).map_or(0, Dock::altura));
         if self.opcoes.linha == 0 {
             self.docks.iter().for_each(Dock::por_cima);
         }
@@ -582,11 +604,14 @@ impl Doca {
             avisar_erro(inicio::ligar(novas.iniciar_com_windows));
         }
         self.copiados.guardar(novas.guardar_copiados);
-        if !novas.tecla_windows {
+        let quais = |o: &Opcoes| (o.tecla_windows, o.alt_tab);
+        if quais(&novas) == (false, false) {
             self.tecla = None;
-        } else if self.tecla.is_none() {
+        } else if self.tecla.is_none() || quais(&novas) != quais(&antes) {
+            // O gancho velho sai antes, ou os dois tratariam a mesma tecla.
+            self.tecla = None;
             let f = self.fila.clone();
-            self.tecla = doca_teclas::vigiar(move |n| f.por(Evento::Numero(n))).map_err(|e| eprintln!("doca: {e}")).ok();
+            self.tecla = doca_teclas::vigiar(novas.tecla_windows, novas.alt_tab, move |t| f.por(Evento::Tecla(t))).map_err(|e| eprintln!("doca: {e}")).ok();
         }
         if novas.no_lugar_da_barra != self.escondendo {
             self.tomar_o_lugar(novas.no_lugar_da_barra);
@@ -659,16 +684,16 @@ impl Doca {
             avisar_erro(doca_barra::esconder());
         }
         for (d, &m) in self.docks.iter().zip(&self.monitores) {
-            let reserva = self.escondendo && self.fica_embaixo() && !self.opcoes.janelas_por_baixo;
+            let reserva = self.escondendo && self.fica_na_borda() && !self.opcoes.janelas_por_baixo;
             if !reserva {
                 doca_barra::liberar(d.janela());
             }
-            d.folga(if self.escondendo { 0 } else { barra_real(m) });
+            d.folga(if self.escondendo || self.opcoes.lado != Lado::Embaixo { 0 } else { barra_real(m) });
             if refaz {
                 d.refazer();
             }
             if reserva {
-                doca_barra::reservar(d.janela(), d.altura());
+                doca_barra::reservar(d.janela(), self.opcoes.lado, d.altura());
             }
         }
         if !refaz {

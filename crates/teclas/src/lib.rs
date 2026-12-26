@@ -1,7 +1,8 @@
 //! A tecla Windows sozinha vira Win+`TECLA`, que a Doca registra como atalho, e Win+1 a Win+9 (fileira de cima, sem
 //! Ctrl, Alt ou Shift) são engolidos e viram um aviso. O gancho vê todas as teclas passarem, mas só compara: na
 //! memória ficam se a tecla Windows desceu sozinha, quais desses números engolidos ainda não subiram e a hora do
-//! último. Das demais teclas nada é guardado, enviado, registrado ou mudado.
+//! último. Alt+Tab também é engolido e vira aviso, e até o Alt subir todas as teclas vão para a troca de janelas, que
+//! as usa para andar e filtrar. Fora disso, das demais teclas nada é guardado, enviado, registrado ou mudado.
 use std::cell::Cell;
 use std::sync::mpsc::channel;
 use std::thread::JoinHandle;
@@ -20,12 +21,27 @@ const NEUTRA: VIRTUAL_KEY = VIRTUAL_KEY(0xFF);
 
 /// O número engolido, na fila da thread do gancho.
 const NUMERO: u32 = WM_APP;
+/// Uma tecla da troca de janelas, com o Shift no bit 16, ou zero quando o Alt subiu.
+const TROCA: u32 = WM_APP + 1;
 
 /// O que vem de nós, para o gancho não tratar de novo.
 const NOSSO: usize = 0x0D0C_A001;
 
 thread_local! {
     static ESTADO: Cell<Estado> = const { Cell::new(Estado { sozinha: false, presos: 0, hora: 0 }) };
+    /// Se cuida da tecla Windows e do Alt+Tab.
+    static QUAIS: Cell<(bool, bool)> = const { Cell::new((false, false)) };
+    static TROCANDO: Cell<bool> = const { Cell::new(false) };
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Toque {
+    /// Win+1 a Win+9.
+    Numero(u8),
+    /// Uma tecla com o Alt+Tab em curso, o próprio Tab inclusive, e se o Shift estava embaixo.
+    Troca(u16, bool),
+    /// O Alt subiu: fica a janela escolhida.
+    Soltou,
 }
 
 /// Enquanto existir, um toque na tecla Windows vira Win+`TECLA` no lugar do menu Iniciar, e Win+número vira aviso.
@@ -34,11 +50,12 @@ pub struct Vigia {
     fim: Option<JoinHandle<()>>,
 }
 
-/// `numero` recebe de 1 a 9, na thread do gancho: tem de ser breve, porque o teclado inteiro espera por ela, e não
+/// `aviso` é chamado na thread do gancho: tem de ser breve, porque o teclado inteiro espera por ela, e não
 /// pode soltar o `Vigia` nem esperar por quem o solta.
-pub fn vigiar(numero: impl Fn(u8) + Send + 'static) -> Result<Vigia, String> {
+pub fn vigiar(windows: bool, alt_tab: bool, aviso: impl Fn(Toque) + Send + 'static) -> Result<Vigia, String> {
     let (diz, ouve) = channel();
     let fim = std::thread::spawn(move || unsafe {
+        QUAIS.set((windows, alt_tab));
         let gancho = GetModuleHandleW(None).and_then(|m| SetWindowsHookExW(WH_KEYBOARD_LL, Some(gancho), Some(m.into()), 0));
         let gancho = match gancho {
             Ok(g) => g,
@@ -53,8 +70,11 @@ pub fn vigiar(numero: impl Fn(u8) + Send + 'static) -> Result<Vigia, String> {
         _ = diz.send(Ok(GetCurrentThreadId()));
         while GetMessageW(&mut m, None, 0, 0).0 > 0 {
             // Outro programa também pode pôr mensagens nesta fila.
-            if m.message == NUMERO && (1..=9).contains(&m.wParam.0) {
-                numero(m.wParam.0 as u8);
+            match (m.message, m.wParam.0) {
+                (NUMERO, n @ 1..=9) => aviso(Toque::Numero(n as u8)),
+                (TROCA, 0) => aviso(Toque::Soltou),
+                (TROCA, n) => aviso(Toque::Troca(n as u16, n >> 16 & 1 == 1)),
+                _ => {}
             }
         }
         _ = UnhookWindowsHookEx(gancho);
@@ -76,12 +96,27 @@ unsafe extern "system" fn gancho(codigo: i32, w: WPARAM, l: LPARAM) -> LRESULT {
         if k.dwExtraInfo != NOSSO {
             let tecla = VIRTUAL_KEY(k.vkCode as u16);
             let desceu = matches!(w.0 as u32, WM_KEYDOWN | WM_SYSKEYDOWN);
+            let (windows, alt_tab) = QUAIS.get();
+            if alt_tab {
+                let (trocando, acao) = troca(TROCANDO.get(), tecla, desceu, segura);
+                let comecou = !TROCANDO.replace(trocando) && trocando;
+                match acao {
+                    // Sem outra tecla no meio, o Alt solto abriria o menu do programa que estava na frente.
+                    Troca::Tecla if (!comecou || sujar()) && postar(TROCA, tecla.0 as usize | usize::from(segura(VK_SHIFT)) << 16) => return LRESULT(1),
+                    Troca::Tecla => TROCANDO.set(false),
+                    Troca::Soltou => _ = postar(TROCA, 0),
+                    Troca::Passar => {}
+                }
+            }
+            if !windows {
+                return unsafe { CallNextHookEx(None, codigo, w, l) };
+            }
             let (mut e, acao) = passo(ESTADO.get(), tecla, desceu, k.time, segura);
             let engolir = match acao {
                 Acao::Passar => false,
                 Acao::Engolir => true,
                 Acao::Toque => trocar(tecla),
-                Acao::Numero(n) => sujar() && avisar(n),
+                Acao::Numero(n) => sujar() && postar(NUMERO, n.into()),
             };
             // O número que não deu para tratar segue para o Windows, e o soltar dele também.
             if let (Acao::Numero(n), false) = (acao, engolir) {
@@ -113,6 +148,30 @@ struct Estado {
     presos: u16,
     /// Quando um número engolido desceu pela última vez, em milissegundos.
     hora: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Troca {
+    Passar,
+    /// Engolida, e quem troca as janelas a recebe.
+    Tecla,
+    Soltou,
+}
+
+/// Se a troca segue em curso, e o que fazer com a tecla. `segura` é como em `passo`.
+fn troca(trocando: bool, tecla: VIRTUAL_KEY, desceu: bool, segura: impl Fn(VIRTUAL_KEY) -> bool) -> (bool, Troca) {
+    let alt = [VK_MENU, VK_LMENU, VK_RMENU].contains(&tecla);
+    // Também se o soltar passou sem ser visto, com uma janela de administrador na frente.
+    if trocando && (if alt { !desceu } else { !segura(VK_MENU) }) {
+        return (false, Troca::Soltou);
+    }
+    let modificadora = alt || [VK_SHIFT, VK_LSHIFT, VK_RSHIFT, VK_CONTROL, VK_LCONTROL, VK_RCONTROL, VK_LWIN, VK_RWIN].contains(&tecla);
+    let comeca = tecla == VK_TAB && segura(VK_MENU) && ![VK_CONTROL, VK_LWIN, VK_RWIN].into_iter().any(&segura);
+    if desceu && !modificadora && (trocando || comeca) {
+        (true, Troca::Tecla)
+    } else {
+        (trocando, Troca::Passar)
+    }
 }
 
 /// Maior que a maior espera do teclado até repetir (1 s).
@@ -165,9 +224,9 @@ fn mandar(teclas: &[(VIRTUAL_KEY, KEYBD_EVENT_FLAGS)]) -> bool {
     unsafe { SendInput(&todas, size_of::<INPUT>() as i32) == todas.len() as u32 }
 }
 
-/// Deixa o número na fila desta thread: o gancho tem de voltar logo.
-fn avisar(n: u8) -> bool {
-    unsafe { PostThreadMessageW(GetCurrentThreadId(), NUMERO, WPARAM(n.into()), LPARAM(0)).is_ok() }
+/// Deixa o recado na fila desta thread: o gancho tem de voltar logo.
+fn postar(qual: u32, n: usize) -> bool {
+    unsafe { PostThreadMessageW(GetCurrentThreadId(), qual, WPARAM(n), LPARAM(0)).is_ok() }
 }
 
 #[cfg(test)]
@@ -223,6 +282,20 @@ mod testes {
             assert_eq!(correr(&[(WIN, true, 0), (outra, true, 0), (VK_1, true, 0), (outra, false, 0), (VK_1, true, 0), (VK_1, false, 0)]), [Passar; 6]);
         }
         assert_eq!(correr(&[(VK_1, true, 0), (VK_1, true, 0), (VK_1, false, 0)]), [Passar; 3]);
+    }
+
+    #[test]
+    fn alt_tab_do_comeco_ao_fim() {
+        let com = |v: &'static [VIRTUAL_KEY]| move |t: VIRTUAL_KEY| v.contains(&t);
+        assert_eq!(troca(false, VK_TAB, true, com(&[])), (false, Troca::Passar));
+        assert_eq!(troca(false, VK_TAB, true, com(&[VK_MENU, VK_CONTROL])), (false, Troca::Passar), "Ctrl+Alt+Tab é do Windows");
+        assert_eq!(troca(false, VK_A, true, com(&[VK_MENU])), (false, Troca::Passar));
+        assert_eq!(troca(false, VK_TAB, true, com(&[VK_MENU])), (true, Troca::Tecla));
+        assert_eq!(troca(true, VK_TAB, false, com(&[VK_MENU])), (true, Troca::Passar));
+        assert_eq!(troca(true, VK_LSHIFT, true, com(&[VK_MENU])), (true, Troca::Passar));
+        assert_eq!(troca(true, VK_A, true, com(&[VK_MENU])), (true, Troca::Tecla));
+        assert_eq!(troca(true, VK_LMENU, false, com(&[VK_MENU])), (false, Troca::Soltou));
+        assert_eq!(troca(true, VK_A, true, com(&[])), (false, Troca::Soltou), "o soltar do Alt não foi visto");
     }
 
     #[test]

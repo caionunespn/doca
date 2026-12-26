@@ -205,6 +205,19 @@ fn main() -> Result<()> {
             dock.opcoes(&Opcoes { linha: 1, icones: Recolher::Um, juncao: [Juncao::Acima, Juncao::Abaixo, Juncao::Esquerda, Juncao::Direita][n], ..Default::default() });
             dock.refazer();
         }
+        // `pe-0` a `pe-3`: em pé de cada lado, separadas e grudadas; `pe-um-0`, recolhidas.
+        if let Some(n) = cena.strip_prefix("pe-") {
+            let um = n.starts_with("um-");
+            let n = n.trim_start_matches("um-").parse::<usize>().unwrap_or(0);
+            let modo = if um { Recolher::Um } else { Recolher::Nunca };
+            dock.opcoes(&Opcoes { lado: [Lado::Esquerda, Lado::Direita][n % 2], juncao: [Juncao::Nenhuma, Juncao::Direita][n / 2 % 2], icones: modo, relogio: modo, ..Default::default() });
+            dock.refazer();
+        }
+        if cena.starts_with("troca") {
+            let nomes = ["Relatório de março", "Navegador com um título bem comprido", "Mensagens", "Minimizada"];
+            let abertas = (0..if cena == "troca-muitas" { 14 } else { 4 }).map(|i| Aberta { janela: falsas[i % 4], titulo: nomes[i % 4].into(), minimizada: i % 4 == 3, app: lista[i % 8].app.clone(), icone: lista[i % 8].icone.clone() }).collect();
+            dock.trocar(abertas, 1);
+        }
         if cena == "desgruda" {
             dock.opcoes(&Opcoes { linha: 1, juncao: Juncao::Direita, ..Default::default() });
             dock.refazer();
@@ -475,7 +488,11 @@ fn roteiro(cena: &str, janela: HWND, meio: impl Fn(&str) -> (i32, i32)) -> Vec<P
             v.extend(vai(p, (p.0 + 300, p.1 - 250), 60));
             v.extend([(900, WM_LBUTTONUP, 0, p.0 + 300, p.1 - 250), (100, WM_MOUSELEAVE, 1, 0, 0)]);
         }
-        c if c.starts_with("junta") => {
+        "pe-previa" => {
+            v.push((1500, WM_NULL, 0, 0, 0));
+            v.extend(vai(meio("app5"), meio("app6"), 10));
+        }
+        c if c.starts_with("junta") || c.starts_with("pe-") => {
             v.push((1500, WM_NULL, 0, 0, 0));
             v.extend(vai((meio("app1").0, meio("app1").1), meio("app3"), 20));
         }

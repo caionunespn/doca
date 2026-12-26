@@ -1,7 +1,7 @@
 //! A janela de configurações: cada mudança vale na hora, para ver a dock mudar ao lado.
 use crate::cena::{tom, Ambiente};
 use crate::Dpi;
-use doca_tipos::{Cantos, Cor, Opcoes, Recolher, Tema, Vidro, TAMANHOS};
+use doca_tipos::{Cantos, Cor, Lado, Opcoes, Recolher, Tema, Vidro, TAMANHOS};
 use smooth_compose::glass::{fade, go, scale};
 use smooth_compose::{Align, Backdrop, Gfx, Glass, GlassStyle, Layer, Painter, Shape, TextStyle};
 use smooth_motion::Motion;
@@ -27,8 +27,8 @@ const MARGEM: f32 = 36.0;
 const M: f32 = 18.0;
 const X: Rect = rect(LARGURA - 46.0, 12.0, 32.0, 32.0);
 /// Onde começam as linhas de cada parte, e a altura delas.
-const PARTES: [(&str, f32, f32); 2] = [("Aparência", 78.0, 40.0), ("Comportamento", 78.0 + 6.0 * 40.0 + 38.0, 35.0)];
-const DA_APARENCIA: usize = 6;
+const PARTES: [(&str, f32, f32); 2] = [("Aparência", 78.0, 40.0), ("Comportamento", 78.0 + DA_APARENCIA as f32 * 40.0 + 38.0, 35.0)];
+const DA_APARENCIA: usize = 7;
 const ALTURA: f32 = PARTES[1].1 + (LINHAS.len() - DA_APARENCIA) as f32 * PARTES[1].2 + 14.0;
 const JA: Duration = Duration::ZERO;
 
@@ -62,6 +62,7 @@ const CORES: [(Cor, &str); 8] = [
     (Cor::Verde, "Verde"),
 ];
 const RECOLHER: [Recolher; 3] = [Recolher::Nunca, Recolher::Um, Recolher::Esconder];
+const LADOS: [Lado; 3] = [Lado::Embaixo, Lado::Esquerda, Lado::Direita];
 const LUPA: u8 = 10;
 const TAMANHO: u8 = 5;
 
@@ -69,7 +70,7 @@ fn lugar<T: PartialEq>(v: &[T], x: &T) -> usize {
     v.iter().position(|y| y == x).unwrap_or(0)
 }
 
-const LINHAS: [Linha; 13] = [
+const LINHAS: [Linha; 15] = [
     Linha { nome: "Tema", tipo: Tipo::Escolha(&["Automático", "Claro", "Escuro"]), ler: |o| lugar(&TEMAS, &o.aparencia.tema), por: |o, i| o.aparencia.tema = TEMAS[i] },
     Linha { nome: "Vidro", tipo: Tipo::Escolha(&["Transparente", "Normal", "Fosco"]), ler: |o| lugar(&VIDROS, &o.aparencia.vidro), por: |o, i| o.aparencia.vidro = VIDROS[i] },
     Linha { nome: "Cor", tipo: Tipo::Cores, ler: |o| lugar(&CORES.map(|c| c.0), &o.aparencia.cor), por: |o, i| o.aparencia.cor = CORES[i].0 },
@@ -86,11 +87,13 @@ const LINHAS: [Linha; 13] = [
         ler: |o| usize::from(o.tamanho.saturating_sub(*TAMANHOS.start()) / TAMANHO),
         por: |o, i| o.tamanho = TAMANHOS.start() + i as u8 * TAMANHO,
     },
+    Linha { nome: "Posição", tipo: Tipo::Escolha(&["Embaixo", "À esquerda", "À direita"]), ler: |o| lugar(&LADOS, &o.lado), por: |o, i| o.lado = LADOS[i] },
     Linha { nome: "Barra dos ícones", tipo: Tipo::Escolha(&["À vista", "Um ícone", "Esconder"]), ler: |o| lugar(&RECOLHER, &o.icones), por: |o, i| o.icones = RECOLHER[i] },
     Linha { nome: "Barra do relógio", tipo: Tipo::Escolha(&["À vista", "Só a hora", "Esconder"]), ler: |o| lugar(&RECOLHER, &o.relogio), por: |o, i| o.relogio = RECOLHER[i] },
     Linha { nome: "No lugar da barra do Windows", tipo: Tipo::Liga, ler: |o| o.no_lugar_da_barra.into(), por: |o, i| o.no_lugar_da_barra = i > 0 },
     Linha { nome: "Janelas por baixo da dock", tipo: Tipo::Liga, ler: |o| o.janelas_por_baixo.into(), por: |o, i| o.janelas_por_baixo = i > 0 },
     Linha { nome: "Tecla Windows abre os aplicativos", tipo: Tipo::Liga, ler: |o| o.tecla_windows.into(), por: |o, i| o.tecla_windows = i > 0 },
+    Linha { nome: "Alt+Tab da Doca", tipo: Tipo::Liga, ler: |o| o.alt_tab.into(), por: |o, i| o.alt_tab = i > 0 },
     Linha { nome: "Iniciar com o Windows", tipo: Tipo::Liga, ler: |o| o.iniciar_com_windows.into(), por: |o, i| o.iniciar_com_windows = i > 0 },
     Linha { nome: "Guardar o que copio", tipo: Tipo::Liga, ler: |o| o.guardar_copiados.into(), por: |o, i| o.guardar_copiados = i > 0 },
 ];
@@ -107,8 +110,9 @@ impl Linha {
 }
 
 fn area(i: usize) -> Rect {
-    let (_, y, h) = PARTES[usize::from(i >= DA_APARENCIA)];
-    rect(M, y + (i % DA_APARENCIA + if i >= 2 * DA_APARENCIA { DA_APARENCIA } else { 0 }) as f32 * h, LARGURA - 2.0 * M, h)
+    let (parte, i) = if i < DA_APARENCIA { (0, i) } else { (1, i - DA_APARENCIA) };
+    let (_, y, h) = PARTES[parte];
+    rect(M, y + i as f32 * h, LARGURA - 2.0 * M, h)
 }
 /// Onde se mexe na linha `i`.
 fn controle(i: usize) -> Rect {

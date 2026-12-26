@@ -15,6 +15,8 @@ pub struct Vidro {
     pub raiz: ContainerVisual,
     /// Com origem no canto da placa; não é cortado por ela.
     pub conteudo: ContainerVisual,
+    /// No mesmo lugar, mas só aparece o que está dentro da placa.
+    pub janela: ContainerVisual,
     /// Os números dela: x, y, w, h, r e c, que as fórmulas chamam de `g`.
     pub props: CompositionPropertySet,
     tinta: SpriteVisual,
@@ -38,7 +40,7 @@ impl Vidro {
     pub fn novo(gfx: &Rc<Gfx>, area: (f32, f32), tela: f32, dx: &str, topo: &str, [x, y, w, h]: [&str; 4], lente: &CompositionPropertySet, estilo: &GlassStyle, p: &Palette) -> Result<Vidro> {
         let c = &gfx.compositor;
         let props = c.CreatePropertySet()?;
-        for n in [h!("x"), h!("y"), h!("w"), h!("h"), h!("r"), h!("c"), h!("a"), h!("m"), h!("n"), h!("e"), h!("d"), h!("p")] {
+        for n in [h!("x"), h!("y"), h!("w"), h!("h"), h!("r"), h!("c"), h!("o"), h!("m"), h!("n"), h!("e"), h!("d"), h!("p")] {
             props.InsertScalar(n, 0.0)?;
         }
         let liga = |o: &CompositionObject, nome: &HSTRING, f: String| -> Result<()> {
@@ -109,12 +111,16 @@ impl Vidro {
 
         let conteudo = c.CreateContainerVisual()?;
         liga(&conteudo.cast()?, h!("Offset"), format!("Vector3({x}, {y}, 0)"))?;
+        let janela = c.CreateContainerVisual()?;
+        liga(&janela.cast()?, h!("Size"), format!("Vector2({w}, {h})"))?;
+        janela.SetClip(&c.CreateInsetClip()?)?;
+        conteudo.Children()?.InsertAtTop(&janela)?;
         let filhos = raiz.Children()?;
         let placa = [sombra.cast::<Visual>()?, corpo.cast()?, borda.cast()?];
         for v in placa.iter().chain([&conteudo.cast()?]) {
             filhos.InsertAtTop(v)?;
         }
-        Ok(Vidro { raiz, conteudo, props, tinta, placa })
+        Ok(Vidro { raiz, conteudo, janela, props, tinta, placa })
     }
 
     /// Quanto do vidro se vê; o conteúdo fica.

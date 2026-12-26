@@ -2,9 +2,10 @@
 //! aqui se diz onde. Por isso o cartão não cresce nem sobe ao abrir: elas não acompanhariam.
 use crate::cena::{Ambiente, Medidas, SEGUE};
 use crate::conta;
+use crate::lado;
 use crate::pintura;
 use crate::vidro::Vidro;
-use doca_tipos::{ItemDock, Janela};
+use doca_tipos::{ItemDock, Janela, Lado};
 use smooth_compose::glass::{fade, go};
 use smooth_compose::parts::Frame;
 use smooth_compose::{Align, Gfx, GlassStyle, Layer, TextStyle};
@@ -14,7 +15,7 @@ use smooth_shapes::{rect, Rect};
 use std::rc::Rc;
 use std::time::Duration;
 use windows::core::*;
-use windows::UI::Composition::CompositionPropertySet;
+use windows::UI::Composition::{CompositionPropertySet, ContainerVisual};
 use windows_numerics::Vector3;
 
 const BORDA: f32 = 7.0;
@@ -37,6 +38,8 @@ pub struct Mini {
 pub struct Previa {
     vidro: Vidro,
     camada: Layer,
+    /// Põe de pé o que está no cartão; dentro dele as contas são as da tela.
+    pe: ContainerVisual,
     realce: Frame,
     xis: Layer,
     p: Palette,
@@ -45,9 +48,10 @@ pub struct Previa {
     minis: Vec<Mini>,
     /// Na janela da dock.
     pub ret: Rect,
-    /// A partir do canto do cartão.
+    /// A partir do canto do cartão, como se vê na tela.
     celulas: Vec<Rect>,
     sob: Option<(Janela, bool)>,
+    lado: Lado,
 }
 
 impl Previa {
@@ -58,11 +62,13 @@ impl Previa {
         let realce = Frame::new(gfx, (m.largura, m.altura), 0.0, p.text.alpha(0.11))?;
         let (camada, xis) = (gfx.layer()?, gfx.layer()?);
         xis.visual.SetOpacity(0.0)?;
-        vidro.conteudo.Children()?.InsertAtTop(&realce.visual)?;
+        let pe = gfx.compositor.CreateContainerVisual()?;
+        pe.Children()?.InsertAtTop(&realce.visual)?;
         for l in [&camada, &xis] {
-            vidro.conteudo.Children()?.InsertAtTop(&l.visual)?;
+            pe.Children()?.InsertAtTop(&l.visual)?;
         }
-        Ok(Previa { vidro, camada, realce, xis, p, dona: None, minis: vec![], ret: Rect::default(), celulas: vec![], sob: None })
+        vidro.conteudo.Children()?.InsertAtTop(&pe)?;
+        Ok(Previa { vidro, camada, pe, realce, xis, p, dona: None, minis: vec![], ret: Rect::default(), celulas: vec![], sob: None, lado: amb.lado })
     }
     pub fn raiz(&self) -> &windows::UI::Composition::ContainerVisual {
         &self.vidro.raiz
@@ -79,17 +85,20 @@ impl Previa {
         let q = |v: f32| (v * k).round();
         let (borda, recuo, titulo) = (q(BORDA), q(RECUO), q(TITULO));
         let n = minis.len() as f32;
+        let tamanhos: Vec<_> = minis.iter().map(|m| m.tamanho).collect();
+        if amb.em_pe() {
+            return self.abre_em_pe(m, amb, mov, (centro, base), item, minis);
+        }
         let livre = m.largura - 2.0 * (m.folga + borda) - 2.0 * recuo * n;
-        let (larguras, alta) = conta::miniaturas(&minis.iter().map(|m| m.tamanho).collect::<Vec<_>>(), livre, (q(MAIOR.0), q(MAIOR.1)), q(MENOR));
+        let (larguras, alta) = conta::miniaturas(&tamanhos, livre, (q(MAIOR.0), q(MAIOR.1)), q(MENOR));
         let (w, h) = (2.0 * borda + larguras.iter().sum::<f32>() + 2.0 * recuo * n, 2.0 * borda + titulo + alta + recuo);
         let x = (centro - w / 2.0).round().min(m.largura - m.folga - w).max(m.folga);
         let ret = rect(x, (base - h).round(), w, h);
-        let aberta = self.dona.is_some();
         if self.dona.as_ref() == Some(&item.app.id) && self.minis == minis && self.ret == ret {
             return Ok(None);
         }
         let mut cx = borda;
-        self.celulas = larguras
+        let celulas = larguras
             .iter()
             .map(|l| {
                 let c = rect(cx, borda, l + 2.0 * recuo, titulo + alta + recuo);
@@ -97,7 +106,47 @@ impl Previa {
                 c
             })
             .collect();
-        let lugar = |c: &Rect| rect(c.x + recuo, c.y + titulo, c.w - 2.0 * recuo, alta);
+        self.mostra(amb, mov, ret, celulas, item, minis).map(Some)
+    }
+
+    /// Uma miniatura embaixo da outra, todas da mesma largura.
+    fn abre_em_pe(&mut self, m: &Medidas, amb: &Ambiente, mov: &Motion, (centro, base): (f32, f32), item: &ItemDock, minis: Vec<Mini>) -> Result<Option<Vec<(isize, Rect)>>> {
+        let k = amb.escala;
+        let q = |v: f32| (v * k).round();
+        let (borda, recuo, titulo) = (q(BORDA), q(RECUO), q(TITULO));
+        let n = minis.len() as f32;
+        let livre = m.largura - 2.0 * (m.folga + borda) - (titulo + recuo) * n;
+        let tamanhos: Vec<_> = minis.iter().map(|m| m.tamanho.map(|(w, h)| (h, w))).collect();
+        // A mesma conta das deitadas, com altura no lugar de largura.
+        let (altas, larga) = conta::miniaturas(&tamanhos, livre, (q(MAIOR.1), q(MAIOR.0) * 0.8), q(80.0));
+        let (cw, ch) = (2.0 * borda + larga + 2.0 * recuo, 2.0 * borda + altas.iter().sum::<f32>() + (titulo + recuo) * n);
+        let x = (centro - ch / 2.0).round().min(m.largura - m.folga - ch).max(m.folga);
+        let ret = rect(x, (base - cw).round(), ch, cw);
+        if self.dona.as_ref() == Some(&item.app.id) && self.minis == minis && self.ret == ret {
+            return Ok(None);
+        }
+        let mut cy = borda;
+        let celulas = altas
+            .iter()
+            .map(|a| {
+                let c = rect(borda, cy, larga + 2.0 * recuo, titulo + a + recuo);
+                cy += c.h;
+                c
+            })
+            .collect();
+        self.mostra(amb, mov, ret, celulas, item, minis).map(Some)
+    }
+
+    /// Pinta o cartão em `ret` da cena com estas células, que são da tela, e devolve o lugar das miniaturas na cena.
+    fn mostra(&mut self, amb: &Ambiente, mov: &Motion, ret: Rect, celulas: Vec<Rect>, item: &ItemDock, minis: Vec<Mini>) -> Result<Vec<(isize, Rect)>> {
+        let k = amb.escala;
+        let q = |v: f32| (v * k).round();
+        let (recuo, titulo) = (q(RECUO), q(TITULO));
+        let aberta = self.dona.is_some();
+        (self.lado, self.celulas) = (amb.lado, celulas);
+        self.pe.SetTransformMatrix(lado::desvira(amb.lado, ret.h))?;
+        let (w, h) = if amb.em_pe() { (ret.h, ret.w) } else { (ret.w, ret.h) };
+        let lugar = |c: &Rect| rect(c.x + recuo, c.y + titulo, c.w - 2.0 * recuo, c.h - titulo - recuo);
         self.camada.paint(w / k, h / k, k, |q| {
             for (c, m) in self.celulas.iter().zip(&minis) {
                 let a = c.scale(1.0 / k);
@@ -118,14 +167,14 @@ impl Previa {
         if !aberta {
             fade(&self.vidro.raiz, None, 1.0, mov.content_out(), Duration::ZERO)?;
         }
-        let lugares = self.celulas.iter().zip(&minis).filter(|(_, m)| m.tamanho.is_some()).map(|(c, m)| (m.janela, lugar(c).offset(ret.x, ret.y))).collect();
+        let lugares = self.celulas.iter().zip(&minis).filter(|(_, m)| m.tamanho.is_some()).map(|(c, m)| (m.janela, lado::da_tela(amb.lado, ret.h, lugar(c)).offset(ret.x, ret.y))).collect();
         (self.dona, self.minis, self.ret) = (Some(item.app.id.clone()), minis, ret);
         // As células mudaram de lugar embaixo do realce.
         self.sob = None;
         self.realce.hide(Duration::ZERO)?;
         self.xis.visual.SetOpacity(0.0)?;
         fade(&self.xis.visual, None, 0.0, Duration::ZERO, Duration::ZERO)?;
-        Ok(Some(lugares))
+        Ok(lugares)
     }
 
     /// Devolve se estava aberto.
@@ -154,7 +203,8 @@ impl Previa {
         if self.dona.is_none() || !self.ret.contains(x, y) {
             return None;
         }
-        let (x, y) = (x - self.ret.x, y - self.ret.y);
+        let p = lado::para_tela(self.lado, self.ret.h, rect(x - self.ret.x, y - self.ret.y, 0.0, 0.0));
+        let (x, y) = (p.x, p.y);
         let i = self.celulas.iter().position(|c| c.contains(x, y));
         Some(i.map(|i| (self.minis[i].janela, Self::xis_em(&self.celulas[i], k).contains(x, y))))
     }

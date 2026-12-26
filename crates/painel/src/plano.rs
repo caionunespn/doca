@@ -24,12 +24,13 @@ const CELULA: f32 = 30.0;
 const POR_LINHA: usize = 10;
 pub const TEXTO_AVISO: f32 = 12.5;
 
-pub const ATALHOS: [(char, &str, &str); 4] = [
-    ('\u{E701}', "Wi-Fi", "ms-settings:network-wifi"),
-    ('\u{E702}', "Bluetooth", "ms-settings:bluetooth"),
-    ('\u{E7F4}', "Tela", "ms-settings:display"),
-    ('\u{E713}', "Configurações", "ms-settings:"),
-];
+pub const ATALHOS: [(char, &str, &str); 2] = [('\u{E7F4}', "Tela", "ms-settings:display"), ('\u{E713}', "Configurações", "ms-settings:")];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SemFio {
+    Wifi,
+    Bluetooth,
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Ctl {
@@ -60,6 +61,14 @@ pub enum Id {
     EntradaAtual,
     Entrada(String),
     Sol,
+    /// Liga e desliga o rádio, e a lista do que há nele.
+    Ligar(SemFio),
+    Abrir(SemFio),
+    /// Pelo nome.
+    Rede(String),
+    Aparelho(String),
+    Mais(SemFio),
+    PermitirLocal,
     Programa(String),
     MudoPrograma(String),
     Icone(String),
@@ -114,6 +123,9 @@ pub enum Desenho {
     Programa { nome: String, icone: Foto },
     Icone { nome: String, icone: Foto },
     Atalho(usize),
+    Chave { glifo: char, ligado: bool },
+    Radio { nome: &'static str, estado: String, aberta: bool },
+    Linha { glifo: char, nome: String, detalhe: &'static str, ativa: bool },
     Titulo(String),
     Semana(u32),
     Dias { mes: Mes, hoje: (Mes, u32), inicio: u32 },
@@ -276,6 +288,7 @@ pub struct Dados {
 pub struct Modo {
     pub saidas: bool,
     pub entradas: bool,
+    pub sem_fio: Option<SemFio>,
     pub mes: Mes,
     pub hoje: (Mes, u32),
     pub inicio: u32,
@@ -355,6 +368,7 @@ pub fn controles(d: &Dados, m: &Modo, mao: &dyn Fn(&Ctl) -> Option<f32>, maximo:
         if let Some(mu) = &c.musica {
             musica(&mut o, mu, m, mao);
         }
+        sem_fio(&mut o, c, m);
         if c.volume.is_some() || !c.saidas.is_empty() {
             volume(&mut o, c, m, mao);
         }
@@ -431,6 +445,85 @@ fn musica(o: &mut Obra, mu: &doca_tipos::Musica, m: &Modo, mao: &dyn Fn(&Ctl) ->
         o.poe(Id::Valor(Ctl::Tempo), rect(M + 12.0, y, w, 20.0), Desenho::Texto(relogio(v * mu.duracao), Align::Left, Tom::Suave));
         o.poe(Id::Duracao, rect(M + W - 12.0 - w, y, w, 20.0), Desenho::Texto(relogio(mu.duracao), Align::Right, Tom::Suave));
         o.alvo(Id::Ctl(Ctl::Tempo), rect(M + 12.0 + w, y, W - 24.0 - 2.0 * w, 20.0), 10.0, Desenho::Deslizante { valor: v, apagado: false, fino: true, cor });
+    }
+}
+
+/// Um cartão para cada rádio, lado a lado, e a lista do que está aberto embaixo deles.
+fn sem_fio(o: &mut Obra, c: &Controles, m: &Modo) {
+    const LINHA: f32 = 34.0;
+    let desligado = || "Desligado".to_string();
+    let wifi = c.wifi.as_ref().map(|w| {
+        let estado = match &w.rede {
+            _ if !w.ligado => desligado(),
+            _ if w.conectando => "Conectando…".into(),
+            Some(r) => r.clone(),
+            None => "Sem conexão".into(),
+        };
+        (SemFio::Wifi, '\u{E701}', "Wi-Fi", w.ligado, estado)
+    });
+    let bluetooth = c.bluetooth.as_ref().map(|b| {
+        let ligados: Vec<_> = b.aparelhos.iter().filter(|a| a.conectado).collect();
+        let estado = match ligados.as_slice() {
+            _ if !b.ligado => desligado(),
+            [] => "Ligado".into(),
+            [um] => um.nome.clone(),
+            v => format!("{} aparelhos", v.len()),
+        };
+        (SemFio::Bluetooth, '\u{E702}', "Bluetooth", b.ligado, estado)
+    });
+    let radios: Vec<_> = wifi.into_iter().chain(bluetooth).collect();
+    if radios.is_empty() {
+        return;
+    }
+    let y = o.y;
+    let lugares = rect(M, y, W, 54.0).columns(radios.len(), VAO);
+    for (i, (a, (qual, glifo, nome, ligado, estado))) in lugares.into_iter().zip(radios).enumerate() {
+        o.poe(Id::Cartao(7 + i as u8), a, Desenho::Cartao);
+        o.alvo(Id::Ligar(qual), rect(a.x + 9.0, y + 9.0, 36.0, 36.0), 18.0, Desenho::Chave { glifo, ligado });
+        o.alvo(Id::Abrir(qual), rect(a.x + 50.0, y + 5.0, a.w - 55.0, 44.0), 10.0, Desenho::Radio { nome, estado, aberta: m.sem_fio == Some(qual) });
+    }
+    o.y += 54.0 + VAO;
+
+    let mut linhas = vec![];
+    match (m.sem_fio, &c.wifi, &c.bluetooth) {
+        (Some(SemFio::Wifi), Some(w), _) => {
+            for r in w.redes.iter().flatten().filter(|_| w.ligado) {
+                let detalhe = match r {
+                    r if r.conectada => "Conectada",
+                    r if r.perfil.is_some() => "Conhecida",
+                    r if r.segura => "Com senha",
+                    _ => "Aberta",
+                };
+                let glifo = ['\u{E872}', '\u{E872}', '\u{E873}', '\u{E874}', '\u{E701}'][r.sinal.min(4) as usize];
+                linhas.push((Id::Rede(r.nome.clone()), true, Desenho::Linha { glifo, nome: r.nome.clone(), detalhe, ativa: r.conectada }));
+            }
+            if w.redes.is_none() {
+                linhas.push((Id::PermitirLocal, true, Desenho::Linha { glifo: '\u{E819}', nome: "Permitir ver as redes em volta".into(), detalhe: "", ativa: false }));
+            }
+        }
+        (Some(SemFio::Bluetooth), _, Some(b)) => {
+            for a in b.aparelhos.iter().filter(|_| b.ligado) {
+                let detalhe = match a {
+                    a if a.conectado => "Conectado",
+                    a if a.de_som => "Conectar",
+                    _ => "Pareado",
+                };
+                let glifo = if a.de_som { '\u{E7F6}' } else { '\u{E702}' };
+                linhas.push((Id::Aparelho(a.id.clone()), a.de_som, Desenho::Linha { glifo, nome: a.nome.clone(), detalhe, ativa: a.conectado }));
+            }
+        }
+        _ => return,
+    }
+    let qual = m.sem_fio.unwrap_or(SemFio::Wifi);
+    linhas.push((Id::Mais(qual), true, Desenho::Linha { glifo: '\u{E713}', nome: "Mais opções".into(), detalhe: "", ativa: false }));
+    let y = o.cartao(9, linhas.len() as f32 * LINHA + 12.0) + 6.0;
+    for (i, (id, responde, desenho)) in linhas.into_iter().enumerate() {
+        let a = rect(M + 6.0, y + i as f32 * LINHA, W - 12.0, LINHA);
+        if responde {
+            o.alvo(id, a, 10.0, desenho);
+        } else {
+            o.poe(id, a, desenho);
+        }
     }
 }
 
@@ -573,7 +666,7 @@ mod testes {
 
     fn modo() -> Modo {
         let mes = Mes { ano: 2026, mes: 12 };
-        Modo { saidas: false, entradas: false, mes, hoje: (mes, 25), inicio: 0, posicao: 30.0 }
+        Modo { saidas: false, entradas: false, sem_fio: None, mes, hoje: (mes, 25), inicio: 0, posicao: 30.0 }
     }
     fn dados(programas: usize) -> Dados {
         let programas = (0..programas).map(|i| SomPrograma { id: i.to_string(), nome: "P".into(), icone: None, nivel: 0.5, mudo: false }).collect();
@@ -589,6 +682,8 @@ mod testes {
                 microfone: Some(Volume { nivel: 0.8, mudo: false }),
                 brilho: Some(0.7),
                 musica: Some(musica),
+                wifi: Some(Wifi { ligado: true, conectando: false, rede: Some("casa".into()), redes: Some(vec![RedeWifi { nome: "casa".into(), perfil: Some("casa".into()), sinal: 4, conectada: true, segura: true }]) }),
+                bluetooth: Some(Bluetooth { ligado: true, aparelhos: [("f", true), ("m", false)].map(|(id, de_som)| Aparelho { id: id.into(), nome: id.into(), conectado: false, de_som }).into() }),
             },
             bandeja: (0..POR_LINHA + 2).map(|i| IconeBandeja { id: i.to_string(), dica: "D".into(), icone: None }).collect(),
             avisos: Some(vec![]),
@@ -625,7 +720,20 @@ mod testes {
         assert!(q.peca(&Id::Musica).is_none() && q.peca(&Id::Ctl(Ctl::Brilho)).is_none() && q.altura < p.altura);
         let vazio = controles(&Dados::default(), &modo(), NADA, 2000.0);
         confere(&vazio, 2000.0);
-        assert_eq!(vazio.pecas.len(), 2 + 4);
+        assert_eq!(vazio.pecas.len(), 2 + 2);
+    }
+    #[test]
+    fn listas_sem_fio() {
+        let d = dados(1);
+        let fechado = controles(&d, &modo(), NADA, 2000.0);
+        let aberto = |qual| controles(&d, &Modo { sem_fio: Some(qual), ..modo() }, NADA, 2000.0);
+        let (w, b) = (aberto(SemFio::Wifi), aberto(SemFio::Bluetooth));
+        confere(&w, 2000.0);
+        confere(&b, 2000.0);
+        assert_eq!((w.altura - fechado.altura, b.altura - fechado.altura), (2.0 * 34.0 + 20.0, 3.0 * 34.0 + 20.0));
+        assert!(b.peca(&Id::Aparelho("f".into())).unwrap().alvo.is_some() && b.peca(&Id::Aparelho("m".into())).unwrap().alvo.is_none(), "só o de som se conecta daqui");
+        let sem_local = Dados { controles: Controles { wifi: Some(Wifi { redes: None, ..d.controles.wifi.clone().unwrap() }), ..Default::default() }, ..Default::default() };
+        assert!(controles(&sem_local, &Modo { sem_fio: Some(SemFio::Wifi), ..modo() }, NADA, 2000.0).peca(&Id::PermitirLocal).is_some());
     }
     #[test]
     fn nunca_passa_do_monitor() {

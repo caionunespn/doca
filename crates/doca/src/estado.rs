@@ -1,5 +1,5 @@
 //! O que está fixado, aberto e em uso, e o que cada clique quer dizer. Sem nada de Windows aqui.
-use doca_tipos::{agrupar, App, Imagem, ItemDock, ItemLaunchpad, Janela, JanelaInfo, Marca, PastaLaunchpad, Recente, LIXEIRA};
+use doca_tipos::{agrupar, Aberta, App, Imagem, ItemDock, ItemLaunchpad, Janela, JanelaInfo, Marca, PastaLaunchpad, Recente, LIXEIRA};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -99,6 +99,21 @@ impl Estado {
             }
             (None, _) => Fazer::Ativar(self.recentes.iter().copied().find(|r| js.contains(r)).unwrap_or(js[0])),
         }
+    }
+
+    /// As janelas para o Alt+Tab, a de uso mais recente primeiro, e por qual começar. `em_ordem` são todas da frente
+    /// para trás: desempata as que não foram usadas desde que a Doca abriu.
+    pub fn para_trocar(&self, em_ordem: &[Janela]) -> (Vec<Aberta>, usize) {
+        let lugar = |v: &[Janela], j: Janela| v.iter().position(|o| *o == j).unwrap_or(usize::MAX);
+        let mut js: Vec<&JanelaInfo> = self.janelas.iter().collect();
+        js.sort_by_key(|j| (!j.ativa, lugar(&self.recentes, j.id), lugar(em_ordem, j.id)));
+        let inicio = usize::from(js.len() > 1 && js[0].ativa);
+        let aberta = |j: &JanelaInfo| {
+            let i = self.itens.iter().find(|i| i.janelas.contains(&j.id));
+            let app = i.map_or_else(|| App { id: String::new(), nome: j.titulo.clone(), exe: None }, |i| i.app.clone());
+            Aberta { janela: j.id, titulo: j.titulo.clone(), minimizada: j.minimizada, app, icone: i.and_then(|i| i.icone.clone()) }
+        };
+        (js.into_iter().map(aberta).collect(), inicio)
     }
 
     pub fn fixado(&self, id: &str) -> bool {

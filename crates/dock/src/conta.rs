@@ -27,9 +27,9 @@ pub fn formula(u: &str) -> String {
 }
 
 /// Os centros em repouso e as bordas da ilha, em pixels inteiros à esquerda. `pega` é o que há antes do
-/// primeiro ícone, além do recuo.
+/// primeiro ícone, além do recuo; o mesmo sobra depois do último, para os ícones ficarem no meio do vidro.
 pub fn lugares(larguras: &[f32], meio: f32, recuo: f32, pega: f32) -> (Vec<f32>, f32, f32) {
-    let total = larguras.iter().sum::<f32>() + 2.0 * recuo + pega;
+    let total = larguras.iter().sum::<f32>() + 2.0 * (recuo + pega);
     let a = (meio - total / 2.0).round();
     let mut x = a + recuo + pega;
     let centros = larguras
@@ -185,7 +185,7 @@ mod testes {
     #[test]
     fn ponto_sob_o_ponteiro_fica_parado_e_ninguem_se_sobrepoe() {
         let (c, a, b) = lugares(&[70.0, 70.0, 70.0, 22.0, 70.0], 960.0, 8.0, 10.0);
-        assert_eq!((b - a, c[0] - a), (328.0, 53.0));
+        assert_eq!((b - a, c[0] - a), (338.0, 53.0));
         for x in a as i32..b as i32 {
             let x = x as f32;
             assert_eq!(espalha(x, x, CRESCE, R), x);

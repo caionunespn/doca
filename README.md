@@ -16,12 +16,14 @@ Ela passa a iniciar com o Windows; dá para desligar isso em **Configurações�
 | Ctrl+Alt+Espaço | launchpad |
 | Win+Alt+V | copiados |
 | Win+1 a Win+9 | o programa naquele lugar da dock |
+| Alt+Tab | as janelas abertas, ao vivo |
 
 Para mover a dock, arraste pelos pontinhos à esquerda do primeiro ícone; solta, ela vai para o
 mais perto de 25 pontos da tela. A barra do relógio tem os seus pontinhos e anda separada. Solta encostada
 na dos ícones, as duas viram uma só, com o relógio do lado por onde chegou: em cima, embaixo, à esquerda ou à
 direita. Para separar, puxe o relógio pelos pontinhos. As pontas e o separador mudam o
-tamanho. O resto fica em **Configurações…**, no menu do botão direito do fundo, e cada mudança vale na hora.
+tamanho. Ao arrastar, uma sombra mostra onde ela vai parar. Em **Posição** a dock vai para a esquerda ou a
+direita da tela, em pé. O resto fica em **Configurações…**, no menu do botão direito do fundo, e cada mudança vale na hora.
 A barra dos ícones e a do relógio têm cada uma o seu jeito longe do ponteiro: ficar à vista, encolher até um ícone (ou só a hora) ou se esconder.
 
 - **Ícones:** arraste para mudar de lugar; um programa aberto, arrastado para o meio dos fixados, fica fixado. O
@@ -34,6 +36,10 @@ A barra dos ícones e a do relógio têm cada uma o seu jeito longe do ponteiro:
 - **Grupos:** botão direito numa pasta do launchpad, **Fixar na Doca**: um ícone que abre todos os programas dela.
 - **Prévias:** pare numa miniatura para ver a janela no tamanho dela. O botão direito na miniatura encaixa a janela
   na metade esquerda ou direita, a maximiza ou a leva ao outro monitor.
+- **Alt+Tab:** com o Alt apertado, Tab e as setas andam, digitar filtra pelo título ou programa, Delete fecha a janela e Esc
+  desiste. Dá para devolver ao Windows em **Configurações…**.
+- **Wi-Fi e Bluetooth:** no painel de controles, ligue, desligue e conecte a redes conhecidas e a fones e caixas já pareados.
+  Rede nova com senha abre a janela do Windows: a Doca nunca vê senhas.
 - **Timer:** botão direito no relógio, de 5 minutos a 1 hora, **Outro tempo…** (ex.: `12`, `1h30`, `90s`), pomodoro (25 de foco e 5 de descanso) ou pela busca do launchpad (`timer 15`). Clique nele para pausar.
 - **Aparência:** em **Configurações…**, tema, tamanho, transparência e cor do vidro (inclusive pela **Capa da música**), cantos e força da lupa.
 - **Música:** o que está tocando aparece ao lado do relógio, com capa, pausar e próxima; no painel de controles o cartão acompanha a cor da capa, e há também controle e troca de microfone ao lado do som.
