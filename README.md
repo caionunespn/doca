@@ -1,89 +1,166 @@
+<div align="center">
+
+<img src="docs/midia/icone.png" width="112" alt="Doca icon">
+
 # Doca
 
-Uma dock de vidro no lugar da barra de tarefas do Windows 11, com launchpad, painel de controles, bandeja,
-notificações e histórico do que foi copiado. Feita em Rust, sem telemetria e sem pedir administrador.
+**Your Windows, upgraded.**
 
-## Instalar
+A glass dock that takes the place of the Windows 11 taskbar, with a launchpad, a control panel<br>and an Alt+Tab you can search. No admin rights, no account, no telemetry.
 
-Baixe o `Doca-Setup-<versão>.exe` em Releases e abra. Precisa de Windows 11 de 64 bits (x64).
+[![Release](https://img.shields.io/github/v/release/caionunespn/doca?style=flat-square&color=4f7cff)](https://github.com/caionunespn/doca/releases/latest)
+[![CI](https://img.shields.io/github/actions/workflow/status/caionunespn/doca/checagens.yml?branch=main&style=flat-square&label=CI)](https://github.com/caionunespn/doca/actions/workflows/checagens.yml)
+[![Windows 11](https://img.shields.io/badge/Windows-11%20x64-0078d4?style=flat-square)](#install)
+[![Rust](https://img.shields.io/badge/Rust-100%25-b7410e?style=flat-square)](#build-from-source)
+[![MIT](https://img.shields.io/badge/license-MIT-3fb950?style=flat-square)](LICENSE)
 
-O instalador não é assinado: se o SmartScreen avisar, use **Mais informações > Executar assim mesmo**.
-Ela passa a iniciar com o Windows; dá para desligar isso em **Configurações…**, no menu do botão direito da dock.
+**English** · [Português](README.pt-BR.md)
 
-## Atualizar
+### [⬇&nbsp; Download for Windows 11](https://github.com/caionunespn/doca/releases/latest)
 
-Ao abrir e uma vez por dia, a Doca pergunta ao GitHub se há versão nova; nada sobre você ou o computador vai junto,
-além do que toda conexão mostra, como o seu endereço IP. Havendo uma, aparece uma seta ao lado do relógio, e só
-instala quando você clica em **Atualizar**. Dá para desligar a procura em **Configurações > Sobre**.
+[Install](#install) · [Features](#features) · [Privacy](#privacy-and-security) · [Build](#build-from-source)
 
-Cada atualização é assinada com uma chave que não fica no GitHub, e a Doca recusa a que não tiver essa assinatura.
-Da 0.10 para a 0.11 ainda é preciso baixar o instalador.
+<br>
 
-| Atalho | Abre |
+<a href="docs/midia/doca.mp4"><img src="docs/midia/demo.webp" width="100%" alt="The Windows taskbar turns into Doca, then its launchpad, control panel, themes and joined bars"></a>
+
+<sub>▶ <a href="docs/midia/doca.mp4">Watch the full video</a> (1 min, with sound). It is a faithful recreation of Doca; the apps, songs and windows in it are made up.</sub>
+
+</div>
+
+## Features
+
+<table>
+<tr>
+<td width="50%" valign="top">
+<img src="docs/midia/dock.webp" width="100%" alt="A dock that follows your mouse">
+<h3>A dock that follows your mouse</h3>
+Icons grow in a wave under the pointer, show unread badges and progress, and take files you drop on them.
+</td>
+<td width="50%" valign="top">
+<img src="docs/midia/janelas.webp" width="100%" alt="Peek into any window">
+<h3>Peek into any window</h3>
+Stop on a preview to see the window at its real size. Right-click it to snap, maximize or send it to another monitor.
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<img src="docs/midia/launchpad.webp" width="100%" alt="Every app, one click away">
+<h3>Every app, one click away</h3>
+Press the Windows key. Search apps, files, settings and math, and drop one app on another to make a folder.
+</td>
+<td width="50%" valign="top">
+<img src="docs/midia/painel.webp" width="100%" alt="All your controls, one panel">
+<h3>All your controls, one panel</h3>
+Music, Wi-Fi, Bluetooth, brightness, microphone, notifications, tray icons and the volume of each app.
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<img src="docs/midia/alt-tab.webp" width="100%" alt="Alt+Tab, now searchable">
+<h3>Alt+Tab, now searchable</h3>
+Live windows. Keep Alt down and type to filter by title or app.
+</td>
+<td width="50%" valign="top">
+<img src="docs/midia/aparencia.webp" width="100%" alt="Make it yours">
+<h3>Make it yours</h3>
+Light or dark, clear or frosted glass, corners, size, zoom, and a color that can follow the album cover.
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<img src="docs/midia/posicao.webp" width="100%" alt="Put it anywhere">
+<h3>Put it anywhere</h3>
+Drag it to any of 25 spots on the screen, lying down or standing up.
+</td>
+<td width="50%" valign="top">
+<img src="docs/midia/juntar.webp" width="100%" alt="Or snap both bars into one">
+<h3>Or snap both bars into one</h3>
+Drag the clock bar next to the icons and the two become one, on whichever side you like.
+</td>
+</tr>
+</table>
+
+And also: clipboard history kept only in memory, timer and pomodoro, recent files, app groups, Recycle Bin and Downloads on the dock, and bars that shrink or hide when you are not using them.
+
+> [!NOTE]
+> Doca's own interface is in Brazilian Portuguese for now.
+
+## Install
+
+1. Download `Doca-Setup-<version>.exe` from [Releases](https://github.com/caionunespn/doca/releases/latest). You need 64-bit Windows 11 (x64).
+2. Open it. There is nothing to configure, and your taskbar comes back if you quit or uninstall.
+
+> [!IMPORTANT]
+> Windows SmartScreen may show **"Windows protected your PC"**, because the installer has no paid code-signing certificate yet. Choose **More info**, then **Run anyway**. If you would rather not, you can [build it yourself](#build-from-source).
+
+New versions show up as an arrow next to the clock and install only when you click **Atualizar** (Update).
+
+## Shortcuts
+
+| Keys | What it does |
 |---|---|
-| Tecla Windows | launchpad |
-| Ctrl+Alt+Espaço | launchpad |
-| Win+Alt+V | copiados |
-| Win+1 a Win+9 | o programa naquele lugar da dock |
-| Alt+Tab | as janelas abertas, ao vivo |
+| <kbd>Win</kbd> or <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Space</kbd> | Launchpad |
+| <kbd>Alt</kbd>+<kbd>Tab</kbd> | Open windows, live |
+| <kbd>Win</kbd>+<kbd>1</kbd> to <kbd>9</kbd> | The app in that place on the dock |
+| <kbd>Win</kbd>+<kbd>Alt</kbd>+<kbd>V</kbd> | Clipboard history |
 
-Para mover a dock, arraste pelos pontinhos à esquerda do primeiro ícone; solta, ela vai para o
-mais perto de 25 pontos da tela. A barra do relógio tem os seus pontinhos e anda separada. Solta encostada
-na dos ícones, as duas viram uma só, com o relógio do lado por onde chegou: em cima, embaixo, à esquerda ou à
-direita. Para separar, puxe o relógio pelos pontinhos. As pontas e o separador mudam o
-tamanho. Ao arrastar, uma sombra mostra onde ela vai parar. Em **Configurações… > Posição** ela fica
-na horizontal ou na vertical, e uma miniatura da tela deixa arrastar cada barra para o seu lugar; cada orientação
-lembra o dela. O resto fica em **Configurações…**, no menu do botão direito do fundo: em grupos, com uma
-busca, e cada mudança vale na hora. **Restaurar** volta tudo ao começo, menos os fixados e as pastas.
-A barra dos ícones e a do relógio têm cada uma o seu jeito longe do ponteiro: ficar à vista, encolher até um ícone (ou só a hora) ou se esconder.
+<details>
+<summary><b>Tips and details</b></summary>
+<br>
 
-- **Ícones:** arraste para mudar de lugar; um programa aberto, arrastado para o meio dos fixados, fica fixado. O
-  botão direito mostra os arquivos recentes e, entre outras coisas, **Forçar fechamento**.
-- **Arquivos:** solte num ícone para abrir com aquele programa, numa pasta para mover para lá ou na Lixeira. Solte
-  uma pasta no ícone do launchpad para fixá-la na dock.
-- **Lixeira e Downloads:** ligue ou desligue no menu do fundo da dock.
-- **Área de trabalho:** o último botão, ao lado do relógio, minimiza tudo; de novo, traz de volta.
-- **Launchpad:** arraste um aplicativo sobre outro para criar uma pasta. A busca aceita os atalhos de texto de sempre (Ctrl+A, C, X, V, Z).
-- **Grupos:** botão direito numa pasta do launchpad, **Fixar na Doca**: um ícone que abre todos os programas dela.
-- **Prévias:** pare numa miniatura para ver a janela no tamanho dela. O botão direito na miniatura encaixa a janela
-  na metade esquerda ou direita, a maximiza ou a leva ao outro monitor.
-- **Alt+Tab:** com o Alt apertado, Tab e as setas andam, digitar filtra pelo título ou programa, Delete fecha a janela e Esc
-  desiste. Dá para devolver ao Windows em **Configurações…**.
-- **Wi-Fi e Bluetooth:** no painel de controles, ligue, desligue e conecte a redes conhecidas e a fones e caixas já pareados. O Wi-Fi da barra do relógio já abre a lista de redes.
-- **Volume na barra:** clique no som para arrastar o volume ali mesmo, de novo para tirar o som, ou gire a roda em cima dele.
-  Rede nova com senha abre a janela do Windows: a Doca nunca vê senhas.
-- **Timer:** botão direito no relógio, de 5 minutos a 1 hora, **Outro tempo…** (ex.: `12`, `1h30`, `90s`), pomodoro (25 de foco e 5 de descanso) ou pela busca do launchpad (`timer 15`). Clique nele para pausar.
-- **Aparência:** em **Configurações…**, tema, tamanho, transparência e cor do vidro (inclusive pela **Capa da música**), cantos e zoom: em onda ou só no ícone sob o mouse, e quanto ele cresce.
-- **Janela maximizada:** em **Comportamento**, usa a tela toda, com a dock por cima, ou vai só até a dock.
-- **Música:** o que está tocando aparece ao lado do relógio, com capa, pausar e próxima; no painel de controles o cartão acompanha a cor da capa, e há também controle e troca de microfone ao lado do som.
+- **Move and resize:** drag the dots to the left of the first icon to move the dock; drag its ends or the separator to resize it. The clock bar has its own dots.
+- **Settings:** right-click the empty part of the dock, then **Configurações…**. Every change applies at once.
+- **Icons:** drag to reorder. Drag an open app among the pinned ones to pin it. Right-click for recent files.
+- **Files:** drop them on an app to open, on a folder to move, or on the Recycle Bin.
+- **App groups:** right-click a launchpad folder, then **Fixar na Doca**. One icon opens everything in it.
+- **Volume:** click the speaker and drag, click again to mute, or roll the mouse wheel over it.
+- **Timer:** right-click the clock, or type `timer 15` in the launchpad.
+- **Alt+Tab:** Delete closes the window, Esc gives up. You can hand it back to Windows in the settings.
 
-## Voltar para a barra do Windows
+</details>
 
-Desinstale em **Configurações > Aplicativos**, ou só feche a Doca pelo menu do botão direito. Se algo der
-errado e a barra não voltar, abra o Executar (Win+R) ou o Gerenciador de Tarefas (Ctrl+Shift+Esc) e rode:
+<details>
+<summary><b>The Windows taskbar did not come back</b></summary>
+<br>
 
-    cmd /c "taskkill /f /im doca.exe & taskkill /f /im explorer.exe & start explorer.exe"
+Uninstall Doca in **Settings > Apps**, or quit it from the right-click menu. If the taskbar is still missing, open Run (<kbd>Win</kbd>+<kbd>R</kbd>) or Task Manager (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd>) and run:
 
-## O que fica no computador
+```bat
+cmd /c "taskkill /f /im doca.exe & taskkill /f /im explorer.exe & start explorer.exe"
+```
 
-- `%LOCALAPPDATA%\Programs\Doca`: o programa.
-- `%LOCALAPPDATA%\Doca`: preferências, fixados e ícones. A desinstalação apaga.
-- Os copiados ficam só na memória, somem em 8 horas ou ao fechar, e o que os gerenciadores de senha marcam
-  como secreto não é guardado.
+</details>
 
-## Compilar
+## Privacy and security
 
-Rust com o alvo `x86_64-pc-windows-gnullvm`, o llvm-mingw no PATH e o Inno Setup 6.
+- **No telemetry, no account, no ads.** Doca only goes online to ask GitHub, when it opens and once a day, whether there is a new version. You can turn that off. GitHub sees what any connection shows, such as your IP address.
+- **Signed updates.** Doca refuses any update not signed with a key that is kept off GitHub.
+- **Clipboard history stays in memory.** It is gone in 8 hours or when Doca closes, and what password managers mark as secret is never kept.
+- **It does not see your Wi-Fi passwords:** new networks open the Windows dialog.
+- **No admin rights** and no code injected into other programs.
 
-    cargo test --workspace
-    cargo build --release
-    ISCC instalador\doca.iss
+On disk: the program in `%LOCALAPPDATA%\Programs\Doca`, and your preferences, pinned apps and icons in `%LOCALAPPDATA%\Doca`. Uninstalling removes both.
 
-O instalador sai em `target\instalador`. A versão está em `Cargo.toml` e em `instalador\doca.iss`.
-Quem tem a chave publica com `bash instalador/publicar.sh notas.md`.
+Found a security problem? Please [report it privately](https://github.com/caionunespn/doca/security/advisories/new).
 
-## Créditos
+## Build from source
 
-`compose`, `motion` e `shapes` vêm do [Smooth](https://github.com/fursonek/smooth) (MIT ou Apache-2.0). A técnica
-da bandeja é a do [ManagedShell](https://github.com/cairoshell/ManagedShell) (Apache-2.0). Os textos das licenças
-estão em `instalador/LICENCAS.txt`.
+You need Rust with the `x86_64-pc-windows-gnullvm` target, llvm-mingw on the PATH and Inno Setup 6.
+
+```sh
+cargo test --workspace
+cargo build --release
+ISCC instalador\doca.iss
+```
+
+The installer goes to `target\instalador`. Ideas and bugs are welcome in [Issues](https://github.com/caionunespn/doca/issues); the code and its comments are in Portuguese.
+
+## Credits
+
+Created by **Caio Nunes** and released under the [MIT license](LICENSE).
+
+- `compose`, `motion` and `shapes` come from [Smooth](https://github.com/fursonek/smooth) (MIT or Apache-2.0), and the tray technique from [ManagedShell](https://github.com/cairoshell/ManagedShell) (Apache-2.0). License texts are in [`instalador/LICENCAS.txt`](instalador/LICENCAS.txt).
+- Video: music ["Future Bass - Stellar Echo"](https://freemusicarchive.org/music/aurosonmusic/single/future-bass-stellar-echo/) by AurosonMusic ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), edited; sounds by Kenney and Joseph Sardin (CC0). The Windows wallpaper and icons belong to Microsoft.
+
+<sub>Doca is an independent project, not affiliated with Microsoft.</sub>
