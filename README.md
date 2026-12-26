@@ -138,6 +138,18 @@ cmd /c "taskkill /f /im doca.exe & taskkill /f /im explorer.exe & start explorer
 
 </details>
 
+## Light on your PC
+
+| Doca 0.12.0 | |
+| --- | --- |
+| Memory, idle | 44 MB |
+| CPU, idle | about 0.25% of one core |
+| Program size | 4 MB |
+| Dock ready | 30 ms |
+| Launchpad ready, with 120 apps | 46 ms |
+
+Measured on an Intel Core i5-11400H with 16 GB and Windows 11, one monitor. The last two are the time Doca takes to prepare the window, not the time until it shows on the monitor. Run it on yours with [`medir.ps1`](docs/medidas/medir.ps1).
+
 ## Privacy and security
 
 - **No telemetry, no account, no ads.** Doca only goes online to ask GitHub, when it opens and once a day, whether there is a new version. You can turn that off. GitHub sees what any connection shows, such as your IP address.
