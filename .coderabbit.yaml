@@ -1,14 +1,19 @@
 # yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
-language: pt-BR
+language: en-US
 reviews:
   profile: chill
   # Só comenta: quem aprova e faz o merge é uma pessoa.
-  request_changes_workflow: false
+  auto_approvals:
+    enabled: false
+    allow_author_approval: false
+  finishing_touches:
+    unit_tests:
+      enabled: false
   poem: false
   path_instructions:
     - path: "crates/**/*.rs"
       instructions: >
-        Procure defeitos de verdade: chamada ao Windows sem tratar o erro, `unsafe` sem garantia, handle que vaza,
-        travamento da thread da interface. A barra de tarefas do Windows precisa voltar em qualquer falha. O que a
-        pessoa copia, digita ou recebe de notificação não pode ir para disco, log ou rede. Só `atualizacao` usa a
-        internet. Não peça comentários nem abstrações a mais.
+        Look for real defects: Windows calls with unhandled errors, `unsafe` without a guarantee, leaked handles,
+        anything that blocks the UI thread. The Windows taskbar must come back after any failure. What the person
+        copies, types or receives as a notification must never reach disk, logs or the network. Only `atualizacao`
+        uses the internet. Do not ask for more comments or abstractions.
