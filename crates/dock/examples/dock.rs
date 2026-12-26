@@ -187,11 +187,17 @@ fn main() -> Result<()> {
         }
         println!("monitores {}; canto {:?} em {:?}", doca_dock::monitores().len(), dock.canto(), m.rcMonitor);
         if cena.starts_with("esconde") || cena == "fundo" {
-            dock.opcoes(&Opcoes { no_lugar_da_barra: false, esconder_sozinha: true, tecla_windows: true, iniciar_com_windows: false, guardar_copiados: true, ..Default::default() });
+            dock.opcoes(&Opcoes { no_lugar_da_barra: false, icones: Recolher::Esconder, relogio: Recolher::Esconder, tecla_windows: true, iniciar_com_windows: false, guardar_copiados: true, ..Default::default() });
+        }
+        // `separa-icones-relogio`, cada um 0, 1 ou 2: à vista, só um ícone, escondida.
+        if let Some((a, b)) = cena.strip_prefix("separa-").and_then(|n| n.split_once('-')) {
+            let modo = |n: &str| [Recolher::Nunca, Recolher::Um, Recolher::Esconder][n.parse::<usize>().unwrap_or(0).min(2)];
+            dock.opcoes(&Opcoes { icones: modo(a), relogio: modo(b), linha: 1, ..Default::default() });
+            dock.refazer();
         }
         // Acima da dock de verdade, se ela estiver aberta.
         if ["leva", "compacta", "tamanho", "fixa", "lente", "leva-compacta", "marcas", "solta", "espia"].contains(&cena.as_str()) {
-            dock.opcoes(&Opcoes { so_o_primeiro: cena.ends_with("compacta"), coluna: -1, linha: 1, ..Default::default() });
+            dock.opcoes(&Opcoes { icones: if cena.ends_with("compacta") { Recolher::Um } else { Recolher::Nunca }, relogio: if cena.ends_with("compacta") { Recolher::Um } else { Recolher::Nunca }, coluna: -1, linha: 1, ..Default::default() });
             dock.refazer();
         }
         if cena == "marcas" {
@@ -463,6 +469,11 @@ fn roteiro(cena: &str, janela: HWND, meio: impl Fn(&str) -> (i32, i32)) -> Vec<P
         }
         // Encolhe sozinha, abre com o ponteiro e encolhe quando ele sai.
         "compacta" => v.extend([(1500, WM_MOUSEMOVE, 0, meio("").0, meio("").1), (1500, WM_MOUSELEAVE, 1, 0, 0)]),
+        // Recolhem; o ponteiro chama a dos ícones, depois a do relógio, e sai.
+        c if c.starts_with("separa") => {
+            let (a, b) = (meio("app1"), meio("#0"));
+            v.extend([(2500, WM_MOUSEMOVE, 0, a.0, a.1), (2000, WM_MOUSELEAVE, 1, 0, 0), (100, WM_MOUSEMOVE, 0, b.0 + 150, b.1), (3000, WM_MOUSELEAVE, 1, 0, 0)]);
+        }
         // O ponteiro atravessa a ilha depressa.
         c if c.starts_with("vidro") => v.extend(vai(meio(""), meio("app2"), 20)),
         "marcas" => v.extend(vai(meio(""), meio("#0"), 1)),

@@ -185,6 +185,8 @@ pub struct Cena {
     lente: CompositionPropertySet,
     /// O papel de parede borrado, que não muda quando só a dock muda.
     pub papel: Option<CompositionBrush>,
+    /// A dos ícones e a do relógio, que saem da tela cada uma por si.
+    barras: [ContainerVisual; 2],
     icones: ContainerVisual,
     pontos: ContainerVisual,
     marca: Layer,
@@ -207,6 +209,10 @@ pub struct Cena {
     pub compacta: bool,
     pub partes: Vec<(Parte, Rect)>,
     pub ret_status: Rect,
+    /// Da ilha da direita só a hora está à vista.
+    pub so_a_hora: bool,
+    /// Onde a ilha da direita começa quando está inteira: a dos ícones nunca passa daqui.
+    pub inteira: f32,
     /// O ponto em que a ilha fica, ou o meio dela enquanto está na mão ou a caminho de um.
     pub onde: Onde,
     /// O meio da ilha: agora, e o menor e o maior que cabem na tela.
@@ -316,6 +322,10 @@ impl Cena {
         let (camada_status, camada_etiqueta) = (gfx.layer()?, gfx.layer()?);
         direita.conteudo.Children()?.InsertAtTop(&realce.visual)?;
         direita.conteudo.Children()?.InsertAtTop(&camada_status.visual)?;
+        // Preso à borda direita: enquanto a ilha abre, o que está pintado não sai do lugar.
+        let e = c.CreateExpressionAnimationWithExpression(h!("Vector3(g.w - g.c, 0, 0)"))?;
+        e.SetReferenceParameter(h!("g"), &direita.props)?;
+        camada_status.visual.StartAnimation(h!("Offset"), &e)?;
         etiqueta.conteudo.Children()?.InsertAtTop(&camada_etiqueta.visual)?;
 
         let palco = c.CreateContainerVisual()?;
@@ -329,7 +339,10 @@ impl Cena {
         // O palco desliza para fora da tela; este leva tudo à altura escolhida.
         let altura = c.CreateContainerVisual()?;
         palco.Children()?.InsertAtTop(&altura)?;
-        for v in [previa.raiz(), &centro, &canto, &etiqueta.raiz] {
+        let barras = [c.CreateContainerVisual()?, c.CreateContainerVisual()?];
+        barras[0].Children()?.InsertAtTop(&centro)?;
+        barras[1].Children()?.InsertAtTop(&canto)?;
+        for v in [previa.raiz(), &barras[0], &barras[1], &etiqueta.raiz] {
             altura.Children()?.InsertAtTop(v)?;
         }
         // Mudando de tamanho, cada ilha cresce a partir da borda em que está; refeita, fica no mesmo lugar.
@@ -350,6 +363,7 @@ impl Cena {
             palco,
             lente,
             papel,
+            barras,
             icones,
             pontos,
             marca,
@@ -369,6 +383,8 @@ impl Cena {
             compacta: false,
             partes: vec![],
             ret_status: Rect::default(),
+            so_a_hora: false,
+            inteira: m.largura,
             onde: Onde::Coluna(0),
             centro_da_ilha: m.largura / 2.0,
             limites: (m.largura / 2.0, m.largura / 2.0),
@@ -553,7 +569,7 @@ impl Cena {
         let tracos = self.elems.iter().filter(fica).filter(|e| e.tipo == Tipo::Traco).count() as f32 * m.traco;
         let n = self.elems.iter().filter(fica).filter(|e| e.tipo != Tipo::Traco).count();
         // A ilha é centrada: o que a da direita toma falta dos dois lados.
-        let livre = m.largura - 2.0 * (m.largura - self.ret_status.x + m.folga) - 2.0 * m.recuo - m.pega - tracos;
+        let livre = m.largura - 2.0 * (m.largura - self.inteira + m.folga) - 2.0 * m.recuo - m.pega - tracos;
         let celula = conta::celula(n, livre, m.celula);
         let mut larguras: Vec<f32> = self
             .elems
@@ -605,7 +621,7 @@ impl Cena {
     }
     fn situa_com(&mut self, s: f32, mola: Option<Spring>) -> Result<()> {
         let (m, normal) = (self.m, self.m.largura / 2.0);
-        let direita = (m.largura - self.ret_status.x + m.folga) * s;
+        let direita = (m.largura - self.inteira + m.folga) * s;
         let limites = |metade: f32| (((m.folga + metade) * s).min(normal), (m.largura - direita - metade * s).max(normal));
         self.limites = limites(self.metade);
         // Aberta, ela fica no meio do mesmo ponto em que estava recolhida, até onde a tela deixa.
@@ -677,9 +693,7 @@ impl Cena {
     pub fn compacta(&mut self, sim: bool, anima: bool) -> Result<()> {
         self.compacta = sim;
         let t = if anima { self.mov.content_in() } else { Duration::ZERO };
-        for v in [&self.pontos, &self.direita.raiz] {
-            fade(v, None, f32::from(!sim), t, Duration::ZERO)?;
-        }
+        fade(&self.pontos, None, f32::from(!sim), t, Duration::ZERO)?;
         self.arruma(if anima { self.mov.panel() } else { None })
     }
 
@@ -687,7 +701,8 @@ impl Cena {
         self.amb.cores(0.2, self.cor_capa)
     }
 
-    pub fn status(&mut self, s: Canto) -> Result<()> {
+    /// Com `mola`, a ilha estica ou encolhe até a largura nova.
+    pub fn status(&mut self, s: Canto, mola: Option<Spring>) -> Result<()> {
         let cor_capa = s.musica.and_then(|m| m.capa.as_deref()).and_then(|i| accent_bgra(&i.bgra));
         if self.cor_capa != cor_capa {
             self.cor_capa = cor_capa;
@@ -702,15 +717,25 @@ impl Cena {
             }
         }
         let k = self.amb.escala;
-        let (partes, w) = pintura::partes(s, &self.gfx.shared);
+        let (mut partes, mut w) = pintura::partes(s, &self.gfx.shared);
+        let inteira = self.m.largura - self.m.folga - (w * k).ceil();
+        if self.so_a_hora {
+            (partes, w) = pintura::so_a_hora(partes);
+        }
         let (w, h) = ((w * k).ceil(), (pintura::ALTURA_STATUS * k).round());
         self.camada_status.paint(w / k, h / k, k, |q| pintura::status(q, s, &partes, &self.p, cor_capa))?;
         let r = rect(self.m.largura - self.m.folga - w, self.m.fundo - h, w, h);
         self.partes = partes.into_iter().map(|(p, a)| (p, a.scale(k))).collect();
         if r != self.ret_status {
             self.ret_status = r;
-            self.direita.props.InsertScalar(h!("x"), r.x)?;
-            self.direita.props.InsertScalar(h!("w"), r.w)?;
+            self.direita.props.InsertScalar(h!("c"), r.w)?;
+            go(&self.direita.props, h!("x"), None, r.x, mola, Duration::ZERO)?;
+            go(&self.direita.props, h!("w"), None, r.w, mola, Duration::ZERO)?;
+            if mola.is_some() {
+                fade(&self.camada_status.visual, Some(0.0), 1.0, self.mov.content_in(), Duration::ZERO)?;
+            }
+        }
+        if std::mem::replace(&mut self.inteira, inteira) != inteira {
             if !self.elems.is_empty() {
                 self.arruma(self.mov.panel())?;
             }
@@ -866,14 +891,30 @@ impl Cena {
     }
 
     pub fn desliza(&self, visivel: bool) -> Result<()> {
-        let y = if visivel { 0.0 } else { self.m.ilha + self.m.folga + 40.0 * self.amb.escala };
+        self.leva(&self.palco, visivel)
+    }
+    fn leva(&self, v: &ContainerVisual, visivel: bool) -> Result<()> {
+        let y = if visivel { 0.0 } else { self.fundura() };
         // Longe da borda da tela não há para onde sair: some no lugar.
         let some = !visivel && self.amb.sobe > 0;
-        fade(&self.palco, None, f32::from(!some), self.mov.content_in(), Duration::ZERO)?;
-        go(&self.palco, h!("Offset.Y"), None, y, if visivel { self.mov.panel() } else { self.mov.retreat() }, Duration::ZERO)
+        fade(v, None, f32::from(!some), self.mov.content_in(), Duration::ZERO)?;
+        go(v, h!("Offset.Y"), None, y, if visivel { self.mov.panel() } else { self.mov.retreat() }, Duration::ZERO)
     }
     pub fn fora(&self) -> Result<()> {
-        glide(&self.palco, 0.0, self.m.ilha + self.m.folga + 40.0 * self.amb.escala, None)
+        glide(&self.palco, 0.0, self.fundura(), None)
+    }
+    /// O mesmo só com uma das barras.
+    pub fn desliza_barra(&self, qual: usize, visivel: bool) -> Result<()> {
+        self.leva(&self.barras[qual], visivel)
+    }
+    pub fn barra_fora(&self, qual: usize) -> Result<()> {
+        // Longe da borda da tela, descer não basta para ela sumir.
+        fade(&self.barras[qual], None, f32::from(self.amb.sobe == 0), Duration::ZERO, Duration::ZERO)?;
+        glide(&self.barras[qual], 0.0, self.fundura(), None)
+    }
+    /// Quanto descer para sair da tela, com a sombra.
+    fn fundura(&self) -> f32 {
+        self.m.ilha + self.m.folga + 40.0 * self.amb.escala
     }
 }
 

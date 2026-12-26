@@ -19,13 +19,26 @@ pub fn caminho() -> Option<PathBuf> {
 /// `None` na primeira vez. Um arquivo que não dá para ler é guardado ao lado, para não ser perdido.
 pub fn ler(arquivo: &Path) -> Option<Config> {
     let texto = std::fs::read(arquivo).ok()?;
-    match serde_json::from_slice(&texto) {
+    match serde_json::from_slice(&texto).and_then(|v| serde_json::from_value(atualizar(v))) {
         Ok(c) => Some(c),
         Err(_) => {
             let _ = std::fs::rename(arquivo, arquivo.with_extension("estragado.json"));
             None
         }
     }
+}
+
+/// Até a 0.6.0 as duas barras se recolhiam juntas.
+fn atualizar(mut v: serde_json::Value) -> serde_json::Value {
+    if let Some(o) = v.get_mut("opcoes").and_then(|o| o.as_object_mut()).filter(|o| !o.contains_key("icones")) {
+        let ligada = |n: &str| o.get(n).and_then(|v| v.as_bool()).unwrap_or(false);
+        let (esconder, um) = (ligada("esconder_sozinha"), ligada("so_o_primeiro"));
+        if esconder || um {
+            o.insert("icones".into(), if esconder { "Esconder" } else { "Um" }.into());
+            o.insert("relogio".into(), "Esconder".into());
+        }
+    }
+    v
 }
 
 pub fn gravar(arquivo: &Path, c: &Config) -> std::io::Result<()> {
@@ -60,6 +73,7 @@ fn escolher(instalados: &[App], atalhos: Vec<App>) -> Vec<App> {
 #[cfg(test)]
 mod testes {
     use super::*;
+    use doca_tipos::Recolher;
     fn app(id: &str, nome: &str) -> App {
         App { id: id.into(), nome: nome.into(), exe: None }
     }
@@ -75,6 +89,10 @@ mod testes {
         assert_eq!(ler(&arquivo), Some(c));
         std::fs::write(&arquivo, r#"{"fixados":[]}"#).unwrap();
         assert_eq!(ler(&arquivo), Some(Config::default()), "um arquivo de antes das opções");
+        for (antes, icones) in [("esconder_sozinha", Recolher::Esconder), ("so_o_primeiro", Recolher::Um)] {
+            std::fs::write(&arquivo, format!(r#"{{"opcoes":{{"{antes}":true}}}}"#)).unwrap();
+            assert_eq!(ler(&arquivo).unwrap().opcoes, Opcoes { icones, relogio: Recolher::Esconder, ..Default::default() });
+        }
         std::fs::write(&arquivo, "{").unwrap();
         assert_eq!(ler(&arquivo), None);
         assert!(pasta.join("config.estragado.json").exists());

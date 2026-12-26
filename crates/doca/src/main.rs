@@ -633,7 +633,7 @@ impl Doca {
             avisar_erro(doca_barra::esconder());
         }
         for (d, &m) in self.docks.iter().zip(&self.monitores) {
-            let reserva = self.escondendo && !self.opcoes.esconder_sozinha && !self.opcoes.janelas_por_baixo && self.opcoes.linha == 0;
+            let reserva = self.escondendo && (self.opcoes.icones, self.opcoes.relogio) != (Recolher::Esconder, Recolher::Esconder) && !self.opcoes.janelas_por_baixo && self.opcoes.linha == 0;
             if !reserva {
                 doca_barra::liberar(d.janela());
             }
