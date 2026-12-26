@@ -215,7 +215,7 @@ pub struct Cena {
     marca: Layer,
     ilha: Vidro,
     direita: Vidro,
-    canto: ContainerVisual,
+    centro: ContainerVisual,
     camada_status: Layer,
     realce: Frame,
     _pega: Layer,
@@ -307,7 +307,7 @@ impl Cena {
         let p = amb.cores(0.0, None);
 
         let lente = c.CreatePropertySet()?;
-        for (n, v) in [(h!("x"), 0.0), (h!("k"), 0.0), (h!("r"), conta::ALCANCE * m.celula), (h!("a"), m.largura / 2.0), (h!("b"), m.largura / 2.0), (h!("i"), 0.0), (h!("j"), 0.0), (h!("z"), m.icone), (h!("dx"), 0.0), (h!("dp"), 0.0), (h!("dm"), 0.0), (h!("t"), 0.0), (h!("u"), 0.0), (h!("v"), 0.0), (h!("s"), 1.0)] {
+        for (n, v) in [(h!("x"), 0.0), (h!("k"), 0.0), (h!("r"), conta::ALCANCE * m.celula), (h!("a"), m.largura / 2.0), (h!("b"), m.largura / 2.0), (h!("i"), 0.0), (h!("j"), 0.0), (h!("z"), m.icone), (h!("dx"), 0.0), (h!("dp"), 0.0), (h!("dm"), 0.0), (h!("t"), 0.0), (h!("u"), 0.0), (h!("v"), 0.0), (h!("cm"), 0.0), (h!("cx"), 0.0), (h!("cy"), m.altura), (h!("s"), 1.0)] {
             lente.InsertScalar(n, v)?;
         }
         for (n, u) in [(h!("i"), "l.a"), (h!("j"), "l.b")] {
@@ -415,7 +415,9 @@ impl Cena {
         }
         // Mudando de tamanho, cada ilha cresce a partir da borda em que está; refeita, fica no mesmo lugar.
         centro.SetCenterPoint(v3(m.largura / 2.0, m.altura))?;
-        for (v, n, f) in [(&altura, h!("Offset"), "Vector3(0, l.t, 0)"), (&altura_etiqueta, h!("Offset"), "Vector3(0, l.t, 0)"), (&altura_relogio, h!("Offset"), "Vector3(0, l.u - l.v * l.k * l.z, 0)"), (&centro, h!("Offset"), "Vector3(l.dx, 0, 0)"), (&centro, h!("Scale"), "Vector3(l.s, l.s, 1)"), (&canto, h!("Scale"), "Vector3(l.s, l.s, 1)")] {
+        // Presa, a barra do relógio cresce em torno do mesmo ponto que a dos ícones, também enquanto ele anda.
+        let ponto_do_canto = format!("Vector3(l.cm * ({} + l.dx) + l.cx, l.cy, 0)", m.largura / 2.0);
+        for (v, n, f) in [(&canto, h!("CenterPoint"), ponto_do_canto.as_str()), (&altura, h!("Offset"), "Vector3(0, l.t, 0)"), (&altura_etiqueta, h!("Offset"), "Vector3(0, l.t, 0)"), (&altura_relogio, h!("Offset"), "Vector3(0, l.u - l.v * l.k * l.z, 0)"), (&centro, h!("Offset"), "Vector3(l.dx, 0, 0)"), (&centro, h!("Scale"), "Vector3(l.s, l.s, 1)"), (&canto, h!("Scale"), "Vector3(l.s, l.s, 1)")] {
             let e = c.CreateExpressionAnimationWithExpression(&HSTRING::from(f))?;
             e.SetReferenceParameter(h!("l"), &lente)?;
             v.StartAnimation(n, &e)?;
@@ -438,7 +440,7 @@ impl Cena {
             marca,
             ilha,
             direita,
-            canto,
+            centro,
             camada_status,
             realce,
             _pega: pega,
@@ -960,11 +962,17 @@ impl Cena {
             }
         };
         let centro = match apoio {
-            _ if preso == 1.0 => self.centro_da_ilha,
             0.5 => meio,
             _ => m.largura * apoio,
         };
-        self.canto.SetCenterPoint(v3(centro, m.altura))?;
+        // O pé do conjunto fica parado; com o relógio embaixo, o pé é o dele.
+        let pe = m.altura + self.empilha().0 as f32;
+        self.centro.SetCenterPoint(v3(m.largura / 2.0, pe))?;
+        let topo = self.topo + y - (m.fundo - h);
+        let (cm, cx, cy) = if preso == 1.0 { (1.0, 0.0, pe - (topo - self.topo)) } else { (0.0, centro, m.altura) };
+        for (n, v) in [(h!("cm"), cm), (h!("cx"), cx), (h!("cy"), cy)] {
+            self.lente.InsertScalar(n, v)?;
+        }
         let era = std::mem::replace(&mut self.preso, (gx, preso, n));
         if era.2 != n {
             self.direita.props.InsertScalar(h!("n"), n)?;
@@ -974,7 +982,7 @@ impl Cena {
                 go(&self.direita.props, nome, None, v, mola, Duration::ZERO)?;
             }
         }
-        self.relogio_no_topo(self.topo + y - (m.fundo - h), mola)?;
+        self.relogio_no_topo(topo, mola)?;
         // Com o ponteiro nos ícones, o que está acima deles sobe.
         let y = if self.sobre && self.juncao == Juncao::Acima { y - self.amb.lupa() * m.icone * self.cabe } else { y };
         self.inteira = rect(x, y, w, h);
