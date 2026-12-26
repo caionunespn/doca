@@ -227,6 +227,8 @@ pub struct Opcoes {
     pub alt_tab: bool,
     pub iniciar_com_windows: bool,
     pub guardar_copiados: bool,
+    /// A miniatura de cada captura de tela, por uns segundos junto da dock.
+    pub mostrar_captura: bool,
     /// Perguntar ao GitHub, ao abrir e uma vez por dia, se há versão nova. Instalar é sempre a pessoa que manda.
     pub procurar_atualizacao: bool,
     pub aparencia: Aparencia,
@@ -454,6 +456,7 @@ impl Default for Opcoes {
             alt_tab: true,
             iniciar_com_windows: true,
             guardar_copiados: true,
+            mostrar_captura: true,
             procurar_atualizacao: true,
             aparencia: Aparencia::default(),
         }

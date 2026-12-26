@@ -43,6 +43,24 @@ fn figura(cor: [f32; 3], n: usize) -> Arc<Imagem> {
     Arc::new(Imagem { largura: l as u32, altura: l as u32, bgra })
 }
 
+/// Uma "tela" de 1600x900 em degradê com umas janelas.
+fn paisagem() -> Imagem {
+    let (l, a) = (1600u32, 900u32);
+    let bgra = (0..l * a)
+        .flat_map(|i| {
+            let (x, y) = (i % l, i / l);
+            let dentro = |x0, y0, w, h| x >= x0 && x < x0 + w && y >= y0 && y < y0 + h;
+            match () {
+                _ if dentro(200, 140, 760, 60) => [0xd0, 0x8a, 0x3c, 255],
+                _ if dentro(200, 140, 760, 520) => [0xf8, 0xf6, 0xf4, 255],
+                _ if dentro(820, 320, 600, 420) => [0x40, 0x34, 0x2c, 255],
+                _ => [(200 - y / 8) as u8, (90 + x / 20) as u8, (70 + y / 6) as u8, 255],
+            }
+        })
+        .collect();
+    Imagem { largura: l, altura: a, bgra }
+}
+
 /// Só um anel branco, sem fundo, como os ícones feitos para a barra escura.
 fn figura_branca() -> Arc<Imagem> {
     let bgra = (0..128 * 128)
@@ -354,6 +372,15 @@ fn main() -> Result<()> {
         }
         if cena == "solta" {
             solta(&dock)?;
+        }
+        // `captura-0` a `captura-7`: em cada borda (embaixo, em cima, à esquerda, à direita); de 4 em diante, com a dock
+        // escondida.
+        if let Some(n) = cena.strip_prefix("captura-").and_then(|n| n.parse::<usize>().ok()) {
+            let modo = if n > 3 { Recolher::Esconder } else { Recolher::Nunca };
+            dock.opcoes(&Opcoes { lado: [Lado::Embaixo, Lado::Cima, Lado::Esquerda, Lado::Direita][n % 4], icones: modo, relogio: modo, ..Default::default() });
+            dock.refazer();
+            dock.captura(doca_copiados::Captura::ficticia(paisagem()).expect("a imagem inventada não abriu"));
+            println!("captura {:?}", dock.janelas_da_captura());
         }
         println!("altura {} folga {}", dock.altura(), m.rcMonitor.bottom - m.rcWork.bottom);
 

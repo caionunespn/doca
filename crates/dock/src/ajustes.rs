@@ -328,6 +328,13 @@ const GRUPOS: [(&str, char, &[Linha]); 5] = [
             Linha {
                 nome: "Guardar o que copio", palavras: "copiados área de transferência histórico", tipo: Tipo::Liga, ler: |o| o.guardar_copiados.into(), por: |o, i| o.guardar_copiados = i > 0
             },
+            Linha {
+                nome: "Mostrar a captura de tela na dock",
+                palavras: "print printscreen recorte miniatura imagem copiar texto ocr",
+                tipo: Tipo::Liga,
+                ler: |o| o.mostrar_captura.into(),
+                por: |o, i| o.mostrar_captura = i > 0,
+            },
             Linha { nome: "Configurações iniciais", palavras: "restaurar reset resetar padrão voltar redefinir", tipo: Tipo::Restaura, ler: |_| 0, por: |o, _| *o = Opcoes::default() },
         ],
     ),

@@ -118,6 +118,25 @@ fn nome_da_estacao(h: isize) -> String {
 /// Roda o teste abaixo num processo que já nasce na outra estação.
 #[test]
 fn caminho_inteiro_numa_area_isolada() {
+    isolado(&std::env::current_exe().unwrap(), "dentro_da_area_isolada");
+}
+
+/// O mesmo teste com o nome do recorte do Windows: para a vigia, o que ele copia é captura.
+#[test]
+fn captura_numa_area_isolada() {
+    let pasta = std::env::temp_dir().join(format!("doca-captura-{}", std::process::id()));
+    std::fs::create_dir_all(&pasta).unwrap();
+    let exe = pasta.join("SnippingTool.exe");
+    std::fs::copy(std::env::current_exe().unwrap(), &exe).unwrap();
+    let r = std::panic::catch_unwind(|| isolado(&exe, "captura_dentro_da_area_isolada"));
+    let _ = std::fs::remove_dir_all(pasta);
+    assert!(r.is_ok());
+}
+
+fn isolado(exe: &std::path::Path, teste: &str) {
+    // Sem nome, a estação é a mesma para os dois testes: um por vez, ou disputam a área.
+    static VEZ: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _vez = VEZ.lock().unwrap_or_else(|e| e.into_inner());
     unsafe {
         const TUDO: u32 = 0x000F_037F;
         let nossa = GetProcessWindowStation();
@@ -131,8 +150,7 @@ fn caminho_inteiro_numa_area_isolada() {
         assert_ne!(mesa, 0, "{:?}", Error::from_thread());
         let mut onde = HSTRING::from(format!("{nome}\\doca")).to_vec();
         onde.push(0);
-        let exe = std::env::current_exe().unwrap();
-        let mut linha: Vec<u16> = format!("\"{}\" --exact area::testes::dentro_da_area_isolada --ignored --test-threads=1", exe.display()).encode_utf16().chain([0]).collect();
+        let mut linha: Vec<u16> = format!("\"{}\" --exact area::testes::{teste} --ignored --test-threads=1", exe.display()).encode_utf16().chain([0]).collect();
         let s = STARTUPINFOW { cb: size_of::<STARTUPINFOW>() as u32, lpDesktop: PWSTR(onde.as_mut_ptr()), ..Default::default() };
         let mut p = PROCESS_INFORMATION::default();
         CreateProcessW(None, Some(PWSTR(linha.as_mut_ptr())), None, None, false, CREATE_NO_WINDOW, None, None, &s, &mut p).unwrap();
@@ -163,7 +181,9 @@ fn dentro_da_area_isolada() {
     assert!(!nome_da_estacao(unsafe { GetProcessWindowStation() }).eq_ignore_ascii_case("WinSta0"));
     let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
     let (nossa, outro, n) = (janela(), janela(), Nomes::novos());
-    let vigia = Vigia::novo(nossa, WM_APP).unwrap();
+    let quer = Arc::new(Quer::default());
+    quer.guardar.store(true, Ordering::Relaxed);
+    let vigia = Vigia::novo(nossa, WM_APP, quer).unwrap();
     let vem = || vigia.chegam.recv_timeout(Duration::from_secs(3)).expect("devia ter chegado");
     let nada = || assert!(vigia.chegam.recv_timeout(Duration::from_millis(250)).is_err());
     let (a, b) = (utf16("primeiro"), utf16("segundo"));
@@ -212,4 +232,49 @@ fn dentro_da_area_isolada() {
         std::thread::sleep(Duration::from_millis(20));
     }
     panic!("a vigia continuou depois de desligada");
+}
+
+#[test]
+#[ignore = "só dentro de uma estação de janelas própria; quem chama é o teste acima"]
+fn captura_dentro_da_area_isolada() {
+    assert!(!nome_da_estacao(unsafe { GetProcessWindowStation() }).eq_ignore_ascii_case("WinSta0"));
+    let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+    let (nossa, outro, n) = (janela(), janela(), Nomes::novos());
+    let quer = Arc::new(Quer::default());
+    let vigia = Vigia::novo(nossa, WM_APP, quer.clone()).unwrap();
+    let vem = || vigia.capturas.recv_timeout(Duration::from_secs(3)).expect("devia ter chegado").nome;
+    let nada = || assert!(vigia.capturas.recv_timeout(Duration::from_millis(250)).is_err() && vigia.chegam.try_recv().is_err());
+    let imagem = |cor: u8| [&dib()[..40], &[cor; 24]].concat();
+
+    // Ninguém pediu.
+    copiar(outro, &[(CF_DIB, &imagem(1))]);
+    nada();
+    // Só as capturas: um texto não é nem lido, e a imagem não vai para o histórico.
+    quer.capturar.store(true, Ordering::Relaxed);
+    copiar(outro, &[(CF_DIB, &imagem(2))]);
+    assert!(vem().starts_with("Captura "));
+    nada();
+    copiar(outro, &[(CF_UNICODETEXT, &utf16("texto"))]);
+    nada();
+    copiar(outro, &[(n.png, &PNG), (CF_HDROP, &lista_de_arquivos(&[r"C:\inventado\a.png"]))]);
+    vem();
+    // Marcada, repetida em seguida, ou posta pela própria Doca.
+    copiar(outro, &[(CF_DIB, &imagem(3)), (n.excluir, &[1])]);
+    nada();
+    copiar(outro, &[(CF_DIB, &imagem(4))]);
+    vem();
+    copiar(outro, &[(CF_DIB, &imagem(4))]);
+    nada();
+    copiar(nossa, &[(CF_DIB, &imagem(5))]);
+    nada();
+    // O texto lido de uma captura volta como texto comum, e não como outra captura.
+    assert!(por_texto(outro, &utf16("lido")[..8]));
+    nada();
+    assert!(Aberta::abrir(outro).unwrap().ler(CF_UNICODETEXT, 0, 64).unwrap().starts_with(&utf16("lido")));
+    // As duas coisas ligadas: chega nos dois lados.
+    quer.guardar.store(true, Ordering::Relaxed);
+    copiar(outro, &[(CF_DIB, &imagem(6))]);
+    vem();
+    assert_eq!(vigia.chegam.recv_timeout(Duration::from_secs(3)).unwrap().tipo, Tipo::Bmp);
+    std::process::exit(CHEGOU_AO_FIM);
 }

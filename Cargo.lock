@@ -114,6 +114,7 @@ name = "doca-dock"
 version = "0.11.1"
 dependencies = [
  "doca-busca",
+ "doca-copiados",
  "doca-tipos",
  "smooth-compose",
  "smooth-motion",

@@ -115,6 +115,8 @@ mod testes {
         assert_eq!(ler(&arquivo), Some(c));
         std::fs::write(&arquivo, r#"{"fixados":[]}"#).unwrap();
         assert_eq!(ler(&arquivo), Some(Config::default()), "um arquivo de antes das opções");
+        std::fs::write(&arquivo, r#"{"opcoes":{"guardar_copiados":false}}"#).unwrap();
+        assert!(ler(&arquivo).unwrap().opcoes.mostrar_captura, "ligada para quem vem de uma versão sem ela");
         for (antes, icones) in [("esconder_sozinha", Recolher::Esconder), ("so_o_primeiro", Recolher::Um)] {
             std::fs::write(&arquivo, format!(r#"{{"opcoes":{{"{antes}":true}}}}"#)).unwrap();
             assert_eq!(ler(&arquivo).unwrap().opcoes, Opcoes { icones, relogio: Recolher::Esconder, ..Default::default() });

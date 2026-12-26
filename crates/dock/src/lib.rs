@@ -1,5 +1,6 @@
 //! A dock de vidro e a ilha de status de um monitor.
 mod ajustes;
+mod captura;
 mod cena;
 mod conta;
 mod espacos;
@@ -105,6 +106,7 @@ struct Interno {
     /// A janela de configurações, também só quando pedida.
     ajustes: RefCell<Option<Ajustes>>,
     trocador: RefCell<Option<Trocador>>,
+    captura: RefCell<Option<captura::Cartao>>,
     /// Já tem hora para sumir; os movimentos seguintes não a adiam.
     sumindo: Cell<bool>,
     /// O mesmo para a barra recolhida abrir.
@@ -382,6 +384,7 @@ impl Dock {
                         tempo: RefCell::new(None),
                         ajustes: RefCell::new(None),
                         trocador: RefCell::new(None),
+                        captura: RefCell::new(None),
                         sumindo: Cell::new(false),
                         abrindo: Cell::new(false),
                         origem: Cell::new(0),
@@ -549,6 +552,7 @@ impl Dock {
     /// O monitor, a escala ou o tema mudaram: refaz medidas, vidro e pintura.
     pub fn refazer(&self) {
         self.d.larga();
+        self.sem_captura();
         self.d.gfx.recover();
         self.d.est.borrow_mut().cena.papel = None;
         self.d.refaz();
@@ -582,6 +586,9 @@ impl Dock {
         d.posiciona(true);
         d.regiao();
         d.agenda_recolher();
+        if !o.mostrar_captura {
+            self.sem_captura();
+        }
         if let Some(a) = d.ajustes.borrow().as_ref() {
             let (amb, p) = d.para_janelinha();
             let maximo = d.est.borrow().maximo();

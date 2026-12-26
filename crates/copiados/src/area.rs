@@ -1,10 +1,13 @@
 //! A área de transferência: o que se aceita dela, quem avisa que mudou e como se põe algo lá.
+use crate::captura::{self, Captura};
 use crate::historico::{caminhos, Item, Novo, Tipo, MAX_ITEM, MAX_LISTA};
 use crate::imagem;
 use crate::segredo::Segredo;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
-use std::time::Duration;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_MULTITHREADED};
@@ -13,7 +16,7 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Memory::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
-const CF_DIB: u32 = 8;
+pub const CF_DIB: u32 = 8;
 const CF_UNICODETEXT: u32 = 13;
 const CF_HDROP: u32 = 15;
 
@@ -49,8 +52,8 @@ pub trait Area {
     fn ler(&self, formato: u32, folga: usize, limite: usize) -> Result<Segredo>;
 }
 
-/// `None` para o que não se guarda. Na dúvida, não guarda.
-pub fn colher(a: &impl Area, n: &Nomes) -> Option<(Tipo, Segredo)> {
+/// Os formatos que há, ou `None` se quem copiou não quer que se guarde. Na dúvida, não guarda.
+fn permitidos(a: &impl Area, n: &Nomes) -> Option<Vec<u32>> {
     if [n.excluir, n.ignorar, n.historico].contains(&0) {
         return None;
     }
@@ -62,6 +65,13 @@ pub fn colher(a: &impl Area, n: &Nomes) -> Option<(Tipo, Segredo)> {
     if tem(n.historico) && a.ler(n.historico, 0, 64).ok()?.first_chunk().is_none_or(|v: &[u8; 4]| *v == [0; 4]) {
         return None;
     }
+    Some(formatos)
+}
+
+/// `None` para o que não se guarda.
+pub fn colher(a: &impl Area, n: &Nomes) -> Option<(Tipo, Segredo)> {
+    let formatos = permitidos(a, n)?;
+    let tem = |f: u32| f != 0 && formatos.contains(&f);
     if tem(CF_HDROP) {
         let d = a.ler(CF_HDROP, 0, MAX_LISTA).ok()?;
         return (!caminhos(&d).is_empty()).then_some((Tipo::Arquivos, d));
@@ -75,6 +85,16 @@ pub fn colher(a: &impl Area, n: &Nomes) -> Option<(Tipo, Segredo)> {
             return Some((Tipo::Texto, if fim * 2 == d.len() { d } else { Segredo::novo(d[..fim * 2].to_vec()) }));
         }
     }
+    imagem_de(a, n, &formatos)
+}
+
+/// Só a imagem, mesmo que com ela venha um arquivo ou um texto.
+fn colher_imagem(a: &impl Area, n: &Nomes) -> Option<(Tipo, Segredo)> {
+    imagem_de(a, n, &permitidos(a, n)?)
+}
+
+fn imagem_de(a: &impl Area, n: &Nomes, formatos: &[u32]) -> Option<(Tipo, Segredo)> {
+    let tem = |f: u32| f != 0 && formatos.contains(&f);
     if tem(n.png) {
         return a.ler(n.png, 0, MAX_ITEM).ok().map(|d| (Tipo::Png, d));
     }
@@ -153,31 +173,39 @@ impl Area for Aberta {
     }
 }
 
-fn por_formato(formato: u32, pedacos: &[&[u8]]) -> Result<()> {
+/// Uma cópia na memória que o Windows passa de um programa a outro.
+pub fn global(pedacos: &[&[u8]]) -> Result<HGLOBAL> {
     unsafe {
         let n: usize = pedacos.iter().map(|p| p.len()).sum();
         let h = GlobalAlloc(GMEM_MOVEABLE, n)?;
         let p = GlobalLock(h) as *mut u8;
-        let posto = if p.is_null() {
-            Err(Error::from_thread())
-        } else {
-            let mut em = 0;
-            for b in pedacos {
-                std::ptr::copy_nonoverlapping(b.as_ptr(), p.add(em), b.len());
-                em += b.len();
-            }
-            let _ = GlobalUnlock(h);
-            SetClipboardData(formato, Some(HANDLE(h.0)))
-        };
+        if p.is_null() {
+            let e = Error::from_thread();
+            let _ = GlobalFree(Some(h));
+            return Err(e);
+        }
+        let mut em = 0;
+        for b in pedacos {
+            std::ptr::copy_nonoverlapping(b.as_ptr(), p.add(em), b.len());
+            em += b.len();
+        }
+        let _ = GlobalUnlock(h);
+        Ok(h)
+    }
+}
+
+fn por_formato(formato: u32, pedacos: &[&[u8]]) -> Result<()> {
+    unsafe {
+        let h = global(pedacos)?;
         // Se deu certo, a memória passou a ser do Windows.
-        posto.map(|_| ()).inspect_err(|_| {
+        SetClipboardData(formato, Some(HANDLE(h.0))).map(|_| ()).inspect_err(|_| {
             let _ = GlobalFree(Some(h));
         })
     }
 }
 
 /// Folga sobre uma tela 5K; são 80 MB descomprimidos, duas vezes.
-const PIXELS_DO_DIB: u64 = 20_000_000;
+pub const PIXELS_DO_DIB: u64 = 20_000_000;
 
 /// Copia de novo. Quem vigia sabe que foi a Doca porque `dono` fica sendo o dono.
 pub fn por(dono: HWND, n: &Nomes, item: &Item) -> bool {
@@ -209,33 +237,55 @@ pub fn por(dono: HWND, n: &Nomes, item: &Item) -> bool {
     .is_ok()
 }
 
+/// Põe um texto, em UTF-16 e sem o zero do fim, como uma cópia comum.
+pub fn por_texto(dono: HWND, texto: &[u8]) -> bool {
+    let Some(_aberta) = Aberta::abrir(dono) else { return false };
+    unsafe { EmptyClipboard() }.and_then(|_| por_formato(CF_UNICODETEXT, &[texto, &[0, 0]])).is_ok()
+}
+
+/// O que interessa a quem vigia. Muda com a vigia no ar.
+#[derive(Default)]
+pub struct Quer {
+    pub guardar: AtomicBool,
+    pub capturar: AtomicBool,
+}
+
 /// Enquanto existir, o que for copiado chega. Numa thread só dela: o programa que copiou pode demorar a
 /// entregar, e isso não pode travar a barra.
 pub struct Vigia {
     janela: isize,
     pub chegam: Receiver<Novo>,
+    pub capturas: Receiver<Captura>,
 }
 
 struct Posto {
     nomes: Nomes,
+    quer: Arc<Quer>,
     manda: Sender<Novo>,
+    captura: Sender<Captura>,
+    /// A última, em resumo: o mesmo programa às vezes avisa duas vezes da mesma cópia.
+    ultima: Cell<Option<(Instant, u64)>>,
     avisa: isize,
     mensagem: u32,
 }
+
+/// Duas capturas iguais em menos que isto são o mesmo aviso.
+const REPETE: Duration = Duration::from_secs(2);
 
 thread_local! {
     static POSTO: RefCell<Option<Posto>> = const { RefCell::new(None) };
 }
 
 impl Vigia {
-    /// Cada item posto em `chegam` é seguido de `mensagem` para `avisa`.
-    pub fn novo(avisa: HWND, mensagem: u32) -> Result<Vigia> {
+    /// Cada item posto em `chegam` ou em `capturas` é seguido de `mensagem` para `avisa`.
+    pub fn novo(avisa: HWND, mensagem: u32, quer: Arc<Quer>) -> Result<Vigia> {
         let (diz, ouve) = channel();
+        let (captura, capturas) = channel();
         let (manda, chegam) = channel();
         let avisa = avisa.0 as isize;
         std::thread::spawn(move || unsafe {
             let com = CoInitializeEx(None, COINIT_MULTITHREADED).is_ok();
-            POSTO.set(Some(Posto { nomes: Nomes::novos(), manda, avisa, mensagem }));
+            POSTO.set(Some(Posto { nomes: Nomes::novos(), quer, manda, captura, ultima: Cell::new(None), avisa, mensagem }));
             let feita = criar();
             let deu = feita.is_ok();
             let _ = diz.send(feita.map(|h| h.0 as isize));
@@ -249,7 +299,7 @@ impl Vigia {
             }
         });
         let janela = ouve.recv().map_err(|_| Error::from(E_FAIL))??;
-        Ok(Vigia { janela, chegam })
+        Ok(Vigia { janela, chegam, capturas })
     }
 }
 
@@ -280,14 +330,27 @@ unsafe extern "system" fn processar(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> 
         WM_CLIPBOARDUPDATE => {
             POSTO.with_borrow(|p| {
                 let Some(p) = p else { return };
-                let colhido = {
+                let (guardar, capturar) = (p.quer.guardar.load(Ordering::Relaxed), p.quer.capturar.load(Ordering::Relaxed));
+                // Antes de abrir, e sempre: a resposta também vale por ter sido apertada desde a última pergunta.
+                let apertou = capturar && captura::apertou();
+                let (colhido, print) = {
                     let Some(a) = Aberta::abrir(h) else { return };
                     // O que a própria janela pôs para colar.
                     if GetClipboardOwner().is_ok_and(|d| d.0 as isize == p.avisa) {
                         return;
                     }
-                    colher(&a, &p.nomes)
+                    let print = capturar && a.formatos().is_ok_and(|f| captura::e_print(captura::dono().as_deref(), apertou, &f));
+                    (if guardar { colher(&a, &p.nomes) } else { None }, if print { colher_imagem(&a, &p.nomes) } else { None })
                 };
+                if let Some((t, d)) = print {
+                    let agora = (Instant::now(), captura::resumo(&d));
+                    let repetida = p.ultima.replace(Some(agora)).is_some_and(|u| u.1 == agora.1 && agora.0 - u.0 < REPETE);
+                    if let Some(c) = (!repetida).then(|| Captura::nova(t, d)).flatten() {
+                        if p.captura.send(c).is_ok() {
+                            let _ = PostMessageW(Some(HWND(p.avisa as _)), p.mensagem, WPARAM(0), LPARAM(0));
+                        }
+                    }
+                }
                 if let Some(novo) = colhido.and_then(|(t, d)| preparar(t, d)) {
                     if p.manda.send(novo).is_ok() {
                         let _ = PostMessageW(Some(HWND(p.avisa as _)), p.mensagem, WPARAM(0), LPARAM(0));

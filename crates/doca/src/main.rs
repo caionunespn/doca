@@ -16,7 +16,7 @@ use doca_apps::Desinstalador;
 use doca_atualizacao::Nova;
 use doca_avisos::Avisos;
 use doca_bandeja::Bandeja;
-use doca_copiados::Copiados;
+use doca_copiados::{Captura, Copiados};
 use doca_dock::Dock;
 use doca_launchpad::Launchpad;
 use doca_painel::{Aba, Painel};
@@ -33,7 +33,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use windows::core::*;
 use windows::Win32::Foundation::*;
-use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, HMONITOR, MONITORINFO};
+use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromPoint, HMONITOR, MONITORINFO, MONITOR_DEFAULTTONEAREST};
 use windows::Win32::System::Diagnostics::Debug::MessageBeep;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::CreateMutexW;
@@ -78,6 +78,7 @@ enum Evento {
     VolumeDoApp(String, Volume),
     /// Se está vazia.
     Lixeira(bool),
+    Captura(Captura),
     TelaMudou,
     HoraDeProcurar,
     Procurou(std::result::Result<Option<Nova>, String>),
@@ -187,6 +188,9 @@ impl Doca {
                     self.estado.janelas(js);
                     self.docks.iter().for_each(|d| d.titulos(&self.titulos));
                     _ = self.docks.first().map(|d| d.mostrar(!cheia));
+                    if cheia {
+                        self.docks.iter().for_each(Dock::sem_captura);
+                    }
                     self.ver_lixeira();
                     self.vigiar_ou_nao();
                     dock = true;
@@ -262,6 +266,7 @@ impl Doca {
                         _ = self.pede_icone.send(estado::lixeira());
                     }
                 }
+                Evento::Captura(c) => self.mostrar_captura(c),
                 Evento::Atalho(COPIADOS) => self.abrir_copiados(0),
                 Evento::Atalho(_) => self.alternar_launchpad(),
                 Evento::TelaMudou => tela = true,
@@ -529,6 +534,18 @@ impl Doca {
         }
     }
 
+    /// Na dock do monitor em que a pessoa está.
+    fn mostrar_captura(&self, c: Captura) {
+        let mut p = POINT::default();
+        let monitor = unsafe {
+            _ = GetCursorPos(&mut p);
+            MonitorFromPoint(p, MONITOR_DEFAULTTONEAREST).0 as isize
+        };
+        self.docks.iter().for_each(Dock::sem_captura);
+        let i = self.monitores.iter().position(|m| *m == monitor).unwrap_or(0);
+        _ = self.docks.get(i).map(|d| d.captura(c));
+    }
+
     fn buscar(&self, texto: String) {
         let vez = self.busca.fetch_add(1, Ordering::Relaxed) + 1;
         if texto.is_empty() {
@@ -672,6 +689,8 @@ impl Doca {
             avisar_erro(inicio::ligar(novas.iniciar_com_windows));
         }
         self.copiados.guardar(novas.guardar_copiados);
+        let f = self.fila.clone();
+        self.copiados.capturar(novas.mostrar_captura.then(|| Rc::new(move |c| longe_da_tela_cheia(f.clone(), c)) as _));
         let quais = |o: &Opcoes| (o.tecla_windows, o.alt_tab);
         if quais(&novas) == (false, false) {
             self.tecla = None;
@@ -819,6 +838,19 @@ impl Doca {
             );
         }
     }
+}
+
+/// Só entrega a captura quando não há tela cheia. O recorte do Windows também cobre a tela e ainda pode estar saindo
+/// dela; um jogo ou um vídeo continua, e aí a imagem é apagada.
+fn longe_da_tela_cheia(f: Fila, c: Captura) {
+    std::thread::spawn(move || {
+        for _ in 0..15 {
+            if !doca_janelas::tela_cheia() {
+                return f.por(Evento::Captura(c));
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    });
 }
 
 /// Quem arrasta um controle manda valores mais rápido do que o Windows os aplica: só o mais novo interessa.
