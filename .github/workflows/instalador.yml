@@ -1,7 +1,8 @@
 name: Instalador
 
-# Compila o instalador no GitHub, para quem for assiná-lo poder conferir de que código ele saiu.
-# Não publica: o que ele gera fica guardado aqui por alguns dias.
+# Compila o instalador no GitHub. Disparado à mão na main, também atesta de que código ele saiu e o deixa numa
+# release em rascunho. Quem publica é `instalador/publicar.sh`, no computador de quem tem a chave das atualizações,
+# que nunca vem para cá: sem ela, nenhuma Doca instalada aceita o que sair daqui.
 on:
   workflow_dispatch:
   pull_request:
@@ -22,6 +23,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
       - run: rustup toolchain install stable --profile minimal
+      - if: github.event_name == 'workflow_dispatch'
+        run: cargo test --workspace --locked
       - run: cargo build --release --locked -p doca
       - name: Conferir nome e versão
         shell: pwsh
@@ -43,3 +46,32 @@ jobs:
           path: target/instalador/Doca-Setup-*.exe
           if-no-files-found: error
           retention-days: 7
+
+  # À parte, para o código do projeto e das dependências nunca rodar com permissão de escrever.
+  rascunho:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: instalador
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: instalador-sem-assinatura }
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with: { subject-path: Doca-Setup-*.exe }
+      - name: Release em rascunho
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          arquivo=$(ls Doca-Setup-*.exe)
+          versao=${arquivo#Doca-Setup-}
+          versao=${versao%.exe}
+          if gh release view "v$versao" >/dev/null 2>&1; then
+            echo "::error::já existe uma release v$versao; apague o rascunho ou mude a versão"
+            exit 1
+          fi
+          gh release create "v$versao" "$arquivo" --draft --target "$GITHUB_SHA" --title "Doca $versao" --notes "Rascunho. Publicar com instalador/publicar.sh."

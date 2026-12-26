@@ -145,7 +145,7 @@ Como as versões são geradas e assinadas: [Code signing policy](docs/CODE_SIGNI
 
 ## Compilar
 
-Rust com o alvo `x86_64-pc-windows-gnullvm`, o llvm-mingw no PATH e o Inno Setup 6.
+Rust, com as ferramentas de C++ do Visual Studio ou o llvm-mingw, e o Inno Setup 6.
 
 ```sh
 cargo test --workspace
@@ -153,7 +153,7 @@ cargo build --release
 ISCC instalador\doca.iss
 ```
 
-O instalador sai em `target\instalador`. A versão está em `Cargo.toml` e em `instalador\doca.iss`, e quem tem a chave publica com `bash instalador/publicar.sh notas.md`. Ideias e problemas são bem-vindos em [Issues](https://github.com/caionunespn/doca/issues).
+O instalador sai em `target\instalador`. A versão está em `Cargo.toml` e em `instalador\doca.iss`, e o GitHub compila as versões publicadas. Ideias e problemas são bem-vindos em [Issues](https://github.com/caionunespn/doca/issues).
 
 Quer ajudar com o código? Comece por [Como contribuir](CONTRIBUTING.pt-BR.md) e [Como a Doca funciona](docs/ARCHITECTURE.pt-BR.md).
 

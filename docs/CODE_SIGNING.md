@@ -6,6 +6,7 @@
 
 - Only `doca.exe` and `Doca-Setup-<version>.exe`, built from the source code in this repository.
 - The build runs on GitHub, from the `main` branch, with the [Instalador](../.github/workflows/instalador.yml) workflow.
+- GitHub attests which commit each installer was built from. Anyone can check it: `gh attestation verify Doca-Setup-<version>.exe -R caionunespn/doca`. This covers version 0.12.0 and later.
 - Every signing request is approved by hand, one release at a time.
 
 ## Roles
