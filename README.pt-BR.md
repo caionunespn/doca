@@ -155,6 +155,8 @@ ISCC instalador\doca.iss
 
 O instalador sai em `target\instalador`. A versão está em `Cargo.toml` e em `instalador\doca.iss`, e quem tem a chave publica com `bash instalador/publicar.sh notas.md`. Ideias e problemas são bem-vindos em [Issues](https://github.com/caionunespn/doca/issues).
 
+Quer ajudar com o código? Comece por [Como contribuir](CONTRIBUTING.pt-BR.md) e [Como a Doca funciona](docs/ARCHITECTURE.pt-BR.md).
+
 ## Créditos
 
 Criada por **Caio Nunes**, sob a [licença MIT](LICENSE).
