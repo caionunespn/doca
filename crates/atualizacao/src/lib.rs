@@ -196,6 +196,17 @@ mod testes {
         assert!(de_hexa("0").is_none() && de_hexa("zz").is_none() && de_hexa("é").is_none());
     }
 
+    /// Depois de publicar: o que as Docas instaladas vão achar, baixar e aceitar. Não instala.
+    #[test]
+    #[ignore]
+    fn a_publicada_e_aceita() {
+        let nova = procurar("0.10.0").unwrap().unwrap();
+        let pasta = std::env::temp_dir().join(format!("doca-publicada-{}", std::process::id()));
+        drop(nova.baixar(&pasta).unwrap());
+        assert_eq!(procurar(&nova.versao.to_string()), Ok(None));
+        std::fs::remove_dir_all(pasta).unwrap();
+    }
+
     /// `cargo test -p doca-atualizacao -- --ignored`: fala com o GitHub de verdade.
     #[test]
     #[ignore]
