@@ -156,7 +156,9 @@ cargo build --release
 ISCC instalador\doca.iss
 ```
 
-The installer goes to `target\instalador`. Ideas and bugs are welcome in [Issues](https://github.com/caionunespn/doca/issues); the code and its comments are in Portuguese.
+The installer goes to `target\instalador`. Ideas and bugs are welcome in [Issues](https://github.com/caionunespn/doca/issues).
+
+Want to help with the code? Start with [Contributing](CONTRIBUTING.md) and [How Doca works](docs/ARCHITECTURE.md). The code and its comments are in Portuguese, and there is a glossary.
 
 ## Credits
 
