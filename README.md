@@ -144,6 +144,8 @@ On disk: the program in `%LOCALAPPDATA%\Programs\Doca`, and your preferences, pi
 
 Found a security problem? Please [report it privately](https://github.com/caionunespn/doca/security/advisories/new).
 
+How releases are built and signed: [Code signing policy](docs/CODE_SIGNING.md).
+
 ## Build from source
 
 You need Rust with the `x86_64-pc-windows-gnullvm` target, llvm-mingw on the PATH and Inno Setup 6.

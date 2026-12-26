@@ -141,6 +141,8 @@ No disco: o programa em `%LOCALAPPDATA%\Programs\Doca`, e as preferências, os f
 
 Achou um problema de segurança? [Conte em particular](https://github.com/caionunespn/doca/security/advisories/new).
 
+Como as versões são geradas e assinadas: [Code signing policy](docs/CODE_SIGNING.md) (em inglês).
+
 ## Compilar
 
 Rust com o alvo `x86_64-pc-windows-gnullvm`, o llvm-mingw no PATH e o Inno Setup 6.
