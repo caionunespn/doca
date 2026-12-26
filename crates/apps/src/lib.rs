@@ -1,5 +1,5 @@
 //! Programas instalados: lista, ícones e abertura.
-use doca_tipos::{App, Imagem, LIXEIRA, PASTA};
+use doca_tipos::{App, Imagem, Pagina, LIXEIRA, PASTA};
 use std::cmp::Ordering;
 use std::ffi::c_void;
 use std::path::{Path, PathBuf};
@@ -337,6 +337,14 @@ pub fn abrir_endereco(uri: &str) -> Result<(), String> {
     if !endereco_valido(uri) {
         return Err(format!("endereço recusado: {uri}"));
     }
+    abrir_uri(uri)
+}
+
+pub fn abrir_pagina(p: Pagina) -> Result<(), String> {
+    abrir_uri(p.endereco())
+}
+
+fn abrir_uri(uri: &str) -> Result<(), String> {
     let _com = Com::novo();
     let codigo = unsafe {
         let _ = AllowSetForegroundWindow(ASFW_ANY);

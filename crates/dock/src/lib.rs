@@ -15,7 +15,9 @@ mod vidro;
 
 use ajustes::Ajustes;
 use cena::{mesmo_icone, Ambiente, Cena, Onde, Tipo};
-use doca_tipos::{Aberta, AcaoDock, Aparencia, App, Controle, Encaixe, Energia, ItemDock, Janela, Juncao, Lado, Musica, Opcoes, PedidoTimer, Recente, Recolher, Status, Tema, Timer, Volume, TAMANHOS};
+use doca_tipos::{
+    Aberta, AcaoDock, Aparencia, App, Atualizacao, Controle, Encaixe, Energia, ItemDock, Janela, Juncao, Lado, Musica, Opcoes, PedidoTimer, Recente, Recolher, Status, Tema, Timer, Volume, TAMANHOS,
+};
 use espia::Espia;
 use menu::Linha;
 use pintura::{Canto, Parte};
@@ -113,6 +115,9 @@ enum Escolha {
     Acao(AcaoDock),
     OutroTempo,
     Ajustes,
+    Sobre,
+    /// Com o resultado à vista, no Sobre.
+    Procurar,
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -188,6 +193,7 @@ struct Estado {
     status: Status,
     musica: Option<Musica>,
     timer: Option<Timer>,
+    atualizacao: Atualizacao,
     trazidos: Option<Trazidos>,
     visivel: bool,
     sob: Option<Alvo>,
@@ -315,7 +321,7 @@ impl Dock {
                 alvo.SetRoot(&raiz)?;
                 let mut cena = Cena::nova(gfx, amb, None)?;
                 let status = Status::default();
-                cena.status(Canto { s: &status, musica: None, timer: None, nivel: false }, None)?;
+                cena.status(Canto { s: &status, musica: None, timer: None, nivel: false, nova: false }, None)?;
                 cena.itens(&[], &[], false)?;
                 cena.fora()?;
                 raiz.Children()?.InsertAtTop(&cena.tela)?;
@@ -336,6 +342,7 @@ impl Dock {
                     status,
                     musica: None,
                     timer: None,
+                    atualizacao: Atualizacao::default(),
                     nivel: false,
                     trazidos: None,
                     visivel: false,
@@ -454,6 +461,14 @@ impl Dock {
         }
     }
 
+    pub fn atualizacao(&self, a: &Atualizacao) {
+        self.d.est.borrow_mut().atualizacao = a.clone();
+        self.d.canto_novo();
+        if let Some(j) = self.d.ajustes.borrow().as_ref() {
+            j.atualizacao(a);
+        }
+    }
+
     /// Quem diz o que o menu de um app oferece para abrir. Chamado na hora do menu, tem de responder logo.
     pub fn recentes(&self, f: impl Fn(&App) -> Vec<Recente> + 'static) {
         *self.d.recentes.borrow_mut() = Some(Rc::new(f));
@@ -562,16 +577,16 @@ impl Dock {
     }
     /// A janela de configurações, a mesma do menu do fundo.
     pub fn abrir_ajustes(&self) {
-        self.d.abrir_ajustes();
+        self.d.abrir_ajustes(false);
     }
     /// Só para o exemplo: as configurações, sem tomar o teclado.
     #[doc(hidden)]
-    pub fn mostrar_ajustes(&self) {
+    pub fn mostrar_ajustes(&self, sobre: bool) {
         self.d.prepara_ajustes();
         if let Some(a) = self.d.ajustes.borrow().as_ref() {
             a.d.discreto.set(true);
         }
-        self.d.abrir_ajustes();
+        self.d.abrir_ajustes(sobre);
     }
     /// Começa o Alt+Tab com estas janelas, a de uso mais recente primeiro.
     pub fn trocar(&self, janelas: Vec<Aberta>, inicio: usize) {
@@ -683,7 +698,7 @@ fn ordem_de(itens: &[ItemDock]) -> Vec<String> {
 
 impl Estado {
     fn pinta_canto(&mut self) -> Result<()> {
-        self.cena.status(Canto { s: &self.status, musica: self.musica.as_ref(), timer: self.timer.as_ref(), nivel: self.nivel }, None)
+        self.cena.status(Canto { s: &self.status, musica: self.musica.as_ref(), timer: self.timer.as_ref(), nivel: self.nivel, nova: self.ha_nova() }, None)
     }
 
     fn modo(&self, qual: usize) -> Recolher {
@@ -692,7 +707,7 @@ impl Estado {
     /// O mesmo canto, com ou sem os pontinhos dele: depende de estar grudado.
     fn ajeita_canto(&mut self) -> Result<()> {
         let mola = self.cena.mov.panel();
-        self.cena.status(Canto { s: &self.status, musica: self.musica.as_ref(), timer: self.timer.as_ref(), nivel: self.nivel }, mola)
+        self.cena.status(Canto { s: &self.status, musica: self.musica.as_ref(), timer: self.timer.as_ref(), nivel: self.nivel, nova: self.ha_nova() }, mola)
     }
     /// Quais barras este ponto chama. Escondidas juntas, voltam juntas.
     fn chamadas(&self, x: f32, y: f32) -> [bool; 2] {
@@ -719,7 +734,7 @@ impl Estado {
         }
         self.nivel &= !sim;
         let mola = if sim { self.cena.mov.retreat() } else { self.cena.mov.panel() };
-        self.cena.status(Canto { s: &self.status, musica: self.musica.as_ref(), timer: self.timer.as_ref(), nivel: self.nivel }, mola)
+        self.cena.status(Canto { s: &self.status, musica: self.musica.as_ref(), timer: self.timer.as_ref(), nivel: self.nivel, nova: self.ha_nova() }, mola)
     }
     fn aperta(&self, alvo: &Alvo, sim: bool) -> Result<()> {
         let c = &self.cena;
@@ -886,7 +901,7 @@ impl Estado {
                 let nome = if c == cena::LANCADOR { "Launchpad".into() } else { self.itens.iter().find(|i| i.app.id == *c)?.app.nome.clone() };
                 Some((nome, x, true))
             }),
-            Some(Alvo::Parte(p)) => pintura::dica(*p, Canto { s: &self.status, musica: self.musica.as_ref(), timer: self.timer.as_ref(), nivel: self.nivel }).and_then(|t| {
+            Some(Alvo::Parte(p)) => pintura::dica(*p, Canto { s: &self.status, musica: self.musica.as_ref(), timer: self.timer.as_ref(), nivel: self.nivel, nova: self.ha_nova() }).and_then(|t| {
                 let r = self.cena.partes.iter().find(|x| x.0 == *p)?.1;
                 Some((t, self.cena.ret_status.x + r.cx(), false))
             }),
@@ -966,6 +981,10 @@ impl Estado {
         }
     }
 
+    fn ha_nova(&self) -> bool {
+        matches!(self.atualizacao, Atualizacao::Ha(_))
+    }
+
     fn do_timer(&self) -> Vec<Linha<Escolha>> {
         let op = |nome: &str, p| Linha::Opcao(nome.into(), Escolha::Acao(AcaoDock::Timer(p)));
         let mut v = vec![];
@@ -1010,8 +1029,15 @@ impl Estado {
                 v.push(Linha::Opcao("Copiados".into(), AcaoDock::AbrirCopiados));
             }
             v.push(Linha::Opcao("Gerenciador de Tarefas".into(), AcaoDock::AbrirTarefas));
-            v.push(Linha::Opcao("Sair da Doca".into(), AcaoDock::Sair));
+            v.push(Linha::Traco);
             out.extend(acao(v));
+            if let Atualizacao::Ha(versao) = &self.atualizacao {
+                out.push(Linha::Opcao(format!("Atualizar para a {versao}"), Escolha::Acao(AcaoDock::Atualizar)));
+            } else {
+                out.push(Linha::Opcao("Procurar atualização".into(), Escolha::Procurar));
+            }
+            out.push(Linha::Opcao("Sobre a Doca".into(), Escolha::Sobre));
+            out.push(Linha::Opcao("Sair da Doca".into(), Escolha::Acao(AcaoDock::Sair)));
             return out;
         };
         let Some(i) = self.itens.iter().find(|i| i.app.id == *id) else {
@@ -1176,16 +1202,17 @@ impl Interno {
 
     fn prepara_ajustes(&self) {
         if self.ajustes.borrow().is_none() {
-            let acao = self.acao.clone();
-            *self.ajustes.borrow_mut() = Ajustes::novo(&self.gfx, Rc::new(move |o| acao(AcaoDock::Opcoes(o)))).ok();
+            *self.ajustes.borrow_mut() = Ajustes::novo(&self.gfx, self.acao.clone()).ok();
         }
     }
-    fn abrir_ajustes(&self) {
+    /// `sobre`: já na parte que diz a versão e quem fez.
+    fn abrir_ajustes(&self, sobre: bool) {
         self.prepara_ajustes();
         let ((amb, p), o, maximo) = (self.para_janelinha(), self.est.borrow().opcoes, self.est.borrow().maximo());
         if let Some(a) = self.ajustes.borrow().as_ref() {
             let topo = self.acima(self.est.borrow().cena.ret_placa().y);
-            let _ = a.abrir(amb, topo, p, o, maximo);
+            a.atualizacao(&self.est.borrow().atualizacao);
+            let _ = a.abrir(amb, topo, p, o, maximo, sobre);
         }
         self.posiciona(false);
     }
@@ -1221,7 +1248,7 @@ impl Interno {
                 c.sobe_relogio = sobe_relogio;
                 c.lugares(&e.opcoes)?;
                 c.so_a_hora = e.cena.so_a_hora;
-                c.status(Canto { s: &e.status, musica: e.musica.as_ref(), timer: e.timer.as_ref(), nivel: e.nivel }, None)?;
+                c.status(Canto { s: &e.status, musica: e.musica.as_ref(), timer: e.timer.as_ref(), nivel: e.nivel, nova: e.ha_nova() }, None)?;
                 c.itens(&[], &e.itens, false)?;
                 if e.cena.compacta {
                     c.compacta(true, false)?;
@@ -1920,6 +1947,7 @@ impl Interno {
                 Parte::Mesa => AcaoDock::AreaDeTrabalho,
                 Parte::Timer if self.est.borrow().timer.is_some_and(|t| t.acabou) => AcaoDock::Timer(PedidoTimer::Parar),
                 Parte::Timer => AcaoDock::Timer(PedidoTimer::PausarContinuar),
+                Parte::Nova => return self.abrir_ajustes(true),
                 Parte::Uso => AcaoDock::AbrirTarefas,
                 Parte::Rede => AcaoDock::AbrirRede,
                 // O primeiro clique abre o volume ali mesmo; o seguinte tira e devolve o som.
@@ -1961,7 +1989,12 @@ impl Interno {
         match escolha {
             Some(Escolha::Acao(a)) => (self.acao)(a),
             Some(Escolha::OutroTempo) => self.pedir_tempo(),
-            Some(Escolha::Ajustes) => self.abrir_ajustes(),
+            Some(Escolha::Ajustes) => self.abrir_ajustes(false),
+            Some(Escolha::Sobre) => self.abrir_ajustes(true),
+            Some(Escolha::Procurar) => {
+                self.abrir_ajustes(true);
+                (self.acao)(AcaoDock::ProcurarAtualizacao);
+            }
             None => {}
         }
     }

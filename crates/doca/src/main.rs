@@ -10,6 +10,7 @@ mod timer;
 
 use config::Config;
 use doca_apps::Desinstalador;
+use doca_atualizacao::Nova;
 use doca_avisos::Avisos;
 use doca_bandeja::Bandeja;
 use doca_copiados::Copiados;
@@ -73,6 +74,9 @@ enum Evento {
     /// Se está vazia.
     Lixeira(bool),
     TelaMudou,
+    HoraDeProcurar,
+    Procurou(std::result::Result<Option<Nova>, String>),
+    NaoAtualizou(String),
     Sair,
 }
 
@@ -158,6 +162,8 @@ struct Doca {
     /// Só com o painel aberto: fechado, ninguém fica olhando som, música e avisos.
     controles: Option<doca_controles::Vigia>,
     avisos: Option<Avisos>,
+    atualizacao: Atualizacao,
+    nova: Option<Nova>,
 }
 
 type Grupos = Rc<RefCell<HashMap<String, Vec<Recente>>>>;
@@ -250,6 +256,21 @@ impl Doca {
                 Evento::Atalho(COPIADOS) => self.abrir_copiados(0),
                 Evento::Atalho(_) => self.alternar_launchpad(),
                 Evento::TelaMudou => tela = true,
+                Evento::HoraDeProcurar if self.opcoes.procurar_atualizacao => self.procurar_atualizacao(false),
+                Evento::HoraDeProcurar => {}
+                // Já há uma a caminho.
+                Evento::Procurou(_) if self.atualizacao == Atualizacao::Instalando => {}
+                Evento::Procurou(Ok(nova)) => {
+                    self.dizer_atualizacao(nova.as_ref().map_or(Atualizacao::EmDia, |n| Atualizacao::Ha(n.versao.to_string())));
+                    self.nova = nova;
+                }
+                Evento::Procurou(Err(e)) => {
+                    // Sozinha e sem internet, ela só tenta de novo amanhã.
+                    if self.atualizacao == Atualizacao::Procurando {
+                        self.dizer_atualizacao(Atualizacao::Falhou(e));
+                    }
+                }
+                Evento::NaoAtualizou(e) => self.dizer_atualizacao(Atualizacao::Falhou(e)),
                 Evento::Sair => return false,
             }
         }
@@ -398,6 +419,9 @@ impl Doca {
                 self.aplicar(o);
                 self.gravar();
             }
+            AcaoDock::ProcurarAtualizacao => self.procurar_atualizacao(true),
+            AcaoDock::Atualizar => self.atualizar(),
+            AcaoDock::AbrirPagina(p) => em_outra_thread(move || doca_apps::abrir_pagina(p)),
             AcaoDock::Sair => return false,
         }
         true
@@ -673,6 +697,35 @@ impl Doca {
         doca_barra::restaurar();
     }
 
+    fn dizer_atualizacao(&mut self, a: Atualizacao) {
+        self.docks.iter().for_each(|d| d.atualizacao(&a));
+        self.atualizacao = a;
+    }
+
+    fn procurar_atualizacao(&mut self, a_pedido: bool) {
+        if matches!(self.atualizacao, Atualizacao::Procurando | Atualizacao::Instalando) {
+            return;
+        }
+        if a_pedido {
+            self.dizer_atualizacao(Atualizacao::Procurando);
+        }
+        let f = self.fila.clone();
+        std::thread::spawn(move || f.por(Evento::Procurou(doca_atualizacao::procurar(env!("CARGO_PKG_VERSION")))));
+    }
+
+    /// Só a pedido da pessoa.
+    fn atualizar(&mut self) {
+        let Some(nova) = self.nova.take() else { return };
+        self.dizer_atualizacao(Atualizacao::Instalando);
+        let f = self.fila.clone();
+        std::thread::spawn(move || {
+            if let Err(e) = nova.baixar(&pasta_da_atualizacao()).and_then(|i| i.instalar()) {
+                f.por(Evento::NaoAtualizou(e.clone()));
+                falhou(&e);
+            }
+        });
+    }
+
     fn criar_docks(&mut self) -> Result<()> {
         let monitores = doca_dock::monitores();
         // Entre um monitor sair e outro entrar pode não haver nenhum; o próximo aviso chega em seguida.
@@ -689,6 +742,7 @@ impl Doca {
             dock.titulos(&self.titulos);
             dock.status(&self.status);
             dock.musica(self.musica.as_ref());
+            dock.atualizacao(&self.atualizacao);
             dock.timer(self.timer.as_ref().map(|t| t.ver(Instant::now())));
             let grupos = self.grupos.clone();
             dock.recentes(move |a| match a.grupo() {
@@ -763,6 +817,10 @@ fn so_os_ultimos(cs: Vec<Controle>) -> Vec<Controle> {
 /// Entre a ilha e o que abre acima dela, em pixels físicos.
 const FOLGA: i32 = 10;
 
+fn pasta_da_atualizacao() -> std::path::PathBuf {
+    config::caminho().map_or_else(|| std::env::temp_dir().join("Doca-atualizacao"), |a| a.with_file_name("atualizacao"))
+}
+
 fn gerenciador_de_tarefas() -> App {
     let exe = std::path::PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into())).join(r"System32\Taskmgr.exe");
     App { id: exe.to_string_lossy().into_owned(), nome: "Gerenciador de Tarefas".into(), exe: Some(exe) }
@@ -836,12 +894,15 @@ fn criar_central() -> Result<HWND> {
     }
 }
 
-fn rodar(ao_lado: bool, segundos: Option<u32>) -> Result<()> {
+fn rodar(ao_lado: bool, segundos: Option<u32>, nao_atualizou: bool) -> Result<()> {
     unsafe {
         _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         let _unica = CreateMutexW(None, false, w!("Local\\DocaUnica"))?;
         if GetLastError() == ERROR_ALREADY_EXISTS {
             return Ok(());
+        }
+        if nao_atualizou {
+            std::thread::spawn(|| falhou("A atualização não terminou. A Doca continua na versão de antes."));
         }
         // Sobrou de uma vez em que nem o guarda conseguiu devolver.
         doca_barra::restaurar();
@@ -916,6 +977,8 @@ fn rodar(ao_lado: bool, segundos: Option<u32>) -> Result<()> {
             vigia_da_barra: None,
             controles: None,
             avisos: None,
+            atualizacao: Atualizacao::default(),
+            nova: None,
         };
         let atalho = |id, m: HOT_KEY_MODIFIERS, t: VIRTUAL_KEY| RegisterHotKey(Some(hwnd), id, m | MOD_NOREPEAT, t.0 as u32).is_ok();
         // O primeiro costuma ser do aplicativo do Claude; vale o que estiver livre.
@@ -939,6 +1002,19 @@ fn rodar(ao_lado: bool, segundos: Option<u32>) -> Result<()> {
 
         let f = fila.clone();
         let _janelas = doca_janelas::vigiar(move || f.por(Evento::Janelas(doca_janelas::listar(), doca_janelas::tela_cheia())));
+        if inicio::instalada() {
+            let f = fila.clone();
+            std::thread::spawn(move || {
+                // O instalador da última vez. Se ele ainda não acabou, fica para a próxima.
+                _ = std::fs::remove_dir_all(pasta_da_atualizacao());
+                // Logo depois de ligar o computador ainda pode não haver rede.
+                std::thread::sleep(Duration::from_secs(60));
+                loop {
+                    f.por(Evento::HoraDeProcurar);
+                    std::thread::sleep(Duration::from_secs(24 * 3600));
+                }
+            });
+        }
         if let Some(s) = segundos {
             std::thread::spawn(move || {
                 std::thread::sleep(std::time::Duration::from_secs(s as u64));
@@ -986,7 +1062,7 @@ fn main() {
         // O instalador lê o código para saber se pode mexer nos arquivos.
         std::process::exit(codigo);
     }
-    if let Err(e) = rodar(args.iter().any(|a| a == "--ao-lado"), depois("--segundos")) {
+    if let Err(e) = rodar(args.iter().any(|a| a == "--ao-lado"), depois("--segundos"), args.iter().any(|a| a == "--nao-atualizou")) {
         doca_barra::restaurar();
         eprintln!("doca: {e}");
         let texto = HSTRING::from(format!("A Doca não conseguiu iniciar.\n{e}"));

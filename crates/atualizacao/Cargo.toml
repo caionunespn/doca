@@ -1,0 +1,11 @@
+[package]
+name = "doca-atualizacao"
+version.workspace = true
+publish.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+windows.workspace = true
+windows-core.workspace = true

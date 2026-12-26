@@ -343,11 +343,14 @@ fn main() -> Result<()> {
             dock.refazer();
         }
         // Aplica o que muda na janela, como a Doca faz. Mande cliques para a janela `DocaAjustes`.
-        let ajusta = cena == "ajustes";
+        let ajusta = cena == "ajustes" || cena == "sobre";
         if ajusta {
             let um = if arg(4).is_some() { Recolher::Um } else { Recolher::Nunca };
             dock.opcoes(&Opcoes { coluna: -1, linha: 1, relogio_linha: 1, icones: um, relogio: um, ..Default::default() });
-            dock.mostrar_ajustes();
+            if cena == "sobre" {
+                dock.atualizacao(&Atualizacao::Ha("9.9.9".into()));
+            }
+            dock.mostrar_ajustes(cena == "sobre");
         }
         if cena == "solta" {
             solta(&dock)?;
