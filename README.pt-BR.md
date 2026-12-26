@@ -135,6 +135,18 @@ cmd /c "taskkill /f /im doca.exe & taskkill /f /im explorer.exe & start explorer
 
 </details>
 
+## Leve no seu computador
+
+| Doca 0.12.0 | |
+| --- | --- |
+| Memória, parada | 44 MB |
+| Processador, parada | cerca de 0,25% de um núcleo |
+| Tamanho do programa | 4 MB |
+| Dock pronta | 30 ms |
+| Launchpad pronto, com 120 aplicativos | 46 ms |
+
+Medido num Intel Core i5-11400H com 16 GB e Windows 11, com um monitor. Os dois últimos são o tempo que a Doca leva para preparar a janela, e não até ela aparecer no monitor. Meça no seu com o [`medir.ps1`](docs/medidas/medir.ps1).
+
 ## Privacidade e segurança
 
 - **Sem telemetria, sem conta e sem anúncios.** A Doca só usa a internet para perguntar ao GitHub, ao abrir e uma vez por dia, se há versão nova. Dá para desligar. O GitHub vê o que toda conexão mostra, como o seu endereço IP.
