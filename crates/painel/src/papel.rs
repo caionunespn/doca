@@ -25,11 +25,9 @@ fn ler(largura: f32, altura: f32) -> Result<(usize, usize, Vec<u8>)> {
         quadro.GetSize(&mut w, &mut h)?;
         // shortcut: vale para o ajuste "Preencher", o padrão; nos outros a cor continua parecida.
         let k = (largura / w.max(1) as f32).max(altura / h.max(1) as f32) / REDUZ;
+        // Uma imagem muito comprida viraria gigabytes: menos nítida, cabe. Uma tela 8K comum dá 130 mil pixels.
+        let k = k.min(((1 << 20) as f32 / (w as f32 * h as f32).max(1.0)).sqrt());
         let (w, h) = ((w as f32 * k).ceil().max(1.0) as u32, (h as f32 * k).ceil().max(1.0) as u32);
-        // Uma imagem muito comprida viraria gigabytes; uma tela 8K comum dá 130 mil.
-        if w as u64 * h as u64 > 1 << 20 {
-            return Err(windows::Win32::Foundation::E_BOUNDS.into());
-        }
         let menor = f.CreateBitmapScaler()?;
         menor.Initialize(&quadro, w, h, WICBitmapInterpolationModeFant)?;
         let c = f.CreateFormatConverter()?;

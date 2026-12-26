@@ -5,6 +5,10 @@ updates:
     schedule: { interval: weekly }
     groups:
       dependencias: { patterns: ["*"] }
+    # Cada versão dela muda nomes e tipos: trocar é uma migração à parte. Os avisos de segurança continuam.
+    ignore:
+      - dependency-name: "windows*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }

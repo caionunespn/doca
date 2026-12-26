@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use windows::core::*;
 use windows::Win32::Foundation::{CloseHandle, ERROR_FILE_NOT_FOUND, LPARAM, WPARAM};
 use windows::Win32::System::Registry::*;
+use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
 use windows::Win32::System::Threading::{OpenProcess, TerminateProcess, PROCESS_TERMINATE};
 use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, GetWindowThreadProcessId, PostMessageW, WM_CLOSE};
 
@@ -20,8 +21,14 @@ pub fn instalada() -> bool {
 /// Fecha a que estiver aberta e só volta quando ela e o guarda saíram e a barra do Windows voltou.
 pub fn sair() -> std::result::Result<(), String> {
     let eu = std::process::id();
-    // A de outra pessoa neste computador não abre para nós, e não atrapalha: cada uma tem a sua cópia.
-    let minha = |id| unsafe { OpenProcess(PROCESS_TERMINATE, false, id).map(|p| _ = CloseHandle(p)).is_ok() };
+    // A de outra pessoa neste computador não atrapalha: cada uma tem a sua cópia. É de outra a que está noutra
+    // sessão e não abre para nós; a desta sessão conta mesmo sem abrir, porque pode ser a nossa como administrador.
+    let sessao = |id| {
+        let mut s = 0;
+        unsafe { ProcessIdToSessionId(id, &mut s) }.ok().map(|_| s)
+    };
+    let abre = |id| unsafe { OpenProcess(PROCESS_TERMINATE, false, id).map(|p| _ = CloseHandle(p)).is_ok() };
+    let minha = |id| sessao(id) == sessao(eu) || abre(id);
     let abertas = || crate::alivio::processos().iter().any(|p| p.id != eu && p.nome.eq_ignore_ascii_case("doca.exe") && minha(p.id));
     let mut dono = 0;
     unsafe {

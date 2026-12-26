@@ -25,9 +25,9 @@ pub fn nome_de_arquivo(nome: &str, maximo: usize) -> String {
     if v.len() <= maximo {
         return v.into_iter().collect();
     }
-    let fim = (maximo / 3).max(8);
-    let comeco = maximo.saturating_sub(fim + 1);
-    v[..comeco].iter().chain(&['…']).chain(&v[v.len() - fim.min(v.len())..]).collect()
+    let extensao = v.iter().rev().position(|c| *c == '.').map_or(0, |n| n + 1);
+    let fim = (maximo / 3).max(8).max(extensao).min(maximo.saturating_sub(1));
+    v[..maximo.saturating_sub(fim + 1)].iter().chain(&['…']).chain(&v[v.len() - fim..]).collect()
 }
 
 /// Um programa do menu Iniciar.
@@ -887,7 +887,9 @@ mod testes {
         let longo = nome_de_arquivo(&format!("fatura.pdf{}.exe", " ".repeat(90)), 60);
         assert!(longo.starts_with("fatura.pdf") && longo.ends_with(".exe") && longo.chars().count() == 60);
         assert_eq!(nome_de_arquivo("fatura\u{202e}fdp.exe", 60), "fatura\u{fffd}fdp.exe");
-        assert!(nome_de_arquivo(&"é".repeat(9), 1).chars().count() <= 9);
+        assert!(nome_de_arquivo(&format!("{}.automaticDestinations-ms", "a".repeat(70)), 60).ends_with("….automaticDestinations-ms"));
+        assert!(nome_de_arquivo(&format!("a.{}", "b".repeat(90)), 60).chars().count() == 60);
+        assert_eq!(nome_de_arquivo("ééé", 1), "…");
     }
 
     #[test]
