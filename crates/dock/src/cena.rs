@@ -169,6 +169,10 @@ impl Medidas {
             fundo,
         }
     }
+    /// Quanto falta para um ícone, no chão, ficar no meio do vidro: sem os pontinhos de aberto, o chão não precisa ser alto.
+    fn ate_o_meio(&self, cabe: f32) -> f32 {
+        (self.fundo - self.ilha / 2.0 - (self.chao - (self.icone * cabe).round() / 2.0)).round()
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -257,6 +261,8 @@ pub struct Cena {
     cabe: f32,
     /// Só o primeiro ícone à vista.
     pub compacta: bool,
+    /// Quanto os ícones descem para ficar no meio do vidro.
+    desce: f32,
     pub partes: Vec<(Parte, Rect)>,
     pub ret_status: Rect,
     /// Da ilha da direita só a hora está à vista.
@@ -337,7 +343,7 @@ impl Cena {
         let p = amb.cores(0.0, None);
 
         let lente = c.CreatePropertySet()?;
-        for (n, v) in [(h!("x"), 0.0), (h!("o"), 0.0), (h!("q"), 0.0), (h!("k"), 0.0), (h!("r"), conta::ALCANCE * m.celula), (h!("a"), m.largura / 2.0), (h!("b"), m.largura / 2.0), (h!("i"), 0.0), (h!("j"), 0.0), (h!("z"), m.icone), (h!("dx"), 0.0), (h!("dp"), 0.0), (h!("dm"), 0.0), (h!("t"), 0.0), (h!("u"), 0.0), (h!("v"), 0.0), (h!("cm"), 0.0), (h!("cx"), 0.0), (h!("cy"), m.altura), (h!("s"), 1.0)] {
+        for (n, v) in [(h!("x"), 0.0), (h!("o"), 0.0), (h!("q"), 0.0), (h!("k"), 0.0), (h!("r"), conta::ALCANCE * m.celula), (h!("a"), m.largura / 2.0), (h!("b"), m.largura / 2.0), (h!("i"), 0.0), (h!("j"), 0.0), (h!("z"), m.icone), (h!("dx"), 0.0), (h!("dp"), 0.0), (h!("dm"), 0.0), (h!("t"), 0.0), (h!("u"), 0.0), (h!("v"), 0.0), (h!("cm"), 0.0), (h!("cx"), 0.0), (h!("cy"), m.altura), (h!("s"), 1.0), (h!("dy"), 0.0)] {
             lente.InsertScalar(n, v)?;
         }
         for (n, u) in [(h!("i"), "l.a"), (h!("j"), "l.b")] {
@@ -467,7 +473,7 @@ impl Cena {
         centro.SetCenterPoint(v3(m.largura / 2.0, m.altura))?;
         // Presa, a barra do relógio cresce em torno do mesmo ponto que a dos ícones, também enquanto ele anda.
         let ponto_do_canto = format!("Vector3(l.cm * ({} + l.dx) + l.cx, l.cy, 0)", m.largura / 2.0);
-        for (v, n, f) in [(&canto, h!("CenterPoint"), ponto_do_canto.as_str()), (&altura, h!("Offset"), "Vector3(0, l.t, 0)"), (&altura_etiqueta, h!("Offset"), "Vector3(0, l.t, 0)"), (&altura_relogio, h!("Offset"), "Vector3(0, l.u - l.v * l.k * l.z, 0)"), (&centro, h!("Offset"), "Vector3(l.dx, 0, 0)"), (&centro, h!("Scale"), "Vector3(l.s, l.s, 1)"), (&canto, h!("Scale"), "Vector3(l.s, l.s, 1)")] {
+        for (v, n, f) in [(&canto, h!("CenterPoint"), ponto_do_canto.as_str()), (&altura, h!("Offset"), "Vector3(0, l.t, 0)"), (&altura_etiqueta, h!("Offset"), "Vector3(0, l.t, 0)"), (&altura_relogio, h!("Offset"), "Vector3(0, l.u - l.v * l.k * l.z, 0)"), (&centro, h!("Offset"), "Vector3(l.dx, 0, 0)"), (&icones, h!("Offset"), "Vector3(0, l.dy, 0)"), (&centro, h!("Scale"), "Vector3(l.s, l.s, 1)"), (&canto, h!("Scale"), "Vector3(l.s, l.s, 1)")] {
             let e = c.CreateExpressionAnimationWithExpression(&HSTRING::from(f))?;
             e.SetReferenceParameter(h!("l"), &lente)?;
             v.StartAnimation(n, &e)?;
@@ -510,6 +516,7 @@ impl Cena {
             b: m.largura / 2.0,
             cabe: 1.0,
             compacta: false,
+            desce: 0.0,
             partes: vec![],
             ret_status: Rect::default(),
             so_a_hora: false,
@@ -759,6 +766,10 @@ impl Cena {
             let z = (m.icone * cabe).round();
             self.lente.InsertScalar(h!("r"), conta::ALCANCE * celula)?;
             go(&self.lente, h!("z"), None, z, mola, Duration::ZERO)?;
+        }
+        let desce = if self.compacta { m.ate_o_meio(cabe) } else { 0.0 };
+        if std::mem::replace(&mut self.desce, desce) != desce {
+            go(&self.lente, h!("dy"), None, desce, mola, Duration::ZERO)?;
         }
         self.situa(mola)
     }
@@ -1443,6 +1454,18 @@ mod testes {
             assert!((vidro(&amb).0 - m.folga).abs() <= 1.0);
             amb.sobe = conta::linha(2, amb.cheio());
             assert!(((vidro(&amb).0 + vidro(&amb).1) / 2.0 - 540.0).abs() <= 1.0);
+        }
+    }
+
+    #[test]
+    fn recolhida_o_icone_fica_no_meio_do_vidro() {
+        for k in [0.7, 0.85, 1.0, 1.0625, 1.25, 1.5, 2.0] {
+            for em_pe in [false, true] {
+                let m = Medidas::novas(1920, k, 0.6, em_pe);
+                let pe = m.chao + m.ate_o_meio(1.0);
+                let (acima, abaixo) = (pe - m.icone - (m.fundo - m.ilha), m.fundo - pe);
+                assert!((acima - abaixo).abs() <= 1.0, "{k} {em_pe}: {acima} e {abaixo}");
+            }
         }
     }
 }
