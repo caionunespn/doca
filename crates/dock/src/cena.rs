@@ -60,7 +60,7 @@ pub struct Ambiente {
 
 impl Ambiente {
     pub fn em_pe(&self) -> bool {
-        self.lado != Lado::Embaixo
+        self.lado.em_pe()
     }
     /// O mesmo monitor para uma janelinha, que nunca fica virada.
     pub fn deitado(self) -> Ambiente {
@@ -69,7 +69,7 @@ impl Ambiente {
     }
     /// Em pé, a prévia e a etiqueta pedem mais espaço para longe da borda.
     fn medidas(&self) -> Medidas {
-        Medidas::novas(self.largura, self.escala, self.lupa(), if self.em_pe() { 420.0 } else { 330.0 })
+        Medidas::novas(self.largura, self.escala, self.lupa(), self.em_pe())
     }
     /// O topo das janelas da dock, com `folga` pixels livres embaixo delas.
     pub fn topo(&self, folga: i32, m: &Medidas) -> i32 {
@@ -102,11 +102,19 @@ impl Ambiente {
         p.tint = (tinge(p.tint.0), tinge(p.tint.1));
         p
     }
-    /// O mais que ela sobe sem os ícones crescidos nem a etiqueta saírem por cima.
-    pub fn alto(&self) -> i32 {
+    /// Quanto a barra dos ícones sobe até encostar na borda oposta, com a mesma folga.
+    pub fn cheio(&self) -> i32 {
         let m = self.medidas();
-        let precisa = m.altura - m.chao + m.maior + 40.0 * self.escala;
-        (self.altura - precisa as i32).max(0)
+        (self.altura - (2.0 * m.folga + m.ilha) as i32).max(0)
+    }
+    /// O mesmo para a do relógio, mais fina. Em pé, ela segue o eixo dos ícones, e a conta é a deles.
+    pub fn cheio_do_relogio(&self) -> i32 {
+        let m = self.medidas();
+        if self.em_pe() { self.cheio() } else { self.cheio() + (m.ilha - pintura::ALTURA_STATUS * self.escala) as i32 }
+    }
+    /// A altura da barra do relógio: na linha dos ícones, a deles.
+    pub fn sobe_do_relogio(&self, o: &Opcoes) -> i32 {
+        conta::linha(o.relogio_linha, if o.linha == o.relogio_linha { self.cheio() } else { self.cheio_do_relogio() })
     }
 }
 
@@ -133,10 +141,10 @@ pub struct Medidas {
 
 impl Medidas {
     /// `lupa` é quanto o ícone sob o ponteiro cresce.
-    pub fn novas(largura: i32, k: f32, lupa: f32, alta: f32) -> Medidas {
+    pub fn novas(largura: i32, k: f32, lupa: f32, em_pe: bool) -> Medidas {
         let q = |v: f32| (v * k).round();
         // Cabe a prévia das janelas, com a sombra.
-        let altura = q(alta);
+        let altura = q(if em_pe { 420.0 } else { 330.0 });
         let folga = q(11.0);
         let fundo = altura - folga;
         Medidas {
@@ -150,7 +158,8 @@ impl Medidas {
             recuo: q(6.0),
             pega: q(12.0),
             maior: q(48.0 * (1.0 + lupa)),
-            chao: fundo - q(13.0),
+            // Em pé não há chão: os ícones ficam no meio do vidro.
+            chao: fundo - q(if em_pe { 11.0 } else { 13.0 }),
             fundo,
         }
     }
@@ -218,7 +227,7 @@ pub struct Cena {
     centro: ContainerVisual,
     camada_status: Layer,
     realce: Frame,
-    _pega: Layer,
+    _pega: [Layer; 2],
     etiqueta: Vidro,
     camada_etiqueta: Layer,
     pe_etiqueta: ContainerVisual,
@@ -226,6 +235,7 @@ pub struct Cena {
     larga_dica: f32,
     /// Quanto o conteúdo da barra do relógio está para o lado: recolhida, só a hora fica na janelinha dela.
     corre: f32,
+    sobra: f32,
     pub previa: Previa,
     _estilos: [GlassStyle; 2],
     pub elems: Vec<Elem>,
@@ -240,6 +250,8 @@ pub struct Cena {
     pub ret_status: Rect,
     /// Da ilha da direita só a hora está à vista.
     pub so_a_hora: bool,
+    /// A largura dela aberta, em pixels lógicos, sem arredondar.
+    relogio_logico: f32,
     /// O lugar dela quando está aberta.
     pub inteira: Rect,
     /// O ponto da barra do relógio, e quanto ela está acima do lugar normal.
@@ -319,7 +331,7 @@ impl Cena {
         e.SetReferenceParameter(h!("l"), &lente)?;
         lente.StartAnimation(h!("dx"), &e)?;
         // shortcut: em pé sem as transparências do Windows o vidro é liso; o papel de parede teria de ser virado também.
-        let papel = if amb.transparente || amb.em_pe() { None } else { papel.or_else(|| papel::borrado(gfx, m.largura, amb.altura as f32).and_then(|l| l.brush().cast()).ok()) };
+        let papel = if amb.transparente || amb.lado != Lado::Embaixo { None } else { papel.or_else(|| papel::borrado(gfx, m.largura, amb.altura as f32).and_then(|l| l.brush().cast()).ok()) };
         let fundo = || match &papel {
             _ if amb.transparente => Backdrop::Live,
             Some(b) => Backdrop::Wallpaper(b.clone()),
@@ -376,11 +388,25 @@ impl Cena {
         pe_status.SetTransformMatrix(lado::desvira(amb.lado, (pintura::ALTURA_STATUS * k).round()))?;
         pe_status.Children()?.InsertAtTop(&camada_status.visual)?;
         correm.Children()?.InsertAtTop(&pe_status)?;
-        direita.janela.Children()?.InsertAtTop(&realce.visual)?;
-        direita.janela.Children()?.InsertAtTop(&correm)?;
-        let e = c.CreateExpressionAnimationWithExpression(h!("Vector3(g.o, 0, 0)"))?;
-        e.SetReferenceParameter(h!("g"), &direita.props)?;
-        correm.StartAnimation(h!("Offset"), &e)?;
+        // Os pontinhos ficam parados na ponta, e o que corre some antes de chegar neles.
+        let (h, pega_w) = ((pintura::ALTURA_STATUS * k).round(), (pintura::ATE_A_PEGA * k).round());
+        let (recorte, pe_pega, pega_relogio) = (c.CreateContainerVisual()?, c.CreateContainerVisual()?, gfx.layer()?);
+        recorte.SetOffset(v3(pega_w, 0.0))?;
+        recorte.SetClip(&c.CreateInsetClip()?)?;
+        recorte.Children()?.InsertAtTop(&correm)?;
+        let onde = lado::para_tela(amb.lado, h / k, rect(pintura::ATE_A_PEGA - 14.0, 0.0, 14.0, h / k));
+        let (lw, lh) = if amb.em_pe() { (h / k, pega_w / k) } else { (pega_w / k, h / k) };
+        pega_relogio.paint(lw, lh, k, |q| pintura::pega(q, onde, amb.em_pe(), &p))?;
+        pe_pega.SetTransformMatrix(lado::desvira(amb.lado, h))?;
+        pe_pega.Children()?.InsertAtTop(&pega_relogio.visual)?;
+        for v in [&realce.visual.cast::<Visual>()?, &recorte.cast()?, &pe_pega.cast()?] {
+            direita.janela.Children()?.InsertAtTop(v)?;
+        }
+        for (v, n, f) in [(&correm, h!("Offset"), format!("Vector3(g.o - {pega_w}, 0, 0)")), (&recorte, h!("Size"), format!("Vector2(Max(g.w - {pega_w} - g.f, 0), g.h)"))] {
+            let e = c.CreateExpressionAnimationWithExpression(&HSTRING::from(f))?;
+            e.SetReferenceParameter(h!("g"), &direita.props)?;
+            v.StartAnimation(n, &e)?;
+        }
         pe_etiqueta.Children()?.InsertAtTop(&camada_etiqueta.visual)?;
         etiqueta.conteudo.Children()?.InsertAtTop(&pe_etiqueta)?;
 
@@ -443,12 +469,13 @@ impl Cena {
             centro,
             camada_status,
             realce,
-            _pega: pega,
+            _pega: [pega, pega_relogio],
             etiqueta,
             camada_etiqueta,
             pe_etiqueta,
             larga_dica: 0.0,
             corre: 0.0,
+            sobra: 0.0,
             previa,
             _estilos: estilos,
             elems: vec![],
@@ -459,6 +486,7 @@ impl Cena {
             partes: vec![],
             ret_status: Rect::default(),
             so_a_hora: false,
+            relogio_logico: 0.0,
             inteira: Rect::default(),
             onde_relogio: Onde::Coluna(2),
             sobe_relogio: 0,
@@ -711,7 +739,10 @@ impl Cena {
     }
     fn situa_com(&mut self, s: f32, mola: Option<Spring>) -> Result<()> {
         let m = self.m;
-        let (esquerda, direita) = self.reserva;
+        // Do lado do relógio sobra também o que a lupa alarga, para os ícones não passarem por cima dele.
+        let lupa = self.amb.lupa() * conta::ALCANCE * m.celula / 2.0;
+        let com_lupa = |r: f32| if self.juncao == Juncao::Nenhuma && r > m.folga { r + lupa } else { r };
+        let (esquerda, direita) = (com_lupa(self.reserva.0), com_lupa(self.reserva.1));
         let ao_lado = matches!(self.juncao, Juncao::Esquerda | Juncao::Direita);
         // Do lado, é o conjunto que fica no meio.
         let normal = m.largura / 2.0 + if ao_lado { (esquerda - direita) * s / 2.0 } else { 0.0 };
@@ -824,19 +855,23 @@ impl Cena {
         let (mut partes, mut w) = pintura::partes(s, &self.gfx.shared, em_pe);
         let h = (pintura::ALTURA_STATUS * k).round();
         self.inteira.w = (w * k).ceil();
-        let vistas: Vec<_> = partes.iter().map(|(p, r)| (*p, lado::para_tela(lado, h / k, *r))).collect();
+        self.relogio_logico = w;
+        let vistas: Vec<_> = partes.iter().filter(|p| p.0 != Parte::Pega).map(|(p, r)| (*p, lado::para_tela(lado, h / k, *r))).collect();
         let (lw, lh) = if em_pe { (h / k, self.inteira.w / k) } else { (self.inteira.w / k, h / k) };
         self.camada_status.paint(lw, lh, k, |q| pintura::status(q, s, &vistas, em_pe, &self.p, cor_capa))?;
-        let mut corre = 0.0;
+        // Com só a hora, a sobra à direita iguala a dos pontinhos e não mostra o vizinho.
+        let (mut corre, mut sobra) = (0.0, 0.0);
         if self.so_a_hora {
-            let hora = partes.iter().find(|p| p.0 == Parte::Relogio).map_or(0.0, |p| p.1.x);
+            sobra = (pintura::ATE_A_PEGA * k).round();
+            let hora = |v: &[(Parte, Rect)]| v.iter().find(|p| p.0 == Parte::Relogio).map_or(0.0, |p| p.1.x);
+            let era = hora(&partes);
             (partes, w) = pintura::so_a_hora(partes);
-            corre = ((partes.first().map_or(0.0, |p| p.1.x) - hora) * k).round();
+            corre = ((hora(&partes) - era) * k).round();
         }
         let w = (w * k).ceil();
         self.partes = partes.into_iter().map(|(p, a)| (p, a.scale(k))).collect();
         self.ret_status.h = h;
-        for (n, era, v) in [(h!("w"), &mut self.ret_status.w, w), (h!("o"), &mut self.corre, corre)] {
+        for (n, era, v) in [(h!("w"), &mut self.ret_status.w, w), (h!("o"), &mut self.corre, corre), (h!("f"), &mut self.sobra, sobra)] {
             if std::mem::replace(era, v) != v {
                 go(&self.direita.props, n, None, v, mola, Duration::ZERO)?;
             }
@@ -863,7 +898,7 @@ impl Cena {
     /// Vê de que lado as duas grudariam, com uma delas na mão. O vidro do relógio esmaece para avisar.
     pub fn encosta(&mut self) -> Result<()> {
         let icones = rect(self.a + self.dx, self.topo_ilha(), self.b - self.a, self.m.fundo - self.topo_ilha());
-        let lado = conta::lado(icones, self.inteira, 16.0 * self.amb.escala, self.perto);
+        let lado = conta::lado(icones, self.ret_status, 16.0 * self.amb.escala, self.perto);
         if lado.is_some() != std::mem::replace(&mut self.perto, lado).is_some() {
             self.direita.some(if lado.is_some() { 0.35 } else { 1.0 }, self.mov.content_in())?;
         }
@@ -934,14 +969,41 @@ impl Cena {
         let ponta = self.m.folga + self.inteira.w / 2.0;
         (ponta, self.m.largura / 2.0, self.m.largura - ponta)
     }
+    /// Em pé, a do relógio, mais fina, anda isto para ficar no mesmo eixo da dos ícones.
+    fn para_o_eixo(&self) -> f32 {
+        if self.amb.em_pe() { ((self.m.ilha - self.ret_status.h) / 2.0).round() } else { 0.0 }
+    }
+    /// Quanto a do relógio está acima do lugar normal, vista onde está, junta ou não.
+    pub fn relogio_visto(&self) -> i32 {
+        self.amb.sobe + (self.m.fundo - self.ret_status.bottom() - self.para_o_eixo()) as i32
+    }
+    /// Onde ficaria a do relógio nesta coluna, do jeito que ela está agora, aberta ou recolhida.
+    pub fn relogio_na_coluna(&self, i: i8) -> Rect {
+        let l = self.limites_relogio();
+        let (w, visivel) = (self.inteira.w, self.ret_status.w);
+        Rect { x: conta::coluna(i, l.0, l.1, l.2) - w / 2.0 + (w - visivel) * apoio(i), ..self.ret_status }
+    }
+    /// O maior tamanho, em por cento, em que todos os ícones ainda cabem inteiros num lado com `largura` pixels.
+    pub fn maior_tamanho(&self, largura: i32, escala: f32) -> u8 {
+        let conta_de = |t: fn(&Tipo) -> bool| self.elems.iter().filter(|e| e.saindo.is_none() && t(&e.tipo)).count() as f32;
+        let icones = 56.0 * conta_de(|t| *t != Tipo::Traco) + 18.0 * conta_de(|t| *t == Tipo::Traco) + 36.0 + self.amb.lupa() * conta::ALCANCE * 56.0;
+        let precisa = match self.juncao {
+            Juncao::Acima | Juncao::Abaixo => icones.max(self.relogio_logico) + 22.0,
+            Juncao::Nenhuma if !self.juntas => icones + 22.0,
+            Juncao::Nenhuma => icones + self.relogio_logico + 33.0,
+            _ => icones + self.relogio_logico + 22.0,
+        };
+        (largura as f32 / (escala * precisa) * 99.0).clamp(0.0, 255.0) as u8
+    }
     /// Leva a barra do relógio para `onde_relogio`, à altura de `sobe_relogio`.
     pub fn situa_relogio(&mut self, mola: Option<Spring>) -> Result<()> {
         let (m, w) = (self.m, self.inteira.w);
         let l = self.limites_relogio();
         // `apoio`: a borda que fica parada quando ela encolhe até a hora.
         let (meio, apoio) = match self.onde_relogio {
-            Onde::Coluna(i) => (conta::coluna(i, l.0, l.1, l.2), f32::from(i.clamp(-2, 2) / 2) / 2.0 + 0.5),
-            Onde::Solta(x) => (x.clamp(l.0, l.2), 0.5),
+            Onde::Coluna(i) => (conta::coluna(i, l.0, l.1, l.2), apoio(i)),
+            // Na mão pode estar recolhida, e vai até onde o que se vê alcança.
+            Onde::Solta(x) => (x.clamp(m.folga + self.ret_status.w / 2.0, m.largura - m.folga - self.ret_status.w / 2.0), 0.5),
         };
         let (h, visivel) = (self.ret_status.h, self.ret_status.w);
         // Preso, o lugar é contado a partir de uma borda da ilha (`n`: 0 a esquerda, 1 a direita), que se mexe com a lente.
@@ -949,7 +1011,7 @@ impl Cena {
             // As contas partem do topo da dos ícones.
             Juncao::Nenhuma => {
                 let x = (meio - w / 2.0).round();
-                (x, m.fundo - h + (self.amb.sobe - self.sobe_relogio) as f32, (x + (w - visivel) * apoio).round(), 0.0, 0.0, apoio)
+                (x, m.fundo - h - self.para_o_eixo() + (self.amb.sobe - self.sobe_relogio) as f32, (x + (w - visivel) * apoio).round(), 0.0, 0.0, apoio)
             }
             j => {
                 let r = self.grudado(j);
@@ -969,7 +1031,7 @@ impl Cena {
         let pe = m.altura + self.empilha().0 as f32;
         self.centro.SetCenterPoint(v3(m.largura / 2.0, pe))?;
         let topo = self.topo + y - (m.fundo - h);
-        let (cm, cx, cy) = if preso == 1.0 { (1.0, 0.0, pe - (topo - self.topo)) } else { (0.0, centro, m.altura) };
+        let (cm, cx, cy) = if preso == 1.0 { (1.0, 0.0, pe - (topo - self.topo)) } else { (0.0, centro, m.altura + self.para_o_eixo()) };
         for (n, v) in [(h!("cm"), cm), (h!("cx"), cx), (h!("cy"), cy)] {
             self.lente.InsertScalar(n, v)?;
         }
@@ -1137,11 +1199,13 @@ impl Cena {
             self.pe_etiqueta.SetTransformMatrix(lado::desvira(self.amb.lado, ph))?;
         }
         let alta = if self.amb.em_pe() { self.larga_dica } else { 28.0 * k };
+        // Encostada na borda oposta, a do relógio não tem espaço acima.
+        let sem_espaco = !no_icone && self.topo + self.ret_status.y < alta + 10.0 * k;
         let base = if no_icone { self.topo_crescido() - self.empilha().1 as f32 } else { self.ret_status.y };
         self.etiqueta.props.InsertScalar(h!("x"), f32::from(no_icone))?;
         // Nos ícones a fórmula já soma o quanto a ilha está para o lado.
         let c = if no_icone { c - self.dx } else { c };
-        self.etiqueta.props.InsertScalar(h!("y"), (base - 7.0 * k - alta).round())?;
+        self.etiqueta.props.InsertScalar(h!("y"), (if sem_espaco { self.ret_status.bottom() + 7.0 * k } else { base - 7.0 * k - alta }).round())?;
         go(&self.etiqueta.props, h!("c"), None, c, (era.is_some() && !self.mov.reduced).then_some(SEGUE), Duration::ZERO)?;
         if era.is_none() {
             fade(&self.etiqueta.raiz, None, 1.0, self.mov.content_out(), Duration::ZERO)?;
@@ -1228,6 +1292,11 @@ impl Cena {
     }
 }
 
+/// A borda da barra do relógio que fica parada quando ela se recolhe na coluna `i`: 0 a esquerda, 1 a direita.
+fn apoio(i: i8) -> f32 {
+    f32::from(i.clamp(-2, 2) / 2) / 2.0 + 0.5
+}
+
 /// Sem passar do ponto: um crescimento que balança faz os vizinhos tremerem.
 fn mola_lente(m: &Motion) -> Option<Spring> {
     (!m.reduced).then_some(Spring::new(24.0, 1.0))
@@ -1257,7 +1326,7 @@ mod testes {
     fn cabe_em_monitores_de_origem_e_escala_diferentes() {
         for (x, fundo, largura, altura, escala) in [(0, 1080, 1920, 1080, 1.25), (-2560, 1240, 2560, 1440, 1.5), (1920, -40, 1280, 720, 1.0), (-1080, 1500, 1080, 1920, 2.0)] {
             let amb = Ambiente { x, fundo, largura, altura, escala, escuro: true, transparente: false, destaque: Color::WHITE, calmo: false, sobe: 0, jeito: Aparencia::default(), lado: Lado::Embaixo, tela: (0, 0, 0, 0) };
-            let m = Medidas::novas(largura, escala, conta::CRESCE, 330.0);
+            let m = Medidas::novas(largura, escala, conta::CRESCE, false);
             let y = amb.topo(48, &m);
             assert_eq!(y + m.altura as i32, fundo - 48);
             assert!(y >= fundo - altura && m.largura as i32 == largura);
@@ -1280,11 +1349,17 @@ mod testes {
         }
     }
     #[test]
-    fn sobe_ate_a_etiqueta_encostar_no_topo() {
-        let mut amb = Ambiente { x: 0, fundo: 1080, largura: 1920, altura: 1080, escala: 1.25, escuro: true, transparente: false, destaque: Color::WHITE, calmo: false, sobe: 0, jeito: Aparencia::default(), lado: Lado::Embaixo, tela: (0, 0, 0, 0) };
-        let m = Medidas::novas(1920, 1.25, conta::CRESCE, 330.0);
-        amb.sobe = amb.alto();
-        let etiqueta = amb.topo(0, &m) as f32 + m.chao - m.maior - 35.0 * 1.25;
-        assert!((0.0..20.0).contains(&etiqueta), "{etiqueta}");
+    fn a_mesma_folga_nas_bordas_e_no_meio_o_meio() {
+        for lado in [Lado::Embaixo, Lado::Esquerda] {
+            let mut amb = Ambiente { x: 0, fundo: 1080, largura: 1920, altura: 1080, escala: 1.25, escuro: true, transparente: false, destaque: Color::WHITE, calmo: false, sobe: 0, jeito: Aparencia::default(), lado, tela: (0, 0, 0, 0) };
+            let m = amb.medidas();
+            // O alto e o pé do vidro dos ícones, no monitor.
+            let vidro = |a: &Ambiente| (a.topo(0, &m) as f32 + m.fundo - m.ilha, a.topo(0, &m) as f32 + m.fundo);
+            assert_eq!(1080.0 - vidro(&amb).1, m.folga);
+            amb.sobe = conta::linha(4, amb.cheio());
+            assert!((vidro(&amb).0 - m.folga).abs() <= 1.0);
+            amb.sobe = conta::linha(2, amb.cheio());
+            assert!(((vidro(&amb).0 + vidro(&amb).1) / 2.0 - 540.0).abs() <= 1.0);
+        }
     }
 }

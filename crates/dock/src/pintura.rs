@@ -7,6 +7,9 @@ use smooth_shapes::{rect, Rect};
 
 pub const ALTURA_STATUS: f32 = 48.0;
 const FOLGA: f32 = 6.0;
+const PEGA: f32 = 14.0;
+/// Até onde vão os pontinhos de pegar, que não correm com o resto.
+pub const ATE_A_PEGA: f32 = FOLGA + PEGA;
 const BOTAO: f32 = 36.0;
 const HORA: (f32, u16) = (14.0, 600);
 const DATA: (f32, u16) = (11.5, 400);
@@ -55,7 +58,7 @@ pub fn partes(Canto { s, musica, timer }: Canto, letras: &Shared, em_pe: bool) -
     let mut x = FOLGA;
     let mut v = vec![];
     let todas = [
-        (Parte::Pega, true, 14.0),
+        (Parte::Pega, true, PEGA),
         (Parte::Capa, musica, BOTAO),
         (Parte::Tocar, musica, BOTAO - 4.0),
         (Parte::Proxima, musica, BOTAO - 4.0),
@@ -76,10 +79,11 @@ pub fn partes(Canto { s, musica, timer }: Canto, letras: &Shared, em_pe: bool) -
     (v, x + FOLGA)
 }
 
-/// Das `partes`, só a hora, e a largura que a ilha passa a ter.
+/// Das `partes`, só os pontinhos e a hora, com ela no meio da largura que a ilha passa a ter.
 pub fn so_a_hora(partes: Vec<(Parte, Rect)>) -> (Vec<(Parte, Rect)>, f32) {
-    let v: Vec<_> = partes.into_iter().filter(|p| p.0 == Parte::Relogio).map(|(p, r)| (p, rect(FOLGA, r.y, r.w, r.h))).collect();
-    let w = v.iter().map(|p| p.1.w).sum::<f32>() + 2.0 * FOLGA;
+    let na_ponta = |p| if p == Parte::Relogio { ATE_A_PEGA } else { FOLGA };
+    let v: Vec<_> = partes.into_iter().filter(|p| matches!(p.0, Parte::Pega | Parte::Relogio)).map(|(p, r)| (p, rect(na_ponta(p), r.y, r.w, r.h))).collect();
+    let w = v.last().map_or(0.0, |p| p.1.right()) + ATE_A_PEGA;
     (v, w)
 }
 

@@ -219,14 +219,30 @@ pub struct Opcoes {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Lado {
     Embaixo,
+    Cima,
     Esquerda,
     Direita,
+}
+
+impl Lado {
+    pub fn em_pe(self) -> bool {
+        matches!(self, Lado::Esquerda | Lado::Direita)
+    }
+    pub fn oposto(self) -> Lado {
+        match self {
+            Lado::Embaixo => Lado::Cima,
+            Lado::Cima => Lado::Embaixo,
+            Lado::Esquerda => Lado::Direita,
+            Lado::Direita => Lado::Esquerda,
+        }
+    }
 }
 
 /// Onde estão as duas barras.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Lugar {
+    pub lado: Lado,
     pub coluna: i8,
     pub linha: u8,
     pub relogio_coluna: i8,
@@ -235,23 +251,44 @@ pub struct Lugar {
 }
 
 impl Default for Lugar {
+    /// O da orientação que ainda não foi usada: em pé, à esquerda.
     fn default() -> Self {
-        Lugar { coluna: 0, linha: 0, relogio_coluna: 2, relogio_linha: 0, juncao: Juncao::Nenhuma }
+        Lugar { lado: Lado::Esquerda, coluna: 0, linha: 0, relogio_coluna: 2, relogio_linha: 0, juncao: Juncao::Nenhuma }
     }
 }
 
 impl Opcoes {
     pub fn lugar(&self) -> Lugar {
-        Lugar { coluna: self.coluna, linha: self.linha, relogio_coluna: self.relogio_coluna, relogio_linha: self.relogio_linha, juncao: self.juncao }
+        Lugar { lado: self.lado, coluna: self.coluna, linha: self.linha, relogio_coluna: self.relogio_coluna, relogio_linha: self.relogio_linha, juncao: self.juncao }
+    }
+    fn por_lugar(&mut self, l: Lugar) {
+        (self.lado, self.coluna, self.linha, self.relogio_coluna, self.relogio_linha, self.juncao) = (l.lado, l.coluna, l.linha, l.relogio_coluna, l.relogio_linha, l.juncao);
     }
     /// Deita a dock ou a põe em pé. Cada orientação lembra o lugar das suas barras.
-    pub fn orientar(&mut self, lado: Lado) {
-        if (self.lado == Lado::Embaixo) != (lado == Lado::Embaixo) {
+    pub fn orientar(&mut self, em_pe: bool) {
+        if self.lado.em_pe() != em_pe {
+            self.encostar();
             let daqui = self.lugar();
             let novo = std::mem::replace(&mut self.outro, daqui);
-            (self.coluna, self.linha, self.relogio_coluna, self.relogio_linha, self.juncao) = (novo.coluna, novo.linha, novo.relogio_coluna, novo.relogio_linha, novo.juncao);
+            self.por_lugar(novo);
+            self.encostar();
         }
-        self.lado = lado;
+    }
+    /// Passando do meio, os ícones são da borda oposta: assim eles encostam nela e crescem para dentro da tela. O
+    /// que se vê fica onde está.
+    pub fn encostar(&mut self) {
+        // Antes da 0.9.0 o lado da outra orientação não era guardado.
+        if self.outro.lado.em_pe() == self.lado.em_pe() {
+            self.outro.lado = if self.lado.em_pe() { Lado::Embaixo } else { Lado::Esquerda };
+        }
+        if self.linha > 2 {
+            (self.lado, self.linha, self.relogio_linha) = (self.lado.oposto(), 4 - self.linha.min(4), 4 - self.relogio_linha.min(4));
+            self.juncao = match self.juncao {
+                Juncao::Acima => Juncao::Abaixo,
+                Juncao::Abaixo => Juncao::Acima,
+                j => j,
+            };
+        }
     }
 }
 
@@ -358,8 +395,8 @@ pub enum Encaixe {
     OutroMonitor,
 }
 
-/// O menor e o maior tamanho da dock.
-pub const TAMANHOS: std::ops::RangeInclusive<u8> = 60..=140;
+/// O menor e o maior tamanho da dock. O maior de verdade ainda depende de quantos ícones cabem na tela.
+pub const TAMANHOS: std::ops::RangeInclusive<u8> = 70..=130;
 
 impl Default for Opcoes {
     fn default() -> Self {

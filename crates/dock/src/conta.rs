@@ -154,8 +154,8 @@ mod testes {
     fn puxar_muda_dentro_do_limite() {
         assert_eq!(puxado(100, 0.0, 500.0), 100);
         assert_eq!(puxado(100, 55.0, 500.0), 111);
-        assert_eq!(puxado(100, -9000.0, 500.0), 60);
-        assert_eq!(puxado(100, 9000.0, 0.0), 140);
+        assert_eq!(puxado(100, -9000.0, 500.0), 70);
+        assert_eq!(puxado(100, 9000.0, 0.0), 130);
     }
 
     #[test]

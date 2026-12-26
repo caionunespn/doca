@@ -40,7 +40,7 @@ impl Vidro {
     pub fn novo(gfx: &Rc<Gfx>, area: (f32, f32), tela: f32, dx: &str, topo: &str, [x, y, w, h]: [&str; 4], lente: &CompositionPropertySet, estilo: &GlassStyle, p: &Palette) -> Result<Vidro> {
         let c = &gfx.compositor;
         let props = c.CreatePropertySet()?;
-        for n in [h!("x"), h!("y"), h!("w"), h!("h"), h!("r"), h!("c"), h!("o"), h!("m"), h!("n"), h!("e"), h!("d"), h!("p")] {
+        for n in [h!("x"), h!("y"), h!("w"), h!("h"), h!("r"), h!("c"), h!("o"), h!("f"), h!("m"), h!("n"), h!("e"), h!("d"), h!("p")] {
             props.InsertScalar(n, 0.0)?;
         }
         let liga = |o: &CompositionObject, nome: &HSTRING, f: String| -> Result<()> {

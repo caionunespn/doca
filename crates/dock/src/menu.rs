@@ -77,6 +77,7 @@ pub fn abrir<T>(dono: HWND, linhas: Vec<Linha<T>>, (x, y): (i32, i32), lado: Lad
         // Um menu só fecha com clique fora se o dono estiver na frente; depois o foco volta a quem o tinha.
         let encosta = match lado {
             Lado::Embaixo => TPM_CENTERALIGN | TPM_BOTTOMALIGN,
+            Lado::Cima => TPM_CENTERALIGN | TPM_TOPALIGN,
             Lado::Esquerda => TPM_LEFTALIGN | TPM_VCENTERALIGN,
             Lado::Direita => TPM_RIGHTALIGN | TPM_VCENTERALIGN,
         };

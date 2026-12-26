@@ -223,6 +223,27 @@ fn main() -> Result<()> {
             dock.opcoes(&Opcoes { linha: 1, tamanho: 80, juncao: [Juncao::Acima, Juncao::Abaixo, Juncao::Esquerda, Juncao::Direita][n], ..Default::default() });
             dock.refazer();
         }
+        if cena.starts_with("pega-um") {
+            dock.opcoes(&Opcoes { linha: 1, relogio_linha: 1, icones: Recolher::Um, relogio: Recolher::Um, ..Default::default() });
+            dock.refazer();
+        }
+        // Em cada borda; `leva-borda` arrasta da esquerda para a direita.
+        if let Some(n) = cena.strip_prefix("borda-").and_then(|n| n.parse::<usize>().ok()) {
+            dock.opcoes(&Opcoes { lado: [Lado::Cima, Lado::Direita, Lado::Esquerda][n], relogio_linha: if n == 2 { 4 } else { 0 }, ..Default::default() });
+            dock.refazer();
+        }
+        if cena == "leva-borda" {
+            dock.opcoes(&Opcoes { lado: Lado::Esquerda, icones: Recolher::Um, ..Default::default() });
+            dock.refazer();
+        }
+        // Muitos ícones, em pé e deitada: o tamanho pedido não cabe e cede.
+        if cena.starts_with("cheia") {
+            let mais: Vec<_> = (0..12).map(|i| ItemDock { app: App { id: format!("m{i}"), nome: format!("M{i}"), exe: None }, fixado: false, janelas: vec![1], ativo: false, icone: None, marca: Default::default() }).collect();
+            lista.extend(mais);
+            let lado = if cena == "cheia-pe" { Lado::Esquerda } else { Lado::Embaixo };
+            dock.opcoes(&Opcoes { lado, tamanho: 130, ..Default::default() });
+            dock.itens(&lista);
+        }
         if cena == "desgruda" {
             dock.opcoes(&Opcoes { linha: 1, juncao: Juncao::Direita, ..Default::default() });
             dock.refazer();
@@ -270,7 +291,7 @@ fn main() -> Result<()> {
         let ajusta = cena == "ajustes";
         if ajusta {
             dock.opcoes(&Opcoes { coluna: -1, linha: 1, relogio_linha: 1, ..Default::default() });
-            dock.abrir_ajustes();
+            dock.mostrar_ajustes();
         }
         if cena == "solta" {
             solta(&dock)?;
@@ -333,6 +354,11 @@ fn main() -> Result<()> {
                     3 => {
                         lista.extend(itens(&falsas).into_iter().skip(7).chain((0..3).map(|i| ItemDock { app: App { id: format!("n{i}"), nome: ["Zebra", "Xadrez", "Editor"][i].into(), exe: None }, fixado: false, janelas: vec![1], ativo: false, icone: None, marca: Default::default() })));
                         dock.itens(&lista);
+                    }
+                    // Aponta para os pontinhos da barra dos ícones (30) ou da do relógio (31), onde quer que estejam.
+                    n @ 30..=31 => {
+                        let (x, y) = if n == 30 { dock.meio("").map(|(x, y)| (x - 38, y)) } else { dock.meio("#pega") }.unwrap_or_default();
+                        let _ = PostMessageW(Some(HWND(janela as _)), WM_MOUSEMOVE, WPARAM(0), LPARAM((x as u16 as isize) | (y as isize) << 16));
                     }
                     n @ 4..=5 => {
                         dock.mostrar(n == 5);
@@ -486,6 +512,18 @@ fn roteiro(cena: &str, janela: HWND, meio: impl Fn(&str) -> (i32, i32)) -> Vec<P
             v.extend(vai(p, (p.0 - 700, p.1 - 200), 40));
             v.extend(vai((p.0 - 700, p.1 - 200), (p.0 - 700, p.1 - 40), 40));
             v.extend([(1200, WM_LBUTTONUP, 0, p.0 - 700, p.1 - 40), (100, WM_MOUSELEAVE, 1, 0, 0)]);
+        }
+        "pega-um" => v.extend([comando(1500, 30), (2000, WM_MOUSELEAVE, 1, 0, 0), comando(0, 31)]),
+        "leva-borda" => {
+            let p = (meio("").0, meio("").1 - 38);
+            v.push((900, WM_MOUSEMOVE, 0, p.0, p.1));
+            v.push((100, WM_LBUTTONDOWN, 0, p.0, p.1));
+            v.extend(vai(p, (p.0 + 1700, p.1), 60));
+            v.push((1300, WM_LBUTTONUP, 0, p.0 + 1700, p.1));
+        }
+        c if c.starts_with("borda") => {
+            v.push((1500, WM_NULL, 0, 0, 0));
+            v.extend(vai(meio("app5"), meio("app6"), 10));
         }
         "desgruda" => {
             let p = (meio("#0").0 - 28, meio("#0").1);
