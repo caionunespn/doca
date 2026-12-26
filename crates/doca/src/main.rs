@@ -363,10 +363,12 @@ impl Doca {
             AcaoDock::ForcarFechar(id) => {
                 let (nome, janelas) = (self.estado.app(&id).map(|a| a.nome).unwrap_or_default(), self.estado.janelas_de(&id));
                 em_outra_thread(move || {
+                    let falha = |e| falhou(&format!("Não deu para fechar {nome}: {e}"));
+                    let alvos = janelas.into_iter().filter_map(|j| doca_janelas::alvo(j).transpose()).collect::<std::result::Result<Vec<_>, String>>().map_err(falha)?;
                     if !confirma(&format!("Forçar o fechamento de {nome}?\nO que não foi salvo se perde.")) {
                         return Ok(());
                     }
-                    janelas.into_iter().try_for_each(doca_janelas::encerrar).map_err(|e| falhou(&format!("Não deu para fechar {nome}: {e}")))
+                    alvos.iter().try_for_each(|a| a.encerrar()).map_err(falha)
                 });
             }
             AcaoDock::AbrirRecente(id, r) => _ = self.estado.app(&id).map(|a| em_outra_thread(move || doca_apps::abrir_recente(&a, &r).map_err(|e| falhou(&e)))),

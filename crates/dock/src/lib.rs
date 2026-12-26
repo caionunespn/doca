@@ -1065,7 +1065,7 @@ impl Estado {
             v.push(Linha::Opcao("Tirar da dock".into(), AcaoDock::Desafixar(id.clone())));
             return acao(v);
         }
-        let abrir = |r: Recente| Linha::Opcao(r.nome.clone(), AcaoDock::AbrirRecente(id.clone(), r));
+        let abrir = |r: Recente| Linha::Opcao(doca_tipos::nome_de_arquivo(&r.nome, 60), AcaoDock::AbrirRecente(id.clone(), r));
         if i.app.pasta().is_some() || i.app.lixeira() {
             v.extend(recentes.into_iter().map(abrir));
             if !v.is_empty() {

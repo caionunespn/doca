@@ -17,6 +17,19 @@ pub struct Imagem {
     pub bgra: Vec<u8>,
 }
 
+/// O nome de um arquivo em até `maximo` letras, sem esconder o que ele é: corta no meio, porque a extensão fica no
+/// fim, e troca os caracteres invisíveis que inverteriam a ordem das letras.
+pub fn nome_de_arquivo(nome: &str, maximo: usize) -> String {
+    let estranho = |c: char| c.is_control() || matches!(c, '\u{61c}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}');
+    let v: Vec<char> = nome.chars().map(|c| if estranho(c) { '\u{fffd}' } else { c }).collect();
+    if v.len() <= maximo {
+        return v.into_iter().collect();
+    }
+    let extensao = v.iter().rev().position(|c| *c == '.').map_or(0, |n| n + 1);
+    let fim = (maximo / 3).max(8).max(extensao).min(maximo.saturating_sub(1));
+    v[..maximo.saturating_sub(fim + 1)].iter().chain(&['…']).chain(&v[v.len() - fim..]).collect()
+}
+
 /// Um programa do menu Iniciar.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct App {
@@ -868,6 +881,17 @@ mod testes {
     fn jan(id: Janela, exe: &str, aumid: Option<&str>, ativa: bool) -> JanelaInfo {
         JanelaInfo { id, titulo: String::new(), exe: Some(exe.into()), aumid: aumid.map(Into::into), minimizada: false, ativa }
     }
+    #[test]
+    fn nome_de_arquivo_nao_esconde_a_extensao() {
+        assert_eq!(nome_de_arquivo("nota.pdf", 60), "nota.pdf");
+        let longo = nome_de_arquivo(&format!("fatura.pdf{}.exe", " ".repeat(90)), 60);
+        assert!(longo.starts_with("fatura.pdf") && longo.ends_with(".exe") && longo.chars().count() == 60);
+        assert_eq!(nome_de_arquivo("fatura\u{202e}fdp.exe", 60), "fatura\u{fffd}fdp.exe");
+        assert!(nome_de_arquivo(&format!("{}.automaticDestinations-ms", "a".repeat(70)), 60).ends_with("….automaticDestinations-ms"));
+        assert!(nome_de_arquivo(&format!("a.{}", "b".repeat(90)), 60).chars().count() == 60);
+        assert_eq!(nome_de_arquivo("ééé", 1), "…");
+    }
+
     #[test]
     fn fixados_primeiro_e_janelas_no_app_certo() {
         let fixados = [app("Edge", r"C:\e.exe"), app("Loja!App", "")];

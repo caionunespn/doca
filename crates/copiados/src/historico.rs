@@ -7,6 +7,10 @@ use windows::Win32::Globalization::{NormalizationD, NormalizeString};
 pub const MAX_ITENS: usize = 60;
 pub const MAX_TOTAL: usize = 64 << 20;
 pub const MAX_ITEM: usize = 16 << 20;
+/// Milhares de caminhos: eles são lidos de novo a cada pintura e a cada letra da busca.
+pub const MAX_LISTA: usize = 1 << 20;
+/// O nome de arquivo mais comprido que o Windows aceita tem 255.
+const MAX_NOME: usize = 255;
 pub const VALIDADE: Duration = Duration::from_secs(8 * 3600);
 /// shortcut: a busca só olha o começo de cada texto; aumentar se alguém procurar no fim de textos enormes.
 const PROCURA: usize = 64 * 1024;
@@ -100,9 +104,13 @@ impl Item {
             }
             Tipo::Arquivos => {
                 let v = caminhos(&self.novo.dados);
+                let curto = |s: &str| s.chars().take(MAX_NOME).collect::<String>();
                 let s = match &v[..] {
-                    [um] => format!("{}\n{}", nome(um), um[..um.len() - nome(um).len()].trim_end_matches('\\')),
-                    _ => format!("{} arquivos\n{}", v.len(), v.iter().take(8).map(|c| nome(c)).collect::<Vec<_>>().join(", ")),
+                    [um] => {
+                        let um = um.trim_end_matches('\\');
+                        format!("{}\n{}", curto(nome(um)), curto(um[..um.len() - nome(um).len()].trim_end_matches('\\')))
+                    }
+                    _ => format!("{} arquivos\n{}", v.len(), v.iter().take(8).map(|c| curto(nome(c))).collect::<Vec<_>>().join(", ")),
                 };
                 v.into_iter().for_each(zerar_texto);
                 s
@@ -284,6 +292,22 @@ pub mod testes {
     }
     fn peso(n: usize, marca: u8) -> Novo {
         Novo { tipo: Tipo::Png, dados: Segredo::novo(vec![marca; n]), miniatura: None, medida: (1, 1) }
+    }
+    #[test]
+    fn resumo_de_arquivos() {
+        let resumo = |v: &[&str]| {
+            let novo = Novo { tipo: Tipo::Arquivos, dados: Segredo::novo(lista_de_arquivos(v)), miniatura: None, medida: (0, 0) };
+            let mut m = Modelo::default();
+            assert!(m.guardar(novo, Instant::now()));
+            m.itens[0].resumo()
+        };
+        assert_eq!(resumo(&[r"C:\a\b.txt"]), "b.txt\nC:\\a");
+        // Terminar em barra já derrubou a Doca quando o nome tinha acento.
+        assert_eq!(resumo(&["C:\\é\\"]), "é\nC:");
+        assert_eq!(resumo(&["C:\\"]), "C:\n");
+        resumo(&["\\\\"]);
+        assert!(resumo(&[&"é".repeat(9000)]).chars().count() < 300);
+        assert!(resumo(&["é".repeat(9000).as_str(); 20]).chars().count() < 2200);
     }
     pub fn lista_de_arquivos(v: &[&str]) -> Vec<u8> {
         let mut b = vec![0u8; 20];

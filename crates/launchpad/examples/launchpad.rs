@@ -72,6 +72,11 @@ fn achados(texto: &str) -> Vec<Achado> {
     }
     let paginas = [("Som", "Sistema"), ("Mixer de volume", "Sistema > Som"), ("Dispositivos de som", "Sistema > Som"), ("Efeitos visuais", "Acessibilidade")];
     let arquivos = ["Relatório.docx", "Gravação da reunião de planejamento com a equipe toda.mp4", "Orçamento 2026.xlsx", "Foto da praia.jpg", "Notas.txt", "Contrato.pdf"];
+    // "arq" acha só arquivos, com nomes que tentam esconder o que são.
+    if texto.starts_with("arq") {
+        let nomes = [format!("fatura-2026.pdf{}.exe", " ".repeat(80)), "fatura\u{202e}fdp.exe".into(), "Contrato.pdf".into()];
+        return nomes.map(|t| a(format!(r"C:\Users\Pessoa\Downloads\{t}"), t.clone(), format!(r"C:\Users\Pessoa\Downloads\{t}"), TipoAchado::Arquivo)).into();
+    }
     // Mais letras, menos achados.
     let n = 5usize.saturating_sub(texto.chars().count()).max(1);
     v.extend(paginas.iter().take(n).map(|(t, d)| a(format!("ms-settings:{t}"), t.to_string(), format!("Configurações > {d}"), TipoAchado::Configuracao)));

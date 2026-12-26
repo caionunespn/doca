@@ -171,6 +171,9 @@ fn reduzir(bytes: &[u8]) -> Result<Imagem> {
         let mut imagem: IWICBitmapSource = WICConvertBitmapSource(&GUID_WICPixelFormat32bppPBGRA, &quadro)?;
         let (mut l, mut a) = (0, 0);
         imagem.GetSize(&mut l, &mut a)?;
+        if u64::from(l) * u64::from(a) > 40_000_000 {
+            return Err(windows::Win32::Foundation::E_BOUNDS.into());
+        }
         let (largura, altura) = caber(l, a, LADO_DA_CAPA);
         if (largura, altura) != (l, a) {
             let menor = fabrica.CreateBitmapScaler()?;

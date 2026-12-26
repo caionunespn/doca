@@ -659,7 +659,12 @@ impl Cartao {
                 p.text(&a.titulo, rect(x, 34.0, w - 120.0, 46.0), texto(34.0, 600, Align::Left, Color::WHITE));
                 p.text(dica, rect(r.w - 164.0, 0.0, 140.0, r.h), texto(12.0, 400, Align::Right, branco(0.60)));
             } else {
-                p.text(&a.titulo, rect(x, 10.0, w, 20.0), texto(14.0, 600, Align::Left, Color::WHITE));
+                let mut titulo = a.titulo.clone();
+                if a.tipo == TipoAchado::Arquivo {
+                    let mut curtos = (12..=120).rev().map(|n| doca_tipos::nome_de_arquivo(&a.titulo, n));
+                    titulo = curtos.find(|t| p.measure(t, 14.0, 600) <= w).unwrap_or_else(|| doca_tipos::nome_de_arquivo(&a.titulo, 12));
+                }
+                p.text(&titulo, rect(x, 10.0, w, 20.0), texto(14.0, 600, Align::Left, Color::WHITE));
                 p.text(&detalhe(a), rect(x, 30.0, w, 18.0), texto(12.0, 400, Align::Left, branco(0.78)));
             }
         })?;

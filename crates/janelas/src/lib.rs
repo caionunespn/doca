@@ -1,7 +1,7 @@
 //! As janelas abertas: lista, ações e aviso de mudanças.
 use doca_tipos::{Encaixe, Janela, JanelaInfo};
 use std::{cell::Cell, ffi::c_void, path::PathBuf, sync::Mutex, thread::JoinHandle};
-use windows::core::{w, BOOL, BSTR, PWSTR};
+use windows::core::{w, Owned, BOOL, BSTR, PWSTR};
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::{Dwm::*, Gdi::*};
 use windows::Win32::Storage::{EnhancedStorage::PKEY_AppUserModel_ID, Packaging::Appx::GetApplicationUserModelId};
@@ -301,13 +301,17 @@ fn com_bordas(alvo: RECT, fora: RECT, vista: RECT) -> RECT {
     RECT { left: alvo.left - (vista.left - fora.left), top: alvo.top - (vista.top - fora.top), right: alvo.right + (fora.right - vista.right), bottom: alvo.bottom + (fora.bottom - vista.bottom) }
 }
 
-/// Encerra na hora o programa da janela, sem que ele possa salvar nada.
-pub fn encerrar(j: Janela) -> Result<(), String> {
+/// Um programa escolhido para encerrar. Segura o processo: depois de perguntar à pessoa, o número da janela já
+/// poderia ser de outro.
+pub struct Alvo(Owned<HANDLE>);
+
+/// O programa da janela; `None` se ela já fechou.
+pub fn alvo(j: Janela) -> Result<Option<Alvo>, String> {
     let h = hwnd(j);
-    // SAFETY: consultas por HWND; o handle do processo é fechado aqui.
+    // SAFETY: consultas por HWND; o handle do processo passa a ser do `Alvo`, que o fecha.
     unsafe {
         if !IsWindow(Some(h)).as_bool() {
-            return Ok(());
+            return Ok(None);
         }
         // A moldura de um app da Loja é de um processo que serve a todos eles.
         let pid = if classe(h) == "ApplicationFrameWindow" { processo_uwp(h, aumid_da_janela(h).as_deref()) } else { Some(processo(h)) };
@@ -317,11 +321,23 @@ pub fn encerrar(j: Janela) -> Result<(), String> {
             return Err("esta janela é do próprio Windows".into());
         }
         let p = OpenProcess(PROCESS_TERMINATE | PROCESS_SYNCHRONIZE, false, pid).map_err(|e| e.message())?;
-        let r = TerminateProcess(p, 1).map_err(|e| e.message());
-        // As outras janelas dele somem junto; quem pedir por elas em seguida já não as encontra.
-        let _ = WaitForSingleObject(p, 2000);
-        let _ = CloseHandle(p);
-        r
+        Ok(Some(Alvo(Owned::new(p))))
+    }
+}
+
+impl Alvo {
+    /// Na hora, sem que ele possa salvar nada.
+    pub fn encerrar(&self) -> Result<(), String> {
+        // SAFETY: o handle vive enquanto o `Alvo` viver.
+        unsafe {
+            // Outra janela do mesmo programa já o encerrou, ou ele saiu sozinho.
+            if WaitForSingleObject(*self.0, 0) == WAIT_OBJECT_0 {
+                return Ok(());
+            }
+            let r = TerminateProcess(*self.0, 1).map_err(|e| e.message());
+            let _ = WaitForSingleObject(*self.0, 2000);
+            r
+        }
     }
 }
 
@@ -522,6 +538,17 @@ unsafe extern "system" fn evento(_: HWINEVENTHOOK, qual: u32, h: HWND, objeto: i
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    #[test]
+    fn encerra_so_o_processo_escolhido_e_duas_vezes_nao_e_erro() {
+        use std::os::windows::process::CommandExt;
+        let mut p = std::process::Command::new("ping").args(["-n", "30", "127.0.0.1"]).stdout(std::process::Stdio::null()).creation_flags(CREATE_NO_WINDOW.0).spawn().unwrap();
+        let alvo = Alvo(unsafe { Owned::new(OpenProcess(PROCESS_TERMINATE | PROCESS_SYNCHRONIZE, false, p.id()).unwrap()) });
+        assert_eq!(alvo.encerrar(), Ok(()));
+        assert_eq!(p.wait().unwrap().code(), Some(1));
+        assert_eq!(alvo.encerrar(), Ok(()));
+        assert!(super::alvo(0).unwrap().is_none());
+    }
 
     #[test]
     fn ordem_nao_segue_a_ordem_z() {

@@ -17,6 +17,7 @@ fn main() {
     let mut p = std::process::Command::new("charmap.exe").spawn().unwrap();
     dorme(1500);
     let dele = doca_janelas::listar().into_iter().find(|j| j.exe.as_ref().is_some_and(|e| e.ends_with("charmap.exe"))).expect("não abriu");
-    println!("{:?}, saiu com {:?}", doca_janelas::encerrar(dele.id), p.wait());
-    println!("de novo: {:?}", doca_janelas::encerrar(dele.id));
+    let alvo = doca_janelas::alvo(dele.id).unwrap().expect("a janela sumiu");
+    println!("{:?}, saiu com {:?}", alvo.encerrar(), p.wait());
+    println!("de novo: {:?}, sem janela: {}", alvo.encerrar(), doca_janelas::alvo(dele.id).unwrap().is_none());
 }
