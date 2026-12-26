@@ -16,7 +16,7 @@ pub fn linhas(a: &App, na_dock: bool) -> Vec<Linha<Escolha>> {
         Linha::Opcao("Renomear…".into(), Escolha::Renomear(a.clone())),
         if na_dock { acao("Tirar da dock", AcaoDock::Desafixar(id())) } else { acao("Pôr na dock", AcaoDock::Fixar(id())) },
         Linha::Traco,
-        acao("Apagar", AcaoDock::Espaco(PedidoEspaco::Apagar(id()))),
+        acao("Apagar…", AcaoDock::Espaco(PedidoEspaco::Apagar(id()))),
     ]
 }
 

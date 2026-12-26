@@ -54,6 +54,8 @@ const TECLA_WINDOWS: i32 = 2;
 const COPIADOS: i32 = 3;
 
 enum Evento {
+    /// A pessoa confirmou.
+    ApagarEspaco(String),
     Janelas(Vec<JanelaInfo>, bool),
     Status(Status),
     Apps(Vec<App>),
@@ -266,8 +268,13 @@ impl Doca {
                         _ = self.pede_icone.send(estado::lixeira());
                     }
                 }
-                Evento::Captura(c) if self.opcoes.mostrar_captura => self.mostrar_captura(c),
-                // Desligada enquanto esta vinha.
+                Evento::ApagarEspaco(id) => {
+                    self.estado.apagar_espaco(&id);
+                    self.gravar();
+                    dock = true;
+                }
+                Evento::Captura(c) if self.opcoes.mostrar_captura && !doca_janelas::tela_cheia() => self.mostrar_captura(c),
+                // Desligada, ou coberta por uma tela cheia, enquanto esta vinha.
                 Evento::Captura(_) => {}
                 Evento::Atalho(COPIADOS) => self.abrir_copiados(0),
                 Evento::Atalho(_) => self.alternar_launchpad(),

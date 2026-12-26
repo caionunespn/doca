@@ -9,6 +9,7 @@ fn main() -> windows_core::Result<()> {
     let nomes = [eu.clone()];
     unsafe {
         CoInitializeEx(None, COINIT_MULTITHREADED).ok()?;
+        assert!(!ler().programas.iter().any(|p| p.id.eq_ignore_ascii_case(&eu)), "este exemplo já está aberto");
         assert_eq!(rodar_programa(&nomes, 1.0), None, "sem som aberto não há o que mudar");
         let e: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
         let c: IAudioClient = e.GetDefaultAudioEndpoint(eRender, eConsole)?.Activate(CLSCTX_ALL, None)?;

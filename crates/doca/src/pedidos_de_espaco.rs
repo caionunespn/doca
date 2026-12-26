@@ -1,5 +1,5 @@
 //! O que a dock pede para os espaços.
-use crate::{espacos, falhou, Doca};
+use crate::{confirma, espacos, falhou, Doca, Evento};
 use doca_tipos::{Espaco, PedidoEspaco};
 use std::sync::atomic::Ordering;
 
@@ -13,8 +13,14 @@ impl Doca {
                 Ok(())
             }
             PedidoEspaco::Apagar(id) => {
-                self.estado.apagar_espaco(&id);
-                Ok(())
+                let Some(nome) = self.estado.espaco(&id).map(|e| e.nome.clone()) else { return };
+                let f = self.fila.clone();
+                std::thread::spawn(move || {
+                    if confirma(&format!("Apagar o espaço {nome}?\nAs janelas abertas continuam como estão.")) {
+                        f.por(Evento::ApagarEspaco(id));
+                    }
+                });
+                return;
             }
         };
         match r {

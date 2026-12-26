@@ -187,7 +187,10 @@ fn dock(segundos: u64) -> Result<()> {
             _ = TranslateMessage(&m);
             DispatchMessageW(&m);
             while let Some(a) = proximo() {
-                println!("{a:?}");
+                // O nome que a pessoa digitou não vai para a saída.
+                if !matches!(a, AcaoDock::Espaco(PedidoEspaco::Renomear(..))) {
+                    println!("{a:?}");
+                }
                 let abertas = || espacos::abertas(&itens());
                 let r = match a {
                     AcaoDock::Clicou(id) => {
