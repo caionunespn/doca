@@ -3,11 +3,12 @@ resolver = "2"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.10.0"
+version = "0.11.0"
 edition = "2021"
 rust-version = "1.90"
 license = "MIT"
 authors = ["doca"]
+publish = false
 
 [workspace.dependencies]
 smooth-shapes = { path = "crates/shapes" }
@@ -21,6 +22,7 @@ doca-dock = { path = "crates/dock" }
 doca-launchpad = { path = "crates/launchpad" }
 doca-controles = { path = "crates/controles" }
 doca-bandeja = { path = "crates/bandeja" }
+doca-atualizacao = { path = "crates/atualizacao" }
 doca-avisos = { path = "crates/avisos" }
 doca-painel = { path = "crates/painel" }
 doca-copiados = { path = "crates/copiados" }

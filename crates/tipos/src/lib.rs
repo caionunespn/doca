@@ -212,6 +212,8 @@ pub struct Opcoes {
     pub alt_tab: bool,
     pub iniciar_com_windows: bool,
     pub guardar_copiados: bool,
+    /// Perguntar ao GitHub, ao abrir e uma vez por dia, se há versão nova. Instalar é sempre a pessoa que manda.
+    pub procurar_atualizacao: bool,
     pub aparencia: Aparencia,
 }
 
@@ -437,6 +439,7 @@ impl Default for Opcoes {
             alt_tab: true,
             iniciar_com_windows: true,
             guardar_copiados: true,
+            procurar_atualizacao: true,
             aparencia: Aparencia::default(),
         }
     }
@@ -649,8 +652,44 @@ pub enum AcaoDock {
     Opcoes(Opcoes),
     MudarVolume(f32),
     AlternarMudo,
+    ProcurarAtualizacao,
+    /// Baixar e instalar a que foi achada.
+    Atualizar,
+    AbrirPagina(Pagina),
     /// "Sair da Doca", no menu do fundo.
     Sair,
+}
+
+/// O que se sabe de uma versão mais nova.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum Atualizacao {
+    #[default]
+    NaoProcurou,
+    Procurando,
+    EmDia,
+    /// O número dela.
+    Ha(String),
+    Instalando,
+    /// O que dizer à pessoa.
+    Falhou(String),
+}
+
+/// As únicas páginas da internet que a Doca abre, no navegador da pessoa.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pagina {
+    Projeto,
+    Licenca,
+    Novidades,
+}
+
+impl Pagina {
+    pub fn endereco(self) -> &'static str {
+        match self {
+            Pagina::Projeto => "https://github.com/caionunespn/doca",
+            Pagina::Licenca => "https://github.com/caionunespn/doca/blob/main/LICENSE",
+            Pagina::Novidades => "https://github.com/caionunespn/doca/releases/latest",
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

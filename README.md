@@ -1,7 +1,7 @@
 # Doca
 
 Uma dock de vidro no lugar da barra de tarefas do Windows 11, com launchpad, painel de controles, bandeja,
-notificações e histórico do que foi copiado. Feita em Rust, sem internet e sem pedir administrador.
+notificações e histórico do que foi copiado. Feita em Rust, sem telemetria e sem pedir administrador.
 
 ## Instalar
 
@@ -9,6 +9,15 @@ Baixe o `Doca-Setup-<versão>.exe` em Releases e abra. Precisa de Windows 11 de 
 
 O instalador não é assinado: se o SmartScreen avisar, use **Mais informações > Executar assim mesmo**.
 Ela passa a iniciar com o Windows; dá para desligar isso em **Configurações…**, no menu do botão direito da dock.
+
+## Atualizar
+
+Ao abrir e uma vez por dia, a Doca pergunta ao GitHub se há versão nova; nada sobre você ou o computador vai junto,
+além do que toda conexão mostra, como o seu endereço IP. Havendo uma, aparece uma seta ao lado do relógio, e só
+instala quando você clica em **Atualizar**. Dá para desligar a procura em **Configurações > Sobre**.
+
+Cada atualização é assinada com uma chave que não fica no GitHub, e a Doca recusa a que não tiver essa assinatura.
+Da 0.10 para a 0.11 ainda é preciso baixar o instalador.
 
 | Atalho | Abre |
 |---|---|
@@ -71,6 +80,7 @@ Rust com o alvo `x86_64-pc-windows-gnullvm`, o llvm-mingw no PATH e o Inno Setup
     ISCC instalador\doca.iss
 
 O instalador sai em `target\instalador`. A versão está em `Cargo.toml` e em `instalador\doca.iss`.
+Quem tem a chave publica com `bash instalador/publicar.sh notas.md`.
 
 ## Créditos
 

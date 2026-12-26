@@ -4,7 +4,7 @@ use crate::conta;
 use crate::lado;
 use crate::trocador::acha;
 use crate::Dpi;
-use doca_tipos::{Cantos, Cor, Edicao, Juncao, Lado, Opcoes, Recolher, Tema, Vidro, Zoom, TAMANHOS};
+use doca_tipos::{AcaoDock, Atualizacao, Cantos, Cor, Edicao, Juncao, Lado, Opcoes, Pagina, Recolher, Tema, Vidro, Zoom, TAMANHOS};
 use smooth_compose::glass::{fade, go, scale};
 use smooth_compose::parts::Caret;
 use smooth_compose::{Align, Backdrop, Gfx, Glass, GlassStyle, Layer, Painter, Shape, TextStyle};
@@ -57,6 +57,12 @@ enum Tipo {
     Juntar,
     /// Um botão que volta tudo ao começo, com um segundo clique para confirmar.
     Restaura,
+    /// O nome, a versão, quem fez e a licença, só para ler.
+    Sobre,
+    /// Como está a atualização, e o botão que procura ou instala.
+    Atualiza,
+    /// Um botão que abre a página no navegador, e o que ele diz.
+    Abre(&'static str, Pagina),
 }
 
 /// Cada opção vira um número: a posição da escolha, o passo do deslizante, ou zero e um.
@@ -207,7 +213,7 @@ fn solta_na_mini(o: &Opcoes, tela: Rect, relogio: bool, p: (f32, f32)) -> Opcoes
 }
 
 /// O nome, o ícone e as linhas de cada grupo.
-const GRUPOS: [(&str, char, &[Linha]); 4] = [
+const GRUPOS: [(&str, char, &[Linha]); 5] = [
     (
         "Aparência",
         '\u{E790}',
@@ -325,7 +331,27 @@ const GRUPOS: [(&str, char, &[Linha]); 4] = [
             Linha { nome: "Configurações iniciais", palavras: "restaurar reset resetar padrão voltar redefinir", tipo: Tipo::Restaura, ler: |_| 0, por: |o, _| *o = Opcoes::default() },
         ],
     ),
+    (
+        "Sobre",
+        '\u{E946}',
+        &[
+            Linha { nome: "Doca", palavras: "versão criador autor quem fez caio nunes licença mit", tipo: Tipo::Sobre, ler: |_| 0, por: |_, _| {} },
+            Linha { nome: "Atualização", palavras: "versão nova procurar atualizar update instalar", tipo: Tipo::Atualiza, ler: |_| 0, por: |_, _| {} },
+            Linha {
+                nome: "Procurar todo dia",
+                palavras: "atualização automática sozinha versão nova internet github",
+                tipo: Tipo::Liga,
+                ler: |o| o.procurar_atualizacao.into(),
+                por: |o, i| o.procurar_atualizacao = i > 0,
+            },
+            Linha { nome: "O que mudou nesta versão", palavras: "novidades notas changelog", tipo: Tipo::Abre("Novidades", Pagina::Novidades), ler: |_| 0, por: |_, _| {} },
+            Linha { nome: "Licença MIT", palavras: "termos direitos uso", tipo: Tipo::Abre("Ler a licença", Pagina::Licenca), ler: |_| 0, por: |_, _| {} },
+            Linha { nome: "Código aberto", palavras: "github fonte projeto repositório", tipo: Tipo::Abre("Ver no GitHub", Pagina::Projeto), ler: |_| 0, por: |_, _| {} },
+        ],
+    ),
 ];
+const SOBRE: usize = GRUPOS.len() - 1;
+const CRIADOR: &str = "Caio Nunes";
 
 /// Uma linha: o grupo e o lugar nele.
 type Qual = (usize, usize);
@@ -354,15 +380,15 @@ impl Linha {
             Tipo::Cores => CORES.len(),
             Tipo::Desliza(de, ate, passo, _) => usize::from((ate - de) / passo) + 1,
             Tipo::Liga => 2,
-            Tipo::Restaura | Tipo::Mapa => 1,
+            Tipo::Restaura | Tipo::Mapa | Tipo::Sobre | Tipo::Atualiza | Tipo::Abre(..) => 1,
             Tipo::Juntar => JUNCOES.len(),
         }
     }
     fn alta(&self) -> f32 {
-        if let Tipo::Mapa = self.tipo {
-            4.0 * LINHA
-        } else {
-            LINHA
+        match self.tipo {
+            Tipo::Mapa => 4.0 * LINHA,
+            Tipo::Sobre => 2.0 * LINHA,
+            _ => LINHA,
         }
     }
     /// Onde se mexe nela, na linha em `a`.
@@ -374,7 +400,8 @@ impl Linha {
                 let h = a.h - 32.0;
                 a.center((h * 16.0 / 9.0).round(), h).offset(0.0, -10.0)
             }
-            Tipo::Restaura => rect(a.right() - 140.0, a.cy() - 15.0, 140.0, 30.0),
+            Tipo::Sobre => a,
+            Tipo::Restaura | Tipo::Atualiza | Tipo::Abre(..) => rect(a.right() - 140.0, a.cy() - 15.0, 140.0, 30.0),
             // À direita fica o valor.
             Tipo::Desliza(..) => rect(a.right() - 272.0, a.cy() - 15.0, 226.0, 30.0),
             _ => rect(a.right() - 272.0, a.cy() - 15.0, 272.0, 30.0),
@@ -416,7 +443,7 @@ pub struct Ajustes {
 
 pub struct Interno {
     gfx: Rc<Gfx>,
-    ao_mudar: Rc<dyn Fn(Opcoes)>,
+    acao: Rc<dyn Fn(AcaoDock)>,
     janela: HWND,
     raiz: ContainerVisual,
     _alvo: DesktopWindowTarget,
@@ -424,13 +451,14 @@ pub struct Interno {
     /// Só para o exemplo: aparece sem tomar o teclado de quem está usando o computador.
     pub discreto: Cell<bool>,
     antes: Cell<HWND>,
-    /// Nunca emprestado enquanto se chama o Windows ou `ao_mudar`.
+    /// Nunca emprestado enquanto se chama o Windows ou `acao`.
     est: RefCell<Estado>,
 }
 
 struct Estado {
     escala: f32,
     o: Opcoes,
+    atualizacao: Atualizacao,
     /// O que está vestido, para só refazer o vidro quando ele muda.
     amb: Option<Ambiente>,
     p: Palette,
@@ -460,7 +488,7 @@ struct Estado {
 }
 
 impl Ajustes {
-    pub fn novo(gfx: &Rc<Gfx>, ao_mudar: Rc<dyn Fn(Opcoes)>) -> Result<Ajustes> {
+    pub fn novo(gfx: &Rc<Gfx>, acao: Rc<dyn Fn(AcaoDock)>) -> Result<Ajustes> {
         let _dpi = Dpi::novo();
         unsafe {
             let inst: HINSTANCE = GetModuleHandleW(None)?.into();
@@ -480,6 +508,7 @@ impl Ajustes {
                 let est = Estado {
                     escala: 1.0,
                     o: Opcoes::default(),
+                    atualizacao: Atualizacao::default(),
                     amb: None,
                     p: Palette::new(true, Color::WHITE, 0.7),
                     camada: None,
@@ -502,7 +531,7 @@ impl Ajustes {
                 Ok(Ajustes {
                     d: Rc::new(Interno {
                         gfx: gfx.clone(),
-                        ao_mudar,
+                        acao,
                         janela,
                         raiz,
                         _alvo: alvo,
@@ -526,7 +555,7 @@ impl Ajustes {
     }
 
     /// Abre no meio do monitor, acima de `topo`, o alto da dock em pixels físicos.
-    pub fn abrir(&self, amb: Ambiente, topo: i32, p: Palette, o: Opcoes, maximo: u8) -> Result<()> {
+    pub fn abrir(&self, amb: Ambiente, topo: i32, p: Palette, o: Opcoes, maximo: u8, sobre: bool) -> Result<()> {
         let d = &self.d;
         let teto = amb.fundo - amb.altura;
         // Numa tela baixa ela encolhe inteira.
@@ -536,6 +565,9 @@ impl Ajustes {
             (e.escala, e.o, e.sob, e.apertado, e.foco, e.rol) = (k, o, None, None, None, 0);
             e.busca = Edicao::default();
             (e.maximo, e.certeza) = (maximo, false);
+            if sobre {
+                e.grupo = SOBRE;
+            }
             e.vestir(d, amb, p)?;
         }
         let _dpi = Dpi::novo();
@@ -562,6 +594,12 @@ impl Ajustes {
             fade(&d.raiz, Some(0.0), 1.0, mov.popover(), JA)?;
         }
         Ok(())
+    }
+
+    pub fn atualizacao(&self, a: &Atualizacao) {
+        let e = &mut *self.d.est.borrow_mut();
+        e.atualizacao = a.clone();
+        let _ = e.pintar();
     }
 
     /// As opções que passaram a valer, venham daqui ou não.
@@ -637,6 +675,7 @@ impl Estado {
         let v = match l.tipo {
             Tipo::Liga => 1 - (l.ler)(&self.o),
             _ if !c.contains(x, y) => return None,
+            Tipo::Sobre => return None,
             Tipo::Mapa => return Some(Alvo::Mapa(q)),
             Tipo::Desliza(..) => l.no_trilho(x),
             _ => c.columns(l.quantos(), 0.0).iter().position(|r| r.contains(x, y))?,
@@ -770,10 +809,27 @@ impl Estado {
         if let Tipo::Mapa = l.tipo {
             return self.pinta_mapa(q, c, a);
         }
+        if let Tipo::Sobre = l.tipo {
+            q.text(concat!("Doca ", env!("CARGO_PKG_VERSION")), rect(a.x, a.y + 4.0, a.w, 30.0), letra(20.0, 600, Align::Left, p.text));
+            q.text(&format!("Criada por {CRIADOR}"), rect(a.x, a.y + 35.0, a.w, 20.0), letra(13.0, 400, Align::Left, p.text));
+            q.text("Gratuita e de código aberto, sob a licença MIT", rect(a.x, a.y + 55.0, a.w, 20.0), letra(12.0, 400, Align::Left, p.dim));
+            return;
+        }
+        let como = match &self.atualizacao {
+            _ if !matches!(l.tipo, Tipo::Atualiza) => "",
+            Atualizacao::NaoProcurou => "Ainda não procurei hoje",
+            Atualizacao::Procurando => "Procurando…",
+            Atualizacao::EmDia => "Esta é a versão mais nova",
+            Atualizacao::Ha(v) => &format!("A versão {v} está pronta para instalar"),
+            Atualizacao::Instalando => "Baixando e conferindo. A Doca vai reabrir",
+            Atualizacao::Falhou(e) => e,
+        };
+        let embaixo = if como.is_empty() && com_grupo { GRUPOS[qual.0].0 } else { como };
+        let com_grupo = !embaixo.is_empty();
         let sobe = if com_grupo { 8.0 } else { 0.0 };
         q.text(l.nome, rect(a.x, a.y - sobe, c.x - a.x - 8.0, a.h), letra(13.0, 400, Align::Left, p.text));
         if com_grupo {
-            q.text(GRUPOS[qual.0].0, rect(a.x, a.y + 9.0, c.x - a.x - 8.0, a.h), letra(10.5, 400, Align::Left, p.faint));
+            q.text(embaixo, rect(a.x, a.y + 9.0, c.x - a.x - 8.0, a.h), letra(10.5, 400, Align::Left, p.faint));
         }
         match l.tipo {
             Tipo::Escolha(nomes) => {
@@ -819,7 +875,7 @@ impl Estado {
                 q.circle(x, c.cy(), 8.0, Color::WHITE);
                 q.text(&format!("{v}%"), rect(c.right(), c.y, a.right() - c.right(), c.h), letra(12.0, 400, Align::Right, p.dim));
             }
-            Tipo::Mapa => {}
+            Tipo::Mapa | Tipo::Sobre => {}
             Tipo::Juntar => {
                 q.fill(c, 9.0, p.well);
                 let em_pe = self.o.lado.em_pe();
@@ -861,6 +917,19 @@ impl Estado {
                     },
                 );
                 q.text(if self.certeza { "Restaurar mesmo?" } else { "Restaurar" }, c, letra(12.0, 600, Align::Center, if self.certeza { p.bad } else { p.text }));
+            }
+            Tipo::Atualiza | Tipo::Abre(..) => {
+                let ha = matches!(self.atualizacao, Atualizacao::Ha(_));
+                let (nome, forte, parado) = match l.tipo {
+                    Tipo::Abre(nome, _) => (nome, false, false),
+                    _ => (if ha { "Atualizar" } else { "Procurar" }, ha, matches!(self.atualizacao, Atualizacao::Procurando | Atualizacao::Instalando)),
+                };
+                q.fill(c, 9.0, if forte { p.accent } else { p.track });
+                if sob.is_some() && !parado {
+                    q.fill(c, 9.0, p.glow);
+                }
+                let cor = if forte { p.on_accent } else { p.text };
+                q.text(nome, c, letra(12.0, 600, Align::Center, if parado { p.faint } else { cor }));
             }
             Tipo::Liga => {
                 let ligado = agora == 1;
@@ -972,7 +1041,7 @@ impl Interno {
             certeza.then_some(e.o)
         };
         if let Some(o) = o {
-            (self.ao_mudar)(o);
+            (self.acao)(AcaoDock::Opcoes(o));
         }
     }
     /// Vale o que a miniatura diz.
@@ -985,16 +1054,28 @@ impl Interno {
             mudou
         };
         if mudou {
-            (self.ao_mudar)(o);
+            (self.acao)(AcaoDock::Opcoes(o));
         }
     }
     fn mudar(&self, qual: Qual, v: usize) {
         if matches!(linha(qual).tipo, Tipo::Restaura) {
             return self.restaurar();
         }
+        let pedido = match linha(qual).tipo {
+            Tipo::Abre(_, pagina) => Some(AcaoDock::AbrirPagina(pagina)),
+            Tipo::Atualiza => match self.est.borrow().atualizacao {
+                Atualizacao::Procurando | Atualizacao::Instalando => return,
+                Atualizacao::Ha(_) => Some(AcaoDock::Atualizar),
+                _ => Some(AcaoDock::ProcurarAtualizacao),
+            },
+            _ => None,
+        };
+        if let Some(a) = pedido {
+            return (self.acao)(a);
+        }
         let nova = self.est.borrow_mut().por(qual, v);
         if let Some(o) = nova {
-            (self.ao_mudar)(o);
+            (self.acao)(AcaoDock::Opcoes(o));
         }
     }
     /// O lugar no texto da busca mais perto de `x`.
@@ -1380,6 +1461,7 @@ mod testes {
         let mut e = Estado {
             escala: 1.0,
             o: Opcoes::default(),
+            atualizacao: Atualizacao::default(),
             amb: None,
             p: Palette::new(true, Color::WHITE, 0.7),
             camada: None,
@@ -1403,6 +1485,9 @@ mod testes {
             e.grupo = g;
             assert_eq!(e.lugares(0).len(), e.vistas().len(), "um grupo não precisa rolar");
             for (q, a) in e.lugares(0) {
+                if let Tipo::Sobre = linha(q).tipo {
+                    continue;
+                }
                 let c = linha(q).controle(a);
                 assert!(c.y >= a.y && c.bottom() <= a.bottom() && c.x > a.x && c.right() <= a.right());
                 assert!(matches!(e.em(c.x + 3.0, c.cy()), Some(Alvo::Valor(v, _) | Alvo::Mapa(v)) if v == q), "{q:?}");

@@ -25,6 +25,8 @@ pub struct Canto<'a> {
     pub timer: Option<&'a Timer>,
     /// O volume está aberto para ser arrastado.
     pub nivel: bool,
+    /// Há uma versão nova da Doca.
+    pub nova: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -35,6 +37,8 @@ pub enum Parte {
     Tocar,
     Proxima,
     Timer,
+    /// Só aparece quando há uma versão nova.
+    Nova,
     Uso,
     Rede,
     Som,
@@ -48,7 +52,7 @@ pub enum Parte {
 
 /// Cada parte da ilha direita com seu lugar, e a largura da ilha.
 /// `em_pe`: as partes vão uma embaixo da outra, e a hora é a única letra que cabe.
-pub fn partes(Canto { s, musica, timer, nivel }: Canto, letras: &Shared, em_pe: bool) -> (Vec<(Parte, Rect)>, f32) {
+pub fn partes(Canto { s, musica, timer, nivel, nova }: Canto, letras: &Shared, em_pe: bool) -> (Vec<(Parte, Rect)>, f32) {
     let musica = musica.is_some();
     // Largura fixa: com a de cada segundo, a ilha tremeria.
     let resta = timer.map_or(0.0, |t| {
@@ -69,6 +73,7 @@ pub fn partes(Canto { s, musica, timer, nivel }: Canto, letras: &Shared, em_pe: 
         (Parte::Tocar, musica, BOTAO - 4.0),
         (Parte::Proxima, musica, BOTAO - 4.0),
         (Parte::Timer, timer.is_some(), resta),
+        (Parte::Nova, nova, BOTAO),
         (Parte::Uso, true, BOTAO),
         (Parte::Rede, true, BOTAO),
         (Parte::Som, s.volume.is_some(), BOTAO),
@@ -132,6 +137,7 @@ pub fn dica(p: Parte, Canto { s, musica, timer, .. }: Canto) -> Option<String> {
             }
             .into()
         }),
+        Parte::Nova => Some("Há uma versão nova da Doca".into()),
         Parte::Mesa => Some("Área de trabalho".into()),
         Parte::Uso => Some(format!("Processador {}%, memória {}%", cento(s.uso.processador), cento(s.uso.memoria))),
         Parte::Rede => Some(match s.rede {
@@ -191,6 +197,7 @@ pub fn status(q: &mut Painter, Canto { s, musica, timer, .. }: Canto, partes: &[
                 q.ring(a.x + 16.0, a.cy(), 7.4, 2.2, falta, cor, p.text.alpha(0.18));
                 q.text(&doca_tipos::formatar_tempo(t.resta), rect(a.x + 29.0, a.y, a.w - 31.0, a.h), TextStyle { size: RESTA.0, weight: RESTA.1, align: Align::Left, color: cor, wrap: false });
             }
+            Parte::Nova => q.icon('\u{E896}', *a, 15.0, p.accent),
             Parte::Mesa => mesa(q, *a, p),
             Parte::Uso => uso(q, s.uso, *a, p),
             Parte::Rede => rede(q, s.rede, *a, p),
@@ -430,7 +437,7 @@ mod testes {
         let letras = smooth_compose::Gfx::fonts().unwrap();
         let mut s = Status { hora: "14:32".into(), ..Default::default() };
         fn so(s: &Status) -> Canto<'_> {
-            Canto { s, musica: None, timer: None, nivel: false }
+            Canto { s, musica: None, timer: None, nivel: false, nova: false }
         }
         assert_eq!(partes(so(&s), &letras, false).0.iter().map(|p| p.0).collect::<Vec<_>>(), [Parte::Pega, Parte::Uso, Parte::Rede, Parte::Relogio, Parte::Mesa]);
         s.volume = Some(Volume { nivel: 0.5, mudo: false });
@@ -439,6 +446,7 @@ mod testes {
         let timer = Timer { resta: 9, total: 60, pausado: false, acabou: false, descanso: false };
         let (v, w) = partes(Canto { musica: Some(&musica), timer: Some(&timer), ..so(&s) }, &letras, false);
         assert_eq!(v.len(), 11);
+        assert_eq!(partes(Canto { nova: true, ..so(&s) }, &letras, false).0[1].0, Parte::Nova);
         assert!(v.windows(2).all(|p| p[0].1.right() == p[1].1.x) && v[10].1.right() < w);
         assert_eq!(dica(Parte::Som, so(&s)).as_deref(), Some("Volume 50%"));
         // Aberto, o volume não muda a largura nem tira o som do lugar.

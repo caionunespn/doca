@@ -13,7 +13,7 @@ rodando; a barra dele fica escondida e a nossa ocupa o lugar.
 - O mínimo que funciona por inteiro. Sem opção, camada ou recurso que ninguém pediu.
 - `compose`, `motion` e `shapes` vêm do Smooth (MIT/Apache) e podem ser usadas e lidas. O resto do Smooth é
   GPL: não abra, não procure e não copie, nem do GitHub nem da pasta temporária.
-- Sem rede, sem injetar em outros processos, sem admin. Gancho de teclado só em `teclas`; área de transferência
+- Rede só em `atualizacao`, sem injetar em outros processos, sem admin. Gancho de teclado só em `teclas`; área de transferência
   só em `copiados`; notificações só em `avisos`; cada um com o consentimento da pessoa. Nada disso vai para
   log, saída, print ou relatório: teste com dados que você mesmo criou.
 - Nunca esconda a barra de tarefas real, nunca encerre processo que você não iniciou, nunca feche, minimize ou
