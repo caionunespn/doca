@@ -10,6 +10,9 @@ use windows::Win32::UI::Accessibility::*;
 use windows::Win32::UI::Shell::PropertiesSystem::{IPropertyStore, SHGetPropertyStoreForWindow};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
+mod espaco;
+pub use espaco::{empilhar, lugar, repor};
+
 /// As janelas na ordem em que apareceram. Uma que se escondeu guarda o lugar enquanto existir.
 static ORDEM: Mutex<Vec<Janela>> = Mutex::new(Vec::new());
 
@@ -265,8 +268,7 @@ fn area_livre(m: HMONITOR) -> Option<RECT> {
     unsafe { GetMonitorInfoW(m, &mut i) }.as_bool().then_some(i.rcWork)
 }
 
-/// O monitor depois deste, dando a volta; `None` se só há um.
-fn proximo(m: HMONITOR) -> Option<HMONITOR> {
+fn monitores() -> Vec<HMONITOR> {
     unsafe extern "system" fn junta(m: HMONITOR, _: HDC, _: *mut RECT, v: LPARAM) -> BOOL {
         // SAFETY: quem enumera passa o endereço de um Vec vivo.
         unsafe { &mut *(v.0 as *mut Vec<HMONITOR>) }.push(m);
@@ -275,6 +277,12 @@ fn proximo(m: HMONITOR) -> Option<HMONITOR> {
     let mut v: Vec<HMONITOR> = vec![];
     // SAFETY: `junta` só usa o ponteiro durante a chamada.
     let _ = unsafe { EnumDisplayMonitors(None, None, Some(junta), LPARAM(&raw mut v as isize)) };
+    v
+}
+
+/// O monitor depois deste, dando a volta; `None` se só há um.
+fn proximo(m: HMONITOR) -> Option<HMONITOR> {
+    let v = monitores();
     let i = v.iter().position(|x| *x == m)?;
     (v.len() > 1).then(|| v[(i + 1) % v.len()])
 }

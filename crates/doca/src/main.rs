@@ -3,9 +3,11 @@
 mod alivio;
 mod config;
 mod energia;
+mod espacos;
 mod estado;
 mod icones;
 mod inicio;
+mod pedidos_de_espaco;
 mod timer;
 
 use config::Config;
@@ -24,7 +26,7 @@ use smooth_compose::Gfx;
 use std::cell::{OnceCell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -164,6 +166,8 @@ struct Doca {
     avisos: Option<Avisos>,
     atualizacao: Atualizacao,
     nova: Option<Nova>,
+    /// Um espaço está sendo remontado; só um por vez.
+    remontando: Arc<AtomicBool>,
 }
 
 type Grupos = Rc<RefCell<HashMap<String, Vec<Recente>>>>;
@@ -283,6 +287,7 @@ impl Doca {
         }
         if dock {
             *self.grupos.borrow_mut() = self.estado.grupos();
+            self.docks.iter().for_each(|d| d.espacos(self.estado.espacos.iter().map(Espaco::app).collect()));
             let itens = self.estado.dock();
             self.docks.iter().for_each(|d| d.itens(itens));
         }
@@ -339,10 +344,15 @@ impl Doca {
                 }
                 return true;
             }
+            if let Some(e) = self.estado.espaco(id).cloned() {
+                self.remontar(e);
+                return true;
+            }
         }
         match a {
             AcaoDock::Encaixar(j, onde) => _ = std::thread::spawn(move || doca_janelas::encaixar(j, onde)),
             AcaoDock::Timer(p) => self.pedir_timer(p),
+            AcaoDock::Espaco(p) => self.pedir_espaco(p),
             AcaoDock::Clicou(id) => match self.estado.clique(&id) {
                 Fazer::Abrir(_) => self.abrir(&id),
                 Fazer::Ativar(j) => doca_janelas::ativar(j),
@@ -749,8 +759,10 @@ impl Doca {
             let grupos = self.grupos.clone();
             dock.recentes(move |a| match a.grupo() {
                 Some(n) => grupos.borrow().get(n).cloned().unwrap_or_default(),
+                None if a.espaco() => vec![],
                 None => recentes(a),
             });
+            dock.espacos(self.estado.espacos.iter().map(Espaco::app).collect());
             dock.itens(self.estado.dock());
             self.docks.push(dock);
         }
@@ -794,7 +806,10 @@ impl Doca {
     }
     fn gravar(&self) {
         if let Some(a) = &self.arquivo {
-            avisar_erro(config::gravar(a, &Config { fixados: self.estado.fixados.clone(), opcoes: self.opcoes, pastas: self.estado.pastas.clone() }).map_err(|e| e.to_string()));
+            avisar_erro(
+                config::gravar(a, &Config { fixados: self.estado.fixados.clone(), opcoes: self.opcoes, pastas: self.estado.pastas.clone(), espacos: self.estado.espacos.clone() })
+                    .map_err(|e| e.to_string()),
+            );
         }
     }
 }
@@ -936,12 +951,13 @@ fn rodar(ao_lado: bool, segundos: Option<u32>, nao_atualizou: bool) -> Result<()
 
         let lida = arquivo.as_deref().and_then(config::ler);
         let primeira_vez = lida.is_none();
-        let Config { fixados, mut opcoes, pastas } = lida.unwrap_or_default();
+        let Config { fixados, mut opcoes, pastas, espacos } = lida.unwrap_or_default();
         opcoes.no_lugar_da_barra &= !ao_lado;
         opcoes.encostar();
         let mut estado = Estado::default();
         estado.fixados = fixados;
         estado.pastas = pastas;
+        estado.trazer_espacos(espacos);
         estado.janelas(doca_janelas::listar());
         let mut doca = Doca {
             fila: fila.clone(),
@@ -981,6 +997,7 @@ fn rodar(ao_lado: bool, segundos: Option<u32>, nao_atualizou: bool) -> Result<()
             avisos: None,
             atualizacao: Atualizacao::default(),
             nova: None,
+            remontando: Arc::default(),
         };
         let atalho = |id, m: HOT_KEY_MODIFIERS, t: VIRTUAL_KEY| RegisterHotKey(Some(hwnd), id, m | MOD_NOREPEAT, t.0 as u32).is_ok();
         // O primeiro costuma ser do aplicativo do Claude; vale o que estiver livre.

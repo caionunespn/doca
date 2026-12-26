@@ -1,5 +1,6 @@
 //! O que está fixado, aberto e em uso, e o que cada clique quer dizer. Sem nada de Windows aqui.
-use doca_tipos::{agrupar, Aberta, App, Imagem, ItemDock, ItemLaunchpad, Janela, JanelaInfo, Marca, PastaLaunchpad, Recente, LIXEIRA};
+use crate::espacos;
+use doca_tipos::{agrupar, Aberta, App, Espaco, Imagem, ItemDock, ItemLaunchpad, Janela, JanelaInfo, Marca, PastaLaunchpad, Recente, LIXEIRA};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -14,9 +15,12 @@ pub struct Estado {
     pub marcas: HashMap<Janela, Marca>,
     /// As do launchpad, que podem estar na dock como grupos.
     pub pastas: Vec<PastaLaunchpad>,
+    pub espacos: Vec<Espaco>,
+    /// O desenho de cada espaço, os ícones de que foi feito e o arranjo.
+    pub miniaturas: HashMap<String, (Vec<Option<Arc<Imagem>>>, Espaco, Arc<Imagem>)>,
     /// O desenho de cada grupo e os ícones de que foi feito.
     mosaicos: HashMap<String, (Vec<Arc<Imagem>>, Arc<Imagem>)>,
-    itens: Vec<ItemDock>,
+    pub itens: Vec<ItemDock>,
     /// As janelas por ordem de uso, a mais recente primeiro.
     recentes: Vec<Janela>,
 }
@@ -52,6 +56,9 @@ impl Estado {
                     m
                 }));
             }
+            if let Some(e) = self.espacos.iter().find(|e| i.app.espaco() && e.app().id == i.app.id) {
+                i.icone = Some(espacos::desenho(e, &self.icones, &mut self.miniaturas));
+            }
             let marcas = || i.janelas.iter().filter_map(|j| self.marcas.get(j));
             let titulos = self.janelas.iter().filter(|j| i.janelas.contains(&j.id)).map(|j| j.titulo.as_str());
             i.marca = Marca { contagem: titulos.filter_map(contagem).max(), selo: marcas().find_map(|m| m.selo.clone()), progresso: marcas().find_map(|m| m.progresso) };
@@ -66,8 +73,9 @@ impl Estado {
     /// Os apps cujo ícone ainda não foi pedido, os da dock primeiro. Passam a contar como pedidos.
     pub fn faltam_icones(&mut self) -> Vec<App> {
         let mut v = vec![];
-        for a in self.itens.iter().map(|i| &i.app).chain(&self.instalados) {
-            if a.grupo().is_none() && !self.icones.contains_key(&a.id) {
+        let dos_espacos = self.espacos.iter().flat_map(|e| &e.janelas).map(|j| &j.app);
+        for a in self.itens.iter().map(|i| &i.app).chain(dos_espacos).chain(&self.instalados) {
+            if a.grupo().is_none() && !a.espaco() && !self.icones.contains_key(&a.id) {
                 self.icones.insert(a.id.clone(), None);
                 v.push(a.clone());
             }
@@ -76,7 +84,7 @@ impl Estado {
     }
 
     pub fn app(&self, id: &str) -> Option<App> {
-        self.itens.iter().map(|i| &i.app).chain(&self.instalados).find(|a| a.id == id).cloned()
+        self.itens.iter().map(|i| &i.app).chain(&self.instalados).find(|a| a.id == id).cloned().or_else(|| self.espacos.iter().map(Espaco::app).find(|a| a.id == id))
     }
 
     pub fn janelas_de(&self, id: &str) -> Vec<Janela> {
@@ -171,12 +179,10 @@ pub fn lixeira() -> App {
     App { id: LIXEIRA.into(), nome: "Lixeira".into(), exe: None }
 }
 
-const LADO: usize = 128;
+pub const LADO: usize = 128;
 
-/// Até quatro ícones de `LADO` pixels sobre uma placa clara de cantos redondos.
-fn mosaico(partes: &[Arc<Imagem>]) -> Imagem {
-    // Um pixel em cada três de cada ícone vira a média do quadrado em volta.
-    const PEQUENO: usize = 42;
+/// Uma placa clara de cantos redondos.
+pub fn placa() -> Vec<u8> {
     let mut bgra = vec![0u8; LADO * LADO * 4];
     for y in 0..LADO {
         for x in 0..LADO {
@@ -185,6 +191,14 @@ fn mosaico(partes: &[Arc<Imagem>]) -> Imagem {
             bgra[(y * LADO + x) * 4..][..4].fill((a * 255.0) as u8);
         }
     }
+    bgra
+}
+
+/// Até quatro ícones de `LADO` pixels sobre a placa.
+fn mosaico(partes: &[Arc<Imagem>]) -> Imagem {
+    // Um pixel em cada três de cada ícone vira a média do quadrado em volta.
+    const PEQUENO: usize = 42;
+    let mut bgra = placa();
     for (i, p) in partes.iter().enumerate().filter(|(_, p)| p.bgra.len() == LADO * LADO * 4) {
         let (x0, y0) = (18 + i % 2 * 50, 18 + i / 2 * 50);
         for y in 0..PEQUENO {

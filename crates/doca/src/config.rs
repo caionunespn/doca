@@ -1,5 +1,5 @@
 //! O que a pessoa escolheu, em `%LOCALAPPDATA%\Doca\config.json`.
-use doca_tipos::{App, Opcoes, PastaLaunchpad};
+use doca_tipos::{App, Espaco, Opcoes, PastaLaunchpad};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -10,6 +10,7 @@ pub struct Config {
     pub opcoes: Opcoes,
     /// As do launchpad.
     pub pastas: Vec<PastaLaunchpad>,
+    pub espacos: Vec<Espaco>,
 }
 
 pub fn caminho() -> Option<PathBuf> {
@@ -76,7 +77,7 @@ fn escolher(instalados: &[App], atalhos: Vec<App>) -> Vec<App> {
 #[cfg(test)]
 mod testes {
     use super::*;
-    use doca_tipos::{Juncao, Recolher};
+    use doca_tipos::{JanelaSalva, Juncao, LugarDaJanela, ModoDaJanela, Recolher};
 
     #[test]
     fn cada_barra_tem_o_seu_modo_tambem_juntas() {
@@ -103,6 +104,11 @@ mod testes {
             fixados: vec![app("a", "Á")],
             opcoes: Opcoes { tecla_windows: false, ..Default::default() },
             pastas: vec![PastaLaunchpad { nome: "Jogos".into(), apps: vec!["a".into(), "b".into()] }],
+            espacos: vec![Espaco {
+                id: 1,
+                nome: "Espaço 1".into(),
+                janelas: vec![JanelaSalva { app: app("a", "Á"), lugar: LugarDaJanela { monitor: "m".into(), x: 0.1, y: 1.0 / 3.0, largura: 0.5, altura: 1.0, modo: ModoDaJanela::Maximizada } }],
+            }],
         };
         gravar(&arquivo, &c).unwrap();
         gravar(&arquivo, &c).unwrap();

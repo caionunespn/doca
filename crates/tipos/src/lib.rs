@@ -1,7 +1,9 @@
 //! O que as partes trocam entre si. Sem nada de Windows aqui.
 mod edicao;
+mod espaco;
 
 pub use edicao::Edicao;
+pub use espaco::*;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -643,6 +645,7 @@ pub enum AcaoDock {
     AreaDeTrabalho,
     Encaixar(Janela, Encaixe),
     Timer(PedidoTimer),
+    Espaco(PedidoEspaco),
     Musica(Controle),
     /// A nova ordem dos fixados, depois de arrastar.
     Reordenou(Vec<String>),

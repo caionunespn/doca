@@ -1,7 +1,7 @@
-//! Caixinha de vidro acima do relógio para digitar um timer com tempo livre.
+//! Caixinha de vidro para digitar um timer com tempo livre ou o nome de um espaço.
 use crate::cena::Ambiente;
 use crate::Dpi;
-use doca_tipos::{formatar_tempo, ler_tempo};
+use doca_tipos::{formatar_tempo, ler_tempo, AcaoDock, App, PedidoEspaco, PedidoTimer};
 use smooth_compose::glass::{fade, go, scale};
 use smooth_compose::parts::Caret;
 use smooth_compose::{Align, Backdrop, Gfx, Glass, GlassStyle, Layer, Shape, TextStyle};
@@ -22,8 +22,8 @@ use windows::UI::Composition::ContainerVisual;
 use windows::UI::Composition::Desktop::DesktopWindowTarget;
 use windows_numerics::{Vector2, Vector3};
 
-const LARGURA: f32 = 252.0;
-const ALTURA: f32 = 90.0;
+pub const LARGURA: f32 = 252.0;
+pub const ALTURA: f32 = 90.0;
 const MARGEM: f32 = 36.0;
 const CAMPO: Rect = rect(12.0, 42.0, LARGURA - 24.0, 36.0);
 const BOTAO: Rect = rect(LARGURA - 44.0, 46.0, 28.0, 28.0);
@@ -35,7 +35,7 @@ pub struct PedirTempo {
 
 struct Interno {
     gfx: Rc<Gfx>,
-    ao_pedir: Rc<dyn Fn(u32)>,
+    ao_pedir: Rc<dyn Fn(AcaoDock)>,
     janela: HWND,
     raiz: ContainerVisual,
     _alvo: DesktopWindowTarget,
@@ -54,11 +54,15 @@ struct Estado {
     _estilo: Option<GlassStyle>,
     _vidro: Option<Glass>,
     texto: String,
+    /// O espaço que está ganhando nome; `None` é o timer.
+    espaco: Option<App>,
+    /// O nome de antes está todo marcado: a primeira letra entra no lugar dele.
+    marcado: bool,
     sobre_botao: bool,
 }
 
 impl PedirTempo {
-    pub fn novo(gfx: &Rc<Gfx>, ao_pedir: Rc<dyn Fn(u32)>) -> Result<PedirTempo> {
+    pub fn novo(gfx: &Rc<Gfx>, ao_pedir: Rc<dyn Fn(AcaoDock)>) -> Result<PedirTempo> {
         let _dpi = Dpi::novo();
         unsafe {
             let inst: HINSTANCE = GetModuleHandleW(None)?.into();
@@ -85,6 +89,8 @@ impl PedirTempo {
                     _estilo: None,
                     _vidro: None,
                     texto: String::new(),
+                    espaco: None,
+                    marcado: false,
                     sobre_botao: false,
                 };
                 Ok(PedirTempo { d: Rc::new(Interno { gfx: gfx.clone(), ao_pedir, janela, raiz, _alvo: alvo, aberto: Cell::new(false), antes: Cell::new(HWND::default()), est: RefCell::new(est) }) })
@@ -102,7 +108,7 @@ impl PedirTempo {
     }
 
     /// Abre acima de `canto` (direita e topo da ilha de status), em pixels físicos.
-    pub fn abrir(&self, amb: Ambiente, canto: (i32, i32), p: Palette) -> Result<()> {
+    pub fn abrir(&self, amb: Ambiente, canto: (i32, i32), p: Palette, espaco: Option<App>) -> Result<()> {
         let k = amb.escala;
         let area = (((LARGURA + 2.0 * MARGEM) * k).round(), ((ALTURA + 2.0 * MARGEM) * k).round());
         let mov = Motion { reduced: amb.calmo, ..Default::default() };
@@ -139,7 +145,9 @@ impl PedirTempo {
             e.cursor = Some(cursor);
             e._estilo = Some(estilo);
             e._vidro = Some(vidro);
-            e.texto.clear();
+            e.texto = espaco.as_ref().map_or_else(String::new, |a| a.nome.clone());
+            e.marcado = espaco.is_some();
+            e.espaco = espaco;
             e.sobre_botao = false;
             e.pintar(&self.d.gfx)?;
         }
@@ -152,6 +160,7 @@ impl PedirTempo {
         let y = (canto.1 - (10.0 * k).round() as i32 - lh).clamp(topo_mon + 8, (amb.fundo - lh - 8).max(topo_mon)) - m;
         self.d.aberto.set(true);
         unsafe {
+            let _ = SetWindowTextW(self.d.janela, if self.d.est.borrow().espaco.is_some() { w!("Renomear espaço") } else { w!("Timer da Doca") });
             self.d.antes.set(GetForegroundWindow());
             let _ = SetWindowPos(self.d.janela, Some(HWND_TOPMOST), x, y, area.0 as i32, area.1 as i32, SWP_NOOWNERZORDER);
             let _ = ShowWindow(self.d.janela, SW_SHOW);
@@ -178,10 +187,19 @@ impl Drop for PedirTempo {
 }
 
 impl Estado {
+    /// O que o texto de agora pede, se vale.
+    fn pedido(&self) -> Option<AcaoDock> {
+        match &self.espaco {
+            Some(a) => Some(self.texto.trim()).filter(|n| !n.is_empty()).map(|n| AcaoDock::Espaco(PedidoEspaco::Renomear(a.id.clone(), n.into()))),
+            None => ler_tempo(&self.texto).map(|s| AcaoDock::Timer(PedidoTimer::Comecar(s))),
+        }
+    }
+
     fn pintar(&self, gfx: &Gfx) -> Result<()> {
         let Some(camada) = &self.camada else { return Ok(()) };
         let (p, k) = (self.p, self.escala);
-        let seg = ler_tempo(&self.texto);
+        let vale = self.pedido().is_some();
+        let nomeia = self.espaco.is_some();
         let vazio = self.texto.trim().is_empty();
         let estilo = |size, weight, align, color| TextStyle { size, weight, align, color, wrap: false };
         let texto_x = CAMPO.x + 11.0;
@@ -189,9 +207,10 @@ impl Estado {
         let w_texto = gfx.shared.measure(&self.texto, 15.0, 500, None).0;
         let desloca = (w_texto - texto_max).max(0.0);
         camada.paint(LARGURA, ALTURA, k, |q| {
-            q.icon('\u{E916}', rect(12.0, 11.0, 20.0, 20.0), 14.0, p.text);
-            q.text("Timer", rect(35.0, 11.0, 64.0, 20.0), estilo(13.0, 600, Align::Left, p.text));
-            let (dica, cor_dica, peso) = match seg {
+            q.icon(if nomeia { '\u{E8AC}' } else { '\u{E916}' }, rect(12.0, 11.0, 20.0, 20.0), 14.0, p.text);
+            q.text(if nomeia { "Renomear espaço" } else { "Timer" }, rect(35.0, 11.0, if nomeia { LARGURA - 47.0 } else { 64.0 }, 20.0), estilo(13.0, 600, Align::Left, p.text));
+            let (dica, cor_dica, peso) = match ler_tempo(&self.texto) {
+                _ if nomeia => (String::new(), p.faint, 400),
                 Some(s) => (formatar_tempo(s), p.accent, 600),
                 None if vazio => ("min · 1h30 · 90s".into(), p.faint, 400),
                 None => ("Formato inválido".into(), p.bad, 500),
@@ -199,23 +218,26 @@ impl Estado {
             q.text(&dica, rect(96.0, 11.0, LARGURA - 108.0, 20.0), estilo(11.5, peso, Align::Right, cor_dica));
 
             q.fill(CAMPO, 10.0, p.well);
-            let borda = if !vazio && seg.is_none() { p.bad.alpha(0.75) } else { p.accent.alpha(0.65) };
+            let borda = if !vazio && !vale { p.bad.alpha(0.75) } else { p.accent.alpha(0.65) };
             q.stroke(CAMPO, 10.0, 1.3, borda);
             q.clip(rect(texto_x, CAMPO.y, texto_max, CAMPO.h));
             if vazio {
-                q.text("Ex: 12, 1h30, 90s", rect(texto_x, CAMPO.y, texto_max, CAMPO.h), estilo(13.5, 400, Align::Left, p.faint));
+                q.text(if nomeia { "Nome do espaço" } else { "Ex: 12, 1h30, 90s" }, rect(texto_x, CAMPO.y, texto_max, CAMPO.h), estilo(13.5, 400, Align::Left, p.faint));
             } else {
+                if self.marcado {
+                    q.fill(rect(texto_x - desloca - 1.0, CAMPO.cy() - 10.0, w_texto + 2.0, 20.0), 4.0, p.accent.alpha(0.35));
+                }
                 q.text(&self.texto, rect(texto_x - desloca, CAMPO.y - 0.5, w_texto + 6.0, CAMPO.h), estilo(15.0, 500, Align::Left, p.text));
             }
             q.unclip();
 
-            let (fundo_btn, cor_btn) = match (seg.is_some(), self.sobre_botao) {
+            let (fundo_btn, cor_btn) = match (vale, self.sobre_botao) {
                 (true, true) => (p.accent.mix(Color::WHITE, 0.14), p.on_accent),
                 (true, false) => (p.accent, p.on_accent),
                 (false, _) => (p.track, p.faint),
             };
             q.fill(BOTAO, 8.0, fundo_btn);
-            q.icon('\u{E768}', BOTAO.offset(0.5, 0.0), 11.5, cor_btn);
+            q.icon(if nomeia { '\u{E73E}' } else { '\u{E768}' }, BOTAO.offset(0.5, 0.0), 11.5, cor_btn);
         })?;
         if let Some(cursor) = &self.cursor {
             let cx = (texto_x + (w_texto - desloca).max(0.0) + 1.0).min(BOTAO.x - 6.0);
@@ -226,7 +248,7 @@ impl Estado {
 }
 
 impl Interno {
-    fn fechar(&self, segundos: Option<u32>) {
+    fn fechar(&self, pedido: Option<AcaoDock>) {
         if !self.aberto.replace(false) {
             return;
         }
@@ -237,8 +259,8 @@ impl Interno {
             }
             let _ = ShowWindow(self.janela, SW_HIDE);
         }
-        if let Some(s) = segundos {
-            (self.ao_pedir)(s);
+        if let Some(a) = pedido {
+            (self.ao_pedir)(a);
         }
     }
 
@@ -259,15 +281,15 @@ impl Interno {
             WM_KEYDOWN => match VIRTUAL_KEY(wp.0 as u16) {
                 VK_ESCAPE => self.fechar(None),
                 VK_RETURN => {
-                    let seg = ler_tempo(&self.est.borrow().texto);
-                    if seg.is_some() {
-                        self.fechar(seg);
+                    let pedido = self.est.borrow().pedido();
+                    if pedido.is_some() {
+                        self.fechar(pedido);
                     }
                 }
                 VK_BACK => {
                     let tudo = unsafe { GetKeyState(VK_CONTROL.0 as i32) } < 0;
                     let e = &mut *self.est.borrow_mut();
-                    let mudou = if tudo {
+                    let mudou = if std::mem::take(&mut e.marcado) || tudo {
                         let tinha = !e.texto.is_empty();
                         e.texto.clear();
                         tinha
@@ -278,12 +300,21 @@ impl Interno {
                         let _ = e.pintar(&self.gfx);
                     }
                 }
+                VK_LEFT | VK_RIGHT | VK_HOME | VK_END => {
+                    let e = &mut *self.est.borrow_mut();
+                    if std::mem::take(&mut e.marcado) {
+                        let _ = e.pintar(&self.gfx);
+                    }
+                }
                 _ => return None,
             },
             WM_CHAR => {
                 let Some(c) = char::from_u32(wp.0 as u32).filter(|c| !c.is_control()) else { return Some(LRESULT(0)) };
                 let e = &mut *self.est.borrow_mut();
-                if e.texto.chars().count() < 24 {
+                if std::mem::take(&mut e.marcado) {
+                    e.texto.clear();
+                }
+                if e.texto.chars().count() < if e.espaco.is_some() { 40 } else { 24 } {
                     e.texto.push(c);
                     let _ = e.pintar(&self.gfx);
                 }
@@ -305,9 +336,9 @@ impl Interno {
             WM_LBUTTONUP => {
                 let (x, y) = self.logico(lp);
                 if BOTAO.contains(x, y) {
-                    let seg = ler_tempo(&self.est.borrow().texto);
-                    if seg.is_some() {
-                        self.fechar(seg);
+                    let pedido = self.est.borrow().pedido();
+                    if pedido.is_some() {
+                        self.fechar(pedido);
                     }
                 }
             }

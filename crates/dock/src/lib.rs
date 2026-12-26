@@ -2,6 +2,7 @@
 mod ajustes;
 mod cena;
 mod conta;
+mod espacos;
 mod espia;
 mod lado;
 mod menu;
@@ -114,6 +115,8 @@ struct Interno {
 enum Escolha {
     Acao(AcaoDock),
     OutroTempo,
+    /// O espaço com este ícone.
+    Renomear(App),
     Ajustes,
     Sobre,
     /// Com o resultado à vista, no Sobre.
@@ -190,6 +193,8 @@ struct Estado {
     espera: Option<Vec<ItemDock>>,
     recebeu: bool,
     titulos: Vec<(Janela, String)>,
+    /// Todos, também os que não estão na dock.
+    espacos: Vec<App>,
     status: Status,
     musica: Option<Musica>,
     timer: Option<Timer>,
@@ -339,6 +344,7 @@ impl Dock {
                     espera: None,
                     recebeu: false,
                     titulos: vec![],
+                    espacos: vec![],
                     status,
                     musica: None,
                     timer: None,
@@ -425,6 +431,11 @@ impl Dock {
         self.d.regiao();
     }
 
+    /// Os ícones dos espaços guardados, para o menu do fundo.
+    pub fn espacos(&self, espacos: Vec<App>) {
+        self.d.est.borrow_mut().espacos = espacos;
+    }
+
     pub fn status(&self, s: &Status) {
         {
             let e = &mut *self.d.est.borrow_mut();
@@ -480,7 +491,7 @@ impl Dock {
         let Some(i) = e.itens.iter().find(|i| i.app.id == id) else { return };
         let janelas = i.janelas.len();
         // Destes a janela é do Explorador: não haveria o que esperar.
-        if i.app.pasta().is_some() || i.app.grupo().is_some() || i.app.lixeira() {
+        if i.app.pasta().is_some() || i.app.grupo().is_some() || i.app.espaco() || i.app.lixeira() {
             let _ = e.cena.pula(id);
             return;
         }
@@ -967,7 +978,7 @@ impl Estado {
         match alvo {
             Alvo::Elem(c) if c != cena::LANCADOR => {
                 let a = &self.itens.iter().find(|i| i.app.id == *c)?.app;
-                if a.grupo().is_some() {
+                if a.grupo().is_some() || a.espaco() {
                     return None;
                 }
                 Some(match a.pasta() {
@@ -1015,7 +1026,7 @@ impl Estado {
         }
         let Alvo::Elem(id) = sobre else {
             let o = self.opcoes;
-            let mut out = vec![Linha::Opcao("Configurações…".into(), Escolha::Ajustes), Linha::Sub("Timer".into(), self.do_timer())];
+            let mut out = vec![Linha::Opcao("Configurações…".into(), Escolha::Ajustes), Linha::Sub("Timer".into(), self.do_timer()), self.dos_espacos()];
             if (o.coluna, o.linha, o.relogio_coluna, o.relogio_linha, o.juncao) != (0, 0, 2, 0, Juncao::Nenhuma) {
                 v.push(Linha::Opcao("Voltar ao lugar normal".into(), AcaoDock::Opcoes(Opcoes { coluna: 0, linha: 0, relogio_coluna: 2, relogio_linha: 0, juncao: Juncao::Nenhuma, ..o })));
             }
@@ -1057,6 +1068,9 @@ impl Estado {
                 op("Sair da Doca", AcaoDock::Sair),
             ]);
         };
+        if i.app.espaco() {
+            return espacos::linhas(&i.app, true);
+        }
         if i.app.grupo().is_some() {
             v.push(Linha::Opcao("Abrir todos".into(), AcaoDock::Clicou(id.clone())));
             v.push(Linha::Traco);
@@ -1218,16 +1232,20 @@ impl Interno {
     }
 
     fn pedir_tempo(&self) {
-        let ((amb, p), (direita, y, desce)) = (self.para_janelinha(), self.canto(252.0));
+        let (direita, y, desce) = self.canto(252.0);
         // Descendo da barra: a caixinha tem 90 de altura.
-        let canto = (direita, if desce { y + (110.0 * amb.escala) as i32 } else { y });
+        let desce = if desce { (110.0 * self.para_janelinha().0.escala) as i32 } else { 0 };
+        self.abrir_caixinha((direita, y + desce), None);
+    }
+    /// Para o timer ou, com o ícone de um espaço, para o nome dele.
+    fn abrir_caixinha(&self, canto: (i32, i32), espaco: Option<App>) {
+        let (amb, p) = self.para_janelinha();
         let mut slot = self.tempo.borrow_mut();
         if slot.is_none() {
-            let acao = self.acao.clone();
-            *slot = PedirTempo::novo(&self.gfx, Rc::new(move |s| acao(AcaoDock::Timer(PedidoTimer::Comecar(s))))).ok();
+            *slot = PedirTempo::novo(&self.gfx, self.acao.clone()).ok();
         }
         if let Some(pt) = slot.as_ref() {
-            let _ = pt.abrir(amb, canto, p);
+            let _ = pt.abrir(amb, canto, p, espaco);
         }
         self.posiciona(false);
     }
@@ -1989,6 +2007,7 @@ impl Interno {
         match escolha {
             Some(Escolha::Acao(a)) => (self.acao)(a),
             Some(Escolha::OutroTempo) => self.pedir_tempo(),
+            Some(Escolha::Renomear(a)) => self.pedir_nome(a, (x, y)),
             Some(Escolha::Ajustes) => self.abrir_ajustes(false),
             Some(Escolha::Sobre) => self.abrir_ajustes(true),
             Some(Escolha::Procurar) => {
