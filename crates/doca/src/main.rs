@@ -159,6 +159,8 @@ struct Doca {
     status: Status,
     titulos: Vec<(Janela, String)>,
     cheia: bool,
+    /// A tela mudou durante uma tela cheia.
+    tela_adiada: bool,
     /// Cresce a cada letra: uma busca com número velho para.
     busca: Arc<AtomicU64>,
     /// O clique que abre o painel é o mesmo que acabou de fechá-lo, por ter sido fora dele.
@@ -299,7 +301,11 @@ impl Doca {
                 Evento::Sair => return false,
             }
         }
-        if tela {
+        // Um jogo troca a resolução ao entrar: refazer as barras e a área útil nessa hora tira a frente dele.
+        // Sair da tela cheia também é um evento, e aí se refaz.
+        tela |= self.tela_adiada;
+        self.tela_adiada = tela && doca_janelas::tela_cheia();
+        if tela && !self.tela_adiada {
             self.gfx.recover();
             if self.monitores != doca_dock::monitores() {
                 avisar_erro(self.criar_docks().map_err(|e| e.to_string()));
@@ -467,7 +473,7 @@ impl Doca {
             AcaoLaunchpad::Abrir(id) => self.abrir(&id),
             AcaoLaunchpad::Fixar(id) => self.estado.fixar(&id),
             AcaoLaunchpad::Desafixar(id) => self.estado.desafixar(&id),
-            AcaoLaunchpad::ComoAdministrador(id) => _ = self.estado.app(&id).map(|a| em_outra_thread(move || doca_apps::abrir_como_administrador(&a))),
+            AcaoLaunchpad::ComoAdministrador(id) => _ = self.estado.app(&id).map(|a| em_outra_thread(move || doca_apps::abrir_como_administrador(&a).map_err(|e| falhou(&e)))),
             AcaoLaunchpad::MostrarPasta(id) => _ = self.estado.app(&id).map(|a| em_outra_thread(move || doca_apps::mostrar_pasta(&a))),
             AcaoLaunchpad::Desinstalar(id) => _ = self.estado.app(&id).map(|a| em_outra_thread(move || desinstalar(&a))),
             AcaoLaunchpad::FixarGrupo(nome) => {
@@ -1040,6 +1046,7 @@ fn rodar(ao_lado: bool, segundos: Option<u32>, nao_atualizou: bool) -> Result<()
             status: doca_status::ler(),
             titulos: vec![],
             cheia: doca_janelas::tela_cheia(),
+            tela_adiada: false,
             busca: Arc::default(),
             painel_fechou: None,
             tecla: None,
