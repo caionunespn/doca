@@ -32,7 +32,7 @@ impl Interno {
         let id = {
             let e = self.est.borrow();
             let Some(Alvo::Elem(c)) = e.alvo_em(x, y) else { return false };
-            if !e.itens.iter().any(|i| i.app.id == c && i.app.pasta().is_none() && i.app.grupo().is_none() && !i.app.lixeira()) {
+            if !e.itens.iter().any(|i| i.app.id == c && i.app.pasta().is_none() && i.app.grupo().is_none() && !i.app.espaco() && !i.app.lixeira()) {
                 return false;
             }
             c

@@ -81,6 +81,12 @@ Encoste a barra do relógio na dos ícones e as duas viram uma só, do lado que 
 </tr>
 </table>
 
+### Mais que uma barra
+
+- **Espaços.** Com o botão direito na dock, salve as janelas abertas, o lugar de cada uma e o monitor. Um clique abre os programas de novo e põe tudo de volta.
+- **Captura à mão.** Ela espera alguns segundos junto da dock: arraste para uma conversa ou copie o texto que está nela.
+- **Volume no ícone.** Gire a roda do mouse sobre um programa para mudar só o som dele.
+
 E mais: histórico do que você copiou só na memória, timer e pomodoro, arquivos recentes, grupos de aplicativos, Lixeira e Downloads na dock, e barras que encolhem ou somem quando não estão em uso.
 
 ## Instalar
@@ -133,11 +139,11 @@ cmd /c "taskkill /f /im doca.exe & taskkill /f /im explorer.exe & start explorer
 
 - **Sem telemetria, sem conta e sem anúncios.** A Doca só usa a internet para perguntar ao GitHub, ao abrir e uma vez por dia, se há versão nova. Dá para desligar. O GitHub vê o que toda conexão mostra, como o seu endereço IP.
 - **Atualizações assinadas.** A Doca recusa a que não tiver a assinatura de uma chave que fica fora do GitHub.
-- **Os copiados ficam só na memória.** Somem em 8 horas ou ao fechar, e o que os gerenciadores de senha marcam como secreto nunca é guardado.
+- **Os copiados ficam só na memória.** Somem em 8 horas ou ao fechar, e o que os gerenciadores de senha marcam como secreto nunca é guardado. Quem lê o texto das capturas é o Windows, no seu computador.
 - **Ela não vê a senha do seu Wi-Fi:** uma rede nova abre a janela do Windows.
 - **Sem administrador** e sem código injetado em outros programas.
 
-No disco: o programa em `%LOCALAPPDATA%\Programs\Doca`, e as preferências, os fixados e os ícones em `%LOCALAPPDATA%\Doca`. A desinstalação apaga os dois.
+No disco: o programa em `%LOCALAPPDATA%\Programs\Doca`, e as preferências, os fixados, os espaços e os ícones em `%LOCALAPPDATA%\Doca`. A desinstalação apaga os dois. Um espaço guarda os programas e o lugar das janelas, nunca os títulos nem os arquivos abertos.
 
 Achou um problema de segurança? [Conte em particular](https://github.com/caionunespn/doca/security/advisories/new).
 

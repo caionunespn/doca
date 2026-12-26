@@ -34,9 +34,9 @@ The visible parts do not know each other. The dock, for example, receives a list
 | `dock` | The dock, the clock island, the settings window and the window switcher |
 | `launchpad` | Full-screen app grid with folders and search |
 | `painel` | Glass panel: controls, background apps and notifications |
-| `copiados` | Clipboard history, in memory only |
+| `copiados` | Clipboard history and the last screenshot, in memory only |
 | `apps` | Installed programs: list, icons, opening, recent files |
-| `janelas` | Open windows: list, actions and change notices |
+| `janelas` | Open windows: list, actions, change notices and putting them back in place |
 | `barra` | Hides the Windows taskbar and always gives it back |
 | `bandeja` | Tray icons of other programs |
 | `teclas` | The keyboard hook, for the Windows key and Alt+Tab |

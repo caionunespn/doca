@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "doca"
-version = "0.11.1"
+version = "0.12.0"
 dependencies = [
  "doca-apps",
  "doca-atualizacao",
@@ -30,7 +30,7 @@ dependencies = [
 
 [[package]]
 name = "doca-apps"
-version = "0.11.1"
+version = "0.12.0"
 dependencies = [
  "doca-tipos",
  "windows",
@@ -39,7 +39,7 @@ dependencies = [
 
 [[package]]
 name = "doca-atualizacao"
-version = "0.11.1"
+version = "0.12.0"
 dependencies = [
  "windows",
  "windows-core",
@@ -47,7 +47,7 @@ dependencies = [
 
 [[package]]
 name = "doca-avisos"
-version = "0.11.1"
+version = "0.12.0"
 dependencies = [
  "doca-tipos",
  "windows",
@@ -56,7 +56,7 @@ dependencies = [
 
 [[package]]
 name = "doca-bandeja"
-version = "0.11.1"
+version = "0.12.0"
 dependencies = [
  "doca-tipos",
  "windows",
@@ -65,7 +65,7 @@ dependencies = [
 
 [[package]]
 name = "doca-barra"
-version = "0.11.1"
+version = "0.12.0"
 dependencies = [
  "doca-tipos",
  "serde_json",
@@ -75,7 +75,7 @@ dependencies = [
 
 [[package]]
 name = "doca-busca"
-version = "0.11.1"
+version = "0.12.0"
 dependencies = [
  "doca-apps",
  "doca-tipos",
@@ -85,7 +85,7 @@ dependencies = [
 
 [[package]]
 name = "doca-controles"
-version = "0.11.1"
+version = "0.12.0"
 dependencies = [
  "doca-apps",
  "doca-status",
@@ -97,7 +97,7 @@ dependencies = [
 
 [[package]]
 name = "doca-copiados"
-version = "0.11.1"
+version = "0.12.0"
 dependencies = [
  "doca-busca",
  "doca-tipos",
@@ -111,7 +111,7 @@ dependencies = [
 
 [[package]]
 name = "doca-dock"
-version = "0.11.1"
+version = "0.12.0"
 dependencies = [
  "doca-busca",
  "doca-copiados",
@@ -126,7 +126,7 @@ dependencies = [
 
 [[package]]
 name = "doca-janelas"
-version = "0.11.1"
+version = "0.12.0"
 dependencies = [
  "doca-tipos",
  "windows",
@@ -135,7 +135,7 @@ dependencies = [
 
 [[package]]
 name = "doca-launchpad"
-version = "0.11.1"
+version = "0.12.0"
 dependencies = [
  "doca-busca",
  "doca-tipos",
@@ -149,7 +149,7 @@ dependencies = [
 
 [[package]]
 name = "doca-painel"
-version = "0.11.1"
+version = "0.12.0"
 dependencies = [
  "doca-tipos",
  "smooth-compose",
@@ -162,7 +162,7 @@ dependencies = [
 
 [[package]]
 name = "doca-status"
-version = "0.11.1"
+version = "0.12.0"
 dependencies = [
  "doca-tipos",
  "windows",
@@ -171,7 +171,7 @@ dependencies = [
 
 [[package]]
 name = "doca-teclas"
-version = "0.11.1"
+version = "0.12.0"
 dependencies = [
  "windows",
  "windows-core",
@@ -179,7 +179,7 @@ dependencies = [
 
 [[package]]
 name = "doca-tipos"
-version = "0.11.1"
+version = "0.12.0"
 dependencies = [
  "serde",
 ]
@@ -259,7 +259,7 @@ dependencies = [
 
 [[package]]
 name = "smooth-compose"
-version = "0.11.1"
+version = "0.12.0"
 dependencies = [
  "smooth-motion",
  "smooth-shapes",
@@ -270,11 +270,11 @@ dependencies = [
 
 [[package]]
 name = "smooth-motion"
-version = "0.11.1"
+version = "0.12.0"
 
 [[package]]
 name = "smooth-shapes"
-version = "0.11.1"
+version = "0.12.0"
 dependencies = [
  "serde",
 ]
