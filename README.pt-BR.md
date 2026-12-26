@@ -147,7 +147,7 @@ No disco: o programa em `%LOCALAPPDATA%\Programs\Doca`, e as preferências, os f
 
 Achou um problema de segurança? [Conte em particular](https://github.com/caionunespn/doca/security/advisories/new).
 
-Como as versões são geradas e assinadas: [Code signing policy](docs/CODE_SIGNING.md) (em inglês).
+Como as versões são geradas e assinadas: [Builds and signatures](docs/CODE_SIGNING.md) (em inglês).
 
 ## Compilar
 
