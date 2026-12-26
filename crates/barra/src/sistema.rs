@@ -6,7 +6,7 @@ use windows::core::{w, PCWSTR};
 use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND, LPARAM, WAIT_ABANDONED, WAIT_OBJECT_0, WPARAM};
 use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTOPRIMARY};
 use windows::Win32::System::Threading::{CreateMutexW, ReleaseMutex, WaitForSingleObject};
-use windows::Win32::UI::Shell::{SHAppBarMessage, ABE_BOTTOM, ABE_LEFT, ABE_RIGHT, ABM_GETSTATE, ABM_NEW, ABM_QUERYPOS, ABM_REMOVE, ABM_SETPOS, ABM_SETSTATE, APPBARDATA};
+use windows::Win32::UI::Shell::{SHAppBarMessage, ABE_BOTTOM, ABE_LEFT, ABE_RIGHT, ABE_TOP, ABM_GETSTATE, ABM_NEW, ABM_QUERYPOS, ABM_REMOVE, ABM_SETPOS, ABM_SETSTATE, APPBARDATA};
 use windows::Win32::UI::WindowsAndMessaging::{FindWindowExW, InternalGetWindowText, IsWindowVisible, SendMessageTimeoutW, ShowWindowAsync, SMTO_ABORTIFHUNG, SW_HIDE, SW_SHOWNA, WM_NULL};
 
 pub struct Windows;
@@ -98,6 +98,7 @@ pub fn reservar(janela: Janela, lado: Lado, grossura: i32) {
     d.rc = monitor.rcMonitor;
     let encosta = |d: &mut APPBARDATA| match lado {
         Lado::Embaixo => (d.uEdge, d.rc.top) = (ABE_BOTTOM, d.rc.bottom - grossura),
+        Lado::Cima => (d.uEdge, d.rc.bottom) = (ABE_TOP, d.rc.top + grossura),
         Lado::Esquerda => (d.uEdge, d.rc.right) = (ABE_LEFT, d.rc.left + grossura),
         Lado::Direita => (d.uEdge, d.rc.left) = (ABE_RIGHT, d.rc.right - grossura),
     };

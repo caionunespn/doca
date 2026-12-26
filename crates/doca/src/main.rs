@@ -518,7 +518,8 @@ impl Doca {
         self.launchpad.itens(&self.estado.launchpad());
         // Levada para cima, a dock ficaria no meio da grade.
         self.launchpad.abrir(self.docks.first().filter(|_| self.opcoes.lado == Lado::Embaixo && self.fica_na_borda()).map_or(0, Dock::altura));
-        if self.opcoes.linha == 0 {
+        // No alto da tela ela cobriria a busca.
+        if self.opcoes.linha == 0 && self.opcoes.lado != Lado::Cima {
             self.docks.iter().for_each(Dock::por_cima);
         }
         self.listar_apps();
@@ -849,6 +850,7 @@ fn rodar(ao_lado: bool, segundos: Option<u32>) -> Result<()> {
         let primeira_vez = lida.is_none();
         let Config { fixados, mut opcoes, pastas } = lida.unwrap_or_default();
         opcoes.no_lugar_da_barra &= !ao_lado;
+        opcoes.encostar();
         let mut estado = Estado::default();
         estado.fixados = fixados;
         estado.pastas = pastas;

@@ -8,6 +8,7 @@ use windows_numerics::Matrix4x4;
 pub fn para_tela(lado: Lado, alta: f32, r: Rect) -> Rect {
     match lado {
         Lado::Embaixo => r,
+        Lado::Cima => rect(r.x, alta - r.bottom(), r.w, r.h),
         Lado::Esquerda => rect(alta - r.bottom(), r.x, r.h, r.w),
         Lado::Direita => rect(r.y, r.x, r.h, r.w),
     }
@@ -16,6 +17,7 @@ pub fn para_tela(lado: Lado, alta: f32, r: Rect) -> Rect {
 pub fn da_tela(lado: Lado, alta: f32, r: Rect) -> Rect {
     match lado {
         Lado::Embaixo => r,
+        Lado::Cima => rect(r.x, alta - r.bottom(), r.w, r.h),
         Lado::Esquerda => rect(r.y, alta - r.right(), r.h, r.w),
         Lado::Direita => rect(r.y, r.x, r.h, r.w),
     }
@@ -32,6 +34,7 @@ fn matriz(m11: f32, m12: f32, m21: f32, m22: f32, m41: f32, m42: f32) -> Matrix4
 pub fn vira(lado: Lado, alta: f32) -> Matrix4x4 {
     match lado {
         Lado::Embaixo => matriz(1.0, 0.0, 0.0, 1.0, 0.0, 0.0),
+        Lado::Cima => matriz(1.0, 0.0, 0.0, -1.0, 0.0, alta),
         Lado::Esquerda => matriz(0.0, 1.0, -1.0, 0.0, alta, 0.0),
         Lado::Direita => matriz(0.0, 1.0, 1.0, 0.0, 0.0, 0.0),
     }
@@ -40,6 +43,7 @@ pub fn vira(lado: Lado, alta: f32) -> Matrix4x4 {
 pub fn desvira(lado: Lado, alta: f32) -> Matrix4x4 {
     match lado {
         Lado::Embaixo => matriz(1.0, 0.0, 0.0, 1.0, 0.0, 0.0),
+        Lado::Cima => matriz(1.0, 0.0, 0.0, -1.0, 0.0, alta),
         Lado::Esquerda => matriz(0.0, -1.0, 1.0, 0.0, 0.0, alta),
         Lado::Direita => matriz(0.0, 1.0, 1.0, 0.0, 0.0, 0.0),
     }
@@ -52,7 +56,7 @@ mod testes {
     #[test]
     fn vai_e_volta() {
         let r = rect(100.0, 900.0, 300.0, 70.0);
-        for lado in [Lado::Embaixo, Lado::Esquerda, Lado::Direita] {
+        for lado in [Lado::Embaixo, Lado::Cima, Lado::Esquerda, Lado::Direita] {
             assert_eq!(da_tela(lado, 1920.0, para_tela(lado, 1920.0, r)), r);
             // As matrizes dizem o mesmo que as contas.
             let aplica = |m: Matrix4x4, x: f32, y: f32| (x * m.M11 + y * m.M21 + m.M41, x * m.M12 + y * m.M22 + m.M42);
