@@ -1,11 +1,12 @@
 //! Tudo o que se vê: as ilhas, os ícones e a etiqueta. Medidas em pixels físicos, com origem no canto
 //! das janelas. Aqui só se dá destino às coisas; quem move é o compositor.
 use crate::conta;
+use crate::lado;
 use crate::papel;
 use crate::pintura::{self, Canto, Parte};
 use crate::previa::Previa;
 use crate::vidro::Vidro;
-use doca_tipos::{Aparencia, Cantos, Cor, ItemDock, Marca, Vidro as Jeito, Juncao, Opcoes, Recolher};
+use doca_tipos::{Aparencia, Cantos, Cor, ItemDock, Marca, Vidro as Jeito, Juncao, Lado, Opcoes, Recolher};
 use smooth_compose::glass::{fade, go, scale, span, ui_color};
 use smooth_compose::parts::{glide, Frame};
 use smooth_compose::play::hop;
@@ -51,9 +52,25 @@ pub struct Ambiente {
     /// Quanto a dock está acima do lugar normal, em pixels.
     pub sobe: i32,
     pub jeito: Aparencia,
+    /// Em pé, o monitor acima é visto virado: `largura` é o comprimento do lado.
+    pub lado: Lado,
+    /// O monitor de verdade, na tela: x, y, largura e altura.
+    pub tela: (i32, i32, i32, i32),
 }
 
 impl Ambiente {
+    pub fn em_pe(&self) -> bool {
+        self.lado != Lado::Embaixo
+    }
+    /// O mesmo monitor para uma janelinha, que nunca fica virada.
+    pub fn deitado(self) -> Ambiente {
+        let (x, y, largura, altura) = self.tela;
+        Ambiente { x, fundo: y + altura, largura, altura, lado: Lado::Embaixo, ..self }
+    }
+    /// Em pé, a prévia e a etiqueta pedem mais espaço para longe da borda.
+    fn medidas(&self) -> Medidas {
+        Medidas::novas(self.largura, self.escala, self.lupa(), if self.em_pe() { 420.0 } else { 330.0 })
+    }
     /// O topo das janelas da dock, com `folga` pixels livres embaixo delas.
     pub fn topo(&self, folga: i32, m: &Medidas) -> i32 {
         self.fundo - self.sobe - folga - m.altura as i32
@@ -87,7 +104,7 @@ impl Ambiente {
     }
     /// O mais que ela sobe sem os ícones crescidos nem a etiqueta saírem por cima.
     pub fn alto(&self) -> i32 {
-        let m = Medidas::novas(self.largura, self.escala, self.lupa());
+        let m = self.medidas();
         let precisa = m.altura - m.chao + m.maior + 40.0 * self.escala;
         (self.altura - precisa as i32).max(0)
     }
@@ -116,10 +133,10 @@ pub struct Medidas {
 
 impl Medidas {
     /// `lupa` é quanto o ícone sob o ponteiro cresce.
-    pub fn novas(largura: i32, k: f32, lupa: f32) -> Medidas {
+    pub fn novas(largura: i32, k: f32, lupa: f32, alta: f32) -> Medidas {
         let q = |v: f32| (v * k).round();
         // Cabe a prévia das janelas, com a sombra.
-        let altura = q(330.0);
+        let altura = q(alta);
         let folga = q(11.0);
         let fundo = altura - folga;
         Medidas {
@@ -158,6 +175,8 @@ pub struct Elem {
     props: CompositionPropertySet,
     casa: ContainerVisual,
     dentro: ContainerVisual,
+    /// Dentro dele, o que tem de ficar de pé com a dock virada.
+    pe: ContainerVisual,
     camada: Option<Layer>,
     /// A contagem, o selo e o progresso, só enquanto há algum.
     marca: Option<Layer>,
@@ -178,6 +197,10 @@ pub struct Cena {
     p: Palette,
     /// Cor predominante da capa da música que está tocando.
     cor_capa: Option<Color>,
+    /// Vira tudo quando a dock fica em pé.
+    pub tela: ContainerVisual,
+    /// Onde a barra na mão vai parar se for solta.
+    fantasma: Frame,
     /// Desliza para fora da tela com tudo dentro.
     pub palco: ContainerVisual,
     /// O que as fórmulas chamam de `l`: a lente (x, k, r), a ilha (a, b), quanto ela está para o lado (dx),
@@ -198,6 +221,11 @@ pub struct Cena {
     _pega: Layer,
     etiqueta: Vidro,
     camada_etiqueta: Layer,
+    pe_etiqueta: ContainerVisual,
+    /// Do texto dela, em pixels.
+    larga_dica: f32,
+    /// Quanto o conteúdo da barra do relógio está para o lado: recolhida, só a hora fica na janelinha dela.
+    corre: f32,
     pub previa: Previa,
     _estilos: [GlassStyle; 2],
     pub elems: Vec<Elem>,
@@ -273,7 +301,7 @@ impl Cena {
     pub fn nova(gfx: &Rc<Gfx>, amb: Ambiente, papel: Option<CompositionBrush>) -> Result<Cena> {
         let c = &gfx.compositor;
         let k = amb.escala;
-        let m = Medidas::novas(amb.largura, k, amb.lupa());
+        let m = amb.medidas();
         let area = (m.largura, m.altura);
         let mov = Motion { reduced: amb.calmo, ..Default::default() };
         let p = amb.cores(0.0, None);
@@ -290,7 +318,8 @@ impl Cena {
         let e = c.CreateExpressionAnimationWithExpression(h!("l.dp + l.dm"))?;
         e.SetReferenceParameter(h!("l"), &lente)?;
         lente.StartAnimation(h!("dx"), &e)?;
-        let papel = if amb.transparente { None } else { papel.or_else(|| papel::borrado(gfx, m.largura, amb.altura as f32).and_then(|l| l.brush().cast()).ok()) };
+        // shortcut: em pé sem as transparências do Windows o vidro é liso; o papel de parede teria de ser virado também.
+        let papel = if amb.transparente || amb.em_pe() { None } else { papel.or_else(|| papel::borrado(gfx, m.largura, amb.altura as f32).and_then(|l| l.brush().cast()).ok()) };
         let fundo = || match &papel {
             _ if amb.transparente => Backdrop::Live,
             Some(b) => Backdrop::Wallpaper(b.clone()),
@@ -335,23 +364,32 @@ impl Cena {
 
         let pega = gfx.layer()?;
         let (w, h) = (m.pega, (18.0 * k).round());
-        pega.paint(w / k, h / k, k, |q| pintura::pega(q, 0.0, 0.0, &p))?;
+        pega.paint(w / k, h / k, k, |q| pintura::pega(q, q.area(), false, &p))?;
         let e = c.CreateExpressionAnimationWithExpression(&HSTRING::from(format!("Vector3({}, {}, 0)", conta::formula(&format!("(l.a + {})", m.recuo)), (m.fundo - (m.ilha + h) / 2.0).round())))?;
         e.SetReferenceParameter(h!("l"), &lente)?;
         pega.visual.StartAnimation(h!("Offset"), &e)?;
 
         let realce = Frame::new(gfx, (m.largura, m.ilha), 0.0, p.text.alpha(0.10))?;
         let (camada_status, camada_etiqueta) = (gfx.layer()?, gfx.layer()?);
-        direita.conteudo.Children()?.InsertAtTop(&realce.visual)?;
-        direita.conteudo.Children()?.InsertAtTop(&camada_status.visual)?;
-        direita.props.InsertScalar(h!("a"), 1.0)?;
-        // Preso ao lado em que a ilha se apoia: enquanto ela abre, o que está pintado não sai do lugar.
-        let e = c.CreateExpressionAnimationWithExpression(h!("Vector3((g.w - g.c) * g.a, 0, 0)"))?;
+        // Pintada sempre inteira: recolher e abrir só a corre atrás da placa, sem repintar nem piscar.
+        let (correm, pe_status, pe_etiqueta) = (c.CreateContainerVisual()?, c.CreateContainerVisual()?, c.CreateContainerVisual()?);
+        pe_status.SetTransformMatrix(lado::desvira(amb.lado, (pintura::ALTURA_STATUS * k).round()))?;
+        pe_status.Children()?.InsertAtTop(&camada_status.visual)?;
+        correm.Children()?.InsertAtTop(&pe_status)?;
+        direita.janela.Children()?.InsertAtTop(&realce.visual)?;
+        direita.janela.Children()?.InsertAtTop(&correm)?;
+        let e = c.CreateExpressionAnimationWithExpression(h!("Vector3(g.o, 0, 0)"))?;
         e.SetReferenceParameter(h!("g"), &direita.props)?;
-        camada_status.visual.StartAnimation(h!("Offset"), &e)?;
-        etiqueta.conteudo.Children()?.InsertAtTop(&camada_etiqueta.visual)?;
+        correm.StartAnimation(h!("Offset"), &e)?;
+        pe_etiqueta.Children()?.InsertAtTop(&camada_etiqueta.visual)?;
+        etiqueta.conteudo.Children()?.InsertAtTop(&pe_etiqueta)?;
 
         let palco = c.CreateContainerVisual()?;
+        let vira = c.CreateContainerVisual()?;
+        vira.SetTransformMatrix(lado::vira(amb.lado, amb.altura as f32))?;
+        vira.Children()?.InsertAtTop(&palco)?;
+        let fantasma = Frame::new(gfx, (m.largura, amb.altura as f32), 0.0, p.accent.alpha(0.28))?;
+        palco.Children()?.InsertAtBottom(&fantasma.visual)?;
         let (icones, pontos) = (c.CreateContainerVisual()?, c.CreateContainerVisual()?);
         // A prévia vai por baixo para a sombra dela não escurecer os ícones.
         let (centro, canto) = (c.CreateContainerVisual()?, c.CreateContainerVisual()?);
@@ -389,6 +427,8 @@ impl Cena {
             mov,
             p,
             cor_capa: None,
+            tela: vira,
+            fantasma,
             palco,
             lente,
             papel,
@@ -404,6 +444,9 @@ impl Cena {
             _pega: pega,
             etiqueta,
             camada_etiqueta,
+            pe_etiqueta,
+            larga_dica: 0.0,
+            corre: 0.0,
             previa,
             _estilos: estilos,
             elems: vec![],
@@ -461,7 +504,10 @@ impl Cena {
         }
         let (casa, dentro) = (c.CreateContainerVisual()?, c.CreateContainerVisual()?);
         casa.Children()?.InsertAtTop(&dentro)?;
-        let mut feito = Elem { chave: chave.into(), tipo, props: props.clone(), casa: casa.clone(), dentro: dentro.clone(), camada: None, marca: None, ponto: None, escuro: None, c: c0, w: 0.0, saindo: None };
+        let pe = c.CreateContainerVisual()?;
+        pe.SetTransformMatrix(lado::desvira(self.amb.lado, m.maior))?;
+        dentro.Children()?.InsertAtTop(&pe)?;
+        let mut feito = Elem { chave: chave.into(), tipo, props: props.clone(), casa: casa.clone(), dentro: dentro.clone(), pe: pe.clone(), camada: None, marca: None, ponto: None, escuro: None, c: c0, w: 0.0, saindo: None };
         if tipo == Tipo::Traco {
             let (w, h) = ((1.0 * self.amb.escala).round(), (34.0 * self.amb.escala).round());
             let v = c.CreateSpriteVisual()?;
@@ -481,7 +527,7 @@ impl Cena {
             let f = m.icone / m.celula / s;
             liga(&casa.cast()?, h!("Scale"), &format!("Vector3((e.j - e.i) * {f}, (e.j - e.i) * {f}, 1)"))?;
             let l = self.gfx.layer()?;
-            dentro.Children()?.InsertAtTop(&l.visual)?;
+            pe.Children()?.InsertAtTop(&l.visual)?;
             let preto = c.CreateMaskBrush()?;
             preto.SetMask(l.brush())?;
             preto.SetSource(&c.CreateColorBrushWithColor(ui_color(Color::BLACK.alpha(0.34)))?)?;
@@ -489,7 +535,7 @@ impl Cena {
             v.SetSize(Vector2 { X: s, Y: s })?;
             v.SetBrush(&preto)?;
             v.SetOpacity(0.0)?;
-            dentro.Children()?.InsertAtTop(&v)?;
+            pe.Children()?.InsertAtTop(&v)?;
             feito.escuro = Some(v);
             let d = (5.0 * self.amb.escala).round();
             let v = c.CreateSpriteVisual()?;
@@ -583,13 +629,13 @@ impl Cena {
     fn pinta_marca(&self, e: &mut Elem, m: &Marca) -> Result<()> {
         if *m == Marca::default() {
             if let Some(l) = e.marca.take() {
-                e.dentro.Children()?.Remove(&l.visual)?;
+                e.pe.Children()?.Remove(&l.visual)?;
             }
             return Ok(());
         }
         if e.marca.is_none() {
             let l = self.gfx.layer()?;
-            e.dentro.Children()?.InsertAtTop(&l.visual)?;
+            e.pe.Children()?.InsertAtTop(&l.visual)?;
             e.marca = Some(l);
         }
         e.marca.as_ref().map_or(Ok(()), |l| l.paint(self.m.maior, self.m.maior, 1.0, |q| pintura::marca(q, m, &self.p)))
@@ -608,8 +654,13 @@ impl Cena {
         let fica = |e: &&Elem| e.saindo.is_none();
         let tracos = self.elems.iter().filter(fica).filter(|e| e.tipo == Tipo::Traco).count() as f32 * m.traco;
         let n = self.elems.iter().filter(fica).filter(|e| e.tipo != Tipo::Traco).count();
-        // A ilha é centrada: o que a do relógio toma falta dos dois lados.
-        let livre = m.largura - if self.juncao == Juncao::Nenhuma { 2.0 * self.reserva.0.max(self.reserva.1) } else { self.reserva.0 + self.reserva.1 } - 2.0 * m.recuo - m.pega - tracos;
+        let toma = match self.juncao {
+            Juncao::Nenhuma => self.reserva.0 + self.reserva.1,
+            Juncao::Acima | Juncao::Abaixo => 2.0 * m.folga,
+            // Conta com ele aberto, ou os ícones mudariam de tamanho ao recolher.
+            _ => 2.0 * m.folga + self.inteira.w,
+        };
+        let livre = m.largura - toma - 2.0 * (m.recuo + m.pega) - tracos - self.amb.lupa() * conta::ALCANCE * m.celula;
         let celula = conta::celula(n, livre, m.celula);
         let mut larguras: Vec<f32> = self
             .elems
@@ -623,9 +674,9 @@ impl Cena {
         if self.compacta {
             larguras.iter_mut().zip(&self.elems).filter(|(_, e)| e.tipo != Tipo::Lancador).for_each(|(w, _)| *w = 0.0);
         }
-        self.metade_recolhida = (celula + 2.0 * m.recuo + m.pega) / 2.0;
+        self.metade_recolhida = (celula + 2.0 * (m.recuo + m.pega)) / 2.0;
         // Recolhida ou aberta, é o que está à vista que fica centrado no ponto escolhido.
-        self.metade = (larguras.iter().sum::<f32>() + 2.0 * m.recuo + m.pega) / 2.0;
+        self.metade = (larguras.iter().sum::<f32>() + 2.0 * (m.recuo + m.pega)) / 2.0;
         let (centros, a, b) = conta::lugares(&larguras, m.largura / 2.0, m.recuo, m.pega);
         for ((e, c), w) in self.elems.iter_mut().zip(centros).zip(larguras) {
             if e.c != c && self.solto.as_ref() != Some(&e.chave) {
@@ -662,18 +713,21 @@ impl Cena {
         let ao_lado = matches!(self.juncao, Juncao::Esquerda | Juncao::Direita);
         // Do lado, é o conjunto que fica no meio.
         let normal = m.largura / 2.0 + if ao_lado { (esquerda - direita) * s / 2.0 } else { 0.0 };
-        self.normal = normal;
         // Acima ou abaixo, o relógio pode ser o mais largo.
         let minima = if matches!(self.juncao, Juncao::Acima | Juncao::Abaixo) { self.inteira.w / 2.0 } else { 0.0 };
         let limites = |metade: f32| {
             let metade = metade.max(minima);
-            (((esquerda + metade) * s).min(normal), (m.largura - (direita + metade) * s).max(normal))
+            let (menor, maior) = ((esquerda + metade) * s, m.largura - (direita + metade) * s);
+            if menor <= maior { (menor, maior) } else { ((menor + maior) / 2.0, (menor + maior) / 2.0) }
         };
         self.limites = limites(self.metade);
+        // Sem lugar no meio, fica o mais perto dele que dá, com os ícones do mesmo tamanho.
+        let normal = normal.clamp(self.limites.0, self.limites.1);
+        self.normal = normal;
         // Aberta, ela fica no meio do mesmo ponto em que estava recolhida, até onde a tela deixa.
         let pontos = limites(if self.so_o_primeiro { self.metade_recolhida } else { self.metade });
         self.centro_da_ilha = match self.onde {
-            Onde::Coluna(i) => conta::coluna(i, pontos.0, normal, pontos.1).clamp(self.limites.0, self.limites.1),
+            Onde::Coluna(i) => conta::coluna(i, pontos.0.min(normal), normal, pontos.1.max(normal)).clamp(self.limites.0, self.limites.1),
             Onde::Solta(x) => x.clamp(self.limites.0, self.limites.1),
         }
         .round();
@@ -740,7 +794,8 @@ impl Cena {
         self.compacta = sim;
         let t = if anima { self.mov.content_in() } else { Duration::ZERO };
         fade(&self.pontos, None, f32::from(!sim), t, Duration::ZERO)?;
-        self.arruma(if anima { self.mov.panel() } else { None })
+        // Ao encolher não passa do ponto: na volta, um balanço parece defeito.
+        self.arruma(if !anima { None } else if sim { self.mov.retreat() } else { self.mov.panel() })
     }
 
     pub(crate) fn cores_fortes(&self) -> Palette {
@@ -763,24 +818,29 @@ impl Cena {
             }
         }
         let k = self.amb.escala;
-        let (mut partes, mut w) = pintura::partes(s, &self.gfx.shared);
+        let (lado, em_pe) = (self.amb.lado, self.amb.em_pe());
+        let (mut partes, mut w) = pintura::partes(s, &self.gfx.shared, em_pe);
+        let h = (pintura::ALTURA_STATUS * k).round();
         self.inteira.w = (w * k).ceil();
+        let vistas: Vec<_> = partes.iter().map(|(p, r)| (*p, lado::para_tela(lado, h / k, *r))).collect();
+        let (lw, lh) = if em_pe { (h / k, self.inteira.w / k) } else { (self.inteira.w / k, h / k) };
+        self.camada_status.paint(lw, lh, k, |q| pintura::status(q, s, &vistas, em_pe, &self.p, cor_capa))?;
+        let mut corre = 0.0;
         if self.so_a_hora {
+            let hora = partes.iter().find(|p| p.0 == Parte::Relogio).map_or(0.0, |p| p.1.x);
             (partes, w) = pintura::so_a_hora(partes);
+            corre = ((partes.first().map_or(0.0, |p| p.1.x) - hora) * k).round();
         }
-        let (w, h) = ((w * k).ceil(), (pintura::ALTURA_STATUS * k).round());
-        self.camada_status.paint(w / k, h / k, k, |q| pintura::status(q, s, &partes, &self.p, cor_capa))?;
+        let w = (w * k).ceil();
         self.partes = partes.into_iter().map(|(p, a)| (p, a.scale(k))).collect();
         self.ret_status.h = h;
-        if std::mem::replace(&mut self.ret_status.w, w) != w {
-            self.direita.props.InsertScalar(h!("c"), w)?;
-            go(&self.direita.props, h!("w"), None, w, mola, Duration::ZERO)?;
-            if mola.is_some() {
-                fade(&self.camada_status.visual, Some(0.0), 1.0, self.mov.content_in(), Duration::ZERO)?;
+        for (n, era, v) in [(h!("w"), &mut self.ret_status.w, w), (h!("o"), &mut self.corre, corre)] {
+            if std::mem::replace(era, v) != v {
+                go(&self.direita.props, n, None, v, mola, Duration::ZERO)?;
             }
         }
         self.situa_relogio(mola)?;
-        self.desvia()
+        self.desvia(mola)
     }
 
     /// Os pontos escolhidos para as duas barras.
@@ -791,7 +851,7 @@ impl Cena {
         self.perto = None;
         self.juntas = o.linha == o.relogio_linha && o.juncao == Juncao::Nenhuma;
         self.onde_relogio = Onde::Coluna(conta::coluna_do_relogio(o.relogio_coluna, self.juntas));
-        self.desvia()
+        self.desvia(None)
     }
     /// Gruda as duas barras, ou as separa. O vidro do relógio dá lugar ao dos ícones, que cresce até ele.
     pub fn junta(&mut self, como: Juncao) -> Result<()> {
@@ -847,13 +907,14 @@ impl Cena {
     /// Na mão, uma barra passa por qualquer lugar; ao ser solta é que a dos ícones desvia.
     pub fn solta_as_duas(&mut self) -> Result<()> {
         self.juntas = false;
-        self.desvia()
+        self.desvia(None)
     }
-    fn desvia(&mut self) -> Result<()> {
+    fn desvia(&mut self, mola: Option<Spring>) -> Result<()> {
         let f = self.m.folga;
         let reserva = match self.juncao {
-            Juncao::Esquerda => (f + self.inteira.w, f),
-            Juncao::Direita => (f, f + self.inteira.w),
+            // O que está à vista é que fica no meio, também com as duas recolhidas.
+            Juncao::Esquerda => (f + self.ret_status.w, f),
+            Juncao::Direita => (f, f + self.ret_status.w),
             Juncao::Nenhuma if self.juntas => {
                 let toma = self.inteira.w + 2.0 * f;
                 if matches!(self.onde_relogio, Onde::Coluna(..0)) { (toma, f) } else { (f, toma) }
@@ -861,7 +922,7 @@ impl Cena {
             _ => (f, f),
         };
         if std::mem::replace(&mut self.reserva, reserva) != reserva && !self.elems.is_empty() {
-            self.arruma(self.mov.panel())?;
+            self.arruma(mola.or(self.mov.panel()))?;
         }
         Ok(())
     }
@@ -881,9 +942,6 @@ impl Cena {
             Onde::Solta(x) => (x.clamp(l.0, l.2), 0.5),
         };
         let (h, visivel) = (self.ret_status.h, self.ret_status.w);
-        let (a, b) = (self.a + self.dx, self.b + self.dx);
-        let ilha = m.fundo - self.topo_ilha();
-        let no_meio = m.fundo - ((ilha + h) / 2.0).round();
         // Preso, o lugar é contado a partir de uma borda da ilha (`n`: 0 a esquerda, 1 a direita), que se mexe com a lente.
         let (x, y, gx, preso, n, apoio) = match self.juncao {
             // As contas partem do topo da dos ícones.
@@ -891,10 +949,15 @@ impl Cena {
                 let x = (meio - w / 2.0).round();
                 (x, m.fundo - h + (self.amb.sobe - self.sobe_relogio) as f32, (x + (w - visivel) * apoio).round(), 0.0, 0.0, apoio)
             }
-            Juncao::Esquerda => (a - w, no_meio, -visivel, 1.0, 0.0, 1.0),
-            Juncao::Direita => (b, no_meio, 0.0, 1.0, 1.0, 0.0),
-            Juncao::Acima => ((a + b - w) / 2.0, m.fundo - ilha - self.andar(), -visivel / 2.0, 1.0, 0.5, 0.5),
-            Juncao::Abaixo => ((a + b - w) / 2.0, m.fundo - h + self.andar(), -visivel / 2.0, 1.0, 0.5, 0.5),
+            j => {
+                let r = self.grudado(j);
+                let (gx, n, apoio) = match j {
+                    Juncao::Esquerda => (-visivel, 0.0, 1.0),
+                    Juncao::Direita => (0.0, 1.0, 0.0),
+                    _ => (-visivel / 2.0, 0.5, 0.5),
+                };
+                (r.x, r.y, gx, 1.0, n, apoio)
+            }
         };
         let centro = match apoio {
             _ if preso == 1.0 => self.centro_da_ilha,
@@ -902,7 +965,6 @@ impl Cena {
             _ => m.largura * apoio,
         };
         self.canto.SetCenterPoint(v3(centro, m.altura))?;
-        self.direita.props.InsertScalar(h!("a"), apoio)?;
         let era = std::mem::replace(&mut self.preso, (gx, preso, n));
         if era.2 != n {
             self.direita.props.InsertScalar(h!("n"), n)?;
@@ -918,6 +980,26 @@ impl Cena {
         self.inteira = rect(x, y, w, h);
         (self.ret_status.x, self.ret_status.y) = (x + (w - visivel) * apoio, y);
         self.veste_ilha(mola)
+    }
+    /// O lugar da barra do relógio, aberta, grudada deste lado dos ícones.
+    pub fn grudado(&self, como: Juncao) -> Rect {
+        let (a, b, topo) = (self.a + self.dx, self.b + self.dx, self.topo_ilha());
+        let (w, h, fundo) = (self.inteira.w, self.ret_status.h, self.m.fundo);
+        let no_meio = fundo - ((fundo - topo + h) / 2.0).round();
+        let (x, y) = match como {
+            Juncao::Esquerda => (a - w, no_meio),
+            Juncao::Direita => (b, no_meio),
+            Juncao::Acima => ((a + b - w) / 2.0, topo - self.andar()),
+            _ => ((a + b - w) / 2.0, fundo - h + self.andar()),
+        };
+        rect(x, y, w, h)
+    }
+    /// Mostra onde a barra na mão vai parar, em pixels do monitor, ou deixa de mostrar.
+    pub fn destino(&self, r: Option<Rect>) -> Result<()> {
+        match r {
+            Some(r) => self.fantasma.go(r, self.amb.canto(20.0, r.h / self.amb.escala), self.mov.follow(), self.mov.content_in()),
+            None => self.fantasma.hide(self.mov.content_in()),
+        }
     }
     /// O topo da barra do relógio dentro do monitor.
     fn relogio_no_topo(&mut self, y: f32, mola: Option<Spring>) -> Result<()> {
@@ -1036,15 +1118,22 @@ impl Cena {
         }
         if era.as_ref().is_none_or(|e| e.0 != texto) {
             let estilo = TextStyle { size: 13.0, weight: 500, align: Align::Center, color: self.p.text, wrap: false };
-            let w = (((self.gfx.shared.measure(&texto, estilo.size, estilo.weight, None).0 + 24.0).min(320.0) * k) / 2.0).ceil() * 2.0;
+            let maximo = if self.amb.em_pe() { 220.0 } else { 320.0 };
+            let w = (((self.gfx.shared.measure(&texto, estilo.size, estilo.weight, None).0 + 24.0).min(maximo) * k) / 2.0).ceil() * 2.0;
             self.camada_etiqueta.paint(w / k, 28.0, k, |q| q.text(&texto, rect(8.0, 0.0, q.size.0 - 16.0, 27.0), estilo))?;
-            self.etiqueta.props.InsertScalar(h!("w"), w)?;
+            self.larga_dica = w;
+            let baixa = (28.0 * k).round();
+            let (pw, ph) = if self.amb.em_pe() { (baixa, w) } else { (w, baixa) };
+            self.etiqueta.props.InsertScalar(h!("w"), pw)?;
+            self.etiqueta.props.InsertScalar(h!("h"), ph)?;
+            self.pe_etiqueta.SetTransformMatrix(lado::desvira(self.amb.lado, ph))?;
         }
+        let alta = if self.amb.em_pe() { self.larga_dica } else { 28.0 * k };
         let base = if no_icone { self.topo_crescido() - self.empilha().1 as f32 } else { self.ret_status.y };
         self.etiqueta.props.InsertScalar(h!("x"), f32::from(no_icone))?;
         // Nos ícones a fórmula já soma o quanto a ilha está para o lado.
         let c = if no_icone { c - self.dx } else { c };
-        self.etiqueta.props.InsertScalar(h!("y"), (base - 35.0 * k).round())?;
+        self.etiqueta.props.InsertScalar(h!("y"), (base - 7.0 * k - alta).round())?;
         go(&self.etiqueta.props, h!("c"), None, c, (era.is_some() && !self.mov.reduced).then_some(SEGUE), Duration::ZERO)?;
         if era.is_none() {
             fade(&self.etiqueta.raiz, None, 1.0, self.mov.content_out(), Duration::ZERO)?;
@@ -1159,8 +1248,8 @@ mod testes {
     #[test]
     fn cabe_em_monitores_de_origem_e_escala_diferentes() {
         for (x, fundo, largura, altura, escala) in [(0, 1080, 1920, 1080, 1.25), (-2560, 1240, 2560, 1440, 1.5), (1920, -40, 1280, 720, 1.0), (-1080, 1500, 1080, 1920, 2.0)] {
-            let amb = Ambiente { x, fundo, largura, altura, escala, escuro: true, transparente: false, destaque: Color::WHITE, calmo: false, sobe: 0, jeito: Aparencia::default() };
-            let m = Medidas::novas(largura, escala, conta::CRESCE);
+            let amb = Ambiente { x, fundo, largura, altura, escala, escuro: true, transparente: false, destaque: Color::WHITE, calmo: false, sobe: 0, jeito: Aparencia::default(), lado: Lado::Embaixo, tela: (0, 0, 0, 0) };
+            let m = Medidas::novas(largura, escala, conta::CRESCE, 330.0);
             let y = amb.topo(48, &m);
             assert_eq!(y + m.altura as i32, fundo - 48);
             assert!(y >= fundo - altura && m.largura as i32 == largura);
@@ -1172,7 +1261,7 @@ mod testes {
         for escuro in [true, false] {
             for cor in [Cor::Nenhuma, Cor::Capa, Cor::Azul, Cor::Roxo, Cor::Rosa, Cor::Vermelho, Cor::Laranja, Cor::Verde] {
                 let jeito = Aparencia { cor, vidro: Jeito::Fosco, ..Default::default() };
-                let amb = Ambiente { x: 0, fundo: 1080, largura: 1920, altura: 1080, escala: 1.0, escuro, transparente: false, destaque: Color::WHITE, calmo: false, sobe: 0, jeito };
+                let amb = Ambiente { x: 0, fundo: 1080, largura: 1920, altura: 1080, escala: 1.0, escuro, transparente: false, destaque: Color::WHITE, calmo: false, sobe: 0, jeito, lado: Lado::Embaixo, tela: (0, 0, 0, 0) };
                 for capa in [None, Some(Color::from_hsl(210.0, 0.8, 0.6)), Some(Color::from_hsl(45.0, 0.85, 0.65))] {
                     let p = amb.cores(0.0, capa);
                     for c in [p.tint.0, p.tint.1] {
@@ -1184,8 +1273,8 @@ mod testes {
     }
     #[test]
     fn sobe_ate_a_etiqueta_encostar_no_topo() {
-        let mut amb = Ambiente { x: 0, fundo: 1080, largura: 1920, altura: 1080, escala: 1.25, escuro: true, transparente: false, destaque: Color::WHITE, calmo: false, sobe: 0, jeito: Aparencia::default() };
-        let m = Medidas::novas(1920, 1.25, conta::CRESCE);
+        let mut amb = Ambiente { x: 0, fundo: 1080, largura: 1920, altura: 1080, escala: 1.25, escuro: true, transparente: false, destaque: Color::WHITE, calmo: false, sobe: 0, jeito: Aparencia::default(), lado: Lado::Embaixo, tela: (0, 0, 0, 0) };
+        let m = Medidas::novas(1920, 1.25, conta::CRESCE, 330.0);
         amb.sobe = amb.alto();
         let etiqueta = amb.topo(0, &m) as f32 + m.chao - m.maior - 35.0 * 1.25;
         assert!((0.0..20.0).contains(&etiqueta), "{etiqueta}");

@@ -38,7 +38,8 @@ pub enum Parte {
 }
 
 /// Cada parte da ilha direita com seu lugar, e a largura da ilha.
-pub fn partes(Canto { s, musica, timer }: Canto, letras: &Shared) -> (Vec<(Parte, Rect)>, f32) {
+/// `em_pe`: as partes vão uma embaixo da outra, e a hora é a única letra que cabe.
+pub fn partes(Canto { s, musica, timer }: Canto, letras: &Shared, em_pe: bool) -> (Vec<(Parte, Rect)>, f32) {
     let musica = musica.is_some();
     // Largura fixa: com a de cada segundo, a ilha tremeria.
     let resta = timer.map_or(0.0, |t| {
@@ -50,6 +51,7 @@ pub fn partes(Canto { s, musica, timer }: Canto, letras: &Shared) -> (Vec<(Parte
         letras.measure(modelo, RESTA.0, RESTA.1, None).0.ceil() + 38.0
     });
     let relogio = letras.measure(&s.hora, HORA.0, HORA.1, None).0.max(letras.measure(&s.data, DATA.0, DATA.1, None).0).ceil() + 20.0;
+    let (resta, relogio) = if em_pe { (44.0, 42.0) } else { (resta, relogio) };
     let mut x = FOLGA;
     let mut v = vec![];
     let todas = [
@@ -61,7 +63,7 @@ pub fn partes(Canto { s, musica, timer }: Canto, letras: &Shared) -> (Vec<(Parte
         (Parte::Uso, true, BOTAO),
         (Parte::Rede, true, BOTAO),
         (Parte::Som, s.volume.is_some(), BOTAO),
-        (Parte::Bateria, s.bateria.is_some(), BOTAO + 6.0),
+        (Parte::Bateria, s.bateria.is_some(), if em_pe { 30.0 } else { BOTAO + 6.0 }),
         (Parte::Relogio, true, relogio),
         (Parte::Mesa, true, BOTAO),
     ];
@@ -110,16 +112,16 @@ pub fn dica(p: Parte, Canto { s, musica, timer }: Canto) -> Option<String> {
     }
 }
 
-pub fn status(q: &mut Painter, Canto { s, musica, timer }: Canto, partes: &[(Parte, Rect)], p: &Palette, cor_capa: Option<Color>) {
+pub fn status(q: &mut Painter, Canto { s, musica, timer }: Canto, partes: &[(Parte, Rect)], em_pe: bool, p: &Palette, cor_capa: Option<Color>) {
     if let (Some(cor), Some((_, a)), Some((_, b))) = (cor_capa, partes.iter().find(|p| p.0 == Parte::Capa), partes.iter().find(|p| p.0 == Parte::Proxima)) {
-        let faixa = rect(a.x, a.y, b.right() - a.x, a.h);
+        let faixa = rect(a.x, a.y, b.right() - a.x, b.bottom() - a.y);
         let (esq, dir, borda) = if p.dark { (0.30, 0.08, 0.22) } else { (0.24, 0.06, 0.20) };
         q.fill_gradient(faixa, 11.0, &[(0.0, cor.alpha(esq)), (1.0, cor.alpha(dir))], true);
         q.stroke(faixa, 11.0, 1.0, cor.alpha(borda));
     }
     for (parte, a) in partes {
         match parte {
-            Parte::Pega => pega(q, a.x + 2.0, a.cy() - 9.0, p),
+            Parte::Pega => pega(q, *a, em_pe, p),
             Parte::Capa => {
                 let c = rect(a.cx() - 14.0, a.cy() - 14.0, 28.0, 28.0);
                 match musica.and_then(|m| bitmap(m.capa.as_deref()?)) {
@@ -144,6 +146,11 @@ pub fn status(q: &mut Painter, Canto { s, musica, timer }: Canto, partes: &[(Par
                 };
                 let cor = if t.pausado { cor.alpha(0.5) } else { cor };
                 let falta = if t.acabou { 1.0 } else { t.resta as f32 / t.total.max(1) as f32 };
+                if em_pe {
+                    q.ring(a.cx(), a.y + 14.0, 7.4, 2.2, falta, cor, p.text.alpha(0.18));
+                    q.text(&doca_tipos::formatar_tempo(t.resta), rect(a.x - 4.0, a.y + 25.0, a.w + 8.0, 16.0), TextStyle { size: 10.0, weight: RESTA.1, align: Align::Center, color: cor, wrap: false });
+                    continue;
+                }
                 q.ring(a.x + 16.0, a.cy(), 7.4, 2.2, falta, cor, p.text.alpha(0.18));
                 q.text(&doca_tipos::formatar_tempo(t.resta), rect(a.x + 29.0, a.y, a.w - 31.0, a.h), TextStyle { size: RESTA.0, weight: RESTA.1, align: Align::Left, color: cor, wrap: false });
             }
@@ -157,19 +164,31 @@ pub fn status(q: &mut Painter, Canto { s, musica, timer }: Canto, partes: &[(Par
                 }
             }
             Parte::Relogio => {
-                let linha = |y, h| rect(a.x, a.y + y, a.w - 10.0, h);
-                q.text(&s.hora, linha(1.0, 18.0), TextStyle { size: HORA.0, weight: HORA.1, align: Align::Right, color: p.text, wrap: false });
-                q.text(&s.data, linha(18.0, 16.0), TextStyle { size: DATA.0, weight: DATA.1, align: Align::Right, color: p.dim, wrap: false });
+                let (hora, data, y) = if em_pe { (12.5, 9.5, 4.0) } else { (HORA.0, DATA.0, 1.0) };
+                let linha = |y, h| rect(a.x - 4.0, a.y + y, a.w + 8.0, h);
+                // "10:32 PM" não cabe em pé no tamanho normal.
+                let hora = hora * (40.0 / q.measure(&s.hora, hora, HORA.1)).min(1.0).max(if em_pe { 0.0 } else { 1.0 });
+                q.text(&s.hora, linha(y, 18.0), TextStyle { size: hora, weight: HORA.1, align: Align::Center, color: p.text, wrap: false });
+                q.text(&if em_pe { dia_e_mes(&s.data) } else { s.data.clone() }, linha(y + 17.0, 16.0), TextStyle { size: data, weight: DATA.1, align: Align::Center, color: p.dim, wrap: false });
             }
         }
     }
 }
 
-/// Os seis pontinhos, com 18 de altura.
-pub fn pega(q: &Painter, x: f32, y: f32, p: &Palette) {
+/// Os seis pontinhos no meio de `a`; em pé, deitados.
+pub fn pega(q: &Painter, a: Rect, em_pe: bool, p: &Palette) {
     for i in 0..6 {
-        q.circle(x + 3.5 + (i % 2) as f32 * 5.0, y + 3.0 + (i / 2) as f32 * 6.0, 1.25, p.text.alpha(0.45));
+        let (x, y) = ((i % 2) as f32 * 5.0 - 2.5, (i / 2) as f32 * 6.0 - 6.0);
+        let (x, y) = if em_pe { (y, x) } else { (x, y) };
+        q.circle(a.cx() + x, a.cy() + y, 1.25, p.text.alpha(0.45));
     }
+}
+
+/// De "sex., 25 de dez." fica "25 dez": o que cabe na barra em pé.
+fn dia_e_mes(data: &str) -> String {
+    let palavras: Vec<&str> = data.split(|c: char| !c.is_alphanumeric()).filter(|p| !p.is_empty() && *p != "de").collect();
+    let dia = palavras.iter().position(|p| p.chars().all(|c| c.is_ascii_digit()));
+    dia.map_or_else(|| data.into(), |i| palavras[i..].iter().take(2).copied().collect::<Vec<_>>().join(" "))
 }
 
 /// Uma tela vazia com a barra dela.
@@ -356,18 +375,22 @@ mod testes {
         assert!(bitmap(&Imagem { largura: 2, altura: 2, bgra: vec![0; 16] }).is_some());
     }
     #[test]
+    fn data_curta() {
+        assert_eq!(["sex., 25 de dez.", "sex, 3 de jan", "hoje"].map(dia_e_mes), ["25 dez", "3 jan", "hoje"]);
+    }
+    #[test]
     fn partes_somem_sem_aparelho() {
         let letras = smooth_compose::Gfx::fonts().unwrap();
         let mut s = Status { hora: "14:32".into(), ..Default::default() };
         fn so(s: &Status) -> Canto<'_> {
             Canto { s, musica: None, timer: None }
         }
-        assert_eq!(partes(so(&s), &letras).0.iter().map(|p| p.0).collect::<Vec<_>>(), [Parte::Pega, Parte::Uso, Parte::Rede, Parte::Relogio, Parte::Mesa]);
+        assert_eq!(partes(so(&s), &letras, false).0.iter().map(|p| p.0).collect::<Vec<_>>(), [Parte::Pega, Parte::Uso, Parte::Rede, Parte::Relogio, Parte::Mesa]);
         s.volume = Some(Volume { nivel: 0.5, mudo: false });
         s.bateria = Some(Bateria { carga: 0.5, carregando: false });
         let musica = Musica { titulo: "a".into(), artista: String::new(), capa: None, tocando: true, posicao: 0.0, duracao: 0.0, pode_voltar: false, pode_avancar: false };
         let timer = Timer { resta: 9, total: 60, pausado: false, acabou: false, descanso: false };
-        let (v, w) = partes(Canto { musica: Some(&musica), timer: Some(&timer), ..so(&s) }, &letras);
+        let (v, w) = partes(Canto { musica: Some(&musica), timer: Some(&timer), ..so(&s) }, &letras, false);
         assert_eq!(v.len(), 11);
         assert!(v.windows(2).all(|p| p[0].1.right() == p[1].1.x) && v[10].1.right() < w);
         assert_eq!(dica(Parte::Som, so(&s)).as_deref(), Some("Volume 50%"));

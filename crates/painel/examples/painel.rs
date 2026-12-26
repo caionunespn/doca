@@ -51,6 +51,13 @@ fn controles(programas: usize, musica: bool) -> Controles {
         microfone: Some(Volume { nivel: 0.78, mudo: false }),
         brilho: Some(0.8),
         musica: musica.then(|| Musica { titulo: "Uma canção com um título bem comprido".into(), artista: "Banda Inventada".into(), capa: Some(figura([0.75, 0.3, 0.55], 200, 0.0)), tocando: true, posicao: 74.0, duracao: 215.0, pode_voltar: true, pode_avancar: true }),
+        wifi: Some(Wifi {
+            ligado: true,
+            conectando: false,
+            rede: Some("Casa 5G".into()),
+            redes: Some([("Casa 5G", true, 4, true), ("Escritório", true, 2, false), ("Café da esquina", false, 3, false)].map(|(n, salva, sinal, conectada)| RedeWifi { nome: n.into(), perfil: salva.then(|| n.into()), sinal, conectada, segura: true }).into()),
+        }),
+        bluetooth: Some(Bluetooth { ligado: true, aparelhos: [("Fones sem fio", true, true), ("Caixa da sala", false, true), ("Mouse", true, false)].map(|(n, conectado, de_som)| Aparelho { id: n.into(), nome: n.into(), conectado, de_som }).into() }),
     }
 }
 fn bandeja(n: usize) -> Vec<IconeBandeja> {
@@ -133,6 +140,17 @@ fn roteiro(cena: &str) -> Vec<Passo> {
             v.extend(clique("Saida(\"s1\")"));
             v.push(Espera(300));
         }
+        "sem-fio" => {
+            v.extend([controles_aberto(), Espera(900)]);
+            v.extend(clique("Abrir(Wifi)"));
+            v.extend([Espera(700), Print("wifi")]);
+            v.extend(clique("Rede(\"Escritório\")"));
+            v.extend(clique("Abrir(Bluetooth)"));
+            v.extend([Espera(700), Print("bluetooth")]);
+            v.extend(clique("Aparelho(\"Caixa da sala\")"));
+            v.extend(clique("Ligar(Bluetooth)"));
+            v.extend([Espera(700), Print("desligado")]);
+        }
         "programas" => v.extend([
             Faz(|p, _| p.controles(&controles(8, true))),
             Faz(|p, _| p.bandeja(&bandeja(14))),
@@ -199,7 +217,7 @@ fn roteiro(cena: &str) -> Vec<Passo> {
             v.extend(clique("Icone(\"b1\")"));
             v.extend([Em(WM_LBUTTONDBLCLK, 0, "Icone(\"b1\")", 0), Em(WM_LBUTTONUP, 0, "Icone(\"b1\")", 0), Espera(100)]);
             v.extend([Em(WM_RBUTTONDOWN, 0, "Icone(\"b2\")", 0), Em(WM_RBUTTONUP, 0, "Icone(\"b2\")", 0), Espera(300)]);
-            v.extend(clique("Atalho(2)"));
+            v.extend(clique("Atalho(1)"));
             v.push(Espera(500));
         }
         "iguais" => v.extend([

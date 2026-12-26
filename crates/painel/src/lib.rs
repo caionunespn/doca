@@ -9,9 +9,9 @@ mod plano;
 
 use ambiente::{Ambiente, Dpi};
 use cena::Cena;
-use doca_tipos::{AcaoPainel, Aviso, Botao, Controle, Controles, IconeBandeja, Janela};
+use doca_tipos::{AcaoPainel, Aviso, Botao, Controle, Controles, IconeBandeja, Janela, RedeWifi};
 use mao::Maos;
-use plano::{Ctl, Dados, Id, Modo, Plano, Zona};
+use plano::{Ctl, Dados, Id, Modo, Plano, SemFio, Zona};
 use smooth_compose::Gfx;
 use smooth_shapes::Rect;
 use std::cell::{Cell, RefCell};
@@ -38,6 +38,9 @@ const AVISAR: u32 = WM_APP + 1;
 const PASSO: f32 = 0.02;
 const ROLA: f32 = 60.0;
 const PRIVACIDADE: &str = "ms-settings:privacy-notifications";
+const LOCAL: &str = "ms-settings:privacy-location";
+/// A lista do próprio Windows, que é quem pede a senha.
+const REDES: &str = "ms-availablenetworks:";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Aba {
@@ -82,6 +85,7 @@ struct Estado {
     pulou: Option<Instant>,
     saidas: bool,
     entradas: bool,
+    sem_fio: Option<SemFio>,
     /// Meses a partir do atual.
     mes: i32,
     inicio: u32,
@@ -110,7 +114,7 @@ impl Estado {
     }
     fn planejar(&self) -> Plano {
         let hoje = calendario::hoje();
-        let modo = Modo { saidas: self.saidas, entradas: self.entradas, mes: hoje.0.andar(self.mes), hoje, inicio: self.inicio, posicao: self.posicao(Instant::now()) };
+        let modo = Modo { saidas: self.saidas, entradas: self.entradas, sem_fio: self.sem_fio, mes: hoje.0.andar(self.mes), hoje, inicio: self.inicio, posicao: self.posicao(Instant::now()) };
         match self.aba {
             Aba::Controles => plano::controles(&self.dados, &modo, &|c| self.maos.valor(c), self.cena.maximo()),
             Aba::Avisos => plano::avisos(&self.dados, &modo, &self.cena.gfx.shared, self.cena.maximo()),
@@ -246,6 +250,7 @@ impl Painel {
                     pulou: None,
                     saidas: false,
                     entradas: false,
+                    sem_fio: None,
                     mes: 0,
                     inicio: 0,
                     plano: Plano::default(),
@@ -349,7 +354,7 @@ impl Painel {
             let e = &mut *d.est.borrow_mut();
             e.canto = (direita, fundo);
             if !ja {
-                (e.saidas, e.entradas, e.mes, e.rol, e.foco, e.ponteiro) = (false, false, 0, (0.0, 0.0), None, None);
+                (e.saidas, e.entradas, e.sem_fio, e.mes, e.rol, e.foco, e.ponteiro) = (false, false, None, 0, (0.0, 0.0), None, None);
                 e.inicio = calendario::inicio();
             }
             if e.aba != aba {
@@ -768,6 +773,47 @@ impl Interno {
                     self.agir(AcaoPainel::AbrirAviso(a));
                     self.fechar();
                 }
+            }
+            Id::Abrir(r) => {
+                let e = &mut *self.est.borrow_mut();
+                e.sem_fio = (e.sem_fio != Some(r)).then_some(r);
+            }
+            Id::Ligar(r) => {
+                // Já vale aqui: a leitura de verdade chega em seguida.
+                let sim = {
+                    let c = &mut self.est.borrow_mut().dados.controles;
+                    let ligado = match r {
+                        SemFio::Wifi => c.wifi.as_mut().map(|w| &mut w.ligado),
+                        SemFio::Bluetooth => c.bluetooth.as_mut().map(|b| &mut b.ligado),
+                    };
+                    let Some(ligado) = ligado else { return };
+                    *ligado = !*ligado;
+                    *ligado
+                };
+                controle(if r == SemFio::Wifi { Controle::LigarWifi(sim) } else { Controle::LigarBluetooth(sim) });
+            }
+            Id::Rede(nome) => {
+                let rede = self.est.borrow().dados.controles.wifi.iter().flat_map(|w| w.redes.iter().flatten()).find(|r| r.nome == nome).cloned();
+                match rede {
+                    Some(r) if r.conectada => controle(Controle::DesconectarWifi),
+                    Some(RedeWifi { perfil: Some(p), .. }) => controle(Controle::ConectarWifi(p)),
+                    _ => {
+                        self.agir(AcaoPainel::AbrirConfiguracao(REDES));
+                        self.fechar();
+                    }
+                }
+            }
+            Id::Aparelho(id) => {
+                let conectado = self.est.borrow().dados.controles.bluetooth.iter().flat_map(|b| &b.aparelhos).find(|a| a.id == id).is_some_and(|a| a.conectado);
+                controle(Controle::ConectarBluetooth(id, !conectado));
+            }
+            Id::Mais(r) => {
+                self.agir(AcaoPainel::AbrirConfiguracao(if r == SemFio::Wifi { "ms-settings:network-wifi" } else { "ms-settings:bluetooth" }));
+                self.fechar();
+            }
+            Id::PermitirLocal => {
+                self.agir(AcaoPainel::AbrirConfiguracao(LOCAL));
+                self.fechar();
             }
             Id::Atalho(i) => {
                 self.agir(AcaoPainel::AbrirConfiguracao(plano::ATALHOS[i].2));

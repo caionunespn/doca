@@ -36,6 +36,14 @@ pub fn listar() -> Vec<JanelaInfo> {
     achadas
 }
 
+/// Todas as do topo, da frente para trás.
+pub fn em_ordem() -> Vec<Janela> {
+    let mut topo: Vec<Janela> = vec![];
+    // SAFETY: `anotar` só usa o ponteiro durante a chamada, e `topo` vive mais que ela.
+    let _ = unsafe { EnumWindows(Some(anotar), LPARAM(&raw mut topo as isize)) };
+    topo
+}
+
 unsafe extern "system" fn anotar(h: HWND, lista: LPARAM) -> BOOL {
     // SAFETY: `listar` passa o endereço de um Vec vivo.
     unsafe { &mut *(lista.0 as *mut Vec<Janela>) }.push(h.0 as Janela);

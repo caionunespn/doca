@@ -3,7 +3,7 @@ mod guarda;
 mod sistema;
 mod vigia;
 
-use doca_tipos::Janela;
+use doca_tipos::{Janela, Lado};
 use sistema::{Trava, Windows};
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
@@ -62,9 +62,9 @@ pub fn guardar(pid: u32) {
     });
 }
 
-/// Reserva `altura` pixels físicos embaixo do monitor da janela, para as janelas maximizadas.
-pub fn reservar(janela: Janela, altura: i32) {
-    sistema::reservar(janela, altura);
+/// Reserva `grossura` pixels físicos nesse lado do monitor da janela, para as janelas maximizadas.
+pub fn reservar(janela: Janela, lado: Lado, grossura: i32) {
+    sistema::reservar(janela, lado, grossura);
 }
 
 pub use vigia::{vigiar, Vigia};

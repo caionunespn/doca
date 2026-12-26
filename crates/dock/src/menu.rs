@@ -1,4 +1,5 @@
 //! O menu nativo dos ícones.
+use doca_tipos::Lado;
 use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::System::LibraryLoader::*;
@@ -67,16 +68,21 @@ unsafe fn monta<T>(linhas: Vec<Linha<T>>, valores: &mut Vec<T>) -> Result<HMENU>
     Ok(m)
 }
 
-/// Bloqueia até a escolha, com o meio da base do menu em `x`, `y` da tela.
-pub fn abrir<T>(dono: HWND, linhas: Vec<Linha<T>>, x: i32, y: i32, escuro: bool) -> Option<T> {
+/// Bloqueia até a escolha, com o menu encostado em `x`, `y` da tela, do lado de dentro da dock em `lado`.
+pub fn abrir<T>(dono: HWND, linhas: Vec<Linha<T>>, (x, y): (i32, i32), lado: Lado, escuro: bool) -> Option<T> {
     unsafe {
         let mut valores = vec![];
         let m = monta(linhas, &mut valores).ok()?;
         tema(escuro);
         // Um menu só fecha com clique fora se o dono estiver na frente; depois o foco volta a quem o tinha.
+        let encosta = match lado {
+            Lado::Embaixo => TPM_CENTERALIGN | TPM_BOTTOMALIGN,
+            Lado::Esquerda => TPM_LEFTALIGN | TPM_VCENTERALIGN,
+            Lado::Direita => TPM_RIGHTALIGN | TPM_VCENTERALIGN,
+        };
         let antes = GetForegroundWindow();
         let _ = SetForegroundWindow(dono);
-        let n = TrackPopupMenu(m, TPM_RETURNCMD | TPM_NONOTIFY | TPM_CENTERALIGN | TPM_BOTTOMALIGN | TPM_RIGHTBUTTON, x, y, None, dono, None).0;
+        let n = TrackPopupMenu(m, TPM_RETURNCMD | TPM_NONOTIFY | encosta | TPM_RIGHTBUTTON, x, y, None, dono, None).0;
         if GetForegroundWindow() == dono && !antes.is_invalid() {
             let _ = SetForegroundWindow(antes);
         }

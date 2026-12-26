@@ -81,6 +81,22 @@ pub fn peca(q: &mut Painter, d: &Desenho, p: &Palette) {
             q.icon(g, rect(0.0, 7.0, a.w, 22.0), 17.0, p.text);
             q.text(nome, rect(2.0, 31.0, a.w - 4.0, 16.0), TextStyle { align: Align::Center, ..estilo(11.0, 400, p.dim) });
         }
+        Desenho::Chave { glifo, ligado } => {
+            q.fill(a, a.h / 2.0, if *ligado { p.accent } else { p.track });
+            q.icon(*glifo, a, 16.0, if *ligado { p.on_accent } else { p.text });
+        }
+        Desenho::Radio { nome, estado, aberta } => {
+            let w = a.w - 30.0;
+            q.text(nome, rect(6.0, 4.0, w, 18.0), estilo(12.5, 600, p.text));
+            q.text(estado, rect(6.0, 21.0, w, 17.0), estilo(11.5, 400, p.dim));
+            q.icon(if *aberta { '\u{E70E}' } else { '\u{E70D}' }, rect(a.w - 24.0, 0.0, 20.0, a.h), 10.0, p.dim);
+        }
+        Desenho::Linha { glifo, nome, detalhe, ativa } => {
+            q.icon(*glifo, rect(1.0, 0.0, 34.0, a.h), 15.0, if *ativa { p.accent } else { p.text });
+            let w = q.measure(detalhe, 11.5, 400);
+            q.text(nome, rect(42.0, 0.0, a.w - 42.0 - w - 22.0, a.h - 1.0), estilo(12.5, if *ativa { 600 } else { 400 }, p.text));
+            q.text(detalhe, rect(a.w - w - 12.0, 0.0, w + 2.0, a.h - 1.0), estilo(11.5, 400, p.dim));
+        }
         Desenho::Semana(inicio) => {
             for (i, c) in a.columns(7, 0.0).into_iter().enumerate() {
                 q.text(DIAS[(i + *inicio as usize) % 7], c, TextStyle { align: Align::Center, ..estilo(11.0, 500, p.faint) });

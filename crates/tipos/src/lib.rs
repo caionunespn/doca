@@ -73,6 +73,16 @@ pub struct JanelaInfo {
     pub ativa: bool,
 }
 
+/// Uma janela aberta, para o Alt+Tab.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Aberta {
+    pub janela: Janela,
+    pub titulo: String,
+    pub minimizada: bool,
+    pub app: App,
+    pub icone: Option<Arc<Imagem>>,
+}
+
 /// Um ícone da dock.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ItemDock {
@@ -183,6 +193,8 @@ pub struct Opcoes {
     pub janelas_por_baixo: bool,
     /// Em por cento, dentro de `TAMANHOS`.
     pub tamanho: u8,
+    /// Em pé, os pontos abaixo são contados ao longo do lado e para longe dele.
+    pub lado: Lado,
     /// O ponto da tela em que a dock fica: de -2, na esquerda, a 2, com 0 no meio.
     pub coluna: i8,
     /// E de 0, embaixo, a 4, no alto.
@@ -194,9 +206,19 @@ pub struct Opcoes {
     pub juncao: Juncao,
     /// A tecla Windows abre o launchpad.
     pub tecla_windows: bool,
+    /// O Alt+Tab daqui no lugar do que é do Windows.
+    pub alt_tab: bool,
     pub iniciar_com_windows: bool,
     pub guardar_copiados: bool,
     pub aparencia: Aparencia,
+}
+
+/// A borda da tela em que a dock vive; nos lados, ela fica em pé.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Lado {
+    Embaixo,
+    Esquerda,
+    Direita,
 }
 
 /// De que lado dos ícones o relógio está grudado.
@@ -307,7 +329,7 @@ pub const TAMANHOS: std::ops::RangeInclusive<u8> = 60..=140;
 
 impl Default for Opcoes {
     fn default() -> Self {
-        Opcoes { no_lugar_da_barra: true, icones: Recolher::Nunca, relogio: Recolher::Nunca, janelas_por_baixo: true, tamanho: 100, coluna: 0, linha: 0, relogio_coluna: 2, relogio_linha: 0, juncao: Juncao::Nenhuma, tecla_windows: true, iniciar_com_windows: true, guardar_copiados: true, aparencia: Aparencia::default() }
+        Opcoes { no_lugar_da_barra: true, icones: Recolher::Nunca, relogio: Recolher::Nunca, janelas_por_baixo: true, tamanho: 100, lado: Lado::Embaixo, coluna: 0, linha: 0, relogio_coluna: 2, relogio_linha: 0, juncao: Juncao::Nenhuma, tecla_windows: true, alt_tab: true, iniciar_com_windows: true, guardar_copiados: true, aparencia: Aparencia::default() }
     }
 }
 
@@ -353,6 +375,46 @@ pub struct Controles {
     /// De 0 a 1; `None` se nenhuma tela deixa mudar.
     pub brilho: Option<f32>,
     pub musica: Option<Musica>,
+    /// `None` sem a placa, ou antes da primeira leitura.
+    pub wifi: Option<Wifi>,
+    pub bluetooth: Option<Bluetooth>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Wifi {
+    pub ligado: bool,
+    pub conectando: bool,
+    /// A rede em uso.
+    pub rede: Option<String>,
+    /// `None`: o Windows não deixa ver sem a permissão de local.
+    pub redes: Option<Vec<RedeWifi>>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct RedeWifi {
+    pub nome: String,
+    /// O nome com que o Windows a guardou, se já entrou nela.
+    pub perfil: Option<String>,
+    /// De 0 a 4.
+    pub sinal: u8,
+    pub conectada: bool,
+    pub segura: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Bluetooth {
+    pub ligado: bool,
+    /// Só os pareados.
+    pub aparelhos: Vec<Aparelho>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Aparelho {
+    pub id: String,
+    pub nome: String,
+    pub conectado: bool,
+    /// Fones e caixas: os que o Windows deixa conectar e desconectar daqui.
+    pub de_som: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -371,6 +433,13 @@ pub enum Controle {
     Proxima,
     /// Em segundos.
     IrPara(f32),
+    LigarWifi(bool),
+    /// O perfil de uma rede conhecida.
+    ConectarWifi(String),
+    DesconectarWifi,
+    LigarBluetooth(bool),
+    /// O id do aparelho, e se é para conectar ou desconectar.
+    ConectarBluetooth(String, bool),
 }
 
 /// Um ícone de programa em segundo plano, dos que ficam perto do relógio.
