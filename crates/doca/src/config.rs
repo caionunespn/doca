@@ -28,12 +28,15 @@ pub fn ler(arquivo: &Path) -> Option<Config> {
     }
 }
 
-/// Até a 0.6.0 as duas barras se recolhiam juntas.
+/// Até a 0.6.0 as duas barras se recolhiam juntas, e até a 0.6.1 subiam juntas.
 fn atualizar(mut v: serde_json::Value) -> serde_json::Value {
-    if let Some(o) = v.get_mut("opcoes").and_then(|o| o.as_object_mut()).filter(|o| !o.contains_key("icones")) {
+    if let Some(o) = v.get_mut("opcoes").and_then(|o| o.as_object_mut()) {
+        if let Some(l) = o.get("linha").cloned().filter(|_| !o.contains_key("relogio_linha")) {
+            o.insert("relogio_linha".into(), l);
+        }
         let ligada = |n: &str| o.get(n).and_then(|v| v.as_bool()).unwrap_or(false);
         let (esconder, um) = (ligada("esconder_sozinha"), ligada("so_o_primeiro"));
-        if esconder || um {
+        if (esconder || um) && !o.contains_key("icones") {
             o.insert("icones".into(), if esconder { "Esconder" } else { "Um" }.into());
             o.insert("relogio".into(), "Esconder".into());
         }
@@ -93,6 +96,8 @@ mod testes {
             std::fs::write(&arquivo, format!(r#"{{"opcoes":{{"{antes}":true}}}}"#)).unwrap();
             assert_eq!(ler(&arquivo).unwrap().opcoes, Opcoes { icones, relogio: Recolher::Esconder, ..Default::default() });
         }
+        std::fs::write(&arquivo, r#"{"opcoes":{"linha":3}}"#).unwrap();
+        assert_eq!(ler(&arquivo).unwrap().opcoes, Opcoes { linha: 3, relogio_linha: 3, ..Default::default() });
         std::fs::write(&arquivo, "{").unwrap();
         assert_eq!(ler(&arquivo), None);
         assert!(pasta.join("config.estragado.json").exists());

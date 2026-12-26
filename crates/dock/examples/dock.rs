@@ -192,12 +192,30 @@ fn main() -> Result<()> {
         // `separa-icones-relogio`, cada um 0, 1 ou 2: à vista, só um ícone, escondida.
         if let Some((a, b)) = cena.strip_prefix("separa-").and_then(|n| n.split_once('-')) {
             let modo = |n: &str| [Recolher::Nunca, Recolher::Um, Recolher::Esconder][n.parse::<usize>().unwrap_or(0).min(2)];
-            dock.opcoes(&Opcoes { icones: modo(a), relogio: modo(b), linha: 1, ..Default::default() });
+            dock.opcoes(&Opcoes { icones: modo(a), relogio: modo(b), linha: 1, relogio_linha: 1, ..Default::default() });
+            dock.refazer();
+        }
+        // `junta-0` a `junta-3`: o relógio grudado de cada lado, com o ponteiro num ícone.
+        if let Some(n) = cena.strip_prefix("junta-").and_then(|n| n.parse::<usize>().ok()) {
+            dock.opcoes(&Opcoes { linha: 1, juncao: [Juncao::Acima, Juncao::Abaixo, Juncao::Esquerda, Juncao::Direita][n], ..Default::default() });
+            dock.refazer();
+        }
+        // Recolhidas juntas, uma de cada jeito.
+        if let Some(n) = cena.strip_prefix("junta-um-").and_then(|n| n.parse::<usize>().ok()) {
+            dock.opcoes(&Opcoes { linha: 1, icones: Recolher::Um, juncao: [Juncao::Acima, Juncao::Abaixo, Juncao::Esquerda, Juncao::Direita][n], ..Default::default() });
+            dock.refazer();
+        }
+        if cena == "desgruda" {
+            dock.opcoes(&Opcoes { linha: 1, juncao: Juncao::Direita, ..Default::default() });
+            dock.refazer();
+        }
+        if cena == "leva-relogio" || cena == "gruda" {
+            dock.opcoes(&Opcoes { linha: 1, relogio_linha: 1, ..Default::default() });
             dock.refazer();
         }
         // Acima da dock de verdade, se ela estiver aberta.
         if ["leva", "compacta", "tamanho", "fixa", "lente", "leva-compacta", "marcas", "solta", "espia"].contains(&cena.as_str()) {
-            dock.opcoes(&Opcoes { icones: if cena.ends_with("compacta") { Recolher::Um } else { Recolher::Nunca }, relogio: if cena.ends_with("compacta") { Recolher::Um } else { Recolher::Nunca }, coluna: -1, linha: 1, ..Default::default() });
+            dock.opcoes(&Opcoes { icones: if cena.ends_with("compacta") { Recolher::Um } else { Recolher::Nunca }, relogio: if cena.ends_with("compacta") { Recolher::Um } else { Recolher::Nunca }, coluna: -1, linha: 1, relogio_linha: 1, ..Default::default() });
             dock.refazer();
         }
         if cena == "marcas" {
@@ -228,12 +246,12 @@ fn main() -> Result<()> {
                 Timer { resta: 1200, total: 3600, pausado: true, acabou: false, descanso: false },
                 Timer { resta: 0, total: 300, pausado: false, acabou: true, descanso: false },
             ][n]));
-            dock.opcoes(&Opcoes { aparencia: jeito, coluna: -1, linha: 1, ..Default::default() });
+            dock.opcoes(&Opcoes { aparencia: jeito, coluna: -1, linha: 1, relogio_linha: 1, ..Default::default() });
         }
         // Aplica o que muda na janela, como a Doca faz. Mande cliques para a janela `DocaAjustes`.
         let ajusta = cena == "ajustes";
         if ajusta {
-            dock.opcoes(&Opcoes { coluna: -1, linha: 1, ..Default::default() });
+            dock.opcoes(&Opcoes { coluna: -1, linha: 1, relogio_linha: 1, ..Default::default() });
             dock.abrir_ajustes();
         }
         if cena == "solta" {
@@ -443,6 +461,35 @@ fn roteiro(cena: &str, janela: HWND, meio: impl Fn(&str) -> (i32, i32)) -> Vec<P
         }
         // Recolhida, com um programa em tela cheia nem a faixa fica; depois ela volta.
         "esconde-cheia" => v.extend([comando(1200, 4), comando(800, 5)]),
+        // Leva o relógio por cima até os ícones, onde ele gruda.
+        "gruda" => {
+            let p = (meio("#0").0 - 28, meio("#0").1);
+            v.extend([(900, WM_MOUSEMOVE, 0, p.0, p.1), (100, WM_LBUTTONDOWN, 0, p.0, p.1)]);
+            v.extend(vai(p, (p.0 - 700, p.1 - 200), 40));
+            v.extend(vai((p.0 - 700, p.1 - 200), (p.0 - 700, p.1 - 40), 40));
+            v.extend([(1200, WM_LBUTTONUP, 0, p.0 - 700, p.1 - 40), (100, WM_MOUSELEAVE, 1, 0, 0)]);
+        }
+        "desgruda" => {
+            let p = (meio("#0").0 - 28, meio("#0").1);
+            v.extend([(900, WM_MOUSEMOVE, 0, p.0, p.1), (100, WM_LBUTTONDOWN, 0, p.0, p.1)]);
+            v.extend(vai(p, (p.0 + 300, p.1 - 250), 60));
+            v.extend([(900, WM_LBUTTONUP, 0, p.0 + 300, p.1 - 250), (100, WM_MOUSELEAVE, 1, 0, 0)]);
+        }
+        c if c.starts_with("junta") => {
+            v.push((1500, WM_NULL, 0, 0, 0));
+            v.extend(vai((meio("app1").0, meio("app1").1), meio("app3"), 20));
+        }
+        // O mesmo com a do relógio: para o meio da tela, e depois para a ponta esquerda da linha dos ícones.
+        "leva-relogio" => {
+            let p = (meio("#0").0 - 28, meio("#0").1);
+            for (de, ate) in [(p, (p.0 - 720, p.1 - 380)), ((p.0 - 750, p.1 - 453), (20, p.1))] {
+                v.push((900, WM_MOUSEMOVE, 0, de.0, de.1));
+                v.push((100, WM_LBUTTONDOWN, 0, de.0, de.1));
+                v.extend(vai(de, ate, 60));
+                v.push((900, WM_LBUTTONUP, 0, ate.0, ate.1));
+                v.push((800, WM_MOUSELEAVE, 1, 0, 0));
+            }
+        }
         // Pega pelos pontinhos: desce para a esquerda, sobe até passar do limite e solta à direita.
         "leva" | "leva-compacta" => {
             let p = (meio("").0 - 40, meio("").1);

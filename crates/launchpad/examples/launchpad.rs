@@ -119,7 +119,7 @@ fn passo(p: &str, janela: HWND, tela: &Launchpad) -> Result<Duration> {
         "r" => mandar(WM_MOUSEWHEEL, ((valor.parse::<i16>().unwrap_or(0) as u16 as usize) << 16) as _, 0)?,
         "a" => {
             let t = Instant::now();
-            tela.abrir();
+            tela.abrir(0);
             println!("abrir: {:?}", t.elapsed());
         }
         "f" => tela.fechar(),
@@ -158,7 +158,7 @@ fn main() -> Result<()> {
         println!("criar e encher: {:?}", t.elapsed());
         memoria("cheio, ainda sem ícones");
         let t = Instant::now();
-        tela.abrir();
+        tela.abrir(0);
         println!("abrir: {:?}", t.elapsed());
         let janela = minha_janela()?;
         // Os ícones chegam depois, com ele já aberto.

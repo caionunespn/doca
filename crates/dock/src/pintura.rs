@@ -22,6 +22,8 @@ pub struct Canto<'a> {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Parte {
+    /// Os pontinhos por onde se leva a barra.
+    Pega,
     Capa,
     Tocar,
     Proxima,
@@ -51,6 +53,7 @@ pub fn partes(Canto { s, musica, timer }: Canto, letras: &Shared) -> (Vec<(Parte
     let mut x = FOLGA;
     let mut v = vec![];
     let todas = [
+        (Parte::Pega, true, 14.0),
         (Parte::Capa, musica, BOTAO),
         (Parte::Tocar, musica, BOTAO - 4.0),
         (Parte::Proxima, musica, BOTAO - 4.0),
@@ -81,6 +84,7 @@ pub fn so_a_hora(partes: Vec<(Parte, Rect)>) -> (Vec<(Parte, Rect)>, f32) {
 pub fn dica(p: Parte, Canto { s, musica, timer }: Canto) -> Option<String> {
     let cento = |v: f32| (v * 100.0).round() as i32;
     match p {
+        Parte::Pega => None,
         Parte::Capa => musica.map(|m| if m.artista.is_empty() { m.titulo.clone() } else { format!("{}, de {}", m.titulo, m.artista) }),
         Parte::Tocar => musica.map(|m| if m.tocando { "Pausar" } else { "Tocar" }.into()),
         Parte::Proxima => Some("Próxima".into()),
@@ -115,6 +119,7 @@ pub fn status(q: &mut Painter, Canto { s, musica, timer }: Canto, partes: &[(Par
     }
     for (parte, a) in partes {
         match parte {
+            Parte::Pega => pega(q, a.x + 2.0, a.cy() - 9.0, p),
             Parte::Capa => {
                 let c = rect(a.cx() - 14.0, a.cy() - 14.0, 28.0, 28.0);
                 match musica.and_then(|m| bitmap(m.capa.as_deref()?)) {
@@ -157,6 +162,13 @@ pub fn status(q: &mut Painter, Canto { s, musica, timer }: Canto, partes: &[(Par
                 q.text(&s.data, linha(18.0, 16.0), TextStyle { size: DATA.0, weight: DATA.1, align: Align::Right, color: p.dim, wrap: false });
             }
         }
+    }
+}
+
+/// Os seis pontinhos, com 18 de altura.
+pub fn pega(q: &Painter, x: f32, y: f32, p: &Palette) {
+    for i in 0..6 {
+        q.circle(x + 3.5 + (i % 2) as f32 * 5.0, y + 3.0 + (i / 2) as f32 * 6.0, 1.25, p.text.alpha(0.45));
     }
 }
 
@@ -350,14 +362,14 @@ mod testes {
         fn so(s: &Status) -> Canto<'_> {
             Canto { s, musica: None, timer: None }
         }
-        assert_eq!(partes(so(&s), &letras).0.iter().map(|p| p.0).collect::<Vec<_>>(), [Parte::Uso, Parte::Rede, Parte::Relogio, Parte::Mesa]);
+        assert_eq!(partes(so(&s), &letras).0.iter().map(|p| p.0).collect::<Vec<_>>(), [Parte::Pega, Parte::Uso, Parte::Rede, Parte::Relogio, Parte::Mesa]);
         s.volume = Some(Volume { nivel: 0.5, mudo: false });
         s.bateria = Some(Bateria { carga: 0.5, carregando: false });
         let musica = Musica { titulo: "a".into(), artista: String::new(), capa: None, tocando: true, posicao: 0.0, duracao: 0.0, pode_voltar: false, pode_avancar: false };
         let timer = Timer { resta: 9, total: 60, pausado: false, acabou: false, descanso: false };
         let (v, w) = partes(Canto { musica: Some(&musica), timer: Some(&timer), ..so(&s) }, &letras);
-        assert_eq!(v.len(), 10);
-        assert!(v.windows(2).all(|p| p[0].1.right() == p[1].1.x) && v[9].1.right() < w);
+        assert_eq!(v.len(), 11);
+        assert!(v.windows(2).all(|p| p[0].1.right() == p[1].1.x) && v[10].1.right() < w);
         assert_eq!(dica(Parte::Som, so(&s)).as_deref(), Some("Volume 50%"));
         s.uso = Uso { processador: 0.12, memoria: 0.6 };
         assert_eq!(dica(Parte::Uso, so(&s)).as_deref(), Some("Processador 12%, memória 60%"));

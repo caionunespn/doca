@@ -100,7 +100,7 @@ impl Cena {
         let c = &gfx.compositor;
         let k = amb.escala;
         let (w, h) = (amb.w as f32, amb.h as f32);
-        let grade = Grade::nova(w / k, h / k);
+        let grade = Grade::nova(w / k, (h - amb.pe as f32) / k);
         let raiz = c.CreateContainerVisual()?;
         let (fundo, tinta) = (gfx.layer()?, c.CreateSpriteVisual()?);
         for v in [&fundo.visual, &tinta] {

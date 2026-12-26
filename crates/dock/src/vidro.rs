@@ -1,10 +1,11 @@
 //! Uma placa de vidro cujas bordas são fórmulas. O `Glass` do compose só aceita números, e a ilha dos
 //! ícones precisa que a borda saia da mesma conta que move os ícones, no mesmo quadro.
 use smooth_compose::effect::Effect;
-use smooth_compose::glass::ui_color;
+use smooth_compose::glass::{fade, ui_color};
 use smooth_compose::{Backdrop, Gfx, GlassStyle};
 use smooth_shapes::color::{Color, Palette};
 use std::rc::Rc;
+use std::time::Duration;
 use windows::core::*;
 use windows::Graphics::Effects::IGraphicsEffectSource;
 use windows::UI::Composition::*;
@@ -17,6 +18,7 @@ pub struct Vidro {
     /// Os números dela: x, y, w, h, r e c, que as fórmulas chamam de `g`.
     pub props: CompositionPropertySet,
     tinta: SpriteVisual,
+    placa: [Visual; 3],
 }
 
 fn degrade(c: &Compositor, cores: [Color; 2]) -> Result<CompositionLinearGradientBrush> {
@@ -30,13 +32,13 @@ fn degrade(c: &Compositor, cores: [Color; 2]) -> Result<CompositionLinearGradien
 }
 
 impl Vidro {
-    /// `x` e `w` são fórmulas sobre `g` (os números da placa) e `l` (a lente). `area` é a da dock e `tela`, a
-    /// altura do monitor; `dx` diz quanto quem contém a placa está para o lado.
+    /// O lugar da placa são fórmulas sobre `g` (os números da placa) e `l` (a lente). `area` é a da dock e `tela`, a
+    /// altura do monitor; `dx` diz quanto quem contém a placa está para o lado, e `topo`, para baixo.
     #[allow(clippy::too_many_arguments)]
-    pub fn novo(gfx: &Rc<Gfx>, area: (f32, f32), tela: f32, dx: &str, x: &str, w: &str, lente: &CompositionPropertySet, estilo: &GlassStyle, p: &Palette) -> Result<Vidro> {
+    pub fn novo(gfx: &Rc<Gfx>, area: (f32, f32), tela: f32, dx: &str, topo: &str, [x, y, w, h]: [&str; 4], lente: &CompositionPropertySet, estilo: &GlassStyle, p: &Palette) -> Result<Vidro> {
         let c = &gfx.compositor;
         let props = c.CreatePropertySet()?;
-        for n in [h!("x"), h!("y"), h!("w"), h!("h"), h!("r"), h!("c")] {
+        for n in [h!("x"), h!("y"), h!("w"), h!("h"), h!("r"), h!("c"), h!("a"), h!("m"), h!("n"), h!("e"), h!("d"), h!("p")] {
             props.InsertScalar(n, 0.0)?;
         }
         let liga = |o: &CompositionObject, nome: &HSTRING, f: String| -> Result<()> {
@@ -50,8 +52,8 @@ impl Vidro {
         let contorno = |dentro: f32| -> Result<CompositionRoundedRectangleGeometry> {
             let g = c.CreateRoundedRectangleGeometry()?;
             let o: CompositionObject = g.cast()?;
-            liga(&o, h!("Offset"), format!("Vector2({x} + {dentro}, g.y + {dentro})"))?;
-            liga(&o, h!("Size"), format!("Vector2(Max({w} - 2 * {dentro}, 0), Max(g.h - 2 * {dentro}, 0))"))?;
+            liga(&o, h!("Offset"), format!("Vector2({x} + {dentro}, {y} + {dentro})"))?;
+            liga(&o, h!("Size"), format!("Vector2(Max({w} - 2 * {dentro}, 0), Max({h} - 2 * {dentro}, 0))"))?;
             liga(&o, h!("CornerRadius"), format!("Vector2(g.r - {dentro}, g.r - {dentro})"))?;
             Ok(g)
         };
@@ -60,8 +62,8 @@ impl Vidro {
         let sombra = c.CreateSpriteVisual()?;
         let r = estilo.shadow_reach;
         sombra.SetBrush(&estilo.shadow)?;
-        liga(&sombra.cast()?, h!("Offset"), format!("Vector3({x} - {r}, g.y - {r} + {}, 0)", (r * 0.18).round()))?;
-        liga(&sombra.cast()?, h!("Size"), format!("Vector2({w} + {}, g.h + {})", r * 2.0, r * 2.0))?;
+        liga(&sombra.cast()?, h!("Offset"), format!("Vector3({x} - {r}, {y} - {r} + {}, 0)", (r * 0.18).round()))?;
+        liga(&sombra.cast()?, h!("Size"), format!("Vector2({w} + {}, {h} + {})", r * 2.0, r * 2.0))?;
 
         let corpo = c.CreateContainerVisual()?;
         corpo.SetSize(tudo)?;
@@ -89,11 +91,11 @@ impl Vidro {
             }
             if parado {
                 v.SetSize(Vector2 { X: area.0, Y: tela })?;
-                liga(&v.cast()?, h!("Offset"), format!("Vector3(-{dx}, -l.t, 0)"))?;
+                liga(&v.cast()?, h!("Offset"), format!("Vector3(-{dx}, -{topo}, 0)"))?;
                 continue;
             }
-            liga(&v.cast()?, h!("Offset"), format!("Vector3({x}, g.y, 0)"))?;
-            liga(&v.cast()?, h!("Size"), format!("Vector2({w}, g.h)"))?;
+            liga(&v.cast()?, h!("Offset"), format!("Vector3({x}, {y}, 0)"))?;
+            liga(&v.cast()?, h!("Size"), format!("Vector2({w}, {h})"))?;
         }
         let tinta = tinta.expect("camada de tinta criada");
 
@@ -106,12 +108,18 @@ impl Vidro {
         borda.Shapes()?.Append(&traco)?;
 
         let conteudo = c.CreateContainerVisual()?;
-        liga(&conteudo.cast()?, h!("Offset"), format!("Vector3({x}, g.y, 0)"))?;
+        liga(&conteudo.cast()?, h!("Offset"), format!("Vector3({x}, {y}, 0)"))?;
         let filhos = raiz.Children()?;
-        for v in [&sombra.cast::<Visual>()?, &corpo.cast()?, &borda.cast()?, &conteudo.cast()?] {
+        let placa = [sombra.cast::<Visual>()?, corpo.cast()?, borda.cast()?];
+        for v in placa.iter().chain([&conteudo.cast()?]) {
             filhos.InsertAtTop(v)?;
         }
-        Ok(Vidro { raiz, conteudo, props, tinta })
+        Ok(Vidro { raiz, conteudo, props, tinta, placa })
+    }
+
+    /// Quanto do vidro se vê; o conteúdo fica.
+    pub fn some(&self, opacidade: f32, tempo: Duration) -> Result<()> {
+        self.placa.iter().try_for_each(|v| fade(v, None, opacidade, tempo, Duration::ZERO))
     }
 
     pub fn tingir(&self, c: &Compositor, p: &Palette) -> Result<()> {

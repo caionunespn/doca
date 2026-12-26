@@ -187,11 +187,26 @@ pub struct Opcoes {
     pub coluna: i8,
     /// E de 0, embaixo, a 4, no alto.
     pub linha: u8,
+    /// O mesmo para a barra do relógio. Na mesma linha dos ícones ela fica sempre numa ponta.
+    pub relogio_coluna: i8,
+    pub relogio_linha: u8,
+    /// As duas barras viraram uma só, que anda e se recolhe com a dos ícones.
+    pub juncao: Juncao,
     /// A tecla Windows abre o launchpad.
     pub tecla_windows: bool,
     pub iniciar_com_windows: bool,
     pub guardar_copiados: bool,
     pub aparencia: Aparencia,
+}
+
+/// De que lado dos ícones o relógio está grudado.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Juncao {
+    Nenhuma,
+    Acima,
+    Abaixo,
+    Esquerda,
+    Direita,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -292,7 +307,7 @@ pub const TAMANHOS: std::ops::RangeInclusive<u8> = 60..=140;
 
 impl Default for Opcoes {
     fn default() -> Self {
-        Opcoes { no_lugar_da_barra: true, icones: Recolher::Nunca, relogio: Recolher::Nunca, janelas_por_baixo: true, tamanho: 100, coluna: 0, linha: 0, tecla_windows: true, iniciar_com_windows: true, guardar_copiados: true, aparencia: Aparencia::default() }
+        Opcoes { no_lugar_da_barra: true, icones: Recolher::Nunca, relogio: Recolher::Nunca, janelas_por_baixo: true, tamanho: 100, coluna: 0, linha: 0, relogio_coluna: 2, relogio_linha: 0, juncao: Juncao::Nenhuma, tecla_windows: true, iniciar_com_windows: true, guardar_copiados: true, aparencia: Aparencia::default() }
     }
 }
 
