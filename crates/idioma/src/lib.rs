@@ -151,8 +151,8 @@ mod testes {
             if e.is_dir() && !e.ends_with("target") {
                 fontes(&e, junta);
             } else if e.extension().is_some_and(|x| x == "rs") {
-                let s = std::fs::read_to_string(&e).unwrap();
-                junta.push(s.split("#[cfg(test)]\nmod testes").next().unwrap().replace('\r', ""));
+                let s = std::fs::read_to_string(&e).unwrap().replace('\r', "");
+                junta.push(s.split("#[cfg(test)]\nmod testes").next().unwrap().into());
             }
         }
     }
