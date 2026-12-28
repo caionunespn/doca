@@ -1,4 +1,5 @@
 //! ECDSA P-256 com SHA-256, pela criptografia do próprio Windows.
+use doca_idioma::tf;
 use windows::Win32::Foundation::NTSTATUS;
 use windows::Win32::Security::Cryptography::*;
 use windows_core::PCWSTR;
@@ -6,7 +7,7 @@ use windows_core::PCWSTR;
 const LADO: usize = 32;
 
 fn certo(r: NTSTATUS) -> Result<(), String> {
-    r.ok().map_err(|e| format!("A criptografia do Windows falhou: {}", e.message()))
+    r.ok().map_err(|e| tf("A criptografia do Windows falhou: {}", &[&e.message()]))
 }
 
 struct Chave(BCRYPT_KEY_HANDLE);

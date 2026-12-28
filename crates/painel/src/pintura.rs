@@ -2,6 +2,7 @@
 use crate::calendario::DIAS;
 use crate::plano::*;
 use crate::Aba;
+use doca_idioma::t;
 use doca_tipos::Imagem;
 use smooth_compose::{Align, Bitmap, Painter, TextStyle};
 use smooth_shapes::color::{Color, Palette};
@@ -79,7 +80,7 @@ pub fn peca(q: &mut Painter, d: &Desenho, p: &Palette) {
             let (g, nome, _) = ATALHOS[*i];
             q.fill(a, 12.0, p.card);
             q.icon(g, rect(0.0, 7.0, a.w, 22.0), 17.0, p.text);
-            q.text(nome, rect(2.0, 31.0, a.w - 4.0, 16.0), TextStyle { align: Align::Center, ..estilo(11.0, 400, p.dim) });
+            q.text(t(nome), rect(2.0, 31.0, a.w - 4.0, 16.0), TextStyle { align: Align::Center, ..estilo(11.0, 400, p.dim) });
         }
         Desenho::Chave { glifo, ligado } => {
             q.fill(a, a.h / 2.0, if *ligado { p.accent } else { p.track });
@@ -99,7 +100,7 @@ pub fn peca(q: &mut Painter, d: &Desenho, p: &Palette) {
         }
         Desenho::Semana(inicio) => {
             for (i, c) in a.columns(7, 0.0).into_iter().enumerate() {
-                q.text(DIAS[(i + *inicio as usize) % 7], c, TextStyle { align: Align::Center, ..estilo(11.0, 500, p.faint) });
+                q.text(t(DIAS[(i + *inicio as usize) % 7]), c, TextStyle { align: Align::Center, ..estilo(11.0, 500, p.faint) });
             }
         }
         Desenho::Dias { mes, hoje, inicio } => {
@@ -156,7 +157,7 @@ fn musica(q: &Painter, titulo: &str, artista: &str, capa: &Foto, p: &Palette) {
     }
     q.stroke(c, 10.0, 1.0, if p.dark { Color::WHITE.alpha(0.12) } else { Color::BLACK.alpha(0.10) });
     let w = q.size.0 - 84.0;
-    let titulo = if titulo.trim().is_empty() { "Sem título" } else { titulo };
+    let titulo = if titulo.trim().is_empty() { t("Sem título") } else { titulo };
     q.text(titulo, rect(84.0, 0.0, w, 20.0), estilo(14.0, 600, p.text));
     q.text(artista, rect(84.0, 19.0, w, 17.0), estilo(12.5, 400, p.dim));
 }
@@ -184,7 +185,7 @@ fn deslizante(q: &Painter, valor: f32, apagado: bool, fino: bool, cor: Option<Co
 
 pub fn abas(q: &Painter, aba: Aba, avisos: usize, p: &Palette) {
     let a = q.area();
-    for (c, t, e) in [(rect(0.0, 0.0, a.w / 2.0, a.h), "Controles", Aba::Controles), (rect(a.w / 2.0, 0.0, a.w / 2.0, a.h), "Avisos", Aba::Avisos)] {
+    for (c, t, e) in [(rect(0.0, 0.0, a.w / 2.0, a.h), t("Controles"), Aba::Controles), (rect(a.w / 2.0, 0.0, a.w / 2.0, a.h), t("Avisos"), Aba::Avisos)] {
         let cor = if e == aba { p.text } else { p.dim };
         let w = q.measure(t, 13.0, 600);
         let n = if e == Aba::Avisos && avisos > 0 { avisos.min(99).to_string() } else { String::new() };

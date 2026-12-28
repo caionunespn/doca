@@ -10,6 +10,7 @@ rodando; a barra dele fica escondida e a nossa ocupa o lugar.
   O `Cargo.toml` da sua crate pode ganhar dependências que já estejam em `[workspace.dependencies]`.
 - As assinaturas públicas são o contrato: não mude. Se faltar algo, diga no relatório.
 - Nomes em português, como no esqueleto. Comentário só para o porquê que o código não mostra, em uma linha.
+- Texto que a pessoa lê passa por `doca_idioma::{t, tf}` e entra nas traduções.
 - O mínimo que funciona por inteiro. Sem opção, camada ou recurso que ninguém pediu.
 - `compose`, `motion` e `shapes` vêm do Smooth (MIT/Apache) e podem ser usadas e lidas. O resto do Smooth é
   GPL: não abra, não procure e não copie, nem do GitHub nem da pasta temporária.

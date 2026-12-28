@@ -1,9 +1,10 @@
 //! A roda no ícone de um programa muda só o som dele, e a etiqueta diz quanto ficou.
 use crate::{Alvo, Dock, Interno, ABRE_PREVIA, SOME_VOLUME};
+use doca_idioma::tf;
 use doca_tipos::{AcaoDock, Volume};
 
 pub fn texto(nome: &str, v: Volume) -> String {
-    format!("{nome}: {:.0}%{}", v.nivel * 100.0, if v.mudo { " (mudo)" } else { "" })
+    tf(if v.mudo { "{}: {}% (mudo)" } else { "{}: {}%" }, &[&nome, &(v.nivel * 100.0).round()])
 }
 
 impl Dock {

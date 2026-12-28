@@ -86,8 +86,15 @@ Encoste a barra do relógio na dos ícones e as duas viram uma só, do lado que 
 - **Espaços.** Com o botão direito na dock, salve as janelas abertas, o lugar de cada uma e o monitor. Um clique abre os programas de novo e põe tudo de volta.
 - **Captura à mão.** Ela espera alguns segundos junto da dock: arraste para uma conversa ou copie o texto que está nela.
 - **Volume no ícone.** Gire a roda do mouse sobre um programa para mudar só o som dele.
+- **Janela flutuante.** Com o botão direito numa prévia, a janela fica ao vivo num canto da tela enquanto você faz outra coisa.
+- **Quem está pesando.** Clique no uso do processador para ver os programas que mais consomem, e acalme ou feche um deles.
+- **Quem está ouvindo.** A barra do relógio mostra qual programa usa o microfone ou a câmera. Um clique cala o microfone.
+- **Direto à tarefa.** O botão direito num programa traz os atalhos dele, como uma nova janela anônima.
+- **Arraste a prévia.** Puxe uma janela da prévia para qualquer ponto, borda ou monitor.
 
-E mais: histórico do que você copiou só na memória, timer e pomodoro, arquivos recentes, grupos de aplicativos, Lixeira e Downloads na dock, e barras que encolhem ou somem quando não estão em uso.
+A Doca fala português, inglês, espanhol, francês, alemão, japonês, chinês simplificado e coreano. Ela segue o Windows, e dá para escolher outra língua nas configurações.
+
+E mais: troca do idioma do teclado, histórico do que você copiou só na memória, timer e pomodoro, arquivos recentes, grupos de aplicativos, Lixeira e Downloads na dock, e barras que encolhem ou somem quando não estão em uso.
 
 ## Instalar
 

@@ -10,4 +10,5 @@ license.workspace = true
 windows.workspace = true
 windows-core.workspace = true
 doca-apps.workspace = true
+doca-idioma.workspace = true
 doca-tipos.workspace = true

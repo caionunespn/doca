@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "doca"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "doca-apps",
  "doca-atualizacao",
@@ -15,6 +15,7 @@ dependencies = [
  "doca-controles",
  "doca-copiados",
  "doca-dock",
+ "doca-idioma",
  "doca-janelas",
  "doca-launchpad",
  "doca-painel",
@@ -30,8 +31,9 @@ dependencies = [
 
 [[package]]
 name = "doca-apps"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
+ "doca-idioma",
  "doca-tipos",
  "windows",
  "windows-core",
@@ -39,15 +41,16 @@ dependencies = [
 
 [[package]]
 name = "doca-atualizacao"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
+ "doca-idioma",
  "windows",
  "windows-core",
 ]
 
 [[package]]
 name = "doca-avisos"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "doca-tipos",
  "windows",
@@ -56,7 +59,7 @@ dependencies = [
 
 [[package]]
 name = "doca-bandeja"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "doca-tipos",
  "windows",
@@ -65,7 +68,7 @@ dependencies = [
 
 [[package]]
 name = "doca-barra"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "doca-tipos",
  "serde_json",
@@ -75,9 +78,10 @@ dependencies = [
 
 [[package]]
 name = "doca-busca"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "doca-apps",
+ "doca-idioma",
  "doca-tipos",
  "windows",
  "windows-core",
@@ -85,9 +89,10 @@ dependencies = [
 
 [[package]]
 name = "doca-controles"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "doca-apps",
+ "doca-idioma",
  "doca-status",
  "doca-tipos",
  "windows",
@@ -97,9 +102,10 @@ dependencies = [
 
 [[package]]
 name = "doca-copiados"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "doca-busca",
+ "doca-idioma",
  "doca-tipos",
  "smooth-compose",
  "smooth-motion",
@@ -111,10 +117,11 @@ dependencies = [
 
 [[package]]
 name = "doca-dock"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "doca-busca",
  "doca-copiados",
+ "doca-idioma",
  "doca-tipos",
  "smooth-compose",
  "smooth-motion",
@@ -125,9 +132,18 @@ dependencies = [
 ]
 
 [[package]]
-name = "doca-janelas"
-version = "0.12.0"
+name = "doca-idioma"
+version = "0.13.0"
 dependencies = [
+ "doca-tipos",
+ "windows",
+]
+
+[[package]]
+name = "doca-janelas"
+version = "0.13.0"
+dependencies = [
+ "doca-idioma",
  "doca-tipos",
  "windows",
  "windows-core",
@@ -135,9 +151,10 @@ dependencies = [
 
 [[package]]
 name = "doca-launchpad"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "doca-busca",
+ "doca-idioma",
  "doca-tipos",
  "smooth-compose",
  "smooth-motion",
@@ -149,8 +166,9 @@ dependencies = [
 
 [[package]]
 name = "doca-painel"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
+ "doca-idioma",
  "doca-tipos",
  "smooth-compose",
  "smooth-motion",
@@ -162,8 +180,9 @@ dependencies = [
 
 [[package]]
 name = "doca-status"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
+ "doca-idioma",
  "doca-tipos",
  "windows",
  "windows-core",
@@ -171,7 +190,7 @@ dependencies = [
 
 [[package]]
 name = "doca-teclas"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "windows",
  "windows-core",
@@ -179,7 +198,7 @@ dependencies = [
 
 [[package]]
 name = "doca-tipos"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "serde",
 ]
@@ -259,7 +278,7 @@ dependencies = [
 
 [[package]]
 name = "smooth-compose"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "smooth-motion",
  "smooth-shapes",
@@ -270,11 +289,11 @@ dependencies = [
 
 [[package]]
 name = "smooth-motion"
-version = "0.12.0"
+version = "0.13.0"
 
 [[package]]
 name = "smooth-shapes"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "serde",
 ]

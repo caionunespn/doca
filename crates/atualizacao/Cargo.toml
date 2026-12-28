@@ -7,5 +7,6 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
+doca-idioma.workspace = true
 windows.workspace = true
 windows-core.workspace = true

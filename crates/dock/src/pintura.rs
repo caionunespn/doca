@@ -1,5 +1,6 @@
 //! O que é desenhado dentro das ilhas. Medidas em pixels lógicos.
-use doca_tipos::{App, Bateria, Imagem, Marca, Musica, Progresso, Rede, Status, Timer, Uso, Volume};
+use doca_idioma::{t, tf};
+use doca_tipos::{App, Bateria, Escrita, Imagem, Marca, Musica, Progresso, Quem, Rede, Status, Timer, Uso, Volume};
 use smooth_compose::painter::Shared;
 use smooth_compose::{Align, Bitmap, Painter, TextStyle};
 use smooth_shapes::color::{rgb, Color, Palette};
@@ -39,7 +40,12 @@ pub enum Parte {
     Timer,
     /// Só aparece quando há uma versão nova.
     Nova,
+    /// Só com algum programa usando um.
+    Microfone,
+    Camera,
     Uso,
+    /// Só com mais de um instalado.
+    Teclado,
     Rede,
     Som,
     /// Onde se arrasta o volume; enquanto aberto, fica no lugar do que vem depois do som.
@@ -74,7 +80,10 @@ pub fn partes(Canto { s, musica, timer, nivel, nova }: Canto, letras: &Shared, e
         (Parte::Proxima, musica, BOTAO - 4.0),
         (Parte::Timer, timer.is_some(), resta),
         (Parte::Nova, nova, BOTAO),
+        (Parte::Microfone, s.microfone.is_some(), BOTAO - 4.0),
+        (Parte::Camera, !s.camera.is_empty(), BOTAO - 4.0),
         (Parte::Uso, true, BOTAO),
+        (Parte::Teclado, s.teclado.is_some(), BOTAO - 2.0),
         (Parte::Rede, true, BOTAO),
         (Parte::Som, s.volume.is_some(), BOTAO),
         (Parte::Bateria, s.bateria.is_some(), if em_pe { 30.0 } else { BOTAO + 6.0 }),
@@ -123,30 +132,34 @@ pub fn so_a_hora(partes: Vec<(Parte, Rect)>, presa: bool) -> (Vec<(Parte, Rect)>
 
 pub fn dica(p: Parte, Canto { s, musica, timer, .. }: Canto) -> Option<String> {
     let cento = |v: f32| (v * 100.0).round() as i32;
+    let nomes = |v: &[Quem]| v.iter().map(|q| q.nome.as_str()).collect::<Vec<_>>().join(", ");
     match p {
         Parte::Pega => None,
-        Parte::Capa => musica.map(|m| if m.artista.is_empty() { m.titulo.clone() } else { format!("{}, de {}", m.titulo, m.artista) }),
-        Parte::Tocar => musica.map(|m| if m.tocando { "Pausar" } else { "Tocar" }.into()),
-        Parte::Proxima => Some("Próxima".into()),
-        Parte::Timer => timer.map(|t| {
-            match t {
-                Timer { acabou: true, .. } => "Acabou. Clique para tirar",
-                Timer { pausado: true, .. } => "Continuar o timer",
-                Timer { descanso: true, .. } => "Descanso. Clique para pausar",
-                _ => "Pausar o timer",
+        Parte::Capa => musica.map(|m| if m.artista.is_empty() { m.titulo.clone() } else { tf("{}, de {}", &[&m.titulo, &m.artista]) }),
+        Parte::Tocar => musica.map(|m| if m.tocando { t("Pausar") } else { t("Tocar") }.into()),
+        Parte::Proxima => Some(t("Próxima").into()),
+        Parte::Timer => timer.map(|c| {
+            match c {
+                Timer { acabou: true, .. } => t("Acabou. Clique para tirar"),
+                Timer { pausado: true, .. } => t("Continuar o timer"),
+                Timer { descanso: true, .. } => t("Descanso. Clique para pausar"),
+                _ => t("Pausar o timer"),
             }
             .into()
         }),
-        Parte::Nova => Some("Há uma versão nova da Doca".into()),
-        Parte::Mesa => Some("Área de trabalho".into()),
-        Parte::Uso => Some(format!("Processador {}%, memória {}%", cento(s.uso.processador), cento(s.uso.memoria))),
+        Parte::Nova => Some(t("Há uma versão nova da Doca").into()),
+        Parte::Microfone => s.microfone.as_ref().map(|m| tf(if m.mudo { "Microfone calado: {}. Clique para devolver" } else { "Microfone em uso: {}. Clique para calar" }, &[&nomes(&m.quem)])),
+        Parte::Camera => Some(tf("Câmera em uso: {}", &[&nomes(&s.camera)])),
+        Parte::Teclado => escrita(s).map(|e| e.nome.clone()),
+        Parte::Mesa => Some(t("Área de trabalho").into()),
+        Parte::Uso => Some(tf("Processador {}%, memória {}%", &[&cento(s.uso.processador), &cento(s.uso.memoria)])),
         Parte::Rede => Some(match s.rede {
-            Rede::Nenhuma => "Sem conexão".into(),
-            Rede::Cabo => "Rede cabeada".into(),
-            Rede::Wifi(n) => format!("Wi-Fi, sinal {} de 4", n.min(4)),
+            Rede::Nenhuma => t("Sem conexão").into(),
+            Rede::Cabo => t("Rede cabeada").into(),
+            Rede::Wifi(n) => tf("Wi-Fi, sinal {} de 4", &[&n.min(4)]),
         }),
-        Parte::Som | Parte::Nivel => s.volume.map(|v| if v.mudo { "Sem som".into() } else { format!("Volume {}%", cento(v.nivel)) }),
-        Parte::Bateria => s.bateria.map(|b| format!("Bateria {}%{}", cento(b.carga), if b.carregando { ", carregando" } else { "" })),
+        Parte::Som | Parte::Nivel => s.volume.map(|v| if v.mudo { t("Sem som").into() } else { tf("Volume {}%", &[&cento(v.nivel)]) }),
+        Parte::Bateria => s.bateria.map(|b| tf(if b.carregando { "Bateria {}%, carregando" } else { "Bateria {}%" }, &[&cento(b.carga)])),
         Parte::Relogio => Some(format!("{}, {}", s.hora, s.data)),
     }
 }
@@ -199,6 +212,17 @@ pub fn status(q: &mut Painter, Canto { s, musica, timer, .. }: Canto, partes: &[
             }
             Parte::Nova => q.icon('\u{E896}', *a, 15.0, p.accent),
             Parte::Mesa => mesa(q, *a, p),
+            Parte::Microfone => {
+                let mudo = s.microfone.as_ref().is_some_and(|m| m.mudo);
+                em_uso(q, if mudo { '\u{EC54}' } else { '\u{E720}' }, *a, if mudo { p.text.alpha(0.6) } else { p.text }, (!mudo).then_some(rgb(0xff9f0a)));
+            }
+            Parte::Camera => em_uso(q, '\u{E722}', *a, p.text, Some(rgb(0x34c759))),
+            Parte::Teclado => {
+                let Some(e) = escrita(s) else { continue };
+                let c = a.center(25.0, 19.0);
+                q.stroke(c, 5.0, 1.3, p.text.alpha(0.5));
+                q.text(&e.sigla, c, TextStyle { size: 11.0, weight: 600, align: Align::Center, color: p.text, wrap: false });
+            }
             Parte::Uso => uso(q, s.uso, *a, p),
             Parte::Rede => rede(q, s.rede, *a, p),
             Parte::Som => som(q, s.volume.unwrap_or(Volume { nivel: 0.0, mudo: true }), *a, p),
@@ -229,6 +253,19 @@ pub fn status(q: &mut Painter, Canto { s, musica, timer, .. }: Canto, partes: &[
     }
 }
 
+/// O teclado em uso.
+fn escrita(s: &Status) -> Option<&Escrita> {
+    s.teclado.as_ref().and_then(|t| t.todos.get(t.atual))
+}
+
+/// Um ícone com a luzinha de que há alguém usando.
+fn em_uso(q: &Painter, glifo: char, a: Rect, cor: Color, luz: Option<Color>) {
+    q.icon(glifo, a, 15.5, cor);
+    if let Some(l) = luz {
+        q.circle(a.cx() + 8.0, a.cy() - 7.5, 2.9, l);
+    }
+}
+
 /// Os seis pontinhos no meio de `a`; em pé, deitados.
 pub fn pega(q: &Painter, a: Rect, em_pe: bool, p: &Palette) {
     for i in 0..6 {
@@ -241,8 +278,10 @@ pub fn pega(q: &Painter, a: Rect, em_pe: bool, p: &Palette) {
 /// De "sex., 25 de dez." fica "25 dez": o que cabe na barra em pé.
 fn dia_e_mes(data: &str) -> String {
     let palavras: Vec<&str> = data.split(|c: char| !c.is_alphanumeric()).filter(|p| !p.is_empty() && *p != "de").collect();
-    let dia = palavras.iter().position(|p| p.chars().all(|c| c.is_ascii_digit()));
-    dia.map_or_else(|| data.into(), |i| palavras[i..].iter().take(2).copied().collect::<Vec<_>>().join(" "))
+    let Some(dia) = palavras.iter().position(|p| p.starts_with(|c: char| c.is_ascii_digit())) else { return data.into() };
+    // Em inglês o mês vem antes; em japonês e chinês, grudado no dia.
+    let de = if dia + 1 == palavras.len() && palavras[dia].chars().all(|c| c.is_ascii_digit()) { dia.saturating_sub(1) } else { dia };
+    palavras[de..].iter().take(if palavras[dia].ends_with('日') { 1 } else { 2 }).copied().collect::<Vec<_>>().join(" ")
 }
 
 /// Uma tela vazia com a barra dela.
@@ -422,6 +461,7 @@ pub fn icone(q: &mut Painter, app: &App, imagem: Option<&Imagem>, escuro: bool) 
 #[cfg(test)]
 mod testes {
     use super::*;
+    use doca_tipos::{Microfone, Teclado};
     #[test]
     fn imagem_quebrada_vira_inicial() {
         assert!(bitmap(&Imagem { largura: 2, altura: 2, bgra: vec![0; 15] }).is_none());
@@ -430,7 +470,7 @@ mod testes {
     }
     #[test]
     fn data_curta() {
-        assert_eq!(["sex., 25 de dez.", "sex, 3 de jan", "hoje"].map(dia_e_mes), ["25 dez", "3 jan", "hoje"]);
+        assert_eq!(["sex., 25 de dez.", "Fri, Dec 25", "12月25日 金", "12월 25일 금", "hoje"].map(dia_e_mes), ["25 dez", "Dec 25", "12月25日", "12월 25일", "hoje"]);
     }
     #[test]
     fn partes_somem_sem_aparelho() {
@@ -461,6 +501,12 @@ mod testes {
             let (h, w) = so_a_hora(v.clone(), presa);
             assert_eq!((h.len(), h.last().unwrap().1.cx()), (if presa { 1 } else { 2 }, w / 2.0));
         }
+        let zoom = || vec![Quem { id: "zoom".into(), nome: "Zoom".into() }];
+        s.camera = zoom();
+        s.microfone = Some(Microfone { quem: zoom(), mudo: false });
+        s.teclado = Some(Teclado { atual: 1, todos: ["PT", "EN"].map(|x| Escrita { id: 0, sigla: x.into(), nome: x.to_lowercase() }).into() });
+        assert_eq!(partes(so(&s), &letras, false).0[1..5].iter().map(|p| p.0).collect::<Vec<_>>(), [Parte::Microfone, Parte::Camera, Parte::Uso, Parte::Teclado]);
+        assert_eq!([Parte::Microfone, Parte::Teclado].map(|p| dica(p, so(&s)).unwrap()), ["Microfone em uso: Zoom. Clique para calar", "en"]);
         s.uso = Uso { processador: 0.12, memoria: 0.6 };
         assert_eq!(dica(Parte::Uso, so(&s)).as_deref(), Some("Processador 12%, memória 60%"));
     }

@@ -3,6 +3,7 @@
 use crate::cena::Ambiente;
 use crate::{janela, lado, padrao, Dock, Dpi, Interno};
 use doca_copiados::{copiar_texto, zerar, Captura, Lido};
+use doca_idioma::t;
 use doca_tipos::Lado;
 use smooth_compose::{Align, Backdrop, Bitmap, Gfx, Glass, GlassStyle, Layer, Shape, TextStyle};
 use smooth_motion::Motion;
@@ -59,13 +60,13 @@ enum Fala {
 impl Fala {
     fn texto(self) -> &'static str {
         match self {
-            Fala::Pronto => "Copiar texto",
-            Fala::Lendo => "Lendo o texto…",
-            Fala::Copiado => "Texto copiado",
-            Fala::SemTexto => "Nenhum texto na imagem",
-            Fala::SemIdioma => "O Windows não tem leitor de texto",
-            Fala::Falhou => "Não deu para ler. Tentar de novo",
-            Fala::Ocupada => "Não deu para copiar. Tentar de novo",
+            Fala::Pronto => t("Copiar texto"),
+            Fala::Lendo => t("Lendo o texto…"),
+            Fala::Copiado => t("Texto copiado"),
+            Fala::SemTexto => t("Nenhum texto na imagem"),
+            Fala::SemIdioma => t("O Windows não tem leitor de texto"),
+            Fala::Falhou => t("Não deu para ler. Tentar de novo"),
+            Fala::Ocupada => t("Não deu para copiar. Tentar de novo"),
         }
     }
     fn clicavel(self) -> bool {

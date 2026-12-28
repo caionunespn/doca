@@ -78,6 +78,7 @@ pub fn liso(s: &str) -> String {
             'ó' | 'ô' | 'õ' | 'ò' | 'ö' => 'o',
             'ú' | 'ü' | 'ù' | 'û' => 'u',
             'ç' => 'c',
+            'ñ' => 'n',
             c => c,
         })
         .collect()
@@ -306,7 +307,7 @@ impl Interno {
                 q.text(&e.filtro, rect(DENTRO + 34.0, DENTRO - 4.0, lw - 2.0 * DENTRO - 34.0, 30.0), letra(15.0, 500, Align::Left, p.text));
             }
             if e.vistas.is_empty() {
-                q.text("Nenhuma janela com isso", rect(0.0, DENTRO + topo, lw, h), letra(14.0, 400, Align::Center, p.dim));
+                q.text(doca_idioma::t("Nenhuma janela com isso"), rect(0.0, DENTRO + topo, lw, h), letra(14.0, 400, Align::Center, p.dim));
             }
             for (&i, r) in e.vistas.iter().zip(&e.lugares) {
                 let a = &e.todas[i];

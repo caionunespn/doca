@@ -1,4 +1,4 @@
-//! Põe nome e versão do produto nas propriedades do `doca.exe`: quem assina o programa os confere. O recurso é
+//! Põe o ícone, o nome e a versão do produto no `doca.exe`: quem assina o programa os confere. O recurso é
 //! escrito aqui, já no formato final, para não depender do compilador de recursos de cada ferramenta.
 use std::path::Path;
 
@@ -59,12 +59,30 @@ fn recurso(tipo: u16, nome: u16, lingua: u16, dados: &[u8]) -> Vec<u8> {
     b
 }
 
+/// O `.ico` vira um recurso por imagem (3 é RT_ICON) e a lista delas (14 é RT_GROUP_ICON), que troca o lugar no
+/// arquivo pelo número do recurso.
+fn icone(ico: &[u8]) -> Vec<u8> {
+    let numero = |i: usize| u32::from_le_bytes(ico[i..i + 4].try_into().expect("quatro bytes")) as usize;
+    let mut lista = ico[..6].to_vec();
+    let mut b = Vec::new();
+    for (n, item) in (1..=u16::from_le_bytes([ico[4], ico[5]])).zip((6..).step_by(16)) {
+        let (tamanho, lugar) = (numero(item + 8), numero(item + 12));
+        b.extend(recurso(3, n, 0, &ico[lugar..lugar + tamanho]));
+        lista.extend(&ico[item..item + 12]);
+        lista.extend(n.to_le_bytes());
+    }
+    b.extend(recurso(14, 1, 0, &lista));
+    b
+}
+
 fn main() {
     println!("cargo::rerun-if-changed=build.rs");
+    println!("cargo::rerun-if-changed=../../instalador/doca.ico");
     let saida = std::env::var("OUT_DIR").expect("o cargo define OUT_DIR");
-    let arquivo = Path::new(&saida).join("versao.res");
+    let arquivo = Path::new(&saida).join("doca.res");
     // Todo `.res` começa com um item vazio; 16 é RT_VERSION.
-    let conteudo = [recurso(0, 0, 0, &[]), recurso(16, 1, 0x416, &versao(env!("CARGO_PKG_VERSION")))].concat();
-    std::fs::write(&arquivo, conteudo).expect("não deu para escrever o recurso de versão");
+    let ico = std::fs::read("../../instalador/doca.ico").expect("falta instalador/doca.ico");
+    let conteudo = [recurso(0, 0, 0, &[]), icone(&ico), recurso(16, 1, 0x416, &versao(env!("CARGO_PKG_VERSION")))].concat();
+    std::fs::write(&arquivo, conteudo).expect("não deu para escrever os recursos");
     println!("cargo::rustc-link-arg-bins={}", arquivo.display());
 }

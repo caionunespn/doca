@@ -1,0 +1,1426 @@
+# 简体中文
+
+> A atualização não terminou. A Doca continua na versão de antes.
+更新未完成。Doca 仍为之前的版本。
+
+> a barra do Windows não voltou
+Windows 任务栏未恢复
+
+> A criptografia do Windows falhou: {}
+Windows 加密失败：{}
+
+> a Doca aberta não fechou
+正在运行的 Doca 未关闭
+
+> A Doca não conseguiu iniciar.\n{}
+Doca 无法启动。\n{}
+
+> a o as os de do da configurar configuracao configuracoes mudar
+的 设置 更改 修改
+
+> A versão publicada não tem a assinatura certa
+已发布的版本签名不正确
+
+> A versão {} está pronta para instalar
+版本 {} 可以安装
+
+> Aberta
+开放
+
+> abril
+4月
+
+> Abrir
+打开
+
+> Abrir com {}
+用 {} 打开
+
+> Abrir configurações
+打开设置
+
+> Abrir Launchpad
+打开 Launchpad
+
+> Abrir todos
+全部打开
+
+> Acabou. Clique para tirar
+时间到。点击移除
+
+> Acalmado
+已降速
+
+> Acalmar
+降速
+
+> Acessibilidade
+辅助功能
+
+> Acesso ao microfone
+麦克风访问权限
+
+> acesso remoto, rdp
+远程访问, rdp
+
+> Acesso à câmera
+摄像头访问权限
+
+> acoplar grudar unir separar barras acima abaixo esquerda direita
+合并 分开 栏 上 下 左 右
+
+> adaptadores, redefinir rede, placa de rede, uso de dados
+适配器, 网络重置, 网卡, 数据使用量
+
+> agora
+刚刚
+
+> agosto
+8月
+
+> Ainda não procurei hoje
+今天尚未检查
+
+> ajustar janelas, áreas de trabalho, alt tab, dividir a tela
+贴靠窗口, 虚拟桌面, alt tab, 分屏
+
+> Alt+Tab da Doca
+Doca 的 Alt+Tab
+
+> alto contraste
+高对比度
+
+> ampliar, zoom, aumentar a tela
+放大, 缩放屏幕
+
+> animações, transparência, barra de rolagem
+动画, 透明, 滚动条
+
+> antivírus, defender, firewall, vírus, proteção
+杀毒, 防病毒, defender, 防火墙, 病毒, 防护
+
+> Apagar o espaço {}?\nAs janelas abertas continuam como estão.
+要删除空间 {} 吗？\n已打开的窗口保持不变。
+
+> Apagar tudo, até os fixados
+全部删除，包括已固定
+
+> Apagar…
+删除…
+
+> Aparência
+外观
+
+> aparência, visual
+外观
+
+> Aplicativos
+应用
+
+> Aplicativos de inicialização
+启动应用
+
+> Aplicativos instalados
+安装的应用
+
+> Aplicativos padrão
+默认应用
+
+> Armazenamento
+存储
+
+> Arquivos demais de uma vez
+一次的文件过多
+
+> Arraste uma barra, ou clique num ponto. Encoste uma na outra para juntar.
+拖动栏，或点击一个点。将两者靠在一起即可合并。
+
+> atalho launchpad iniciar teclado
+快捷键 launchpad 开始 键盘
+
+> atalho trocar janelas teclado
+快捷键 切换窗口 键盘
+
+> Atalhos e sistema
+快捷键与系统
+
+> Ativação
+激活
+
+> Atualizar
+更新
+
+> Atualizar com o que está aberto
+用当前打开的内容更新
+
+> Atualizar para a {}
+更新到 {}
+
+> Atualização
+更新
+
+> atualização automática sozinha versão nova internet github
+自动更新 新版本 互联网 github
+
+> atualização, atualizar, atualizações, update
+更新, 升级, 系统更新, update
+
+> Até a dock
+到程序坞
+
+> Automático
+自动
+
+> autoplay, pendrive, cartão de memória
+u盘, 存储卡
+
+> Avisos
+通知
+
+> avisos, alertas
+提醒, 警报
+
+> Azul
+蓝色
+
+> Baixando e conferindo. A Doca vai reabrir
+正在下载并校验。Doca 将重新打开
+
+> Barra de tarefas
+任务栏
+
+> Barra do relógio
+时钟栏
+
+> Barra dos ícones
+图标栏
+
+> Bateria {}%
+电池 {}%
+
+> Bateria {}%, carregando
+电池 {}%，正在充电
+
+> Bloquear
+锁定
+
+> bloquear, proteção de tela, descanso de tela
+锁定, 屏幕保护
+
+> Bluetooth e dispositivos
+蓝牙和其他设备
+
+> bordas arredondadas
+圆角 边框
+
+> busca do windows, indexação, índice
+windows 搜索, 索引
+
+> Buscar
+搜索
+
+> Buscar no que copiei
+搜索复制的内容
+
+> Buscar uma configuração
+搜索设置
+
+> Cantos
+边角
+
+> Capa da música
+专辑封面
+
+> Captura
+截图
+
+> Capturas
+屏幕截图
+
+> celular, telefone, vincular ao celular, android, iphone
+手机, 手机连接, android, iphone, 安卓, 苹果
+
+> chave do produto, licença, ativar windows
+产品密钥, 许可证, 激活 windows
+
+> Claro
+浅色
+
+> Com senha
+有密码
+
+> compartilhar internet, rotear, roteador
+共享网络, 路由器, 网络共享
+
+> Comportamento
+行为
+
+> Conectada
+已连接
+
+> Conectado
+已连接
+
+> Conectando…
+正在连接…
+
+> Conectar
+连接
+
+> conexão, internet
+连接, 联网, 互联网
+
+> configuração, ajustes, opções, painel de controle, preferências
+选项, 控制面板, 配置, 首选项
+
+> Configurações
+设置
+
+> Configurações avançadas de rede
+高级网络设置
+
+> Configurações da Doca
+Doca 设置
+
+> Configurações iniciais
+默认设置
+
+> Configurações…
+设置…
+
+> Conhecida
+已保存
+
+> consumo de bateria, bateria por aplicativo
+耗电量, 各应用耗电
+
+> Contas
+帐户
+
+> contas de email, outlook, gmail
+邮箱, 邮件帐户, outlook, gmail
+
+> Continuar
+继续
+
+> Continuar o timer
+继续计时
+
+> Controles
+控制
+
+> Copiados
+剪贴板
+
+> copiados área de transferência histórico
+剪贴板 历史记录
+
+> copiar e colar, histórico de cópia, copiados
+复制粘贴, 剪贴板历史记录
+
+> Copiar o resultado
+复制结果
+
+> Copiar texto
+复制文字
+
+> Cor
+颜色
+
+> Cores
+颜色
+
+> Criada por {}
+作者：{}
+
+> Câmera em uso: {}
+摄像头使用中：{}
+
+> Câmeras
+摄像头
+
+> Código aberto
+开源
+
+> Data e hora
+日期和时间
+
+> deitada em pé lado posição
+横 竖 侧边 位置
+
+> Desafixar
+取消固定
+
+> Descanso. Clique para pausar
+休息中。点击暂停
+
+> Desfazer pasta
+解散文件夹
+
+> desinstalar atualização, atualizações instaladas
+卸载更新, 已安装的更新
+
+> Desinstalar {}?
+要卸载 {} 吗？
+
+> desinstalar, remover programa, programas, apps, adicionar ou remover
+卸载, 删除程序, 程序, 添加或删除, 软件
+
+> Desinstalar…
+卸载…
+
+> Desligado
+关
+
+> Desligar o computador agora?
+现在关闭电脑吗？
+
+> desligar redes sem fio
+关闭无线
+
+> Desligar…
+关机…
+
+> dezembro
+12月
+
+> Digitação
+输入
+
+> disco, espaço, hd, ssd, limpar disco, memória cheia, arquivos temporários
+磁盘, 硬盘, 空间, ssd, 磁盘清理, 空间不足, 临时文件
+
+> Discos e volumes
+磁盘和卷
+
+> Dispositivos de som
+声音设备
+
+> Dispositivos móveis
+移动设备
+
+> Do Windows
+跟随 Windows
+
+> dom
+日
+
+> Downloads na dock
+在程序坞显示下载
+
+> Efeitos visuais
+视觉效果
+
+> Elementos gráficos
+显示卡
+
+> Em onda
+波浪
+
+> Email e contas
+电子邮件和帐户
+
+> Encaixar janela
+贴靠窗口
+
+> Energia e bateria
+电源和电池
+
+> escala maior menor
+比例 更大 更小
+
+> Escolher a saída de som
+选择声音输出
+
+> Escolher o microfone
+选择麦克风
+
+> Esconder
+隐藏
+
+> Escuro
+深色
+
+> Espaço {}
+空间 {}
+
+> Espaços
+空间
+
+> espelhar tela, miracast, transmitir
+投屏, 屏幕镜像, miracast
+
+> esquecer rede, senha do wifi, redes salvas
+忘记网络, wifi 密码, 已保存的网络
+
+> esta janela é do próprio Windows
+此窗口属于 Windows 本身
+
+> Esta versão não tem um número válido
+此版本号无效
+
+> Esta é a versão mais nova
+已是最新版本
+
+> Esvaziar Lixeira…
+清空回收站…
+
+> Ethernet
+以太网
+
+> Ex: 12, 1h30, 90s
+例如 12、1h30、90s
+
+> Executar como administrador
+以管理员身份运行
+
+> Fala
+语音
+
+> família, adicionar usuário, nova conta, criar conta
+家庭, 添加用户, 新帐户, 创建帐户
+
+> Fechado
+已关闭
+
+> Fechar
+关闭
+
+> Fechar janela
+关闭窗口
+
+> Fechar janelas
+关闭所有窗口
+
+> fevereiro
+2月
+
+> Fixar
+固定
+
+> Fixar na Doca
+固定到 Doca
+
+> Fixar na dock
+固定到程序坞
+
+> Foco
+专注
+
+> fone sem fio, parear, emparelhar, conectar dispositivo
+无线耳机, 配对, 添加设备, bluetooth
+
+> Fontes
+字体
+
+> Formato inválido
+格式无效
+
+> Forçar fechamento…
+强制退出…
+
+> Forçar o fechamento de {}?\nO que não foi salvo se perde.
+要强制退出 {} 吗？\n未保存的内容将会丢失。
+
+> Fosco
+磨砂
+
+> Game Bar
+Game Bar
+
+> game mode, jogar
+玩游戏, game mode
+
+> Gerenciador de Tarefas
+任务管理器
+
+> gestos, painel de toque
+手势, 触控板
+
+> github fonte projeto repositório
+github 源代码 项目 仓库
+
+> gps, permissão de localização
+gps, 定位, 位置权限
+
+> Gratuita e de código aberto, sob a licença MIT
+免费开源，采用 MIT 许可证
+
+> gravar tela, gravar jogo, clipes
+录屏, 屏幕录制, 录制游戏, 剪辑
+
+> Guardar o que copio
+保存我复制的内容
+
+> Guardar o que copio está desligado
+保存复制内容已关闭
+
+> Histórico de atualizações
+更新历史记录
+
+> Hora e idioma
+时间和语言
+
+> Horizontal
+横向
+
+> Hotspot móvel
+移动热点
+
+> há 1 dia
+1 天前
+
+> Há uma versão nova da Doca
+Doca 有新版本
+
+> há {} dias
+{} 天前
+
+> há {} h
+{} 小时前
+
+> há {} min
+{} 分钟前
+
+> Idioma
+语言
+
+> Idioma e região
+语言和区域
+
+> Imagem
+图片
+
+> impressora, imprimir, digitalizar, escanear
+打印, 扫描
+
+> Impressoras e scanners
+打印机和扫描仪
+
+> Iniciar
+开始
+
+> Iniciar com o Windows
+随 Windows 启动
+
+> iniciar com o windows, abrir ao ligar, inicialização
+开机启动, 自启动, 开机自启
+
+> Iniciar timer
+开始计时
+
+> janeiro
+1月
+
+> Janela flutuante
+悬浮窗口
+
+> Janela maximizada
+最大化的窗口
+
+> Jogos
+游戏
+
+> julho
+7月
+
+> junho
+6月
+
+> Juntar o relógio
+合并时钟
+
+> Já há {} espaços. Apague um para salvar outro.
+已有 {} 个空间。请先删除一个再保存。
+
+> Laranja
+橙色
+
+> leitor de tela, ler em voz alta
+屏幕阅读器, 朗读
+
+> Lendo o texto…
+正在识别文字…
+
+> Ler a licença
+查看许可证
+
+> letra maior, aumentar letra, fonte grande, acessibilidade
+放大文字, 大字体, 字体大小, 辅助功能
+
+> letras, tipografia, instalar fonte
+文字, 字形, 安装字体
+
+> Licença MIT
+MIT 许可证
+
+> Ligado
+开
+
+> ligar abrir junto
+开机 自启动
+
+> Limpar tudo
+全部清除
+
+> Lixeira
+回收站
+
+> Lixeira na dock
+在程序坞显示回收站
+
+> Localização
+位置
+
+> lugar mover relógio ícones esquerda direita centro meio alto topo embaixo horizontal vertical tela
+移动 时钟 图标 左 右 居中 中间 顶部 底部 屏幕
+
+> Lupa
+放大镜
+
+> lupa aumentar ícone ampliar
+放大 图标 倍率
+
+> lupa onda wave hover crescer
+放大 波浪 悬停
+
+> luz azul, brilho, tela amarela, cor da tela
+蓝光, 护眼, 亮度, 屏幕颜色
+
+> Luz noturna
+夜间模式
+
+> língua tradução language idioma langue sprache 言語 语言 언어
+翻译 language idioma langue sprache 言語 언어
+
+> língua, português, inglês, teclado, traduzir o windows, layout do teclado
+中文, 英语, 语言包, 键盘布局, 输入法, 显示语言
+
+> maio
+5月
+
+> Mais opções
+更多选项
+
+> março
+3月
+
+> Maximizar
+最大化
+
+> maximizar tela cheia full screen reservar espaço por baixo acima
+最大化 全屏 预留空间 下方 上方
+
+> Medindo…
+正在测量…
+
+> menu iniciar
+开始菜单
+
+> Metade direita
+右半边
+
+> Metade esquerda
+左半边
+
+> Microfone calado: {}. Clique para devolver
+麦克风已静音：{}。点击恢复
+
+> Microfone em uso: {}. Clique para calar
+麦克风使用中：{}。点击静音
+
+> microfone, alto-falantes, todos os dispositivos
+麦克风, 扬声器, 所有设备
+
+> minha conta, foto da conta, conta microsoft, usuário
+我的帐户, 头像, microsoft 帐户, 用户, 账户
+
+> Minimizada. Clique para abrir
+已最小化。点击打开
+
+> Mixer de volume
+音量合成器
+
+> Modo avião
+飞行模式
+
+> modo de desenvolvedor, programador, sudo
+开发者模式, 开发人员, 程序员, sudo
+
+> Modo de Jogo
+游戏模式
+
+> modo escuro, modo claro, tema escuro, cor de destaque, transparência
+深色模式, 浅色模式, 暗色, 主题色, 透明效果
+
+> modo noturno
+夜间 模式
+
+> monitor, resolução, brilho, escala, orientação, segundo monitor, vídeo, hdr
+显示器, 显示, 分辨率, 亮度, 缩放, 方向, 第二显示器, hdr
+
+> Mostrar a captura de tela na dock
+在程序坞显示截图
+
+> Mostrar a área de trabalho
+显示桌面
+
+> Mostrar na pasta
+在文件夹中显示
+
+> Mouse
+鼠标
+
+> Mover para a Lixeira
+移到回收站
+
+> Mover para {}
+移到 {}
+
+> Multitarefa
+多任务处理
+
+> Nada com esse nome
+没有匹配的项目
+
+> Nada encontrado
+未找到任何内容
+
+> Narrador
+讲述人
+
+> navegador padrão, abrir com, programa padrão
+默认浏览器, 打开方式, 默认程序
+
+> Nenhum texto na imagem
+图片中没有文字
+
+> Nenhuma
+无
+
+> Nenhuma janela com isso
+没有匹配的窗口
+
+> Nenhuma notificação
+没有通知
+
+> No lugar da barra do Windows
+替代 Windows 任务栏
+
+> nome do computador, versão do windows, processador, memória ram, especificações, este computador
+系统信息, 计算机名, 电脑名称, windows 版本, 处理器, 内存, ram, 规格, 此电脑
+
+> Nome do espaço
+空间名称
+
+> Normais
+标准
+
+> Normal
+标准
+
+> Notificações
+通知
+
+> Nova janela
+新建窗口
+
+> novembro
+11月
+
+> Novidades
+新功能
+
+> novidades notas changelog
+更新日志 发行说明 changelog
+
+> não abriu {}: código {}
+无法打开 {}：代码 {}
+
+> Não abriu {}: {}
+无法打开 {}：{}
+
+> não achei o processo da janela
+找不到该窗口的进程
+
+> não bloqueou: {}
+无法锁定：{}
+
+> Não consegui falar com o GitHub
+无法连接 GitHub
+
+> não copiou: {}
+无法复制：{}
+
+> não desligou: {}
+无法关机：{}
+
+> Não deu para conferir o instalador: {}
+无法校验安装程序：{}
+
+> Não deu para copiar. Tentar de novo
+无法复制。重试
+
+> Não deu para fechar {}: {}
+无法关闭 {}：{}
+
+> Não deu para guardar o instalador: {}
+无法保存安装程序：{}
+
+> Não deu para guardar o que veio: {}
+无法保存拖入的内容：{}
+
+> não deu para instalar: {}
+无法安装：{}
+
+> Não deu para ler. Tentar de novo
+无法识别。重试
+
+> não deu para mudar o início com o Windows: {}
+无法更改随 Windows 启动的设置：{}
+
+> não esvaziou a Lixeira: {}
+无法清空回收站：{}
+
+> Não há nenhuma janela aberta para guardar.
+没有可保存的已打开窗口。
+
+> Não mandou para a Lixeira: {}
+无法移到回收站：{}
+
+> não mostrou a pasta de {}: {}
+无法显示 {} 的文件夹：{}
+
+> Não moveu para {}: {}
+无法移到 {}：{}
+
+> não perturbe, não incomodar, concentração, assistente de foco
+勿扰, 免打扰, 专注助手
+
+> O GitHub mandou mais do que devia
+GitHub 返回的数据超出预期
+
+> O GitHub oferece a {}, mais antiga que esta
+GitHub 提供的是 {}，比当前版本旧
+
+> O GitHub respondeu {}
+GitHub 返回 {}
+
+> O instalador baixado não é o que foi publicado. Nada foi instalado.
+下载的安装程序与发布的不一致。未安装任何内容。
+
+> O instalador não abriu: {}
+安装程序未能打开：{}
+
+> O instalador não terminou. A Doca continua na versão de antes.
+安装未完成。Doca 仍为之前的版本。
+
+> O que mudou nesta versão
+此版本的变化
+
+> O que você copiar aparece aqui
+你复制的内容会显示在这里
+
+> o Windows não deixa
+Windows 不允许
+
+> O Windows não deixou ler as notificações
+Windows 不允许读取通知
+
+> o Windows não suspendeu
+Windows 未进入睡眠
+
+> O Windows não tem leitor de texto
+Windows 没有文字识别功能
+
+> Opções de entrada
+登录选项
+
+> Orientação
+方向
+
+> Outro monitor
+其他显示器
+
+> Outro tempo…
+其他时间…
+
+> Outros usuários
+其他用户
+
+> outubro
+10月
+
+> papel de parede, plano de fundo, wallpaper, imagem de fundo
+壁纸, 桌面背景, 背景图片
+
+> Para desenvolvedores
+开发者选项
+
+> Parar
+停止
+
+> Pareado
+已配对
+
+> partição, formatar, gerenciar discos
+分区, 格式化, 磁盘管理
+
+> Pasta
+文件夹
+
+> Pausar
+暂停
+
+> Pausar o timer
+暂停计时
+
+> permissão da câmera, webcam
+摄像头权限, 相机权限
+
+> permissão do microfone
+麦克风权限
+
+> permissões, anúncios
+权限, 广告
+
+> Permitir ver as redes em volta
+允许查看附近的网络
+
+> Personalização
+个性化
+
+> Pesquisa
+搜索
+
+> placa de vídeo, gpu, desempenho gráfico
+显卡, 图形, gpu, 图形性能
+
+> Pomodoro
+番茄钟
+
+> Pomodoro (25 e 5)
+番茄钟（25 和 5）
+
+> ponteiro, botão do mouse, rolagem, velocidade do mouse
+指针, 鼠标按键, 滚动, 鼠标速度
+
+> porta usb
+usb 端口
+
+> Posição
+位置
+
+> Posição das barras
+栏的位置
+
+> print printscreen recorte miniatura imagem copiar texto ocr
+截屏 截图 缩略图 图片 复制文字 ocr
+
+> Privacidade e segurança
+隐私和安全性
+
+> Processador {}%, memória {}%
+处理器 {}%，内存 {}%
+
+> Procurando…
+正在查找…
+
+> Procurar
+检查
+
+> Procurar atualização
+检查更新
+
+> Procurar todo dia
+每天检查
+
+> Programas
+程序
+
+> Projetar neste computador
+投影到此电脑
+
+> Proxy
+代理
+
+> Próxima
+下一首
+
+> Pôr na dock
+添加到程序坞
+
+> qua
+三
+
+> Quem está pesando
+占用最高的程序
+
+> qui
+四
+
+> Recentes
+最近使用
+
+> recolher esconder sozinha ocultar
+折叠 自动隐藏 收起
+
+> Recuperação
+恢复
+
+> recursos do windows, componentes
+windows 功能, 组件
+
+> Recursos opcionais
+可选功能
+
+> Rede cabeada
+有线网络
+
+> rede com fio, cabo de rede, lan, ip, dns
+有线网络, 网线, lan, ip, dns
+
+> Rede e Internet
+网络和 Internet
+
+> rede privada
+专用网络, 虚拟专用网
+
+> Redes conhecidas
+已知网络
+
+> Redondos
+圆角
+
+> Reiniciar o computador agora?
+现在重启电脑吗？
+
+> Reiniciar…
+重启…
+
+> relógio, fuso horário, horário, calendário
+时钟, 时区, 日历
+
+> Renomear
+重命名
+
+> Renomear espaço
+重命名空间
+
+> Renomear…
+重命名…
+
+> Reprodução automática
+自动播放
+
+> Restaurar
+重置
+
+> Restaurar mesmo?
+确定重置？
+
+> restaurar o pc, formatar o computador, redefinir, resetar
+重置电脑, 还原, 恢复出厂, 重装系统
+
+> restaurar reset resetar padrão voltar redefinir
+恢复 默认 还原 重置
+
+> Retos
+直角
+
+> Rosa
+粉色
+
+> Roxo
+紫色
+
+> Sair da Doca
+退出 Doca
+
+> Salvar o que está aberto
+保存当前打开的内容
+
+> seg
+一
+
+> Segundo plano
+后台
+
+> Segurança do Windows
+Windows 安全中心
+
+> Sem conexão
+无连接
+
+> Sem som
+静音
+
+> Sem título
+无标题
+
+> senha, pin, windows hello, impressão digital, biometria, trocar senha, login
+密码, pin, windows hello, 指纹, 人脸, 修改密码, 登陆
+
+> servidor proxy
+代理服务器, proxy
+
+> setembro
+9月
+
+> sex
+五
+
+> Sistema
+系统
+
+> Sobre
+关于
+
+> Sobre a Doca
+关于 Doca
+
+> Soltar
+恢复
+
+> solucionar, conserto, diagnóstico
+修复, 诊断, 故障排除
+
+> Solução de problemas
+疑难解答
+
+> Som
+声音
+
+> Sons do sistema
+系统声音
+
+> Suas informações
+帐户信息
+
+> Suspender
+睡眠
+
+> suspender, suspensão, hibernar, economia de energia, desligar a tela, tempo de tela, bateria
+睡眠, 休眠, 节能, 省电, 关闭屏幕, 电量
+
+> sáb
+六
+
+> Só a hora
+仅时间
+
+> Só o ícone
+仅图标
+
+> Tamanho
+大小
+
+> Tamanho do texto
+文本大小
+
+> Tamanho do zoom
+缩放大小
+
+> tarefas substituir
+任务栏 替换
+
+> Tecla Windows abre os aplicativos
+Windows 键打开应用
+
+> Teclado
+键盘
+
+> teclado, corretor, correção automática, sugestões de texto
+键盘, 拼写检查, 自动更正, 文本建议
+
+> teclas de aderência, teclado virtual, print screen
+粘滞键, 屏幕键盘, print screen
+
+> Tela
+屏幕
+
+> Tela de bloqueio
+锁屏界面
+
+> Tela de fundo
+背景
+
+> Tela toda
+整个屏幕
+
+> Tema
+主题
+
+> Temas
+主题
+
+> Temas de contraste
+对比度主题
+
+> temporizador cronometro cronômetro
+计时器 倒计时 定时器 计时
+
+> ter
+二
+
+> termos direitos uso
+条款 权利 使用
+
+> Texto copiado
+文字已复制
+
+> Timer
+计时器
+
+> tinta capa da música azul roxo rosa vermelho laranja verde
+色调 专辑封面 蓝 紫 粉 红 橙 绿
+
+> Tirar da Doca
+从 Doca 移除
+
+> Tirar da dock
+从程序坞移除
+
+> Tirar da pasta
+移出文件夹
+
+> Tocar
+播放
+
+> Touchpad
+触摸板
+
+> Transparente
+透明
+
+> transparência opacidade
+透明度 不透明度 模糊
+
+> Um ícone
+一个图标
+
+> USB
+USB
+
+> Uso da bateria
+电池使用情况
+
+> Ver no GitHub
+在 GitHub 查看
+
+> Verde
+绿色
+
+> Vermelho
+红色
+
+> versão criador autor quem fez caio nunes licença mit
+版本 作者 开发者 caio nunes mit 许可证
+
+> versão nova procurar atualizar update instalar
+新版本 检查 升级 安装
+
+> Vertical
+纵向
+
+> Vidro
+玻璃
+
+> Voltar ao lugar normal
+恢复默认位置
+
+> volume dos aplicativos, som dos aplicativos
+应用音量, 应用声音
+
+> Volume {}%
+音量 {}%
+
+> voz, reconhecimento de fala
+声音识别, 语音识别
+
+> VPN
+VPN
+
+> webcam
+相机, 网络摄像头, webcam
+
+> Wi-Fi
+Wi-Fi
+
+> Wi-Fi, sinal {} de 4
+Wi-Fi，信号 {}/4
+
+> wifi, internet, rede sem fio, wireless
+wifi, 无线, 无线网络, 上网, wlan
+
+> Windows Update
+Windows 更新
+
+> xbox, barra de jogos, controle
+xbox, 游戏栏, 手柄
+
+> Zoom ao passar o mouse
+悬停时放大
+
+> {} aparelhos
+{} 台设备
+
+> {} arquivos
+{} 个文件
+
+> {} de {}
+{2}年{1}
+
+> {} minutos
+{} 分钟
+
+> {} não abre {}
+{} 无法打开 {}
+
+> {} não abriu: {}
+{} 未能打开：{}
+
+> {} não existe mais
+{} 已不存在
+
+> {} não recebe arquivos
+{} 不接受文件
+
+> {} não tem janela aberta. Encerrar mesmo assim?\nO que não foi salvo se perde.
+{} 没有打开的窗口。仍要结束吗？\n未保存的内容将会丢失。
+
+> {} não tem um executável
+{} 没有可执行文件
+
+> {}, de {}
+{}，{}
+
+> {}: não deu para pôr no lugar {}.
+{}：无法放回原位：{}。
+
+> {}: {}%
+{}：{}%
+
+> {}: {}% (mudo)
+{}：{}%（静音）
+
+> À vista
+显示
+
+> Área de trabalho
+桌面
+
+> Área de Trabalho Remota
+远程桌面
+
+> Área de transferência
+剪贴板
+
+> áudio, volume, alto-falante, microfone, fone de ouvido, caixa de som, saída de som
+音频, 音量, 扬声器, 麦克风, 耳机, 音箱, 声音输出
+
+> ícones da barra, bandeja, relógio
+任务栏图标, 托盘, 时钟
+
+> ícones da área de trabalho, cursor
+桌面图标, 光标

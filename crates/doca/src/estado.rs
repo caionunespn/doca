@@ -1,5 +1,6 @@
 //! O que está fixado, aberto e em uso, e o que cada clique quer dizer. Sem nada de Windows aqui.
 use crate::espacos;
+use doca_idioma::t;
 use doca_tipos::{agrupar, Aberta, App, Espaco, Imagem, ItemDock, ItemLaunchpad, Janela, JanelaInfo, Marca, PastaLaunchpad, Recente, LIXEIRA};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -89,6 +90,10 @@ impl Estado {
 
     pub fn janelas_de(&self, id: &str) -> Vec<Janela> {
         self.itens.iter().find(|i| i.app.id == id).map(|i| i.janelas.clone()).unwrap_or_default()
+    }
+
+    pub fn janelas_do_exe(&self, exe: &str) -> Vec<Janela> {
+        self.janelas.iter().filter(|j| j.exe.as_ref().is_some_and(|e| e.as_os_str().eq_ignore_ascii_case(exe))).map(|j| j.id).collect()
     }
 
     /// Tudo por que o app pode ser conhecido no som: o id, o executável dele e os das janelas.
@@ -184,7 +189,7 @@ impl Estado {
 }
 
 pub fn lixeira() -> App {
-    App { id: LIXEIRA.into(), nome: "Lixeira".into(), exe: None }
+    App { id: LIXEIRA.into(), nome: t("Lixeira").into(), exe: None }
 }
 
 pub const LADO: usize = 128;

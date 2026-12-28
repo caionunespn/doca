@@ -10,6 +10,7 @@ mod roda;
 
 use ambiente::{em_pixels, Ambiente};
 use cena::Cena;
+use doca_idioma::t;
 use doca_tipos::{AcaoLaunchpad, Achado, Edicao, ItemLaunchpad, PastaLaunchpad};
 use modelo::{Coisa, Modelo, Seta};
 use pastas::Pastas;
@@ -892,15 +893,15 @@ impl Dentro {
         let na_pasta = self.modelo.borrow().aberta.is_some();
         let (fixado, tem_exe, do_windows) = self.modelo.borrow().itens.iter().find(|i| i.app.id == id).map_or((false, false, true), |i| (i.fixado, i.app.exe.is_some(), i.app.do_windows()));
         // Zero separa.
-        let mut opcoes = vec![(ABRIR, w!("Abrir")), (FIXAR, if fixado { w!("Tirar da Doca") } else { w!("Fixar na Doca") })];
+        let mut opcoes = vec![(ABRIR, t("Abrir")), (FIXAR, if fixado { t("Tirar da Doca") } else { t("Fixar na Doca") })];
         if na_pasta {
-            opcoes.push((TIRAR, w!("Tirar da pasta")));
+            opcoes.push((TIRAR, t("Tirar da pasta")));
         }
         if tem_exe {
-            opcoes.extend([(0, w!("")), (ADMINISTRADOR, w!("Executar como administrador")), (PASTA, w!("Mostrar na pasta"))]);
+            opcoes.extend([(0, ""), (ADMINISTRADOR, t("Executar como administrador")), (PASTA, t("Mostrar na pasta"))]);
         }
         if !do_windows {
-            opcoes.extend([(0, w!("")), (DESINSTALAR, w!("Desinstalar…"))]);
+            opcoes.extend([(0, ""), (DESINSTALAR, t("Desinstalar…"))]);
         }
         let escolha = self.escolher(p, &opcoes)?;
         match escolha {
@@ -926,7 +927,7 @@ impl Dentro {
         Ok(())
     }
     fn menu_da_pasta(&self, id: &str, p: (i32, i32)) -> Result<()> {
-        match self.escolher(p, &[(1, w!("Abrir")), (2, w!("Renomear")), (4, w!("Fixar na Doca")), (0, w!("")), (3, w!("Desfazer pasta"))])? {
+        match self.escolher(p, &[(1, t("Abrir")), (2, t("Renomear")), (4, t("Fixar na Doca")), (0, ""), (3, t("Desfazer pasta"))])? {
             1 => self.abrir_pasta(id, false, false),
             2 => self.abrir_pasta(id, false, true),
             3 => _ = self.mudar_pastas(|p| p.desfazer(id)),
@@ -941,10 +942,10 @@ impl Dentro {
         Ok(())
     }
     /// Um menu com a primeira opção em negrito. Zero se nada foi escolhido.
-    fn escolher(&self, p: (i32, i32), opcoes: &[(usize, PCWSTR)]) -> Result<usize> {
+    fn escolher(&self, p: (i32, i32), opcoes: &[(usize, &str)]) -> Result<usize> {
         unsafe {
             let m = CreatePopupMenu()?;
-            let montado = opcoes.iter().try_for_each(|&(id, nome)| if id == 0 { AppendMenuW(m, MF_SEPARATOR, 0, None) } else { AppendMenuW(m, MF_STRING, id, nome) });
+            let montado = opcoes.iter().try_for_each(|&(id, nome)| if id == 0 { AppendMenuW(m, MF_SEPARATOR, 0, None) } else { AppendMenuW(m, MF_STRING, id, &HSTRING::from(nome)) });
             let _ = SetMenuDefaultItem(m, 0, 1);
             let mut t = POINT { x: p.0, y: p.1 };
             let _ = ClientToScreen(self.janela.get(), &mut t);

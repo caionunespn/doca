@@ -1,4 +1,5 @@
 //! As janelas abertas: lista, ações e aviso de mudanças.
+use doca_idioma::t;
 use doca_tipos::{Encaixe, Janela, JanelaInfo};
 use std::{cell::Cell, ffi::c_void, path::PathBuf, sync::Mutex, thread::JoinHandle};
 use windows::core::{w, Owned, BOOL, BSTR, PWSTR};
@@ -230,7 +231,72 @@ pub fn encaixar(j: Janela, onde: Encaixe) {
             let _ = ShowWindowAsync(h, SW_MAXIMIZE);
             return ativar(j);
         }
-        if maximizada || IsIconic(h).as_bool() {
+        let Some((fora, vista)) = solta(h) else { return };
+        let alvo = match onde {
+            Encaixe::OutroMonitor => match proximo(de).and_then(area_livre) {
+                Some(la) => levar(vista, aqui, la),
+                None => return,
+            },
+            _ => metade(aqui, onde == Encaixe::Direita),
+        };
+        colocar(h, com_bordas(alvo, fora, vista));
+        if maximizada && onde == Encaixe::OutroMonitor {
+            let _ = ShowWindowAsync(h, SW_MAXIMIZE);
+        }
+    }
+    ativar(j);
+}
+
+/// Põe a janela no monitor deste ponto da tela, com o meio dela nele. Nas bordas, como ao arrastar pelo título: dos
+/// lados ela fica com a metade, no alto se maximiza. Espera por ela: chamar fora da thread da interface.
+pub fn levar_para(j: Janela, x: i32, y: i32) {
+    let h = hwnd(j);
+    // SAFETY: consultas e pedidos por HWND, com saídas locais.
+    unsafe {
+        let para = MonitorFromPoint(POINT { x, y }, MONITOR_DEFAULTTONEAREST);
+        let mut i = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+        if !GetMonitorInfoW(para, &mut i).as_bool() {
+            return;
+        }
+        let borda = na_borda(x, y, i.rcMonitor);
+        let maximiza = borda == Some(Encaixe::Maximizada) || borda.is_none() && IsZoomed(h).as_bool() && MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST) != para;
+        let Some((fora, vista)) = solta(h) else { return };
+        let alvo = match borda {
+            Some(Encaixe::Esquerda) => metade(i.rcWork, false),
+            Some(Encaixe::Direita) => metade(i.rcWork, true),
+            _ => em_volta(x, y, vista, i.rcWork),
+        };
+        colocar(h, com_bordas(alvo, fora, vista));
+        if maximiza {
+            let _ = ShowWindowAsync(h, SW_MAXIMIZE);
+        }
+    }
+    ativar(j);
+}
+
+/// A borda do monitor em que o ponto encosta.
+fn na_borda(x: i32, y: i32, m: RECT) -> Option<Encaixe> {
+    const PERTO: i32 = 3;
+    if x < m.left + PERTO {
+        Some(Encaixe::Esquerda)
+    } else if x >= m.right - PERTO {
+        Some(Encaixe::Direita)
+    } else {
+        (y < m.top + PERTO).then_some(Encaixe::Maximizada)
+    }
+}
+
+/// `r` com o meio no ponto, encolhido e puxado para dentro da área.
+fn em_volta(x: i32, y: i32, r: RECT, a: RECT) -> RECT {
+    let (w, h) = ((r.right - r.left).min(a.right - a.left), (r.bottom - r.top).min(a.bottom - a.top));
+    let (x, y) = ((x - w / 2).clamp(a.left, a.right - w), (y - h / 2).clamp(a.top, a.bottom - h));
+    RECT { left: x, top: y, right: x + w, bottom: y + h }
+}
+
+/// Tira a janela de maximizada ou minimizada, e diz os lugares dela, com e sem as bordas invisíveis.
+unsafe fn solta(h: HWND) -> Option<(RECT, RECT)> {
+    unsafe {
+        if IsZoomed(h).as_bool() || IsIconic(h).as_bool() {
             let _ = ShowWindowAsync(h, SW_RESTORE);
             // As bordas de uma maximizada são outras; só valem as de depois.
             for _ in 0..25 {
@@ -241,25 +307,16 @@ pub fn encaixar(j: Janela, onde: Encaixe) {
             }
         }
         let mut fora = RECT::default();
-        if GetWindowRect(h, &mut fora).is_err() {
-            return;
-        }
+        GetWindowRect(h, &mut fora).ok()?;
         let mut vista = fora;
         let _ = DwmGetWindowAttribute(h, DWMWA_EXTENDED_FRAME_BOUNDS, (&raw mut vista).cast(), size_of::<RECT>() as u32);
-        let alvo = match onde {
-            Encaixe::OutroMonitor => match proximo(de).and_then(area_livre) {
-                Some(la) => levar(vista, aqui, la),
-                None => return,
-            },
-            _ => metade(aqui, onde == Encaixe::Direita),
-        };
-        let r = com_bordas(alvo, fora, vista);
-        let _ = SetWindowPos(h, None, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
-        if maximizada && onde == Encaixe::OutroMonitor {
-            let _ = ShowWindowAsync(h, SW_MAXIMIZE);
-        }
+        Some((fora, vista))
     }
-    ativar(j);
+}
+
+fn colocar(h: HWND, r: RECT) {
+    // SAFETY: pedido por HWND.
+    let _ = unsafe { SetWindowPos(h, None, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS) };
 }
 
 fn area_livre(m: HMONITOR) -> Option<RECT> {
@@ -323,10 +380,10 @@ pub fn alvo(j: Janela) -> Result<Option<Alvo>, String> {
         }
         // A moldura de um app da Loja é de um processo que serve a todos eles.
         let pid = if classe(h) == "ApplicationFrameWindow" { processo_uwp(h, aumid_da_janela(h).as_deref()) } else { Some(processo(h)) };
-        let pid = pid.filter(|p| *p != 0).ok_or("não achei o processo da janela")?;
+        let pid = pid.filter(|p| *p != 0).ok_or(t("não achei o processo da janela"))?;
         // Sem o Explorer o Windows fica sem área de trabalho.
         if pid == processo(GetShellWindow()) || pid == GetCurrentProcessId() {
-            return Err("esta janela é do próprio Windows".into());
+            return Err(t("esta janela é do próprio Windows").into());
         }
         let p = OpenProcess(PROCESS_TERMINATE | PROCESS_SYNCHRONIZE, false, pid).map_err(|e| e.message())?;
         Ok(Some(Alvo(Owned::new(p))))
@@ -546,6 +603,17 @@ unsafe extern "system" fn evento(_: HWINEVENTHOOK, qual: u32, h: HWND, objeto: i
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    #[test]
+    fn solta_na_borda_encaixa_e_no_meio_fica_dentro() {
+        let m = RECT { left: -100, top: 0, right: 100, bottom: 100 };
+        assert_eq!([(-100, 50), (99, 50), (0, 1), (0, 50)].map(|(x, y)| na_borda(x, y, m)), [Some(Encaixe::Esquerda), Some(Encaixe::Direita), Some(Encaixe::Maximizada), None]);
+        let r = |left, top, right, bottom| RECT { left, top, right, bottom };
+        assert_eq!(em_volta(0, 50, r(500, 500, 540, 520), m), r(-20, 40, 20, 60));
+        // Perto do canto ela encosta, e uma maior que a área encolhe.
+        assert_eq!(em_volta(98, 2, r(0, 0, 40, 20), m), r(60, 0, 100, 20));
+        assert_eq!(em_volta(0, 0, r(0, 0, 900, 900), m), m);
+    }
 
     #[test]
     fn encerra_so_o_processo_escolhido_e_duas_vezes_nao_e_erro() {

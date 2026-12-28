@@ -1,6 +1,7 @@
 //! O menu dos espaços e a caixinha do nome.
 use crate::menu::Linha;
 use crate::{tempo, Escolha, Estado, Interno};
+use doca_idioma::t;
 use doca_tipos::{AcaoDock, App, Lado, PedidoEspaco};
 
 fn acao(nome: &str, a: AcaoDock) -> Linha<Escolha> {
@@ -11,23 +12,23 @@ fn acao(nome: &str, a: AcaoDock) -> Linha<Escolha> {
 pub fn linhas(a: &App, na_dock: bool) -> Vec<Linha<Escolha>> {
     let id = || a.id.clone();
     vec![
-        acao("Abrir", AcaoDock::Clicou(id())),
-        acao("Atualizar com o que está aberto", AcaoDock::Espaco(PedidoEspaco::Atualizar(id()))),
-        Linha::Opcao("Renomear…".into(), Escolha::Renomear(a.clone())),
-        if na_dock { acao("Tirar da dock", AcaoDock::Desafixar(id())) } else { acao("Pôr na dock", AcaoDock::Fixar(id())) },
+        acao(t("Abrir"), AcaoDock::Clicou(id())),
+        acao(t("Atualizar com o que está aberto"), AcaoDock::Espaco(PedidoEspaco::Atualizar(id()))),
+        Linha::Opcao(t("Renomear…").into(), Escolha::Renomear(a.clone())),
+        if na_dock { acao(t("Tirar da dock"), AcaoDock::Desafixar(id())) } else { acao(t("Pôr na dock"), AcaoDock::Fixar(id())) },
         Linha::Traco,
-        acao("Apagar…", AcaoDock::Espaco(PedidoEspaco::Apagar(id()))),
+        acao(t("Apagar…"), AcaoDock::Espaco(PedidoEspaco::Apagar(id()))),
     ]
 }
 
 impl Estado {
     pub fn dos_espacos(&self) -> Linha<Escolha> {
-        let mut v = vec![acao("Salvar o que está aberto", AcaoDock::Espaco(PedidoEspaco::Salvar))];
+        let mut v = vec![acao(t("Salvar o que está aberto"), AcaoDock::Espaco(PedidoEspaco::Salvar))];
         if !self.espacos.is_empty() {
             v.push(Linha::Traco);
         }
         v.extend(self.espacos.iter().map(|a| Linha::Sub(a.nome.clone(), linhas(a, self.itens.iter().any(|i| i.app.id == a.id)))));
-        Linha::Sub("Espaços".into(), v)
+        Linha::Sub(t("Espaços").into(), v)
     }
 }
 

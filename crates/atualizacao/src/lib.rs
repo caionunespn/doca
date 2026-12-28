@@ -5,6 +5,7 @@
 pub mod assinatura;
 mod rede;
 
+use doca_idioma::{t, tf};
 use std::fmt;
 use std::fs::File;
 use std::io::Read;
@@ -73,19 +74,19 @@ impl Nova {
     pub fn baixar(&self, pasta: &Path) -> Result<Instalador, String> {
         let nome = format!("Doca-Setup-{}.exe", self.versao);
         let caminho = pasta.join(&nome);
-        let disco = |e: std::io::Error| format!("Não deu para guardar o instalador: {e}");
+        let disco = |e: std::io::Error| tf("Não deu para guardar o instalador: {}", &[&e]);
         std::fs::create_dir_all(pasta).map_err(disco)?;
         rede::baixar(&format!("{REPOSITORIO}/download/v{}/{nome}", self.versao), self.tamanho, &mut File::create(&caminho).map_err(disco)?)?;
         self.conferir(caminho)
     }
     fn conferir(&self, caminho: PathBuf) -> Result<Instalador, String> {
         // Enquanto este ficar aberto, ninguém escreve no arquivo nem o troca por outro.
-        let arquivo = File::options().read(true).share_mode(FILE_SHARE_READ.0).open(&caminho).map_err(|e| format!("Não deu para conferir o instalador: {e}"))?;
+        let arquivo = File::options().read(true).share_mode(FILE_SHARE_READ.0).open(&caminho).map_err(|e| tf("Não deu para conferir o instalador: {}", &[&e]))?;
         let certo = arquivo.metadata().is_ok_and(|m| m.len() == self.tamanho) && assinatura::resumo(&arquivo)? == self.resumo;
         if !certo {
             drop(arquivo);
             let _ = std::fs::remove_file(&caminho);
-            return Err("O instalador baixado não é o que foi publicado. Nada foi instalado.".into());
+            return Err(t("O instalador baixado não é o que foi publicado. Nada foi instalado.").into());
         }
         Ok(Instalador { caminho, _arquivo: arquivo })
     }
@@ -102,8 +103,8 @@ impl Instalador {
         let r = std::process::Command::new(&self.caminho).args(["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"]).status();
         match r {
             Ok(s) if s.success() => Ok(()),
-            Ok(_) => Err("O instalador não terminou. A Doca continua na versão de antes.".into()),
-            Err(e) => Err(format!("O instalador não abriu: {e}")),
+            Ok(_) => Err(t("O instalador não terminou. A Doca continua na versão de antes.").into()),
+            Err(e) => Err(tf("O instalador não abriu: {}", &[&e])),
         }
     }
 }
@@ -112,15 +113,15 @@ impl Instalador {
 pub fn procurar(atual: &str) -> Result<Option<Nova>, String> {
     let mut texto = vec![];
     rede::baixar(&format!("{REPOSITORIO}/latest/download/atualizacao.txt"), 1024, &mut texto)?;
-    let nova = std::str::from_utf8(&texto).ok().and_then(|t| Nova::ler(t, CHAVE)).ok_or("A versão publicada não tem a assinatura certa")?;
-    mais_nova(nova, Versao::ler(atual).ok_or("Esta versão não tem um número válido")?)
+    let nova = std::str::from_utf8(&texto).ok().and_then(|t| Nova::ler(t, CHAVE)).ok_or(t("A versão publicada não tem a assinatura certa"))?;
+    mais_nova(nova, Versao::ler(atual).ok_or(t("Esta versão não tem um número válido"))?)
 }
 
 /// Uma publicada mais velha que a instalada é um `atualizacao.txt` antigo de volta, e não "em dia".
 /// shortcut: o que volta para a mesma versão instalada passa por "em dia"; só uma data assinada e renovada o pegaria.
 fn mais_nova(nova: Nova, atual: Versao) -> Result<Option<Nova>, String> {
     if nova.versao < atual {
-        return Err(format!("O GitHub oferece a {}, mais antiga que esta", nova.versao));
+        return Err(tf("O GitHub oferece a {}, mais antiga que esta", &[&nova.versao]));
     }
     Ok(Some(nova).filter(|n| n.versao > atual))
 }

@@ -25,7 +25,7 @@ pub fn esvaziar_lixeira() -> Result<(), String> {
     unsafe {
         let _ = AllowSetForegroundWindow(ASFW_ANY);
         // Sem nenhuma opção: com a confirmação e o andamento do Windows.
-        SHEmptyRecycleBinW(None, PCWSTR::null(), 0).or_else(sem_cancelar).map_err(|e| format!("não esvaziou a Lixeira: {}", e.message()))
+        SHEmptyRecycleBinW(None, PCWSTR::null(), 0).or_else(sem_cancelar).map_err(|e| doca_idioma::tf("não esvaziou a Lixeira: {}", &[&e.message()]))
     }
 }
 

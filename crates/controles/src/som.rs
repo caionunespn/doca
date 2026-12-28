@@ -2,11 +2,12 @@ mod roda;
 
 use crate::sinal::{Sinal, DISPOSITIVO, FIM, NIVEL};
 use crate::Quadro;
+use doca_idioma::t;
 use doca_tipos::{App, Imagem, Saida, SomPrograma, Volume};
 use std::collections::HashMap;
 use std::ffi::c_void;
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 use windows::Win32::Foundation::{CloseHandle, ERROR_SUCCESS, PROPERTYKEY, S_OK};
 use windows::Win32::Media::Audio::Endpoints::{IAudioEndpointVolume, IAudioEndpointVolumeCallback, IAudioEndpointVolumeCallback_Impl};
@@ -162,6 +163,38 @@ pub fn alternar_mudo_microfone() {
     }
 }
 
+/// Ao devolver, só os que esta função calou, ou o padrão se foi outro quem calou. O que falha num não impede os outros.
+pub fn calar_microfones(sim: bool) -> Result<()> {
+    static CALADOS: Mutex<Vec<String>> = Mutex::new(vec![]);
+    let mut calados = CALADOS.lock().unwrap_or_else(PoisonError::into_inner);
+    let (mut r, mut meu) = (Ok(()), false);
+    unsafe {
+        let todos = enumerador()?.EnumAudioEndpoints(eCapture, DEVICE_STATE_ACTIVE)?;
+        for i in 0..todos.GetCount()? {
+            let mut um = || -> Result<()> {
+                let d = todos.Item(i)?;
+                let id = texto(d.GetId()?);
+                let v: IAudioEndpointVolume = d.Activate(CLSCTX_ALL, None)?;
+                if sim && !v.GetMute()?.as_bool() {
+                    v.SetMute(true, std::ptr::null())?;
+                    calados.push(id);
+                } else if let Some(n) = calados.iter().position(|c| !sim && *c == id) {
+                    meu = true;
+                    v.SetMute(false, std::ptr::null())?;
+                    // Um que está desligado agora continua na lista, para quando voltar.
+                    calados.remove(n);
+                }
+                Ok(())
+            };
+            r = r.and(um());
+        }
+        if !sim && !meu {
+            microfone_padrao()?.SetMute(false, std::ptr::null())?;
+        }
+    }
+    r
+}
+
 fn microfone_padrao() -> Result<IAudioEndpointVolume> {
     unsafe { enumerador()?.GetDefaultAudioEndpoint(eCapture, eConsole)?.Activate(CLSCTX_ALL, None) }
 }
@@ -298,7 +331,7 @@ struct Fichas(HashMap<String, (String, Option<Option<Arc<Imagem>>>)>);
 
 impl Fichas {
     fn de(&mut self, id: &str) -> (String, Option<Arc<Imagem>>) {
-        let (nome, icone) = self.0.entry(id.into()).or_insert_with(|| if id == SISTEMA { ("Sons do sistema".into(), Some(None)) } else { (nome(id), None) });
+        let (nome, icone) = self.0.entry(id.into()).or_insert_with(|| if id == SISTEMA { (t("Sons do sistema").into(), Some(None)) } else { (nome(id), None) });
         (nome.clone(), icone.clone().flatten())
     }
     /// Falso quando não falta nenhum.

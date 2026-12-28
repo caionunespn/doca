@@ -137,6 +137,7 @@ fn main() -> Result<()> {
         // Precisa durar tanto quanto a thread: sem a fila o compositor para.
         let _fila = CreateDispatcherQueueController(DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA })?;
         let gfx = Gfx::new()?;
+        gfx.shared.set_locale(doca_idioma::do_exemplo());
         let tela = Copiados::novo(&gfx)?;
         let janela = FindWindowW(w!("DocaCopiados"), None)?;
         let mut protegida = 0;

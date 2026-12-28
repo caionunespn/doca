@@ -131,7 +131,7 @@ pub fn executar_desinstalador(comando: &str) -> Result<(), String> {
         ShellExecuteW(None, PCWSTR::null(), &HSTRING::from(&exe), &HSTRING::from(resto), PCWSTR::null(), SW_SHOWNORMAL).0 as isize
     };
     // 5 também é a pessoa recusando a permissão.
-    (codigo > 32 || codigo == 5).then_some(()).ok_or_else(|| format!("não abriu {exe}: código {codigo}"))
+    (codigo > 32 || codigo == 5).then_some(()).ok_or_else(|| doca_idioma::tf("não abriu {}: código {}", &[&exe, &codigo]))
 }
 
 #[cfg(test)]

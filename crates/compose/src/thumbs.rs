@@ -40,6 +40,7 @@ struct Pic {
     id: isize,
     /// Only with rounded corners.
     page: Option<IDCompositionVisual2>,
+    clip: Option<IDCompositionRectangleClip>,
 }
 
 impl Thumbs {
@@ -85,6 +86,25 @@ impl Thumbs {
                 let _ = t.dev.Commit();
             }
         }
+    }
+    /// Fit the only picture to a new place without starting it over, so it can follow a drag.
+    pub fn stretch(&mut self, at: Rect, radius: f32) {
+        let Some(p) = self.shown.first_mut() else { return };
+        let (w, h) = (p.fills.w / p.k, p.fills.h / p.k);
+        let k = (at.w / w).min(at.h / h);
+        (p.at, p.fills, p.k) = (at, at.center(w * k, h * k), k);
+        if let Some(c) = &p.clip {
+            let _ = round(c, radius / k);
+        }
+        p.put();
+        if let Some(t) = &self.tree {
+            unsafe {
+                let _ = t.dev.Commit();
+            }
+        }
+    }
+    pub fn any(&self) -> bool {
+        !self.shown.is_empty()
     }
     pub fn clear(&mut self) {
         if self.shown.is_empty() {
@@ -135,14 +155,14 @@ impl Thumbs {
                 let (mut v, mut id) = (std::ptr::null_mut(), 0isize);
                 if f(win, source, 2, &p, t.dev.as_raw(), &mut v, &mut id).is_ok() && !v.is_null() {
                     let v = IUnknown::from_raw(v);
-                    if let Ok(page) = place(t, &v, q, k, (w, h), radius) {
+                    if let Ok((page, clip)) = place(t, &v, q, k, (w, h), radius) {
                         let _ = DwmUnregisterThumbnail(plain);
-                        return Some(Pic { source: src, at, fills: q, k, id, page: Some(page) });
+                        return Some(Pic { source: src, at, fills: q, k, id, page: Some(page), clip: Some(clip) });
                     }
                     let _ = DwmUnregisterThumbnail(id);
                 }
             }
-            let p = Pic { source: src, at, fills: q, k, id: plain, page: None };
+            let p = Pic { source: src, at, fills: q, k, id: plain, page: None, clip: None };
             p.put();
             Some(p)
         }
@@ -171,7 +191,7 @@ impl Pic {
     }
 }
 
-fn place(t: &Tree, v: &IUnknown, at: Rect, k: f32, size: (f32, f32), radius: f32) -> Result<IDCompositionVisual2> {
+fn place(t: &Tree, v: &IUnknown, at: Rect, k: f32, size: (f32, f32), radius: f32) -> Result<(IDCompositionVisual2, IDCompositionRectangleClip)> {
     unsafe {
         let v: IDCompositionVisual2 = v.cast()?;
         let clip = t.dev.CreateRectangleClip()?;
@@ -179,7 +199,18 @@ fn place(t: &Tree, v: &IUnknown, at: Rect, k: f32, size: (f32, f32), radius: f32
         clip.SetTop2(0.0)?;
         clip.SetRight2(size.0)?;
         clip.SetBottom2(size.1)?;
-        let q = radius / k;
+        round(&clip, radius / k)?;
+        let page = t.dev.CreateVisual()?;
+        page.SetTransform2(&Matrix3x2 { M11: k, M12: 0.0, M21: 0.0, M22: k, M31: at.x, M32: at.y })?;
+        page.SetClip(&clip)?;
+        page.AddVisual(&v, false, None)?;
+        t.host.AddVisual(&page, false, None)?;
+        Ok((page, clip))
+    }
+}
+
+fn round(clip: &IDCompositionRectangleClip, q: f32) -> Result<()> {
+    unsafe {
         clip.SetTopLeftRadiusX2(q)?;
         clip.SetTopLeftRadiusY2(q)?;
         clip.SetTopRightRadiusX2(q)?;
@@ -187,13 +218,7 @@ fn place(t: &Tree, v: &IUnknown, at: Rect, k: f32, size: (f32, f32), radius: f32
         clip.SetBottomLeftRadiusX2(q)?;
         clip.SetBottomLeftRadiusY2(q)?;
         clip.SetBottomRightRadiusX2(q)?;
-        clip.SetBottomRightRadiusY2(q)?;
-        let page = t.dev.CreateVisual()?;
-        page.SetTransform2(&Matrix3x2 { M11: k, M12: 0.0, M21: 0.0, M22: k, M31: at.x, M32: at.y })?;
-        page.SetClip(&clip)?;
-        page.AddVisual(&v, false, None)?;
-        t.host.AddVisual(&page, false, None)?;
-        Ok(page)
+        clip.SetBottomRightRadiusY2(q)
     }
 }
 

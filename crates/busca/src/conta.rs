@@ -2,16 +2,28 @@
 
 const FUNDO: usize = 40;
 
+/// O que separa os milhares e os decimais.
+type Sinais = (char, char);
+
 /// O resultado já escrito, ou `None` se o texto não é claramente uma conta.
 pub fn calcular(texto: &str) -> Option<String> {
+    let sinais = match doca_idioma::etiqueta() {
+        _ if !doca_idioma::virgula() => (',', '.'),
+        "fr-FR" => ('\u{202f}', ','),
+        _ => ('.', ','),
+    };
+    calcular_com(texto, sinais)
+}
+
+fn calcular_com(texto: &str, sinais: Sinais) -> Option<String> {
     let s = texto.trim();
     let s = s.strip_suffix('=').unwrap_or(s).trim_end();
     if data(s) {
         return None;
     }
-    let mut c = Conta { s, fundo: 0, contas: 0 };
+    let mut c = Conta { s, fundo: 0, contas: 0, virgula: sinais.1 == ',', espaco: sinais.0 == '\u{202f}' };
     let r = c.soma()?;
-    (c.s.trim_start().is_empty() && c.contas > 0).then(|| escrever(r.0))
+    (c.s.trim_start().is_empty() && c.contas > 0).then(|| escrever(r.0, sinais))
 }
 
 /// "2026-12-25" e "25/12/2026" são datas; "10/5/2" é uma conta.
@@ -29,6 +41,10 @@ struct Conta<'a> {
     fundo: usize,
     /// Quantas operações entre dois números; sem nenhuma, não é uma conta.
     contas: usize,
+    /// Se os decimais levam vírgula.
+    virgula: bool,
+    /// Se os milhares levam espaço.
+    espaco: bool,
 }
 
 /// O valor, e se é uma porcentagem solta: em "200 + 10%" ela é do 200.
@@ -63,9 +79,10 @@ impl Conta<'_> {
         let mut a = self.sinal()?;
         loop {
             let resto = self.s.trim_start();
-            let de = resto.get(..2).filter(|d| a.1 && d.eq_ignore_ascii_case("de") && resto[2..].starts_with([' ', '('])).is_some();
-            let op = if de {
-                self.s = &resto[2..];
+            let palavra = |p: &str| Some(&resto[resto.get(..p.len()).filter(|d| d.eq_ignore_ascii_case(p))?.len()..]).filter(|r| r.starts_with([' ', '(']));
+            let de = ["de", "of", "von"].into_iter().filter(|_| a.1).find_map(palavra);
+            let op = if let Some(depois) = de {
+                self.s = depois;
                 '*'
             } else {
                 match self.come(&[('*', '*'), ('×', '*'), ('/', '/'), ('÷', '/')]) {
@@ -111,9 +128,10 @@ impl Conta<'_> {
             v
         } else {
             let s = self.s.trim_start();
-            let fim = s.find(|c: char| !c.is_ascii_digit() && c != '.' && c != ',').unwrap_or(s.len());
+            let inteiro = if self.espaco { com_espacos(s) } else { 0 };
+            let fim = s[inteiro..].find(|c: char| !c.is_ascii_digit() && c != '.' && c != ',').map_or(s.len(), |n| inteiro + n);
             self.s = &s[fim..];
-            ler(&s[..fim])?
+            ler(&s[..fim].replace(ESPACOS, ""), self.virgula)?
         };
         let mut porcento = false;
         while self.come(&[('%', '%')]).is_some() {
@@ -124,8 +142,29 @@ impl Conta<'_> {
     }
 }
 
-/// Vírgula ou ponto decimal. "1.500" é mil e quinhentos, como a própria resposta escreve.
-fn ler(s: &str) -> Option<f64> {
+/// O da conta francesa, e os que ele vira ao ser colado.
+const ESPACOS: [char; 3] = ['\u{202f}', '\u{a0}', ' '];
+
+/// Até onde vai um "1 500 000", ou 0 se não for um: em "2 3" são dois números.
+fn com_espacos(s: &str) -> usize {
+    let algarismos = |s: &str| s.bytes().take_while(u8::is_ascii_digit).count();
+    let mut fim = algarismos(s);
+    if !(1..=3).contains(&fim) || s.starts_with('0') {
+        return 0;
+    }
+    while let Some(c) = s[fim..].chars().next().filter(|c| ESPACOS.contains(c)) {
+        let grupo = fim + c.len_utf8();
+        if algarismos(&s[grupo..]) != 3 {
+            break;
+        }
+        fim = grupo + 3;
+    }
+    fim
+}
+
+/// Vírgula ou ponto decimal. Onde há dúvida vale o jeito da língua: "1.500" é mil e quinhentos em português e um e
+/// meio em inglês.
+fn ler(s: &str, virgula: bool) -> Option<f64> {
     let milhares = |s: &str, sep: char| {
         let mut p = s.split(sep);
         p.next().is_some_and(|a| (1..=3).contains(&a.len()) && !a.starts_with('0')) && p.all(|g| g.len() == 3 && g.bytes().all(|b| b.is_ascii_digit()))
@@ -141,20 +180,20 @@ fn ler(s: &str) -> Option<f64> {
             }
             format!("{}.{}", s[..corte].replace(sep, ""), &s[corte + 1..])
         }
-        (Some(_), None) if milhares(s, '.') => s.replace('.', ""),
-        (None, Some(p)) if s.find(',') != Some(p) && milhares(s, ',') => s.replace(',', ""),
+        (Some(_), None) if virgula && milhares(s, '.') => s.replace('.', ""),
+        (None, Some(p)) if (!virgula || s.find(',') != Some(p)) && milhares(s, ',') => s.replace(',', ""),
         _ => s.replace(',', "."),
     };
     // Com dois pontos ainda aqui, `parse` recusa.
     limpo.parse().ok()
 }
 
-fn escrever(v: f64) -> String {
+fn escrever(v: f64, (milhar, decimal): Sinais) -> String {
     let a = v.abs();
     if a != 0.0 && !(1e-9..1e15).contains(&a) {
         let s = format!("{v:.9e}");
         let (m, e) = s.split_once('e').unwrap_or((&s, "0"));
-        return format!("{}e{e}", m.trim_end_matches('0').trim_end_matches('.').replace('.', ","));
+        return format!("{}e{e}", m.trim_end_matches('0').trim_end_matches('.').replace('.', &decimal.to_string()));
     }
     // Quinze algarismos é o que um f64 garante.
     let ordem = if a > 0.0 { a.log10().floor() as i32 } else { 0 };
@@ -163,13 +202,13 @@ fn escrever(v: f64) -> String {
     let mut r = String::new();
     for (i, c) in inteiro.chars().enumerate() {
         if i > 0 && (inteiro.len() - i) % 3 == 0 {
-            r.push('.');
+            r.push(milhar);
         }
         r.push(c);
     }
     let resto = resto.trim_end_matches('0');
     if !resto.is_empty() {
-        r = format!("{r},{resto}");
+        r = format!("{r}{decimal}{resto}");
     }
     if v < 0.0 {
         r.insert(0, '-');
@@ -217,6 +256,19 @@ mod testes {
         ] {
             assert_eq!(calcular(t).as_deref(), Some(r), "{t}");
         }
+    }
+
+    #[test]
+    fn cada_lingua_com_os_seus_sinais() {
+        for (t, r) in [("1,500*2", "3,000"), ("1.500*2", "3"), ("1,234.56*2", "2,469.12"), ("1,5*2", "3"), ("10/4", "2.5"), ("15% of 300", "45"), ("15% von 300", "45")] {
+            assert_eq!(calcular_com(t, (',', '.')).as_deref(), Some(r), "{t}");
+        }
+        let frances = |t| calcular_com(t, ('\u{202f}', ','));
+        // O resultado volta a ser lido, também com o espaço comum que fica ao colar.
+        for (t, r) in [("1000*1,5", "1\u{202f}500"), ("1\u{202f}500+1", "1\u{202f}501"), ("1 000 500,5 + 1", "1\u{202f}000\u{202f}501,5"), ("2 * 3", "6")] {
+            assert_eq!(frances(t).as_deref(), Some(r), "{t}");
+        }
+        assert!(["2 3", "1 50+1", "1000 500+1", "2 3+1"].iter().all(|t| frances(t).is_none()));
     }
 
     #[test]

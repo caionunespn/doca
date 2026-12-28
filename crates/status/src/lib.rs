@@ -1,5 +1,10 @@
-//! Hora, rede, bateria e volume.
-use doca_tipos::{Bateria, Rede, Status, Uso, Volume};
+//! Hora, rede, bateria, volume, o teclado e quem usa o microfone e a câmera.
+mod em_uso;
+mod teclado;
+
+pub use teclado::usar as usar_teclado;
+
+use doca_tipos::{Bateria, Rede, Status, Teclado, Uso, Volume};
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
 use std::sync::{Mutex, PoisonError};
 use std::thread::JoinHandle;
@@ -23,7 +28,41 @@ use windows_core::{implement, Result, HSTRING, PCWSTR};
 const PASSO: Duration = Duration::from_secs(3);
 
 pub fn ler() -> Status {
-    ler_com(saida().ok().as_ref())
+    ler_com(saida().ok().as_ref(), &mut Devagar::novo())
+}
+
+/// O que muda pouco e custa mais a ler, guardado entre uma leitura e outra.
+struct Devagar {
+    em_uso: Option<em_uso::Uso>,
+    teclado: Option<Teclado>,
+    /// Quantas leituras faltam para conferir os teclados instalados.
+    falta: u32,
+}
+
+impl Devagar {
+    fn novo() -> Devagar {
+        Devagar { em_uso: em_uso::Uso::novo(), teclado: None, falta: 0 }
+    }
+    fn teclado(&mut self) -> Option<Teclado> {
+        self.falta = match self.falta.checked_sub(1) {
+            Some(n) => n,
+            None => {
+                let novos = teclado::instalados();
+                if novos.as_ref().map(|t| &t.todos) != self.teclado.as_ref().map(|t| &t.todos) {
+                    self.teclado = novos;
+                }
+                20
+            }
+        };
+        self.so_o_atual();
+        self.teclado.clone()
+    }
+    /// Devolve se mudou.
+    fn so_o_atual(&mut self) -> bool {
+        let Some(t) = &mut self.teclado else { return false };
+        let agora = teclado::da_frente().and_then(|h| t.todos.iter().position(|e| e.id == h)).unwrap_or(t.atual);
+        std::mem::replace(&mut t.atual, agora) != agora
+    }
 }
 
 /// De 0 a 1. Com o som parado há um tempo, o Windows acorda o dispositivo e isto pode segurar quem chama por até 1/3 s.
@@ -64,10 +103,11 @@ pub fn vigiar(aviso: impl Fn(Status) + Send + 'static) -> Vigia {
     let para_eventos = envio.clone();
     let thread = std::thread::Builder::new().name("doca-status".into()).spawn(move || {
         let mut atual = inicial;
+        let mut devagar = Devagar::novo();
         let _dispositivos = Dispositivos::novo(para_eventos.clone());
         let mut ouvido = Ouvido::novo(para_eventos.clone());
         loop {
-            let novo = ler_com(ouvido.as_ref().map(|o| &o.saida));
+            let novo = ler_com(ouvido.as_ref().map(|o| &o.saida), &mut devagar);
             // O dispositivo sumiu ou o serviço de áudio reiniciou: tenta de novo no próximo passo.
             if novo.volume.is_none() {
                 ouvido = None;
@@ -77,17 +117,28 @@ pub fn vigiar(aviso: impl Fn(Status) + Send + 'static) -> Vigia {
             }
             let agora = unsafe { GetLocalTime() };
             let proxima = Instant::now() + PASSO.min(ate_o_minuto(agora.wSecond, agora.wMilliseconds));
-            let mut evento = recebe.recv_timeout(proxima.saturating_duration_since(Instant::now()));
+            let tem_teclado = devagar.teclado.is_some();
+            let espera = || {
+                let falta = proxima.saturating_duration_since(Instant::now());
+                recebe.recv_timeout(if tem_teclado { falta.min(teclado::PASSO) } else { falta })
+            };
+            let mut evento = espera();
             // Arrastar o volume gera dezenas de eventos: só o volume é relido, sem tocar na rede nem adiar o relógio.
-            while matches!(evento, Ok(Evento::Volume)) && Instant::now() < proxima {
-                let volume = ouvido.as_ref().and_then(|o| ler_volume(&o.saida));
-                if volume.is_none() {
-                    break;
+            // O teclado também é conferido sozinho, mais vezes que o resto.
+            while matches!(evento, Ok(Evento::Volume) | Err(RecvTimeoutError::Timeout)) && Instant::now() < proxima {
+                let mut novo = atual.clone();
+                if evento.is_ok() {
+                    novo.volume = ouvido.as_ref().and_then(|o| ler_volume(&o.saida));
+                    if novo.volume.is_none() {
+                        break;
+                    }
+                } else if devagar.so_o_atual() {
+                    novo.teclado = devagar.teclado.clone();
                 }
-                if trocar(Status { volume, ..atual.clone() }, &mut atual) {
+                if trocar(novo, &mut atual) {
                     aviso(atual.clone());
                 }
-                evento = recebe.recv_timeout(proxima.saturating_duration_since(Instant::now()));
+                evento = espera();
             }
             match evento {
                 Ok(Evento::Fim) | Err(RecvTimeoutError::Disconnected) => return,
@@ -129,9 +180,10 @@ fn ate_o_minuto(segundo: u16, milissegundo: u16) -> Duration {
     Duration::from_millis(60_000u64.saturating_sub(passou).max(1))
 }
 
-fn ler_com(saida: Option<&IAudioEndpointVolume>) -> Status {
+fn ler_com(saida: Option<&IAudioEndpointVolume>, devagar: &mut Devagar) -> Status {
     let agora = unsafe { GetLocalTime() };
-    Status { hora: hora(&agora), data: data(&agora), rede: rede(), bateria: bateria(), volume: saida.and_then(ler_volume), uso: uso() }
+    let (microfone, camera) = devagar.em_uso.as_mut().map(em_uso::Uso::ler).unwrap_or_default();
+    Status { hora: hora(&agora), data: data(&agora), rede: rede(), bateria: bateria(), volume: saida.and_then(ler_volume), uso: uso(), teclado: devagar.teclado(), microfone, camera }
 }
 
 /// O processador desde a leitura anterior, e a memória agora.
@@ -173,14 +225,19 @@ fn hora(t: &SYSTEMTIME) -> String {
 }
 
 fn data(t: &SYSTEMTIME) -> String {
-    let dia_e_mes = texto(|b| unsafe { GetLocaleInfoEx(PCWSTR::null(), LOCALE_SMONTHDAY, Some(b)) });
+    let regiao = HSTRING::from(doca_idioma::regiao());
+    let dia_e_mes = texto(|b| unsafe { GetLocaleInfoEx(&regiao, LOCALE_SMONTHDAY, Some(b)) });
     let formato = HSTRING::from(formato_da_data(&dia_e_mes));
-    texto(|b| unsafe { GetDateFormatEx(PCWSTR::null(), ENUM_DATE_FORMATS_FLAGS(0), Some(t), &formato, Some(b), PCWSTR::null()) })
+    texto(|b| unsafe { GetDateFormatEx(&regiao, ENUM_DATE_FORMATS_FLAGS(0), Some(t), &formato, Some(b), PCWSTR::null()) })
 }
 
 /// O "dia e mês" do idioma ("d 'de' MMMM") com o mês curto e o dia da semana na frente.
 fn formato_da_data(dia_e_mes: &str) -> String {
     let dia_e_mes = if dia_e_mes.is_empty() { "d MMM" } else { dia_e_mes };
+    // Em japonês, chinês e coreano o dia da semana vem depois.
+    if dia_e_mes.contains(['月', '월']) {
+        return format!("{dia_e_mes} ddd");
+    }
     format!("ddd, {}", dia_e_mes.replace("MMMM", "MMM"))
 }
 

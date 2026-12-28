@@ -35,15 +35,16 @@ The visible parts do not know each other. The dock, for example, receives a list
 | `launchpad` | Full-screen app grid with folders and search |
 | `painel` | Glass panel: controls, background apps and notifications |
 | `copiados` | Clipboard history and the last screenshot, in memory only |
-| `apps` | Installed programs: list, icons, opening, recent files |
+| `apps` | Installed programs: list, icons, opening, recent files, each app's own tasks |
 | `janelas` | Open windows: list, actions, change notices and putting them back in place |
 | `barra` | Hides the Windows taskbar and always gives it back |
 | `bandeja` | Tray icons of other programs |
 | `teclas` | The keyboard hook, for the Windows key and Alt+Tab |
 | `controles` | Per-app volume, brightness, music, Wi-Fi and Bluetooth |
-| `status` | Clock, network, battery and volume |
+| `status` | Clock, network, battery, volume, keyboard language, and microphone and camera in use |
 | `avisos` | Windows notifications |
 | `busca` | Calculator, settings and file search, all local |
+| `idioma` | The interface texts in each language; `t("…")` finds one by its Portuguese text |
 | `atualizacao` | Finds, checks and installs new versions; the only one online |
 | `compose`, `motion`, `shapes` | Drawing, springs and colours, from [Smooth](https://github.com/fursonek/smooth) under MIT or Apache-2.0 |
 

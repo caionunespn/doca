@@ -2,8 +2,10 @@
 use crate::cena::{tom, Ambiente};
 use crate::conta;
 use crate::lado;
+use crate::menu;
 use crate::trocador::acha;
 use crate::Dpi;
+use doca_idioma::{t, tf};
 use doca_tipos::{AcaoDock, Atualizacao, Cantos, Cor, Edicao, Juncao, Lado, Opcoes, Pagina, Recolher, Tema, Vidro, Zoom, TAMANHOS};
 use smooth_compose::glass::{fade, go, scale};
 use smooth_compose::parts::Caret;
@@ -17,6 +19,7 @@ use std::time::Duration;
 use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Dwm::*;
+use windows::Win32::Graphics::Gdi::ClientToScreen;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::WinRT::Composition::ICompositorDesktopInterop;
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
@@ -57,6 +60,8 @@ enum Tipo {
     Juntar,
     /// Um botão que volta tudo ao começo, com um segundo clique para confirmar.
     Restaura,
+    /// Um botão com a língua de agora, que abre o menu das outras.
+    Lingua,
     /// O nome, a versão, quem fez e a licença, só para ler.
     Sobre,
     /// Como está a atualização, e o botão que procura ou instala.
@@ -93,6 +98,10 @@ const RECOLHER: [Recolher; 3] = [Recolher::Nunca, Recolher::Um, Recolher::Escond
 const LUPA: u8 = 10;
 const TAMANHO: u8 = 5;
 
+/// O lugar da língua no menu.
+fn da_lingua(o: &Opcoes) -> usize {
+    doca_idioma::todos().iter().position(|l| l.0 == o.idioma).unwrap_or(0)
+}
 fn lugar<T: PartialEq>(v: &[T], x: &T) -> usize {
     v.iter().position(|y| y == x).unwrap_or(0)
 }
@@ -322,6 +331,14 @@ const GRUPOS: [(&str, char, &[Linha]); 5] = [
         "Atalhos e sistema",
         '\u{E765}',
         &[
+            Linha {
+                nome: "Idioma",
+                // Em todas, para quem caiu numa que não lê.
+                palavras: "língua tradução language idioma langue sprache 言語 语言 언어",
+                tipo: Tipo::Lingua,
+                ler: da_lingua,
+                por: |o, i| o.idioma = doca_idioma::todos()[i].0,
+            },
             Linha { nome: "Tecla Windows abre os aplicativos", palavras: "atalho launchpad iniciar teclado", tipo: Tipo::Liga, ler: |o| o.tecla_windows.into(), por: |o, i| o.tecla_windows = i > 0 },
             Linha { nome: "Alt+Tab da Doca", palavras: "atalho trocar janelas teclado", tipo: Tipo::Liga, ler: |o| o.alt_tab.into(), por: |o, i| o.alt_tab = i > 0 },
             Linha { nome: "Iniciar com o Windows", palavras: "ligar abrir junto", tipo: Tipo::Liga, ler: |o| o.iniciar_com_windows.into(), por: |o, i| o.iniciar_com_windows = i > 0 },
@@ -374,8 +391,8 @@ fn vistas(grupo: usize, busca: &str) -> Vec<Qual> {
     }
     let texto = |q: Qual| {
         let l = linha(q);
-        let opcoes = if let Tipo::Escolha(v) = l.tipo { v.join(" ") } else { String::new() };
-        format!("{} {} {} {opcoes}", GRUPOS[q.0].0, l.nome, l.palavras)
+        let opcoes = if let Tipo::Escolha(v) = l.tipo { v.iter().map(|n| t(n)).collect::<Vec<_>>().join(" ") } else { String::new() };
+        format!("{} {} {} {opcoes}", t(GRUPOS[q.0].0), t(l.nome), t(l.palavras))
     };
     todas.filter(|q| acha(&texto(*q), busca)).collect()
 }
@@ -387,6 +404,7 @@ impl Linha {
             Tipo::Cores => CORES.len(),
             Tipo::Desliza(de, ate, passo, _) => usize::from((ate - de) / passo) + 1,
             Tipo::Liga => 2,
+            Tipo::Lingua => doca_idioma::todos().len(),
             Tipo::Restaura | Tipo::Mapa | Tipo::Sobre | Tipo::Atualiza | Tipo::Abre(..) => 1,
             Tipo::Juntar => JUNCOES.len(),
         }
@@ -408,7 +426,7 @@ impl Linha {
                 a.center((h * 16.0 / 9.0).round(), h).offset(0.0, -10.0)
             }
             Tipo::Sobre => a,
-            Tipo::Restaura | Tipo::Atualiza | Tipo::Abre(..) => rect(a.right() - 140.0, a.cy() - 15.0, 140.0, 30.0),
+            Tipo::Lingua | Tipo::Restaura | Tipo::Atualiza | Tipo::Abre(..) => rect(a.right() - 140.0, a.cy() - 15.0, 140.0, 30.0),
             // À direita fica o valor.
             Tipo::Desliza(..) => rect(a.right() - 272.0, a.cy() - 15.0, 226.0, 30.0),
             _ => rect(a.right() - 272.0, a.cy() - 15.0, 272.0, 30.0),
@@ -504,7 +522,8 @@ impl Ajustes {
             if RegisterClassW(&c) == 0 && GetLastError() != ERROR_CLASS_ALREADY_EXISTS {
                 return Err(Error::from_thread());
             }
-            let janela = CreateWindowExW(WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOPMOST | WS_EX_TOOLWINDOW, classe, w!("Configurações da Doca"), WS_POPUP, 0, 0, 0, 0, None, None, Some(inst), None)?;
+            let janela =
+                CreateWindowExW(WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOPMOST | WS_EX_TOOLWINDOW, classe, &HSTRING::from(t("Configurações da Doca")), WS_POPUP, 0, 0, 0, 0, None, None, Some(inst), None)?;
             let sim = BOOL(1);
             let _ = DwmSetWindowAttribute(janela, DWMWA_TRANSITIONS_FORCEDISABLED, &sim as *const BOOL as _, 4);
             let _ = DwmSetWindowAttribute(janela, DWMWA_USE_HOSTBACKDROPBRUSH, &sim as *const BOOL as _, 4);
@@ -684,6 +703,7 @@ impl Estado {
             _ if !c.contains(x, y) => return None,
             Tipo::Sobre => return None,
             Tipo::Mapa => return Some(Alvo::Mapa(q)),
+            Tipo::Lingua => 0,
             Tipo::Desliza(..) => l.no_trilho(x),
             _ => c.columns(l.quantos(), 0.0).iter().position(|r| r.contains(x, y))?,
         };
@@ -739,14 +759,14 @@ impl Estado {
         let mut onde = None;
         camada.paint(LARGURA, ALTURA, self.escala, |q| {
             q.fill(rect(LATERAL, 0.0, 1.0, ALTURA), 0.0, p.line);
-            q.text("Configurações", rect(M, 16.0, LATERAL - M, 30.0), letra(16.0, 600, Align::Left, p.text));
+            q.text(t("Configurações"), rect(M, 16.0, LATERAL - M, 30.0), letra(16.0, 600, Align::Left, p.text));
             for (i, (nome, icone, _)) in GRUPOS.iter().enumerate() {
                 let (a, este) = (area_do_grupo(i), i == self.grupo && !buscando);
                 if este || self.sob == Some(Alvo::Grupo(i)) {
                     q.fill(a, 10.0, if este { p.raised } else { p.glow });
                 }
                 q.icon(*icone, rect(a.x + 6.0, a.y, 26.0, a.h), 15.0, if este { p.accent } else { p.text });
-                q.text(nome, rect(a.x + 38.0, a.y, a.w - 42.0, a.h - 1.0), letra(12.5, if este { 600 } else { 400 }, Align::Left, p.text));
+                q.text(t(nome), rect(a.x + 38.0, a.y, a.w - 42.0, a.h - 1.0), letra(12.5, if este { 600 } else { 400 }, Align::Left, p.text));
             }
             if self.sob == Some(Alvo::Restaurar) || self.certeza {
                 q.fill(RESTAURA, 10.0, if self.certeza { p.bad.alpha(0.22) } else { p.glow });
@@ -754,7 +774,7 @@ impl Estado {
             let cor = if self.certeza { p.bad } else { p.dim };
             q.icon('\u{E777}', rect(RESTAURA.x + 6.0, RESTAURA.y, 26.0, RESTAURA.h), 14.0, cor);
             q.text(
-                if self.certeza { "Restaurar mesmo?" } else { "Restaurar" },
+                t(if self.certeza { "Restaurar mesmo?" } else { "Restaurar" }),
                 rect(RESTAURA.x + 38.0, RESTAURA.y, RESTAURA.w - 42.0, RESTAURA.h - 1.0),
                 letra(12.5, if self.certeza { 600 } else { 400 }, Align::Left, cor),
             );
@@ -780,13 +800,13 @@ impl Estado {
                 }
                 q.text(&self.busca.texto, rect(CAMPO.x - sobra, CAMPO.y, larga + 8.0, CAMPO.h - 1.0), letra(13.0, 400, Align::Left, p.text));
             } else {
-                q.text("Buscar uma configuração", rect(CAMPO.x + 2.0, CAMPO.y, CAMPO.w, CAMPO.h - 1.0), letra(13.0, 400, Align::Left, p.faint));
+                q.text(t("Buscar uma configuração"), rect(CAMPO.x + 2.0, CAMPO.y, CAMPO.w, CAMPO.h - 1.0), letra(13.0, 400, Align::Left, p.faint));
             }
             q.unclip();
             onde = Some(rect(CAMPO.x + cursor - sobra, CAMPO.cy() - 8.5, 1.5, 17.0));
 
             if vistas.is_empty() {
-                q.text("Nada com esse nome", rect(LATERAL, TOPO + 60.0, LARGURA - LATERAL, 24.0), letra(14.0, 400, Align::Center, p.dim));
+                q.text(t("Nada com esse nome"), rect(LATERAL, TOPO + 60.0, LARGURA - LATERAL, 24.0), letra(14.0, 400, Align::Center, p.dim));
             }
             let lugares = self.lugares(self.rol);
             lugares.iter().for_each(|&(v, a)| self.linha(q, v, a, buscando));
@@ -818,23 +838,23 @@ impl Estado {
         }
         if let Tipo::Sobre = l.tipo {
             q.text(concat!("Doca ", env!("CARGO_PKG_VERSION")), rect(a.x, a.y + 4.0, a.w, 30.0), letra(20.0, 600, Align::Left, p.text));
-            q.text(&format!("Criada por {CRIADOR}"), rect(a.x, a.y + 35.0, a.w, 20.0), letra(13.0, 400, Align::Left, p.text));
-            q.text("Gratuita e de código aberto, sob a licença MIT", rect(a.x, a.y + 55.0, a.w, 20.0), letra(12.0, 400, Align::Left, p.dim));
+            q.text(&tf("Criada por {}", &[&CRIADOR]), rect(a.x, a.y + 35.0, a.w, 20.0), letra(13.0, 400, Align::Left, p.text));
+            q.text(t("Gratuita e de código aberto, sob a licença MIT"), rect(a.x, a.y + 55.0, a.w, 20.0), letra(12.0, 400, Align::Left, p.dim));
             return;
         }
         let como = match &self.atualizacao {
             _ if !matches!(l.tipo, Tipo::Atualiza) => "",
-            Atualizacao::NaoProcurou => "Ainda não procurei hoje",
-            Atualizacao::Procurando => "Procurando…",
-            Atualizacao::EmDia => "Esta é a versão mais nova",
-            Atualizacao::Ha(v) => &format!("A versão {v} está pronta para instalar"),
-            Atualizacao::Instalando => "Baixando e conferindo. A Doca vai reabrir",
+            Atualizacao::NaoProcurou => t("Ainda não procurei hoje"),
+            Atualizacao::Procurando => t("Procurando…"),
+            Atualizacao::EmDia => t("Esta é a versão mais nova"),
+            Atualizacao::Ha(v) => &tf("A versão {} está pronta para instalar", &[v]),
+            Atualizacao::Instalando => t("Baixando e conferindo. A Doca vai reabrir"),
             Atualizacao::Falhou(e) => e,
         };
-        let embaixo = if como.is_empty() && com_grupo { GRUPOS[qual.0].0 } else { como };
+        let embaixo = if como.is_empty() && com_grupo { t(GRUPOS[qual.0].0) } else { como };
         let com_grupo = !embaixo.is_empty();
         let sobe = if com_grupo { 8.0 } else { 0.0 };
-        q.text(l.nome, rect(a.x, a.y - sobe, c.x - a.x - 8.0, a.h), letra(13.0, 400, Align::Left, p.text));
+        q.text(t(l.nome), rect(a.x, a.y - sobe, c.x - a.x - 8.0, a.h), letra(13.0, 400, Align::Left, p.text));
         if com_grupo {
             q.text(embaixo, rect(a.x, a.y + 9.0, c.x - a.x - 8.0, a.h), letra(10.5, 400, Align::Left, p.faint));
         }
@@ -852,12 +872,12 @@ impl Estado {
                     if nome.is_empty() {
                         q.circle(r.cx(), r.cy(), 2.5, cor.alpha(if v == agora { 1.0 } else { 0.4 }));
                     }
-                    q.text(nome, r, letra(12.0, peso, Align::Center, cor));
+                    q.text(t(nome), r, letra(12.0, peso, Align::Center, cor));
                 }
             }
             Tipo::Cores => {
-                let x = a.x + q.measure(l.nome, 13.0, 400) + 8.0;
-                q.text(CORES[sob.unwrap_or(agora)].1, rect(x, a.y - sobe, c.x - x - 4.0, a.h), letra(11.0, 400, Align::Left, p.dim));
+                let x = a.x + q.measure(t(l.nome), 13.0, 400) + 8.0;
+                q.text(t(CORES[sob.unwrap_or(agora)].1), rect(x, a.y - sobe, c.x - x - 4.0, a.h), letra(11.0, 400, Align::Left, p.dim));
                 for (v, r) in c.columns(CORES.len(), 0.0).into_iter().enumerate() {
                     let (x, y) = r.center_point();
                     match (tom(CORES[v].0), CORES[v].0) {
@@ -923,13 +943,18 @@ impl Estado {
                         p.track
                     },
                 );
-                q.text(if self.certeza { "Restaurar mesmo?" } else { "Restaurar" }, c, letra(12.0, 600, Align::Center, if self.certeza { p.bad } else { p.text }));
+                q.text(t(if self.certeza { "Restaurar mesmo?" } else { "Restaurar" }), c, letra(12.0, 600, Align::Center, if self.certeza { p.bad } else { p.text }));
+            }
+            Tipo::Lingua => {
+                q.fill(c, 9.0, if sob.is_some() { p.raised } else { p.track });
+                q.text(doca_idioma::todos()[agora].1, rect(c.x + 14.0, c.y, c.w - 40.0, c.h), letra(12.0, 600, Align::Left, p.text));
+                q.icon('\u{E70D}', rect(c.right() - 28.0, c.y, 16.0, c.h), 9.0, p.dim);
             }
             Tipo::Atualiza | Tipo::Abre(..) => {
                 let ha = matches!(self.atualizacao, Atualizacao::Ha(_));
                 let (nome, forte, parado) = match l.tipo {
-                    Tipo::Abre(nome, _) => (nome, false, false),
-                    _ => (if ha { "Atualizar" } else { "Procurar" }, ha, matches!(self.atualizacao, Atualizacao::Procurando | Atualizacao::Instalando)),
+                    Tipo::Abre(nome, _) => (t(nome), false, false),
+                    _ => (t(if ha { "Atualizar" } else { "Procurar" }), ha, matches!(self.atualizacao, Atualizacao::Procurando | Atualizacao::Instalando)),
                 };
                 q.fill(c, 9.0, if forte { p.accent } else { p.track });
                 if sob.is_some() && !parado {
@@ -991,7 +1016,7 @@ impl Estado {
             let r = barras[i];
             barra(rect(x - r.w / 2.0, y - r.h / 2.0, r.w, r.h), self.do_relogio, 0.9);
         }
-        q.text("Arraste uma barra, ou clique num ponto. Encoste uma na outra para juntar.", rect(a.x, c.bottom() + 3.0, a.w, 20.0), letra(11.0, 400, Align::Center, p.dim));
+        q.text(t("Arraste uma barra, ou clique num ponto. Encoste uma na outra para juntar."), rect(a.x, c.bottom() + 3.0, a.w, 20.0), letra(11.0, 400, Align::Center, p.dim));
     }
 
     /// As opções com a linha `qual` neste valor, se isso muda algo.
@@ -1085,6 +1110,23 @@ impl Interno {
             (self.acao)(AcaoDock::Opcoes(o));
         }
     }
+    /// O menu das línguas, embaixo do botão da linha `q`.
+    fn escolher_lingua(&self, q: Qual) {
+        let (o, k, escuro, botao) = {
+            let e = self.est.borrow();
+            let Some(a) = e.lugares(e.rol).into_iter().find(|l| l.0 == q).map(|l| l.1) else { return };
+            (e.o, e.escala, e.p.dark, linha(q).controle(a))
+        };
+        let mut p = POINT { x: ((botao.cx() + MARGEM) * k) as i32, y: ((botao.bottom() + MARGEM + 4.0) * k) as i32 };
+        let _dpi = Dpi::novo();
+        unsafe {
+            let _ = ClientToScreen(self.janela, &mut p);
+        }
+        let linhas = doca_idioma::todos().into_iter().enumerate().map(|(i, (l, nome))| menu::Linha::Marca(nome.into(), l == o.idioma, i)).collect();
+        if let Some(i) = menu::abrir(self.janela, linhas, (p.x, p.y), Lado::Cima, escuro) {
+            self.mudar(q, i);
+        }
+    }
     /// O lugar no texto da busca mais perto de `x`.
     fn cursor_em(&self, x: f32, marcar: bool) {
         let e = &mut *self.est.borrow_mut();
@@ -1171,6 +1213,7 @@ impl Interno {
             let _ = ReleaseCapture();
         }
         match era {
+            Some(Alvo::Valor(q, _)) if era == alvo && matches!(linha(q).tipo, Tipo::Lingua) => self.escolher_lingua(q),
             Some(Alvo::Valor(q, v)) if era == alvo => self.mudar(q, v),
             Some(Alvo::Grupo(g)) if era == alvo => self.abre_grupo(g),
             Some(Alvo::Restaurar) if era == alvo => self.restaurar(),
@@ -1241,6 +1284,7 @@ impl Interno {
                 e.do_relogio = !e.do_relogio;
                 let _ = e.pintar();
             }
+            (VK_SPACE | VK_RETURN, Some(q)) if matches!(linha(q).tipo, Tipo::Lingua) => self.escolher_lingua(q),
             (VK_TAB | VK_UP | VK_DOWN, _) => {
                 let sobe = vk == VK_UP || vk == VK_TAB && shift;
                 let e = &mut *self.est.borrow_mut();
@@ -1380,6 +1424,24 @@ mod testes {
 
     fn todas() -> Vec<Qual> {
         (0..GRUPOS.len()).flat_map(|g| vistas(g, "")).collect()
+    }
+
+    #[test]
+    fn tudo_tem_traducao() {
+        let mut textos: Vec<&str> = CORES.iter().map(|c| c.1).collect();
+        for (grupo, _, linhas) in GRUPOS {
+            textos.push(grupo);
+            for l in linhas {
+                textos.extend([l.nome, l.palavras]);
+                match l.tipo {
+                    Tipo::Escolha(v) => textos.extend(v),
+                    Tipo::Abre(nome, _) => textos.push(nome),
+                    _ => {}
+                }
+            }
+        }
+        let faltam: Vec<_> = textos.iter().filter(|s| **s != "Doca" && !doca_idioma::falta(s).is_empty()).collect();
+        assert!(faltam.is_empty(), "{faltam:#?}");
     }
 
     #[test]

@@ -1,8 +1,8 @@
 //! As páginas das Configurações do Windows. Endereços conferidos em
 //! learn.microsoft.com/windows/apps/develop/launch/launch-settings; os que só existem no Windows 10 ficaram fora.
 use crate::simples;
+use doca_idioma::t;
 use doca_tipos::{Achado, TipoAchado};
-use std::sync::LazyLock;
 
 const MAXIMO: usize = 4;
 
@@ -89,8 +89,10 @@ const PAGINAS: &[Pagina] = &[
     ("windowsupdate-history", "Histórico de atualizações", "Windows Update", "desinstalar atualização, atualizações instaladas"),
 ];
 
-/// O título e os outros nomes já por `simples`, na ordem de `PAGINAS`.
-static NOMES: LazyLock<Vec<(String, Vec<String>)>> = LazyLock::new(|| PAGINAS.iter().map(|p| (simples(p.1), p.3.split(',').map(simples).collect())).collect());
+/// O título e os outros nomes na língua de agora, já por `simples`.
+fn nomes(p: &Pagina) -> (String, Vec<String>) {
+    (simples(t(p.1)), t(p.3).split(',').map(simples).collect())
+}
 
 fn endereco(p: &Pagina) -> String {
     format!("ms-settings:{}", p.0)
@@ -102,7 +104,8 @@ pub fn existe(id: &str) -> bool {
 
 /// Menor é melhor. `busca` já passou por `simples` e pode ter mais de uma palavra, em qualquer ordem.
 fn nota((titulo, nomes): &(String, Vec<String>), busca: &str) -> Option<u8> {
-    let comeca = |b: &str| titulo.split(' ').chain(nomes.iter().flat_map(|n| n.split(' '))).any(|n| n.starts_with(b));
+    // Sem espaços entre as palavras, a do meio só se acha assim.
+    let comeca = |b: &str| titulo.split(' ').chain(nomes.iter().flat_map(|n| n.split(' '))).any(|n| n.starts_with(b) || !b.is_ascii() && n.contains(b));
     match () {
         _ if titulo == busca => Some(0),
         _ if nomes.iter().any(|n| n == busca) => Some(1),
@@ -114,26 +117,32 @@ fn nota((titulo, nomes): &(String, Vec<String>), busca: &str) -> Option<u8> {
 
 /// "mudar a senha" procura "senha". Vazio se só havia palavras assim.
 fn sem_enfeite(busca: &str) -> String {
-    const ENFEITES: [&str; 11] = ["a", "o", "as", "os", "de", "do", "da", "configurar", "configuracao", "configuracoes", "mudar"];
-    busca.split(' ').filter(|b| !ENFEITES.contains(b)).collect::<Vec<_>>().join(" ")
+    let enfeites = t("a o as os de do da configurar configuracao configuracoes mudar");
+    busca.split(' ').filter(|b| !enfeites.split(' ').any(|e| e == *b)).collect::<Vec<_>>().join(" ")
 }
 
 pub fn procurar(texto: &str) -> Vec<Achado> {
     let busca = simples(texto);
-    // Uma letra sozinha casaria com quase tudo.
-    if busca.chars().count() < 2 {
+    // Uma letra sozinha casaria com quase tudo; um ideograma, não.
+    if busca.len() < 2 {
         return vec![];
     }
     let curta = sem_enfeite(&busca);
     let buscas: Vec<&str> = [busca.as_str(), &curta].into_iter().filter(|b| b.len() > 1).collect();
-    let mut v: Vec<(u8, &Pagina)> = PAGINAS.iter().zip(NOMES.iter()).filter_map(|(p, n)| Some((buscas.iter().filter_map(|b| nota(n, b)).min()?, p))).collect();
+    let mut v: Vec<(u8, &Pagina)> = PAGINAS
+        .iter()
+        .filter_map(|p| {
+            let n = nomes(p);
+            Some((buscas.iter().filter_map(|b| nota(&n, b)).min()?, p))
+        })
+        .collect();
     v.sort_by_key(|(n, _)| *n);
     v.iter()
         .take(MAXIMO)
         .map(|(_, p)| Achado {
             id: endereco(p),
-            titulo: p.1.into(),
-            detalhe: if p.2.is_empty() { "Configurações".into() } else { format!("Configurações > {}", p.2) },
+            titulo: t(p.1).into(),
+            detalhe: std::iter::once("Configurações").chain(p.2.split(" > ").filter(|p| !p.is_empty())).map(t).collect::<Vec<_>>().join(" > "),
             tipo: TipoAchado::Configuracao,
             icone: None,
         })
@@ -176,6 +185,15 @@ mod testes {
             assert!(procurar(t).len() <= if t == "de" { MAXIMO } else { 0 }, "{t}");
         }
         assert_eq!(procurar("a tela").len(), MAXIMO);
+    }
+
+    #[test]
+    fn tudo_tem_traducao() {
+        let textos = PAGINAS.iter().flat_map(|p| p.2.split(" > ").chain([p.1, p.3])).filter(|s| !s.is_empty());
+        let mut faltam: Vec<_> = textos.filter(|s| !doca_idioma::falta(s).is_empty()).collect();
+        faltam.sort();
+        faltam.dedup();
+        assert!(faltam.is_empty(), "{faltam:#?}");
     }
 
     #[test]

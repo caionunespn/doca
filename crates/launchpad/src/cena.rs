@@ -4,6 +4,7 @@ use crate::faixa::{pintar_icone, quadro, Faixa, Vista};
 use crate::fundo::Foto;
 use crate::grade::{Grade, ICONE};
 use crate::modelo::{Coisa, Modelo};
+use doca_idioma::t;
 use doca_tipos::{Achado, Edicao, Imagem, TipoAchado};
 use smooth_compose::glass::{fade, go, scale, ui_color, zoom};
 use smooth_compose::parts::{glide, Caret};
@@ -256,7 +257,7 @@ impl Cena {
             p.stroke(r, r.h / 2.0, 1.0, Color::WHITE.alpha(0.22));
             p.icon('\u{e721}', rect(14.0, 0.0, 20.0, r.h), 15.0, Color::WHITE.alpha(0.78));
             if m.busca.texto.is_empty() {
-                p.text("Buscar", campo.offset(5.0, 0.0), texto(15.0, 400, Align::Left, Color::WHITE.alpha(0.66)));
+                p.text(t("Buscar"), campo.offset(5.0, 0.0), texto(15.0, 400, Align::Left, Color::WHITE.alpha(0.66)));
             } else {
                 p.clip(campo);
                 if !marcado.is_empty() {
@@ -654,7 +655,7 @@ impl Cartao {
             let w = r.w - x - 14.0;
             if grande {
                 let cima = if a.tipo == TipoAchado::Conta { format!("{} =", a.detalhe) } else { a.detalhe.clone() };
-                let dica = if a.tipo == TipoAchado::Conta { "Copiar o resultado" } else { "Iniciar timer" };
+                let dica = if a.tipo == TipoAchado::Conta { t("Copiar o resultado") } else { t("Iniciar timer") };
                 p.text(&cima, rect(x, 14.0, w, 20.0), texto(14.0, 400, Align::Left, branco(0.78)));
                 p.text(&a.titulo, rect(x, 34.0, w - 120.0, 46.0), texto(34.0, 600, Align::Left, Color::WHITE));
                 p.text(dica, rect(r.w - 164.0, 0.0, 140.0, r.h), texto(12.0, 400, Align::Right, branco(0.60)));

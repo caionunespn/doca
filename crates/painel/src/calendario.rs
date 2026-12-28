@@ -1,4 +1,5 @@
 //! As contas do calendário. Dia da semana: 0 é domingo.
+use doca_idioma::{t, tf};
 use windows::core::PCWSTR;
 use windows::Win32::Globalization::{GetLocaleInfoEx, LOCALE_IFIRSTDAYOFWEEK};
 use windows::Win32::System::SystemInformation::GetLocalTime;
@@ -34,7 +35,7 @@ impl Mes {
         (a + a.div_euclid(4) - a.div_euclid(100) + a.div_euclid(400) + t + 1).rem_euclid(7) as u32
     }
     pub fn nome(self) -> String {
-        format!("{} de {}", MESES[self.mes as usize - 1], self.ano)
+        tf("{} de {}", &[&t(MESES[self.mes as usize - 1]), &self.ano])
     }
     /// Seis semanas a partir de `inicio`: o dia, e se é deste mês.
     pub fn grade(self, inicio: u32) -> [(u32, bool); 42] {
@@ -83,6 +84,11 @@ mod testes {
         assert_eq!(m(2026, 1).andar(-1), m(2025, 12));
         assert_eq!(m(2026, 5).andar(-17), m(2024, 12));
         assert_eq!(m(2026, 3).nome(), "março de 2026");
+    }
+    #[test]
+    fn tudo_tem_traducao() {
+        let faltam: Vec<_> = MESES.iter().chain(&DIAS).chain(crate::plano::ATALHOS.iter().map(|a| &a.1)).filter(|s| !doca_idioma::falta(s).is_empty()).collect();
+        assert!(faltam.is_empty(), "{faltam:?}");
     }
     #[test]
     fn dia_da_semana() {

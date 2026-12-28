@@ -1,6 +1,7 @@
 //! O que um app abriu há pouco, como na lista de atalhos da barra do Windows.
 use crate::soltar::abrir_com;
 use crate::{abrir, pasta, texto, Com};
+use doca_idioma::tf;
 use doca_tipos::{App, Recente};
 use std::os::windows::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf, Prefix};
@@ -26,7 +27,7 @@ pub fn recentes(app: &App, max: usize) -> Vec<Recente> {
 
 /// Os nomes com que o Windows pode ter guardado a lista: o do menu Iniciar e, para quem não declara um, o
 /// feito do caminho do executável.
-fn ids(app: &App) -> Vec<String> {
+pub(crate) fn ids(app: &App) -> Vec<String> {
     let mut v = vec![app.id.clone()];
     if let Some(exe) = executavel(app) {
         v.extend([pelo_caminho(&exe), Some(exe.to_string_lossy().into_owned())].into_iter().flatten());
@@ -110,7 +111,7 @@ fn dentro_da_pasta(p: &Path, max: usize) -> Vec<Recente> {
 pub fn abrir_recente(app: &App, r: &Recente) -> Result<(), String> {
     let caminho = Path::new(&r.alvo);
     if sumiu(caminho) {
-        return Err(format!("{} não existe mais", r.nome));
+        return Err(tf("{} não existe mais", &[&r.nome]));
     }
     let com_o_app = app.pasta().is_none() && !app.lixeira() && !explorador(app) && (caminho.is_absolute() || pagina(&r.alvo));
     if com_o_app && abrir_com(app, &[&r.alvo]).is_ok() {

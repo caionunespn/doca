@@ -3,6 +3,7 @@ mod arquivos;
 mod configuracoes;
 mod conta;
 
+use doca_idioma::t;
 use doca_tipos::{Achado, App, TipoAchado};
 use std::path::Path;
 use std::time::Duration;
@@ -29,11 +30,13 @@ pub fn buscar(texto: &str, ainda: &dyn Fn() -> bool) -> Vec<Achado> {
 fn timer(texto: &str) -> Option<Achado> {
     let limpa = texto.trim().to_lowercase();
     if limpa == "pomodoro" {
-        return Some(Achado { id: "timer:pomodoro".into(), titulo: "25:00 · 5:00".into(), detalhe: "Pomodoro".into(), tipo: TipoAchado::Timer, icone: None });
+        return Some(Achado { id: "timer:pomodoro".into(), titulo: "25:00 · 5:00".into(), detalhe: t("Pomodoro").into(), tipo: TipoAchado::Timer, icone: None });
     }
-    let resto = ["timer ", "temporizador ", "cronometro ", "cronômetro "].into_iter().find_map(|p| limpa.strip_prefix(p))?;
+    // As línguas sem espaços escrevem o número grudado na palavra.
+    let resto =
+        std::iter::once("timer").chain(t("temporizador cronometro cronômetro").split(' ')).find_map(|p| limpa.strip_prefix(p).filter(|r| r.starts_with(char::is_whitespace) || !p.is_ascii()))?;
     let seg = doca_tipos::ler_tempo(resto)?;
-    Some(Achado { id: format!("timer:{seg}"), titulo: doca_tipos::formatar_tempo(seg), detalhe: "Timer".into(), tipo: TipoAchado::Timer, icone: None })
+    Some(Achado { id: format!("timer:{seg}"), titulo: doca_tipos::formatar_tempo(seg), detalhe: t("Timer").into(), tipo: TipoAchado::Timer, icone: None })
 }
 
 /// Abre o arquivo ou a configuração; numa conta, copia o resultado.
@@ -85,7 +88,7 @@ pub fn copiado() -> Option<String> {
 }
 
 pub fn copiar(texto: &str) -> Result<(), String> {
-    let falha = |e: windows_core::Error| format!("não copiou: {}", e.message());
+    let falha = |e: windows_core::Error| doca_idioma::tf("não copiou: {}", &[&e.message()]);
     let utf: Vec<u16> = texto.encode_utf16().chain([0]).collect();
     unsafe {
         abrir_area().map_err(falha)?;
@@ -115,7 +118,8 @@ fn simples(s: &str) -> String {
     let mut para = vec![0u16; de.len() * 4 + 8];
     let n = unsafe { NormalizeString(NormalizationD, &de, Some(&mut para)) };
     let aberto = if n > 0 { String::from_utf16_lossy(&para[..n as usize]) } else { s.to_string() };
-    let limpo: String = aberto.chars().filter(|c| !('\u{300}'..='\u{36f}').contains(c)).flat_map(char::to_lowercase).map(|c| if c.is_alphanumeric() { c } else { ' ' }).collect();
+    let limpo: String =
+        aberto.chars().filter(|c| !matches!(c, '\u{300}'..='\u{36f}' | '\u{3099}' | '\u{309a}')).flat_map(char::to_lowercase).map(|c| if c.is_alphanumeric() { c } else { ' ' }).collect();
     limpo.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 

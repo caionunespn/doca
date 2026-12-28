@@ -4,6 +4,7 @@ use crate::ambiente::Ambiente;
 use crate::fundo::Foto;
 use crate::historico::{ha, Item, Miniatura, Modelo, Tipo};
 use crate::segredo::{zerar, zerar_texto};
+use doca_idioma::t;
 use smooth_compose::glass::{go, put};
 use smooth_compose::parts::Caret;
 use smooth_compose::{Align, Backdrop, Bitmap, Gfx, Glass, GlassStyle, Layer, Painter, Shape, TextStyle};
@@ -147,7 +148,7 @@ impl Cena {
     }
     fn botoes(&self) -> [(Alvo, &'static str, Rect); 2] {
         let y = self.alto - PE + 8.0;
-        [(Alvo::Limpar, "Limpar tudo", rect(10.0, y, 104.0, 34.0)), (Alvo::Apagar, "Apagar tudo, até os fixados", rect(LARGURA - 10.0 - 206.0, y, 206.0, 34.0))]
+        [(Alvo::Limpar, t("Limpar tudo"), rect(10.0, y, 104.0, 34.0)), (Alvo::Apagar, t("Apagar tudo, até os fixados"), rect(LARGURA - 10.0 - 206.0, y, 206.0, 34.0))]
     }
     /// `x` e `y` em pixels da janela.
     pub fn em(&self, m: &Modelo, x: i32, y: i32) -> Alvo {
@@ -219,7 +220,7 @@ impl Cena {
             q.stroke(BUSCA, BUSCA.h / 2.0, 1.0, p.line);
             q.icon('\u{e721}', rect(BUSCA.x + 12.0, BUSCA.y, 18.0, BUSCA.h), 14.0, p.dim);
             if m.busca.texto.is_empty() {
-                q.text("Buscar no que copiei", campo.offset(5.0, 0.0), letra(14.0, 400, Align::Left, p.dim));
+                q.text(t("Buscar no que copiei"), campo.offset(5.0, 0.0), letra(14.0, 400, Align::Left, p.dim));
             } else {
                 q.clip(campo);
                 if !marcado.is_empty() {
@@ -231,9 +232,9 @@ impl Cena {
             }
             if m.lista.is_empty() {
                 let (icone, frase) = match (ligado, m.itens.is_empty()) {
-                    (false, _) => ('\u{e77f}', "Guardar o que copio está desligado"),
-                    (_, true) => ('\u{e77f}', "O que você copiar aparece aqui"),
-                    _ => ('\u{e721}', "Nada encontrado"),
+                    (false, _) => ('\u{e77f}', t("Guardar o que copio está desligado")),
+                    (_, true) => ('\u{e77f}', t("O que você copiar aparece aqui")),
+                    _ => ('\u{e721}', t("Nada encontrado")),
                 };
                 let y = TOPO + self.vista() / 2.0;
                 q.icon(icone, rect(0.0, y - 52.0, LARGURA, 40.0), 32.0, p.faint);

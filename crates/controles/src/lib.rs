@@ -39,6 +39,7 @@ pub fn agir(c: Controle) {
         Controle::UsarSaida(id) => drop(som::usar_saida(&id)),
         Controle::Microfone(n) => som::definir_microfone(n),
         Controle::AlternarMudoMicrofone => som::alternar_mudo_microfone(),
+        Controle::CalarMicrofones(sim) => drop(som::calar_microfones(sim)),
         Controle::UsarEntrada(id) => drop(som::usar_entrada(&id)),
         Controle::VolumePrograma(id, n) => drop(som::volume_programa(&id, n)),
         Controle::MudoPrograma(id) => drop(som::mudo_programa(&id)),

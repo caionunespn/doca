@@ -86,11 +86,15 @@ Drag the clock bar next to the icons and the two become one, on whichever side y
 - **Spaces.** Right-click the dock to save the windows you have open, where each one is and on which monitor. One click opens the apps again and puts everything back.
 - **Screenshots at hand.** Take one and it waits by the dock for a few seconds: drag it into a chat, or copy the text in it.
 - **Volume on the icon.** Roll the mouse wheel over an app to change only its sound.
+- **Floating windows.** Right-click a preview to keep that window live in a corner of the screen while you do something else.
+- **What is slowing you down.** Click the processor meter to see the heaviest apps, and calm one down or close it.
+- **Who is listening.** The clock bar shows which app is using the microphone or camera. One click mutes the microphone.
+- **Straight to the task.** Right-click an app for its own shortcuts, such as a new private window.
+- **Drag the preview.** Pull a window out of its preview to any spot, edge or monitor.
 
-And also: clipboard history kept only in memory, timer and pomodoro, recent files, app groups, Recycle Bin and Downloads on the dock, and bars that shrink or hide when you are not using them.
+Doca speaks English, Spanish, French, German, Japanese, Simplified Chinese, Korean and Portuguese. It follows Windows, and you can pick another in the settings.
 
-> [!NOTE]
-> Doca's own interface is in Brazilian Portuguese for now.
+And also: a keyboard language switcher, clipboard history kept only in memory, timer and pomodoro, recent files, app groups, Recycle Bin and Downloads on the dock, and bars that shrink or hide when you are not using them.
 
 ## Install
 
@@ -100,7 +104,7 @@ And also: clipboard history kept only in memory, timer and pomodoro, recent file
 > [!IMPORTANT]
 > Windows SmartScreen may show **"Windows protected your PC"**, because the installer has no paid code-signing certificate yet. Choose **More info**, then **Run anyway**. If you would rather not, you can [build it yourself](#build-from-source).
 
-New versions show up as an arrow next to the clock and install only when you click **Atualizar** (Update).
+New versions show up as an arrow next to the clock and install only when you click **Update**.
 
 ## Shortcuts
 
@@ -116,10 +120,10 @@ New versions show up as an arrow next to the clock and install only when you cli
 <br>
 
 - **Move and resize:** drag the dots to the left of the first icon to move the dock; drag its ends or the separator to resize it. The clock bar has its own dots.
-- **Settings:** right-click the empty part of the dock, then **Configurações…**. Every change applies at once.
+- **Settings:** right-click the empty part of the dock, then **Settings…**. Every change applies at once.
 - **Icons:** drag to reorder. Drag an open app among the pinned ones to pin it. Right-click for recent files.
 - **Files:** drop them on an app to open, on a folder to move, or on the Recycle Bin.
-- **App groups:** right-click a launchpad folder, then **Fixar na Doca**. One icon opens everything in it.
+- **App groups:** right-click a launchpad folder, then **Pin to Doca**. One icon opens everything in it.
 - **Volume:** click the speaker and drag, click again to mute, or roll the mouse wheel over it.
 - **Timer:** right-click the clock, or type `timer 15` in the launchpad.
 - **Alt+Tab:** Delete closes the window, Esc gives up. You can hand it back to Windows in the settings.

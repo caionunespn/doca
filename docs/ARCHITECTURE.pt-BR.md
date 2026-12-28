@@ -35,15 +35,16 @@ As partes visíveis não se conhecem. A dock, por exemplo, recebe uma lista de i
 | `launchpad` | Tela cheia de aplicativos, com pastas e busca |
 | `painel` | Painel de vidro: controles, segundo plano e avisos |
 | `copiados` | Histórico do que foi copiado e a última captura de tela, só na memória |
-| `apps` | Programas instalados: lista, ícones, abertura, arquivos recentes |
+| `apps` | Programas instalados: lista, ícones, abertura, arquivos recentes, tarefas de cada programa |
 | `janelas` | Janelas abertas: lista, ações, aviso de mudanças e a volta de cada uma ao lugar |
 | `barra` | Esconde a barra do Windows e sempre a devolve |
 | `bandeja` | Ícones dos programas em segundo plano |
 | `teclas` | O gancho de teclado, para a tecla Windows e o Alt+Tab |
 | `controles` | Volume por programa, brilho, música, Wi-Fi e Bluetooth |
-| `status` | Hora, rede, bateria e volume |
+| `status` | Hora, rede, bateria, volume, idioma do teclado, e microfone e câmera em uso |
 | `avisos` | As notificações do Windows |
 | `busca` | Contas, Configurações e arquivos, tudo local |
+| `idioma` | Os textos da interface em cada língua; `t("…")` acha um pelo texto em português |
 | `atualizacao` | Acha, confere e instala versões novas; a única na internet |
 | `compose`, `motion`, `shapes` | Desenho, molas e cores, do [Smooth](https://github.com/fursonek/smooth), sob MIT ou Apache-2.0 |
 

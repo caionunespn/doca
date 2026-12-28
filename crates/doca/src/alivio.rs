@@ -30,7 +30,7 @@ pub fn comecar() -> Alivio {
 
 pub struct Processo {
     pub id: u32,
-    pai: u32,
+    pub pai: u32,
     pub nome: String,
 }
 
