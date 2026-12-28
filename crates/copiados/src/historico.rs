@@ -1,5 +1,6 @@
 //! O que está guardado, por quanto tempo, e o que a busca deixa ver. Sem nada de Windows além das letras.
 use crate::segredo::{zerar_texto, Segredo};
+use doca_idioma::{t, tf};
 use doca_tipos::Edicao;
 use std::time::{Duration, Instant};
 use windows::Win32::Globalization::{NormalizationD, NormalizeString};
@@ -110,12 +111,12 @@ impl Item {
                         let um = um.trim_end_matches('\\');
                         format!("{}\n{}", curto(nome(um)), curto(um[..um.len() - nome(um).len()].trim_end_matches('\\')))
                     }
-                    _ => format!("{} arquivos\n{}", v.len(), v.iter().take(8).map(|c| curto(nome(c))).collect::<Vec<_>>().join(", ")),
+                    _ => format!("{}\n{}", tf("{} arquivos", &[&v.len()]), v.iter().take(8).map(|c| curto(nome(c))).collect::<Vec<_>>().join(", ")),
                 };
                 v.into_iter().for_each(zerar_texto);
                 s
             }
-            Tipo::Png | Tipo::Bmp => format!("Imagem\n{} × {}", self.novo.medida.0, self.novo.medida.1),
+            Tipo::Png | Tipo::Bmp => format!("{}\n{} × {}", t("Imagem"), self.novo.medida.0, self.novo.medida.1),
         }
     }
     fn combina(&self, busca: &[char]) -> bool {
@@ -126,7 +127,7 @@ impl Item {
                 zerar_texto(c);
                 achou
             }),
-            Tipo::Png | Tipo::Bmp => contem("Imagem".chars(), busca),
+            Tipo::Png | Tipo::Bmp => contem(t("Imagem").chars(), busca),
         }
     }
 }
@@ -160,13 +161,13 @@ fn contem(texto: impl Iterator<Item = char> + Clone, busca: &[char]) -> bool {
 }
 
 /// "agora", "há 5 min", "há 2 h".
-pub fn ha(t: Duration) -> String {
-    match t.as_secs() / 60 {
-        0 => "agora".into(),
-        m @ 1..60 => format!("há {m} min"),
-        m @ 60..1440 => format!("há {} h", m / 60),
-        m if m < 2880 => "há 1 dia".into(),
-        m => format!("há {} dias", m / 1440),
+pub fn ha(passou: Duration) -> String {
+    match passou.as_secs() / 60 {
+        0 => t("agora").into(),
+        m @ 1..60 => tf("há {} min", &[&m]),
+        m @ 60..1440 => tf("há {} h", &[&(m / 60)]),
+        m if m < 2880 => t("há 1 dia").into(),
+        m => tf("há {} dias", &[&(m / 1440)]),
     }
 }
 
@@ -425,6 +426,6 @@ pub mod testes {
         assert_eq!(caminhos(&lista_de_arquivos(&[r"C:\a.txt"])), [r"C:\a.txt"]);
         assert!(caminhos(&[1, 2, 3]).is_empty() && caminhos(&[255; 24]).is_empty() && caminhos(&[0; 40]).is_empty());
         let m = |n| ha(Duration::from_secs(n));
-        assert_eq!([m(59), m(300), m(7300), m(90000), m(200000)], ["agora", "há 5 min", "há 2 h", "há 1 dia", "há 2 dias"]);
+        assert_eq!([m(59), m(300), m(7300), m(90000), m(200000)], [t("agora"), "há 5 min", "há 2 h", t("há 1 dia"), "há 2 dias"]);
     }
 }

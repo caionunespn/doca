@@ -2,6 +2,7 @@
 //! repinta apenas o que mudou.
 use crate::calendario::Mes;
 use crate::Aba;
+use doca_idioma::{t, tf};
 use doca_tipos::{Aviso, Controles, IconeBandeja, Imagem};
 use smooth_compose::painter::Shared;
 use smooth_compose::Align;
@@ -428,7 +429,7 @@ pub fn controles(d: &Dados, m: &Modo, mao: &dyn Fn(&Ctl) -> Option<f32>, maximo:
         }
         let mut lista = Vista::default();
         if !c.programas.is_empty() {
-            o.secao(1, "Programas");
+            o.secao(1, t("Programas"));
             let n = c.programas.len() as f32;
             let natural = if n > PROGRAMAS { PROGRAMAS + 0.5 } else { n } * PROGRAMA;
             lista = Vista { h: natural.min(vista), total: n * PROGRAMA, y: o.y + 3.0 };
@@ -441,7 +442,7 @@ pub fn controles(d: &Dados, m: &Modo, mao: &dyn Fn(&Ctl) -> Option<f32>, maximo:
             (o.zona, o.y) = (Zona::Corpo, y);
         }
         if linhas > 0 {
-            o.secao(2, "Segundo plano");
+            o.secao(2, t("Segundo plano"));
             let y = o.cartao(5, linhas as f32 * CELULA + 8.0) + 4.0;
             let w = (W - 8.0) / POR_LINHA as f32;
             for (i, b) in d.bandeja.iter().enumerate() {
@@ -496,13 +497,13 @@ fn musica(o: &mut Obra, mu: &doca_tipos::Musica, m: &Modo, mao: &dyn Fn(&Ctl) ->
 /// Um cartão para cada rádio, lado a lado, e a lista do que está aberto embaixo deles.
 fn sem_fio(o: &mut Obra, c: &Controles, m: &Modo) {
     const LINHA: f32 = 34.0;
-    let desligado = || "Desligado".to_string();
+    let desligado = || t("Desligado").to_string();
     let wifi = c.wifi.as_ref().map(|w| {
         let estado = match &w.rede {
             _ if !w.ligado => desligado(),
-            _ if w.conectando => "Conectando…".into(),
+            _ if w.conectando => t("Conectando…").into(),
             Some(r) => r.clone(),
-            None => "Sem conexão".into(),
+            None => t("Sem conexão").into(),
         };
         (SemFio::Wifi, '\u{E701}', "Wi-Fi", w.ligado, estado)
     });
@@ -510,9 +511,9 @@ fn sem_fio(o: &mut Obra, c: &Controles, m: &Modo) {
         let ligados: Vec<_> = b.aparelhos.iter().filter(|a| a.conectado).collect();
         let estado = match ligados.as_slice() {
             _ if !b.ligado => desligado(),
-            [] => "Ligado".into(),
+            [] => t("Ligado").into(),
             [um] => um.nome.clone(),
-            v => format!("{} aparelhos", v.len()),
+            v => tf("{} aparelhos", &[&v.len()]),
         };
         (SemFio::Bluetooth, '\u{E702}', "Bluetooth", b.ligado, estado)
     });
@@ -534,24 +535,24 @@ fn sem_fio(o: &mut Obra, c: &Controles, m: &Modo) {
         (Some(SemFio::Wifi), Some(w), _) => {
             for r in w.redes.iter().flatten().filter(|_| w.ligado) {
                 let detalhe = match r {
-                    r if r.conectada => "Conectada",
-                    r if r.perfil.is_some() => "Conhecida",
-                    r if r.segura => "Com senha",
-                    _ => "Aberta",
+                    r if r.conectada => t("Conectada"),
+                    r if r.perfil.is_some() => t("Conhecida"),
+                    r if r.segura => t("Com senha"),
+                    _ => t("Aberta"),
                 };
                 let glifo = ['\u{E872}', '\u{E872}', '\u{E873}', '\u{E874}', '\u{E701}'][r.sinal.min(4) as usize];
                 linhas.push((Id::Rede(r.nome.clone()), true, Desenho::Linha { glifo, nome: r.nome.clone(), detalhe, ativa: r.conectada }));
             }
             if w.redes.is_none() {
-                linhas.push((Id::PermitirLocal, true, Desenho::Linha { glifo: '\u{E819}', nome: "Permitir ver as redes em volta".into(), detalhe: "", ativa: false }));
+                linhas.push((Id::PermitirLocal, true, Desenho::Linha { glifo: '\u{E819}', nome: t("Permitir ver as redes em volta").into(), detalhe: "", ativa: false }));
             }
         }
         (Some(SemFio::Bluetooth), _, Some(b)) => {
             for a in b.aparelhos.iter().filter(|_| b.ligado) {
                 let detalhe = match a {
-                    a if a.conectado => "Conectado",
-                    a if a.de_som => "Conectar",
-                    _ => "Pareado",
+                    a if a.conectado => t("Conectado"),
+                    a if a.de_som => t("Conectar"),
+                    _ => t("Pareado"),
                 };
                 let glifo = if a.de_som { '\u{E7F6}' } else { '\u{E702}' };
                 linhas.push((Id::Aparelho(a.id.clone()), a.de_som, Desenho::Linha { glifo, nome: a.nome.clone(), detalhe, ativa: a.conectado }));
@@ -560,7 +561,7 @@ fn sem_fio(o: &mut Obra, c: &Controles, m: &Modo) {
         _ => return,
     }
     let qual = m.sem_fio.unwrap_or(SemFio::Wifi);
-    linhas.push((Id::Mais(qual), true, Desenho::Linha { glifo: '\u{E713}', nome: "Mais opções".into(), detalhe: "", ativa: false }));
+    linhas.push((Id::Mais(qual), true, Desenho::Linha { glifo: '\u{E713}', nome: t("Mais opções").into(), detalhe: "", ativa: false }));
     let y = o.cartao(9, linhas.len() as f32 * LINHA + 12.0) + 6.0;
     for (i, (id, responde, desenho)) in linhas.into_iter().enumerate() {
         let a = rect(M + 6.0, y + i as f32 * LINHA, W - 12.0, LINHA);
@@ -573,12 +574,12 @@ fn sem_fio(o: &mut Obra, c: &Controles, m: &Modo) {
 }
 
 fn volume(o: &mut Obra, c: &Controles, m: &Modo, mao: &dyn Fn(&Ctl) -> Option<f32>) {
-    dispositivo(o, 2, c.volume, &c.saidas, m.saidas, false, Ctl::Volume, Id::Mudo, Id::SaidaAtual, Id::Saida, "Escolher a saída de som", som, mao);
+    dispositivo(o, 2, c.volume, &c.saidas, m.saidas, false, Ctl::Volume, Id::Mudo, Id::SaidaAtual, Id::Saida, t("Escolher a saída de som"), som, mao);
 }
 
 fn microfone(o: &mut Obra, c: &Controles, m: &Modo, mao: &dyn Fn(&Ctl) -> Option<f32>) {
     let glifo = |_: f32, mudo: bool| if mudo { '\u{EC54}' } else { '\u{E720}' };
-    dispositivo(o, 6, c.microfone, &c.entradas, m.entradas, true, Ctl::Microfone, Id::MudoMicrofone, Id::EntradaAtual, Id::Entrada, "Escolher o microfone", glifo, mao);
+    dispositivo(o, 6, c.microfone, &c.entradas, m.entradas, true, Ctl::Microfone, Id::MudoMicrofone, Id::EntradaAtual, Id::Entrada, t("Escolher o microfone"), glifo, mao);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -643,16 +644,16 @@ pub fn avisos(d: &Dados, m: &Modo, letras: &Shared, maximo: f32) -> Plano {
         let mut lista = Vista::default();
         if d.avisos.is_none() {
             let y = o.cartao(2, 138.0);
-            o.poe(Id::Recado, rect(M + 10.0, y + 14.0, W - 20.0, 66.0), Desenho::Recado('\u{E7BA}', "O Windows não deixou ler as notificações"));
-            let w = letras.measure("Abrir configurações", 12.5, 600, None).0.ceil() + 30.0;
-            o.alvo(Id::Permitir, rect(M, y + 90.0, W, 32.0).center(w, 32.0), 10.0, Desenho::Botao("Abrir configurações"));
+            o.poe(Id::Recado, rect(M + 10.0, y + 14.0, W - 20.0, 66.0), Desenho::Recado('\u{E7BA}', t("O Windows não deixou ler as notificações")));
+            let w = letras.measure(t("Abrir configurações"), 12.5, 600, None).0.ceil() + 30.0;
+            o.alvo(Id::Permitir, rect(M, y + 90.0, W, 32.0).center(w, 32.0), 10.0, Desenho::Botao(t("Abrir configurações")));
         } else if grupos.is_empty() {
             let y = o.cartao(2, 92.0);
-            o.poe(Id::Recado, rect(M + 10.0, y + 12.0, W - 20.0, 66.0), Desenho::Recado('\u{EA8F}', "Nenhuma notificação"));
+            o.poe(Id::Recado, rect(M + 10.0, y + 12.0, W - 20.0, 66.0), Desenho::Recado('\u{EA8F}', t("Nenhuma notificação")));
         } else {
-            o.secao(1, "Notificações");
-            let w = letras.measure("Limpar tudo", 12.0, 600, None).0.ceil() + 20.0;
-            o.alvo(Id::Limpar, rect(M + W - w, o.y - 26.0, w, 24.0), 8.0, Desenho::Texto("Limpar tudo".into(), Align::Center, Tom::Suave));
+            o.secao(1, t("Notificações"));
+            let w = letras.measure(t("Limpar tudo"), 12.0, 600, None).0.ceil() + 20.0;
+            o.alvo(Id::Limpar, rect(M + W - w, o.y - 26.0, w, 24.0), 8.0, Desenho::Texto(t("Limpar tudo").into(), Align::Center, Tom::Suave));
             let y = std::mem::replace(&mut o.y, 0.0);
             o.zona = Zona::Lista;
             for (nome, app, v) in &grupos {

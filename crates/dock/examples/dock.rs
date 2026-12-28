@@ -1,7 +1,7 @@
 //! `dock [segundos] [cena] [claro|escuro] [fundo]`. As cenas mandam mensagens só para a própria janela; sem
 //! cena, a dock responde ao mouse de verdade. Fica logo acima da barra real;
 //! com `fundo`, sobre uma faixa colorida própria que mostra o vidro e conta os cliques que passam por ele.
-use doca_dock::Dock;
+use doca_dock::{Dock, Flutuante};
 use doca_tipos::*;
 use smooth_compose::Gfx;
 use std::rc::Rc;
@@ -113,6 +113,10 @@ fn janelas() -> Result<Vec<Janela>> {
     }
 }
 
+fn quem() -> Vec<Quem> {
+    vec![Quem { id: "zoom".into(), nome: "Zoom".into() }]
+}
+
 fn itens(j: &[Janela]) -> Vec<ItemDock> {
     let cores = [[0.15, 0.5, 0.95], [0.98, 0.7, 0.2], [0.2, 0.75, 0.45], [0.6, 0.35, 0.9], [0.95, 0.35, 0.35], [0.2, 0.7, 0.8], [0.9, 0.4, 0.7]];
     ["Navegador", "Arquivos", "Mensagens", "Música", "Calendário", "Terminal", "Bloco de notas", "Fotos"]
@@ -174,11 +178,17 @@ fn main() -> Result<()> {
         // Tem de viver tanto quanto a thread.
         let _fila = CreateDispatcherQueueController(DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA })?;
         let gfx = Gfx::new()?;
+        gfx.shared.set_locale(doca_idioma::do_exemplo());
         let inicio = std::time::Instant::now();
         let nova = Rc::new(std::cell::Cell::new(None));
         let guarda = nova.clone();
+        let flutua = Rc::new(std::cell::Cell::new(None));
+        let quer = flutua.clone();
         let acao = Rc::new(move |a| {
             println!("{a:?}");
+            if let AcaoDock::Flutuar(j) = a {
+                quer.set(Some(j));
+            }
             if let AcaoDock::Opcoes(o) = a {
                 guarda.set(Some(o));
             }
@@ -203,6 +213,10 @@ fn main() -> Result<()> {
             bateria: Some(Bateria { carga: 0.72, carregando: false }),
             volume: Some(Volume { nivel: 0.5, mudo: false }),
             uso: Uso { processador: 0.27, memoria: 0.62 },
+            // `em-uso`: com alguém no microfone e na câmera.
+            microfone: (cena == "em-uso").then(|| Microfone { quem: quem(), mudo: false }),
+            camera: if cena == "em-uso" { quem() } else { vec![] },
+            teclado: Some(Teclado { atual: 0, todos: ["PT", "EN", "日"].map(|s| Escrita { id: 1, sigla: s.into(), nome: s.into() }).into() }),
         });
         dock.itens(&lista);
         dock.titulos(&["Notícias & mapas", "Um título comprido demais para caber na miniatura", "Conversa", "Minimizada"].iter().zip(&falsas).map(|(t, j)| (*j, t.to_string())).collect::<Vec<_>>());
@@ -382,6 +396,29 @@ fn main() -> Result<()> {
             dock.captura(doca_copiados::Captura::ficticia(paisagem()).expect("a imagem inventada não abriu"));
             println!("captura {:?}", dock.janelas_da_captura());
         }
+        // `flutua`: duas janelas ao vivo no canto, e uma minimizada; ou só a janela com o número do argumento 4.
+        let mut flutuantes: Vec<Flutuante> = vec![];
+        if cena == "flutua" {
+            let quais = arg(4).and_then(|a| a.parse().ok()).map_or(vec![falsas[0], falsas[2], falsas[3]], |j| vec![j]);
+            for j in quais {
+                let ocupados: Vec<_> = flutuantes.iter().map(Flutuante::lugar).collect();
+                flutuantes.extend(dock.flutuar(j, &ocupados));
+            }
+            flutuantes.iter().for_each(|f| println!("flutua {:?} {:?}", f.lugar(), f.entrada()));
+        }
+        if cena == "pesos" {
+            dock.abrir_pesos();
+            let peso =
+                |i: usize, n: &str, processador, mb: u64| Peso { id: n.into(), nome: n.into(), icone: lista[i].icone.clone(), processador, memoria: mb << 20, calmo: i == 1, do_windows: i == 5 };
+            dock.pesos(&[
+                peso(0, "Navegador", 0.34, 2900),
+                peso(1, "Editor de vídeo com um nome comprido", 0.12, 4100),
+                peso(2, "Mensagens", 0.04, 610),
+                peso(3, "Música", 0.01, 280),
+                peso(5, "Explorador do Windows", 0.004, 190),
+                peso(4, "Calendário", 0.0, 45),
+            ]);
+        }
         println!("altura {} folga {}", dock.altura(), m.rcMonitor.bottom - m.rcWork.bottom);
 
         let (janela, thread) = (dock.janela(), GetCurrentThreadId());
@@ -417,6 +454,13 @@ fn main() -> Result<()> {
                         let (x, y) = dock.meio(&format!("%{a}x{b}")).unwrap_or_default();
                         for m in [&[WM_MOUSEMOVE][..], &[WM_MOUSEMOVE, WM_LBUTTONDOWN, WM_LBUTTONUP], &[WM_MOUSEMOVE, WM_MBUTTONDOWN, WM_MBUTTONUP]][n - 20] {
                             let _ = PostMessageW(Some(HWND(janela as _)), *m, WPARAM(0), LPARAM((x as u16 as isize) | (y as isize) << 16));
+                        }
+                    }
+                    // Aperta uma miniatura e a puxa para fora.
+                    23 => {
+                        let (x, y) = dock.meio("%0.25x0.5").unwrap_or_default();
+                        for (m, dy) in [(WM_MOUSEMOVE, 0), (WM_LBUTTONDOWN, 0), (WM_MOUSEMOVE, 20), (WM_MOUSEMOVE, 40)] {
+                            let _ = PostMessageW(Some(HWND(janela as _)), m, WPARAM(0), LPARAM((x as u16 as isize) | ((y - dy) as isize) << 16));
                         }
                     }
                     // Uma janela da prévia aberta foi fechada.
@@ -486,6 +530,7 @@ fn main() -> Result<()> {
                         bateria: Some(Bateria { carga: 0.15, carregando: false }),
                         volume: Some(Volume { nivel: 0.3, mudo: true }),
                         uso: Uso { processador: 0.27, memoria: 0.62 },
+                        ..Default::default()
                     }),
                     9 => dock.status(&Status {
                         hora: "14:34".into(),
@@ -494,6 +539,7 @@ fn main() -> Result<()> {
                         bateria: Some(Bateria { carga: 0.6, carregando: true }),
                         volume: Some(Volume { nivel: 0.9, mudo: false }),
                         uso: Uso { processador: 0.27, memoria: 0.62 },
+                        ..Default::default()
                     }),
                     _ => {}
                 }
@@ -501,6 +547,9 @@ fn main() -> Result<()> {
             }
             let _ = TranslateMessage(&msg);
             DispatchMessageW(&msg);
+            if let Some(j) = flutua.take() {
+                flutuantes.extend(dock.flutuar(j, &[]));
+            }
             if let Some(o) = nova.take().filter(|_| ajusta) {
                 dock.opcoes(&o);
             }
@@ -752,6 +801,11 @@ fn roteiro(cena: &str, janela: HWND, meio: impl Fn(&str) -> (i32, i32)) -> Vec<P
         c if c.starts_with("so-") => v.extend(vai(meio(""), meio("app3"), 30)),
         "lente" => v.extend(vai(meio(""), meio("app7"), 60)),
         "some" => v.extend([comando(0, 4), comando(1500, 5)]),
+        // Fica com a miniatura na mão: aqui ela segue o ponteiro de verdade.
+        "leva-previa" => {
+            v.extend(vai(meio(""), meio("app0"), 20));
+            v.push((1200, COMANDO, 23, 0, 0));
+        }
         "menu" => {
             v.extend(clique(meio("app0"), WM_RBUTTONDOWN));
             v.push((1500, WM_CANCELMODE, 0, 0, 0));

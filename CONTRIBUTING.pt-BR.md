@@ -2,7 +2,7 @@
 
 [English](CONTRIBUTING.md)
 
-Obrigado por ajudar. Relatos de problema, ideias, traduções destes guias e código são bem-vindos, em português ou inglês.
+Obrigado por ajudar. Relatos de problema, ideias, traduções e código são bem-vindos, em português ou inglês.
 
 ## Contar um problema ou dar uma ideia
 
@@ -66,6 +66,18 @@ cargo run -p doca -- --ao-lado --segundos 60
 - Faça o mínimo que funciona por inteiro. Nada de opção ou camada para depois.
 - Lógica com decisão ganha um teste pequeno. O que só dá para ver ganha um exemplo.
 - Dependência nova precisa de um bom motivo.
+
+## Traduzir
+
+Os textos ficam no código em português, dentro de `t("…")` ou `tf("… {}", …)`. Cada arquivo em `crates/idioma/textos` tem uma das outras línguas: uma linha com `> ` e o texto em português e, na de baixo, a tradução.
+
+- Para corrigir uma tradução, mude essa linha. Não precisa saber Rust.
+- Mantenha cada `{}`, que vira um nome ou número. Use `{2}` para o segundo valor se a língua pedir outra ordem. `\n` é uma quebra de linha.
+- Texto novo entra em todos os arquivos. `cargo test -p doca-idioma` lista o que falta.
+- Para ver, rode um exemplo com `DOCA_LINGUA`, como em `DOCA_LINGUA=de-DE cargo run -p doca-dock --example dock -- 10 ajustes`.
+- Língua nova entra também em `LINGUAS`, em `crates/idioma/src/lib.rs`, em `Idioma`, em `crates/tipos`, e em `instalador/doca.iss`.
+
+A maior parte dessas traduções ainda não foi revista por quem fala a língua, então correções são muito bem-vindas.
 
 ## Abrir o pull request
 

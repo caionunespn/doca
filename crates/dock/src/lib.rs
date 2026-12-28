@@ -5,9 +5,11 @@ mod cena;
 mod conta;
 mod espacos;
 mod espia;
+mod flutua;
 mod lado;
 mod menu;
 mod papel;
+mod pesos;
 mod pintura;
 mod previa;
 mod roda;
@@ -18,10 +20,13 @@ mod vidro;
 
 use ajustes::Ajustes;
 use cena::{mesmo_icone, Ambiente, Cena, Onde, Tipo};
+use doca_idioma::{t, tf};
 use doca_tipos::{
-    Aberta, AcaoDock, Aparencia, App, Atualizacao, Controle, Encaixe, Energia, ItemDock, Janela, Juncao, Lado, Musica, Opcoes, PedidoTimer, Recente, Recolher, Status, Tema, Timer, Volume, TAMANHOS,
+    Aberta, AcaoDock, Aparencia, App, Atualizacao, Controle, DoApp, Encaixe, Energia, ItemDock, Janela, Juncao, Lado, Musica, Opcoes, PedidoTimer, Recente, Recolher, Status, Tema, Timer, Volume,
+    TAMANHOS,
 };
 use espia::Espia;
+pub use flutua::Flutuante;
 use menu::Linha;
 use pintura::{Canto, Parte};
 use previa::Mini;
@@ -83,8 +88,8 @@ pub struct Dock {
     d: Rc<Interno>,
 }
 
-/// Os arquivos recentes de um app, ou o que há numa pasta.
-type Recentes = Rc<dyn Fn(&App) -> Vec<Recente>>;
+/// Os arquivos recentes e as tarefas de um app, ou o que há numa pasta.
+type QuemDiz = Rc<dyn Fn(&App) -> DoApp>;
 
 struct Interno {
     gfx: Rc<Gfx>,
@@ -97,7 +102,7 @@ struct Interno {
     raiz: ContainerVisual,
     _alvo: DesktopWindowTarget,
     tema: Cell<Option<bool>>,
-    recentes: RefCell<Option<Recentes>>,
+    do_app: RefCell<Option<QuemDiz>>,
     /// Só existe depois de usada, e a janela que está mostrando.
     espia: RefCell<Option<Espia>>,
     espiada: Cell<Option<Janela>>,
@@ -105,6 +110,9 @@ struct Interno {
     tempo: RefCell<Option<PedirTempo>>,
     /// A janela de configurações, também só quando pedida.
     ajustes: RefCell<Option<Ajustes>>,
+    pesos: RefCell<Option<pesos::Cartao>>,
+    /// A miniatura que vai com o ponteiro para outro lugar da tela.
+    levada: RefCell<Option<flutua::Levada>>,
     trocador: RefCell<Option<Trocador>>,
     captura: RefCell<Option<captura::Cartao>>,
     /// Já tem hora para sumir; os movimentos seguintes não a adiam.
@@ -207,7 +215,7 @@ struct Estado {
     trazidos: Option<Trazidos>,
     visivel: bool,
     sob: Option<Alvo>,
-    apertado: Option<(Alvo, f32, u32)>,
+    apertado: Option<(Alvo, (f32, f32), u32)>,
     arraste: Option<Arraste>,
     pulos: Vec<Pulo>,
     no_menu: bool,
@@ -378,7 +386,9 @@ impl Dock {
                         raiz,
                         _alvo: alvo,
                         tema: Cell::new(None),
-                        recentes: RefCell::new(None),
+                        do_app: RefCell::new(None),
+                        pesos: RefCell::new(None),
+                        levada: RefCell::new(None),
                         espia: RefCell::new(None),
                         espiada: Cell::new(None),
                         tempo: RefCell::new(None),
@@ -490,8 +500,8 @@ impl Dock {
     }
 
     /// Quem diz o que o menu de um app oferece para abrir. Chamado na hora do menu, tem de responder logo.
-    pub fn recentes(&self, f: impl Fn(&App) -> Vec<Recente> + 'static) {
-        *self.d.recentes.borrow_mut() = Some(Rc::new(f));
+    pub fn do_app(&self, f: impl Fn(&App) -> DoApp + 'static) {
+        *self.d.do_app.borrow_mut() = Some(Rc::new(f));
     }
 
     /// Dá o pulinho no ícone enquanto o app abre.
@@ -988,7 +998,7 @@ impl Estado {
 
     /// O que acontece com os arquivos soltos aqui, ou `None` se nada.
     fn ao_soltar(&self, alvo: &Alvo) -> Option<String> {
-        let t = self.trazidos.as_ref()?;
+        let trazidos = self.trazidos.as_ref()?;
         match alvo {
             Alvo::Elem(c) if c != cena::LANCADOR => {
                 let a = &self.itens.iter().find(|i| i.app.id == *c)?.app;
@@ -996,12 +1006,12 @@ impl Estado {
                     return None;
                 }
                 Some(match a.pasta() {
-                    _ if a.lixeira() => "Mover para a Lixeira".into(),
-                    Some(_) => format!("Mover para {}", a.nome),
-                    None => format!("Abrir com {}", a.nome),
+                    _ if a.lixeira() => t("Mover para a Lixeira").into(),
+                    Some(_) => tf("Mover para {}", &[&a.nome]),
+                    None => tf("Abrir com {}", &[&a.nome]),
                 })
             }
-            Alvo::Elem(_) | Alvo::Borda(_) if t.pastas => Some("Fixar na dock".into()),
+            Alvo::Elem(_) | Alvo::Borda(_) if trazidos.pastas => Some(t("Fixar na dock").into()),
             _ => None,
         }
     }
@@ -1013,84 +1023,90 @@ impl Estado {
     fn do_timer(&self) -> Vec<Linha<Escolha>> {
         let op = |nome: &str, p| Linha::Opcao(nome.into(), Escolha::Acao(AcaoDock::Timer(p)));
         let mut v = vec![];
-        if let Some(t) = self.timer {
-            if !t.acabou {
-                v.push(op(if t.pausado { "Continuar" } else { "Pausar" }, PedidoTimer::PausarContinuar));
+        if let Some(timer) = self.timer {
+            if !timer.acabou {
+                v.push(op(if timer.pausado { t("Continuar") } else { t("Pausar") }, PedidoTimer::PausarContinuar));
             }
-            v.extend([op("Parar", PedidoTimer::Parar), Linha::Traco]);
+            v.extend([op(t("Parar"), PedidoTimer::Parar), Linha::Traco]);
         }
-        v.extend([5, 10, 15, 30, 60].map(|m| op(&format!("{m} minutos"), PedidoTimer::Comecar(m * 60))));
-        v.push(op("Pomodoro (25 e 5)", PedidoTimer::Pomodoro));
+        v.extend([5, 10, 15, 30, 60].map(|m| op(&tf("{} minutos", &[&m]), PedidoTimer::Comecar(m * 60))));
+        v.push(op(t("Pomodoro (25 e 5)"), PedidoTimer::Pomodoro));
         v.push(Linha::Traco);
-        v.push(Linha::Opcao("Outro tempo…".into(), Escolha::OutroTempo));
+        v.push(Linha::Opcao(t("Outro tempo…").into(), Escolha::OutroTempo));
         v
     }
 
-    fn linhas(&self, sobre: &Alvo, recentes: Vec<Recente>) -> Vec<Linha<Escolha>> {
+    fn linhas(&self, sobre: &Alvo, DoApp { recentes, tarefas }: DoApp) -> Vec<Linha<Escolha>> {
         let acao = |v: Vec<Linha<AcaoDock>>| v.into_iter().map(|l| l.map(&Escolha::Acao)).collect();
         let mut v = vec![];
         if let Alvo::Miniatura(j, _) = sobre {
             v = encaixes(*j);
+            v.push(Linha::Opcao(t("Janela flutuante").into(), AcaoDock::Flutuar(*j)));
             v.push(Linha::Traco);
-            v.push(Linha::Opcao("Fechar janela".into(), AcaoDock::FecharJanela(*j)));
+            v.push(Linha::Opcao(t("Fechar janela").into(), AcaoDock::FecharJanela(*j)));
             return acao(v);
         }
         if let Alvo::Parte(Parte::Timer | Parte::Relogio) = sobre {
             return self.do_timer();
         }
+        if let (Alvo::Parte(Parte::Teclado), Some(teclado)) = (sobre, &self.status.teclado) {
+            v.extend(teclado.todos.iter().enumerate().map(|(i, e)| Linha::Marca(e.nome.clone(), i == teclado.atual, AcaoDock::UsarTeclado(e.id))));
+            v.extend([Linha::Traco, Linha::Opcao(t("Idioma e região").into(), AcaoDock::AbrirConfiguracao("ms-settings:regionlanguage"))]);
+            return acao(v);
+        }
         let Alvo::Elem(id) = sobre else {
             let o = self.opcoes;
-            let mut out = vec![Linha::Opcao("Configurações…".into(), Escolha::Ajustes), Linha::Sub("Timer".into(), self.do_timer()), self.dos_espacos()];
+            let mut out = vec![Linha::Opcao(t("Configurações…").into(), Escolha::Ajustes), Linha::Sub(t("Timer").into(), self.do_timer()), self.dos_espacos()];
             if (o.coluna, o.linha, o.relogio_coluna, o.relogio_linha, o.juncao) != (0, 0, 2, 0, Juncao::Nenhuma) {
-                v.push(Linha::Opcao("Voltar ao lugar normal".into(), AcaoDock::Opcoes(Opcoes { coluna: 0, linha: 0, relogio_coluna: 2, relogio_linha: 0, juncao: Juncao::Nenhuma, ..o })));
+                v.push(Linha::Opcao(t("Voltar ao lugar normal").into(), AcaoDock::Opcoes(Opcoes { coluna: 0, linha: 0, relogio_coluna: 2, relogio_linha: 0, juncao: Juncao::Nenhuma, ..o })));
             }
             v.push(Linha::Traco);
-            v.push(Linha::Opcao("Mostrar a área de trabalho".into(), AcaoDock::AreaDeTrabalho));
-            v.push(Linha::Marca("Lixeira na dock".into(), self.itens.iter().any(|i| i.app.lixeira()), AcaoDock::AlternarLixeira));
+            v.push(Linha::Opcao(t("Mostrar a área de trabalho").into(), AcaoDock::AreaDeTrabalho));
+            v.push(Linha::Marca(t("Lixeira na dock").into(), self.itens.iter().any(|i| i.app.lixeira()), AcaoDock::AlternarLixeira));
             let downloads = self.itens.iter().any(|i| i.app.pasta().is_some_and(|p| p.ends_with("Downloads")));
-            v.push(Linha::Marca("Downloads na dock".into(), downloads, AcaoDock::AlternarDownloads));
+            v.push(Linha::Marca(t("Downloads na dock").into(), downloads, AcaoDock::AlternarDownloads));
             v.push(Linha::Traco);
             if o.guardar_copiados {
-                v.push(Linha::Opcao("Copiados".into(), AcaoDock::AbrirCopiados));
+                v.push(Linha::Opcao(t("Copiados").into(), AcaoDock::AbrirCopiados));
             }
-            v.push(Linha::Opcao("Gerenciador de Tarefas".into(), AcaoDock::AbrirTarefas));
+            v.push(Linha::Opcao(t("Gerenciador de Tarefas").into(), AcaoDock::AbrirTarefas));
             v.push(Linha::Traco);
             out.extend(acao(v));
             if let Atualizacao::Ha(versao) = &self.atualizacao {
-                out.push(Linha::Opcao(format!("Atualizar para a {versao}"), Escolha::Acao(AcaoDock::Atualizar)));
+                out.push(Linha::Opcao(tf("Atualizar para a {}", &[versao]), Escolha::Acao(AcaoDock::Atualizar)));
             } else {
-                out.push(Linha::Opcao("Procurar atualização".into(), Escolha::Procurar));
+                out.push(Linha::Opcao(t("Procurar atualização").into(), Escolha::Procurar));
             }
-            out.push(Linha::Opcao("Sobre a Doca".into(), Escolha::Sobre));
-            out.push(Linha::Opcao("Sair da Doca".into(), Escolha::Acao(AcaoDock::Sair)));
+            out.push(Linha::Opcao(t("Sobre a Doca").into(), Escolha::Sobre));
+            out.push(Linha::Opcao(t("Sair da Doca").into(), Escolha::Acao(AcaoDock::Sair)));
             return out;
         };
         let Some(i) = self.itens.iter().find(|i| i.app.id == *id) else {
             let op = |nome: &str, a| Linha::Opcao(nome.into(), a);
             return acao(vec![
-                op("Abrir Launchpad", AcaoDock::AbrirLaunchpad),
+                op(t("Abrir Launchpad"), AcaoDock::AbrirLaunchpad),
                 Linha::Traco,
-                op("Configurações", AcaoDock::AbrirConfiguracao("ms-settings:")),
-                op("Aplicativos instalados", AcaoDock::AbrirConfiguracao("ms-settings:appsfeatures")),
-                op("Gerenciador de Tarefas", AcaoDock::AbrirTarefas),
+                op(t("Configurações"), AcaoDock::AbrirConfiguracao("ms-settings:")),
+                op(t("Aplicativos instalados"), AcaoDock::AbrirConfiguracao("ms-settings:appsfeatures")),
+                op(t("Gerenciador de Tarefas"), AcaoDock::AbrirTarefas),
                 Linha::Traco,
-                op("Bloquear", AcaoDock::Energia(Energia::Bloquear)),
-                op("Suspender", AcaoDock::Energia(Energia::Suspender)),
-                op("Reiniciar…", AcaoDock::Energia(Energia::Reiniciar)),
-                op("Desligar…", AcaoDock::Energia(Energia::Desligar)),
+                op(t("Bloquear"), AcaoDock::Energia(Energia::Bloquear)),
+                op(t("Suspender"), AcaoDock::Energia(Energia::Suspender)),
+                op(t("Reiniciar…"), AcaoDock::Energia(Energia::Reiniciar)),
+                op(t("Desligar…"), AcaoDock::Energia(Energia::Desligar)),
                 Linha::Traco,
-                op("Sair da Doca", AcaoDock::Sair),
+                op(t("Sair da Doca"), AcaoDock::Sair),
             ]);
         };
         if i.app.espaco() {
             return espacos::linhas(&i.app, true);
         }
         if i.app.grupo().is_some() {
-            v.push(Linha::Opcao("Abrir todos".into(), AcaoDock::Clicou(id.clone())));
+            v.push(Linha::Opcao(t("Abrir todos").into(), AcaoDock::Clicou(id.clone())));
             v.push(Linha::Traco);
             v.extend(recentes.into_iter().map(|r| Linha::Opcao(r.nome, AcaoDock::Clicou(r.alvo))));
             v.push(Linha::Traco);
-            v.push(Linha::Opcao("Tirar da dock".into(), AcaoDock::Desafixar(id.clone())));
+            v.push(Linha::Opcao(t("Tirar da dock").into(), AcaoDock::Desafixar(id.clone())));
             return acao(v);
         }
         let abrir = |r: Recente| Linha::Opcao(doca_tipos::nome_de_arquivo(&r.nome, 60), AcaoDock::AbrirRecente(id.clone(), r));
@@ -1099,11 +1115,11 @@ impl Estado {
             if !v.is_empty() {
                 v.push(Linha::Traco);
             }
-            v.push(Linha::Opcao("Abrir".into(), AcaoDock::Clicou(id.clone())));
+            v.push(Linha::Opcao(t("Abrir").into(), AcaoDock::Clicou(id.clone())));
             if i.app.lixeira() {
-                v.push(Linha::Opcao("Esvaziar Lixeira…".into(), AcaoDock::EsvaziarLixeira));
+                v.push(Linha::Opcao(t("Esvaziar Lixeira…").into(), AcaoDock::EsvaziarLixeira));
             }
-            v.push(Linha::Opcao("Tirar da dock".into(), AcaoDock::Desafixar(id.clone())));
+            v.push(Linha::Opcao(t("Tirar da dock").into(), AcaoDock::Desafixar(id.clone())));
             return acao(v);
         }
         for j in &i.janelas {
@@ -1114,29 +1130,37 @@ impl Estado {
             v.push(Linha::Traco);
         }
         if !recentes.is_empty() {
-            v.push(Linha::Titulo("Recentes".into()));
+            v.push(Linha::Titulo(t("Recentes").into()));
             v.extend(recentes.into_iter().map(abrir));
             v.push(Linha::Traco);
         }
-        v.push(Linha::Opcao("Nova janela".into(), AcaoDock::NovaJanela(id.clone())));
-        v.push(if i.fixado { Linha::Opcao("Desafixar".into(), AcaoDock::Desafixar(id.clone())) } else { Linha::Opcao("Fixar".into(), AcaoDock::Fixar(id.clone())) });
+        // O nome é o programa que escolhe: igual ao nosso, um dos dois sobraria.
+        if !tarefas.iter().any(|x| x.nome == t("Nova janela")) {
+            v.push(Linha::Opcao(t("Nova janela").into(), AcaoDock::NovaJanela(id.clone())));
+        }
+        if !tarefas.is_empty() {
+            v.extend(tarefas.into_iter().map(|t| Linha::Opcao(t.nome.clone(), AcaoDock::AbrirTarefa(t))));
+            v.push(Linha::Traco);
+        }
+        v.push(if i.fixado { Linha::Opcao(t("Desafixar").into(), AcaoDock::Desafixar(id.clone())) } else { Linha::Opcao(t("Fixar").into(), AcaoDock::Fixar(id.clone())) });
         v.push(Linha::Traco);
         if i.app.exe.is_some() {
-            v.push(Linha::Opcao("Executar como administrador".into(), AcaoDock::ComoAdministrador(id.clone())));
-            v.push(Linha::Opcao("Mostrar na pasta".into(), AcaoDock::MostrarPasta(id.clone())));
+            v.push(Linha::Opcao(t("Executar como administrador").into(), AcaoDock::ComoAdministrador(id.clone())));
+            v.push(Linha::Opcao(t("Mostrar na pasta").into(), AcaoDock::MostrarPasta(id.clone())));
         }
         if !i.app.do_windows() {
-            v.push(Linha::Opcao("Desinstalar…".into(), AcaoDock::Desinstalar(id.clone())));
+            v.push(Linha::Opcao(t("Desinstalar…").into(), AcaoDock::Desinstalar(id.clone())));
         }
         if !i.janelas.is_empty() {
             v.push(Linha::Traco);
             if let [j] = i.janelas[..] {
-                v.push(Linha::Sub("Encaixar janela".into(), encaixes(j)));
+                v.push(Linha::Sub(t("Encaixar janela").into(), encaixes(j)));
+                v.push(Linha::Opcao(t("Janela flutuante").into(), AcaoDock::Flutuar(j)));
             }
-            let t = if i.janelas.len() > 1 { "Fechar janelas" } else { "Fechar janela" };
-            v.push(Linha::Opcao(t.into(), AcaoDock::FecharJanelas(id.clone())));
+            let fechar = if i.janelas.len() > 1 { t("Fechar janelas") } else { t("Fechar janela") };
+            v.push(Linha::Opcao(fechar.into(), AcaoDock::FecharJanelas(id.clone())));
             if !i.app.do_windows() {
-                v.push(Linha::Opcao("Forçar fechamento…".into(), AcaoDock::ForcarFechar(id.clone())));
+                v.push(Linha::Opcao(t("Forçar fechamento…").into(), AcaoDock::ForcarFechar(id.clone())));
             }
         }
         acao(v)
@@ -1145,9 +1169,9 @@ impl Estado {
 
 fn encaixes(j: Janela) -> Vec<Linha<AcaoDock>> {
     let op = |nome: &str, e| Linha::Opcao(nome.into(), AcaoDock::Encaixar(j, e));
-    let mut v = vec![op("Metade esquerda", Encaixe::Esquerda), op("Metade direita", Encaixe::Direita), op("Maximizar", Encaixe::Maximizada)];
+    let mut v = vec![op(t("Metade esquerda"), Encaixe::Esquerda), op(t("Metade direita"), Encaixe::Direita), op(t("Maximizar"), Encaixe::Maximizada)];
     if monitores().len() > 1 {
-        v.push(op("Outro monitor", Encaixe::OutroMonitor));
+        v.push(op(t("Outro monitor"), Encaixe::OutroMonitor));
     }
     v
 }
@@ -1414,7 +1438,7 @@ impl Interno {
                 _ => [false; 2],
             };
             // Cada uma tem a caixinha ou a prévia que nasce dela.
-            let presa = [e.cena.previa.dona.is_some(), self.tempo.borrow().as_ref().is_some_and(PedirTempo::aberto)];
+            let presa = [e.cena.previa.dona.is_some(), self.tempo.borrow().as_ref().is_some_and(PedirTempo::aberto) || self.pesos.borrow().as_ref().is_some_and(pesos::Cartao::aberto)];
             // Juntas, uma encolher tiraria a outra de baixo do ponteiro.
             let as_duas = e.cena.juncao != Juncao::Nenhuma && (0..2).any(|q| presa[q] || sob[q]);
             for q in [ICONES, RELOGIO] {
@@ -1714,6 +1738,7 @@ impl Interno {
 
     /// Esquece o ponteiro: nada sob ele, nada apertado, nada na mão.
     fn larga(&self) {
+        self.levada.take();
         let desiste = {
             let e = &mut *self.est.borrow_mut();
             e.puxada.take().is_some_and(|p| std::mem::replace(&mut e.opcoes, p.antes) != p.antes || p.lado >= PEGA)
@@ -1757,7 +1782,7 @@ impl Interno {
     }
 
     fn move_ponteiro(&self, x: f32, y: f32) {
-        if self.puxa(x, y) || self.nivela(x) {
+        if self.puxa(x, y) || self.nivela(x) || self.leva(x, y) {
             return;
         }
         self.chama(x, y);
@@ -1774,7 +1799,7 @@ impl Interno {
                     let _ = TrackMouseEvent(&mut t);
                 }
             }
-            if let Some((Alvo::Elem(c), x0, WM_LBUTTONDOWN)) = &e.apertado {
+            if let Some((Alvo::Elem(c), (x0, _), WM_LBUTTONDOWN)) = &e.apertado {
                 let longe = (x - x0).abs() > 6.0 * e.cena.amb.escala;
                 if e.arraste.is_none() && longe && e.itens.iter().any(|i| i.app.id == *c) {
                     // O ícone pode ter crescido, mas o ponto sob o ponteiro é o mesmo em repouso.
@@ -1889,7 +1914,7 @@ impl Interno {
                 e.puxada =
                     Some(Puxada { lado: *lado, x, y, antes: e.opcoes, lugar: if *lado == PEGA_RELOGIO { (c.ret_status.cx(), c.relogio_visto()) } else { (c.centro_da_ilha, c.amb.sobe) }, medida });
             }
-            e.apertado = Some((alvo, x, botao));
+            e.apertado = Some((alvo, (x, y), botao));
         }
         self.nivela(x);
         unsafe {
@@ -1921,6 +1946,9 @@ impl Interno {
                 (self.acao)(AcaoDock::Opcoes(opcoes));
             }
             return;
+        }
+        if self.levada.borrow().is_some() {
+            return self.entrega(x, y);
         }
         let (alvo, valeu, ordem, espera) = {
             let e = &mut *self.est.borrow_mut();
@@ -1980,7 +2008,16 @@ impl Interno {
                 Parte::Timer if self.est.borrow().timer.is_some_and(|t| t.acabou) => AcaoDock::Timer(PedidoTimer::Parar),
                 Parte::Timer => AcaoDock::Timer(PedidoTimer::PausarContinuar),
                 Parte::Nova => return self.abrir_ajustes(true),
-                Parte::Uso => AcaoDock::AbrirTarefas,
+                Parte::Uso => return self.alternar_pesos(),
+                Parte::Microfone => match &self.est.borrow().status.microfone {
+                    Some(m) => AcaoDock::CalarMicrofone(!m.mudo),
+                    None => return,
+                },
+                Parte::Camera => AcaoDock::AbrirConfiguracao("ms-settings:privacy-webcam"),
+                Parte::Teclado => match &self.est.borrow().status.teclado {
+                    Some(t) => AcaoDock::UsarTeclado(t.todos[(t.atual + 1) % t.todos.len()].id),
+                    None => return,
+                },
                 Parte::Rede => AcaoDock::AbrirRede,
                 // O primeiro clique abre o volume ali mesmo; o seguinte tira e devolve o som.
                 Parte::Som if !std::mem::replace(&mut self.est.borrow_mut().nivel, true) => return self.canto_novo(),
@@ -1998,8 +2035,8 @@ impl Interno {
             Alvo::Elem(id) => self.est.borrow().itens.iter().find(|i| i.app.id == *id).map(|i| i.app.clone()),
             _ => None,
         };
-        let quem = self.recentes.borrow().clone();
-        let recentes = app.zip(quem).map(|(a, f)| f(&a)).unwrap_or_default();
+        let quem = self.do_app.borrow().clone();
+        let do_app = app.zip(quem).map(|(a, f)| f(&a)).unwrap_or_default();
         let (linhas, x, y, escuro) = {
             let e = &mut *self.est.borrow_mut();
             let c = &e.cena;
@@ -2010,7 +2047,7 @@ impl Interno {
                 _ => (x, c.alvo().y - 8.0),
             };
             let (px, py) = self.na_tela(mx, my);
-            let r = (e.linhas(&alvo, recentes), px, py, e.cena.amb.escuro);
+            let r = (e.linhas(&alvo, do_app), px, py, e.cena.amb.escuro);
             e.no_menu = true;
             let _ = e.rotula();
             r

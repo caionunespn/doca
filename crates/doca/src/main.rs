@@ -8,6 +8,7 @@ mod estado;
 mod icones;
 mod inicio;
 mod pedidos_de_espaco;
+mod pesos;
 mod timer;
 mod volume;
 
@@ -17,7 +18,8 @@ use doca_atualizacao::Nova;
 use doca_avisos::Avisos;
 use doca_bandeja::Bandeja;
 use doca_copiados::{Captura, Copiados};
-use doca_dock::Dock;
+use doca_dock::{Dock, Flutuante};
+use doca_idioma::{t, tf};
 use doca_launchpad::Launchpad;
 use doca_painel::{Aba, Painel};
 use doca_teclas::Toque;
@@ -78,6 +80,7 @@ enum Evento {
     Musica(Option<Musica>),
     /// O id do app e como ficou o volume dele.
     VolumeDoApp(String, Volume),
+    Pesos(Vec<Peso>),
     /// Se está vazia.
     Lixeira(bool),
     Captura(Captura),
@@ -133,6 +136,9 @@ struct Doca {
     /// Uma por monitor, a do principal primeiro.
     docks: Vec<Dock>,
     monitores: Vec<isize>,
+    flutuantes: Vec<Flutuante>,
+    /// Só com o cartão deles aberto.
+    pesos: Option<pesos::Vigia>,
     launchpad: Launchpad,
     painel: Painel,
     copiados: Copiados,
@@ -199,10 +205,8 @@ impl Doca {
                     self.vigiar_ou_nao();
                     dock = true;
                 }
-                Evento::Status(s) => {
-                    self.docks.iter().for_each(|d| d.status(&s));
-                    self.status = s;
-                }
+                Evento::Status(s) => self.mostrar_status(s),
+                Evento::Pesos(p) => self.docks.iter().for_each(|d| d.pesos(&p)),
                 Evento::Apps(apps) if apps.is_empty() || apps == self.estado.instalados => {}
                 Evento::Apps(apps) => {
                     self.estado.instalados = apps;
@@ -310,6 +314,7 @@ impl Doca {
             if self.monitores != doca_dock::monitores() {
                 avisar_erro(self.criar_docks().map_err(|e| e.to_string()));
             }
+            self.flutuantes.iter().for_each(Flutuante::acomodar);
             self.acomodar(true);
         }
         if dock {
@@ -356,6 +361,9 @@ impl Doca {
                 | AcaoDock::MudarVolume(_)
                 | AcaoDock::VolumeDoApp(..)
                 | AcaoDock::AlternarMudo
+                | AcaoDock::CalarMicrofone(_)
+                | AcaoDock::UsarTeclado(_)
+                | AcaoDock::PararDeFlutuar(_)
         ) {
             self.painel.fechar();
         }
@@ -401,15 +409,32 @@ impl Doca {
             AcaoDock::ForcarFechar(id) => {
                 let (nome, janelas) = (self.estado.app(&id).map(|a| a.nome).unwrap_or_default(), self.estado.janelas_de(&id));
                 em_outra_thread(move || {
-                    let falha = |e| falhou(&format!("Não deu para fechar {nome}: {e}"));
+                    let falha = |e| falhou(&tf("Não deu para fechar {}: {}", &[&nome, &e]));
                     let alvos = janelas.into_iter().filter_map(|j| doca_janelas::alvo(j).transpose()).collect::<std::result::Result<Vec<_>, String>>().map_err(falha)?;
-                    if !confirma(&format!("Forçar o fechamento de {nome}?\nO que não foi salvo se perde.")) {
+                    if !confirma(&tf("Forçar o fechamento de {}?\nO que não foi salvo se perde.", &[&nome])) {
                         return Ok(());
                     }
                     alvos.iter().try_for_each(|a| a.encerrar()).map_err(falha)
                 });
             }
             AcaoDock::AbrirRecente(id, r) => _ = self.estado.app(&id).map(|a| em_outra_thread(move || doca_apps::abrir_recente(&a, &r).map_err(|e| falhou(&e)))),
+            AcaoDock::AbrirTarefa(t) => em_outra_thread(move || doca_apps::abrir_tarefa(&t).map_err(|e| falhou(&e))),
+            AcaoDock::LevarJanela(j, x, y) => _ = std::thread::spawn(move || doca_janelas::levar_para(j, x, y)),
+            AcaoDock::Flutuar(j) => {
+                self.flutuantes.retain(|f| f.janela() != j);
+                let ocupados: Vec<_> = self.flutuantes.iter().map(Flutuante::lugar).collect();
+                self.flutuantes.extend(self.docks.get(i).and_then(|d| d.flutuar(j, &ocupados)));
+            }
+            AcaoDock::PararDeFlutuar(j) => self.flutuantes.retain(|f| f.janela() != j),
+            AcaoDock::UsarTeclado(id) => doca_status::usar_teclado(id),
+            AcaoDock::CalarMicrofone(sim) => {
+                _ = self.age.send(Controle::CalarMicrofones(sim));
+                // O aviso de que calou leva até um segundo; se não calar, é ele que corrige.
+                let mut s = self.status.clone();
+                _ = s.microfone.as_mut().map(|m| m.mudo = sim);
+                self.mostrar_status(s);
+            }
+            AcaoDock::Pesos(p) => self.pedir_peso(p),
             AcaoDock::Soltou(id, arquivos) => {
                 let Some(app) = self.estado.app(&id) else { return true };
                 let f = self.fila.clone();
@@ -466,6 +491,50 @@ impl Doca {
             AcaoDock::Sair => return false,
         }
         true
+    }
+
+    fn mostrar_status(&mut self, mut s: Status) {
+        // O nome que a pessoa conhece é o do Launchpad.
+        for q in s.camera.iter_mut().chain(s.microfone.iter_mut().flat_map(|m| m.quem.iter_mut())) {
+            if let Some(a) = self.estado.instalados.iter().find(|a| e_dele(a, &q.id)) {
+                q.nome = a.nome.clone();
+            }
+        }
+        self.docks.iter().for_each(|d| d.status(&s));
+        self.status = s;
+    }
+
+    fn pedir_peso(&mut self, p: PedidoPeso) {
+        match p {
+            PedidoPeso::Abriu => {
+                let f = self.fila.clone();
+                let nomes = self.estado.instalados.iter().filter_map(|a| Some((a.exe.as_ref()?.to_string_lossy().to_lowercase(), a.nome.clone()))).collect();
+                self.pesos = Some(pesos::vigiar(nomes, move |p| f.por(Evento::Pesos(p))));
+            }
+            PedidoPeso::Fechou => self.pesos = None,
+            PedidoPeso::Acalmar(exe, sim) => {
+                let vigia = self.pesos.clone();
+                std::thread::spawn(move || {
+                    pesos::acalmar(&exe, sim);
+                    _ = vigia.as_ref().map(pesos::Vigia::agora);
+                });
+            }
+            PedidoPeso::Fechar(exe) => {
+                let janelas = self.estado.janelas_do_exe(&exe);
+                if !janelas.is_empty() {
+                    return janelas.into_iter().for_each(doca_janelas::fechar);
+                }
+                em_outra_thread(move || {
+                    let nome = doca_apps::nome(exe.as_ref());
+                    // Os processos de agora: depois da pergunta os números poderiam ser de outros.
+                    let alvos = pesos::processos_de(&exe);
+                    if !confirma(&tf("{} não tem janela aberta. Encerrar mesmo assim?\nO que não foi salvo se perde.", &[&nome])) {
+                        return Ok(());
+                    }
+                    pesos::encerrar(alvos).map_err(|e| falhou(&tf("Não deu para fechar {}: {}", &[&nome, &e])))
+                });
+            }
+        }
     }
 
     fn acao_launchpad(&mut self, a: AcaoLaunchpad) {
@@ -675,12 +744,12 @@ impl Doca {
             return;
         }
         let f = self.fila.clone();
-        self.vigia_status = Some(doca_status::vigiar(move |s| f.por(Evento::Status(s))));
+        self.vigia_status = Some(doca_status::vigiar(move |s| f.por(Evento::Status(com_nomes(s)))));
         let f = self.fila.clone();
         self.vigia_musica = Some(doca_controles::vigiar_musica(move |m| f.por(Evento::Musica(m))));
         // O vigia só fala quando algo muda, e o que está à mostra pode ser de antes do jogo.
         let f = self.fila.clone();
-        std::thread::spawn(move || f.por(Evento::Status(doca_status::ler())));
+        std::thread::spawn(move || f.por(Evento::Status(com_nomes(doca_status::ler()))));
     }
 
     /// Só importa com ela na dock. shortcut: o ícone só se atualiza quando alguma janela muda; ouvir as mudanças
@@ -701,6 +770,11 @@ impl Doca {
 
     fn aplicar(&mut self, novas: Opcoes) {
         let antes = std::mem::replace(&mut self.opcoes, novas);
+        let outra_lingua = novas.idioma != antes.idioma;
+        if outra_lingua {
+            doca_idioma::definir(novas.idioma);
+            self.gfx.shared.set_locale(doca_idioma::etiqueta());
+        }
         // Também na primeira vez, e se alguém tirou da lista por fora sem desligar aqui.
         if novas.iniciar_com_windows != antes.iniciar_com_windows || (novas.iniciar_com_windows && inicio::instalada()) {
             avisar_erro(inicio::ligar(novas.iniciar_com_windows));
@@ -721,7 +795,11 @@ impl Doca {
             self.tomar_o_lugar(novas.no_lugar_da_barra);
         }
         self.docks.iter().for_each(|d| d.opcoes(&self.opcoes));
-        self.acomodar(false);
+        self.acomodar(outra_lingua);
+        if outra_lingua {
+            // A data também muda.
+            self.mostrar_status(com_nomes(doca_status::ler()));
+        }
     }
 
     fn tomar_o_lugar(&mut self, sim: bool) {
@@ -800,10 +878,10 @@ impl Doca {
             dock.atualizacao(&self.atualizacao);
             dock.timer(self.timer.as_ref().map(|t| t.ver(Instant::now())));
             let grupos = self.grupos.clone();
-            dock.recentes(move |a| match a.grupo() {
-                Some(n) => grupos.borrow().get(n).cloned().unwrap_or_default(),
-                None if a.espaco() => vec![],
-                None => recentes(a),
+            dock.do_app(move |a| match a.grupo() {
+                Some(n) => DoApp { recentes: grupos.borrow().get(n).cloned().unwrap_or_default(), tarefas: vec![] },
+                None if a.espaco() => DoApp::default(),
+                None => do_app(a),
             });
             dock.espacos(self.estado.espacos.iter().map(Espaco::app).collect());
             dock.itens(self.estado.dock());
@@ -896,7 +974,7 @@ fn pasta_da_atualizacao() -> std::path::PathBuf {
 
 fn gerenciador_de_tarefas() -> App {
     let exe = std::path::PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into())).join(r"System32\Taskmgr.exe");
-    App { id: exe.to_string_lossy().into_owned(), nome: "Gerenciador de Tarefas".into(), exe: Some(exe) }
+    App { id: exe.to_string_lossy().into_owned(), nome: t("Gerenciador de Tarefas").into(), exe: Some(exe) }
 }
 
 /// Um programa lento para abrir seguraria a dock.
@@ -916,11 +994,31 @@ fn falhou(texto: &str) -> String {
 }
 
 /// Para o menu, que espera por isto: o que demorar fica de fora.
-fn recentes(app: &App) -> Vec<Recente> {
-    let (envia, recebe) = channel();
-    let app = app.clone();
-    std::thread::spawn(move || envia.send(doca_apps::recentes(&app, if app.pasta().is_some() { 15 } else { 8 })));
-    recebe.recv_timeout(Duration::from_millis(200)).unwrap_or_default()
+fn do_app(app: &App) -> DoApp {
+    let ate = Instant::now() + Duration::from_millis(200);
+    let (envia, tarefas) = channel();
+    let a = app.clone();
+    std::thread::spawn(move || envia.send(doca_apps::tarefas(&a, 8)));
+    let (envia, recentes) = channel();
+    let a = app.clone();
+    std::thread::spawn(move || envia.send(doca_apps::recentes(&a, if a.pasta().is_some() { 15 } else { 8 })));
+    let resta = || ate.saturating_duration_since(Instant::now());
+    DoApp { recentes: recentes.recv_timeout(resta()).unwrap_or_default(), tarefas: tarefas.recv_timeout(resta()).unwrap_or_default() }
+}
+
+/// O id de quem usa o microfone é o executável ou, da Loja, a família do pacote.
+fn e_dele(a: &App, id: &str) -> bool {
+    a.exe.as_ref().is_some_and(|e| e.as_os_str().eq_ignore_ascii_case(id)) || a.id.split_once('!').is_some_and(|(familia, _)| familia.eq_ignore_ascii_case(id))
+}
+
+/// Lê o nome no arquivo do programa: chamar fora da thread da interface.
+fn com_nomes(mut s: Status) -> Status {
+    for q in s.camera.iter_mut().chain(s.microfone.iter_mut().flat_map(|m| m.quem.iter_mut())) {
+        if q.id.contains('\\') {
+            q.nome = doca_apps::nome(q.id.as_ref());
+        }
+    }
+    s
 }
 
 /// `false` se a pessoa desistiu. O botão marcado é o Não.
@@ -933,7 +1031,7 @@ fn confirma(texto: &str) -> bool {
 fn desinstalar(app: &App) -> std::result::Result<(), String> {
     match doca_apps::desinstalador(app) {
         Desinstalador::Programa { nome, comando } => {
-            if !confirma(&format!("Desinstalar {nome}?")) {
+            if !confirma(&tf("Desinstalar {}?", &[&nome])) {
                 return Ok(());
             }
             doca_apps::executar_desinstalador(&comando)
@@ -975,7 +1073,7 @@ fn rodar(ao_lado: bool, segundos: Option<u32>, nao_atualizou: bool) -> Result<()
             return Ok(());
         }
         if nao_atualizou {
-            std::thread::spawn(|| falhou("A atualização não terminou. A Doca continua na versão de antes."));
+            std::thread::spawn(|| falhou(t("A atualização não terminou. A Doca continua na versão de antes.")));
         }
         // Sobrou de uma vez em que nem o guarda conseguiu devolver.
         doca_barra::restaurar();
@@ -987,7 +1085,13 @@ fn rodar(ao_lado: bool, segundos: Option<u32>, nao_atualizou: bool) -> Result<()
         let fila = Fila { envia, janela: hwnd.0 as Janela };
         FILA.with(|f| _ = f.set((fila.clone(), RegisterWindowMessageW(w!("TaskbarCreated")))));
 
+        let arquivo = config::caminho();
+        let lida = arquivo.as_deref().and_then(config::ler);
+        let primeira_vez = lida.is_none();
+        let Config { fixados, mut opcoes, pastas, espacos } = lida.unwrap_or_default();
+        doca_idioma::definir(opcoes.idioma);
         let gfx = Gfx::new()?;
+        gfx.shared.set_locale(doca_idioma::etiqueta());
         let (f, g) = (fila.clone(), fila.clone());
         let launchpad = Launchpad::novo(&gfx, Rc::new(move |a| f.por(Evento::Launchpad(a))))?;
         let painel = Painel::novo(&gfx, Rc::new(move |a| g.por(Evento::Painel(a))))?;
@@ -1003,13 +1107,9 @@ fn rodar(ao_lado: bool, segundos: Option<u32>, nao_atualizou: bool) -> Result<()
         let f = fila.clone();
         let gira = volume::comecar(move |id, v| f.por(Evento::VolumeDoApp(id, v)));
         let f = fila.clone();
-        let arquivo = config::caminho();
         let pasta = arquivo.as_ref().map_or_else(|| std::env::temp_dir().join("Doca"), |a| a.with_file_name("icones"));
         std::thread::spawn(move || pedidos.iter().for_each(|a| f.por(Evento::Icone(a.id.clone(), icones::obter(&pasta, &a, LADO, doca_apps::icone)))));
 
-        let lida = arquivo.as_deref().and_then(config::ler);
-        let primeira_vez = lida.is_none();
-        let Config { fixados, mut opcoes, pastas, espacos } = lida.unwrap_or_default();
         opcoes.no_lugar_da_barra &= !ao_lado;
         opcoes.encostar();
         let mut estado = Estado::default();
@@ -1022,6 +1122,8 @@ fn rodar(ao_lado: bool, segundos: Option<u32>, nao_atualizou: bool) -> Result<()
             estado,
             docks: vec![],
             monitores: vec![],
+            flutuantes: vec![],
+            pesos: None,
             launchpad,
             painel,
             copiados,
@@ -1104,6 +1206,7 @@ fn rodar(ao_lado: bool, segundos: Option<u32>, nao_atualizou: bool) -> Result<()
         laco(&mut doca, &recebe);
 
         doca.tomar_o_lugar(false);
+        pesos::soltar_todos();
         Ok(())
     }
 }
@@ -1125,6 +1228,7 @@ fn laco(doca: &mut Doca, recebe: &Receiver<Evento>) {
 }
 
 fn main() {
+    doca_idioma::definir(Idioma::Windows);
     let args: Vec<String> = std::env::args().skip(1).collect();
     let depois = |nome: &str| args.iter().position(|a| a == nome).and_then(|i| args.get(i + 1)?.parse::<u32>().ok());
     if args.iter().any(|a| a == "--guarda") {
@@ -1144,7 +1248,7 @@ fn main() {
     if let Err(e) = rodar(args.iter().any(|a| a == "--ao-lado"), depois("--segundos"), args.iter().any(|a| a == "--nao-atualizou")) {
         doca_barra::restaurar();
         eprintln!("doca: {e}");
-        let texto = HSTRING::from(format!("A Doca não conseguiu iniciar.\n{e}"));
+        let texto = HSTRING::from(tf("A Doca não conseguiu iniciar.\n{}", &[&e]));
         unsafe { MessageBoxW(None, &texto, w!("Doca"), MB_ICONERROR) };
     }
 }

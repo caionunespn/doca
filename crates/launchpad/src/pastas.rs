@@ -1,7 +1,11 @@
 //! As pastas e a ordem delas entre os apps. Não desenha nem sabe o que está instalado.
+use doca_idioma::t;
 use doca_tipos::PastaLaunchpad;
 
-pub const NOME_NOVO: &str = "Pasta";
+/// O nome de uma pasta recém-criada.
+pub fn nome_novo() -> String {
+    t("Pasta").into()
+}
 
 pub struct Pasta {
     /// Só daqui: segue a pasta enquanto o nome e os apps mudam. O zero no começo não existe em id de app.
@@ -22,7 +26,7 @@ fn arrumadas(pastas: &[PastaLaunchpad]) -> Vec<PastaLaunchpad> {
     for p in &mut v {
         p.apps.retain(|a| vistos.insert(a.clone()));
         if p.nome.trim().is_empty() {
-            p.nome = NOME_NOVO.into();
+            p.nome = nome_novo();
         }
     }
     v.retain(|p| p.apps.len() > 1);
@@ -75,7 +79,7 @@ impl Pastas {
             p.apps.push(app.into());
             return Some(sobre.into());
         }
-        Some(self.criar(PastaLaunchpad { nome: NOME_NOVO.into(), apps: vec![sobre.into(), app.into()] }))
+        Some(self.criar(PastaLaunchpad { nome: nome_novo(), apps: vec![sobre.into(), app.into()] }))
     }
     /// A pasta que fica com um app só se desfaz.
     pub fn tirar(&mut self, app: &str) -> bool {

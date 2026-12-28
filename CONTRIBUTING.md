@@ -67,6 +67,18 @@ cargo run -p doca -- --ao-lado --segundos 60
 - Logic with a decision in it gets a small test. What can only be seen gets an example.
 - New dependencies need a good reason.
 
+## Translate
+
+Texts live in the code in Portuguese, inside `t("…")` or `tf("… {}", …)`. Each file in `crates/idioma/textos` has the other languages: a line with `> ` and the Portuguese text, and the translation on the next line.
+
+- To fix a translation, edit that line. You do not need to know Rust.
+- Keep every `{}`; it becomes a name or a number. Use `{2}` for the second value if your language needs another order. `\n` is a line break.
+- For a new text, add it to all the files. `cargo test -p doca-idioma` lists what is missing.
+- To see it, run an example with `DOCA_LINGUA` set, as in `DOCA_LINGUA=de-DE cargo run -p doca-dock --example dock -- 10 ajustes`.
+- For a new language, also add it to `LINGUAS` in `crates/idioma/src/lib.rs`, `Idioma` in `crates/tipos` and `instalador/doca.iss`.
+
+Most of these translations have not been reviewed by a native speaker yet, so corrections are very welcome.
+
 ## Open the pull request
 
 Run what the checks run:

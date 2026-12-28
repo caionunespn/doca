@@ -1,4 +1,5 @@
 //! Instalar para a própria pessoa, e iniciar com o Windows pela lista dela no registro.
+use doca_idioma::{t, tf};
 use std::path::PathBuf;
 use windows::core::*;
 use windows::Win32::Foundation::{CloseHandle, ERROR_FILE_NOT_FOUND, LPARAM, WPARAM};
@@ -40,7 +41,7 @@ pub fn sair() -> std::result::Result<(), String> {
     for volta in 0..60 {
         if !abertas() {
             doca_barra::restaurar();
-            return if doca_barra::pendente() { Err("a barra do Windows não voltou".into()) } else { Ok(()) };
+            return if doca_barra::pendente() { Err(t("a barra do Windows não voltou").into()) } else { Ok(()) };
         }
         // Travada, não atende ao pedido; encerrada, o guarda dela devolve a barra.
         if volta == 32 && dono != 0 {
@@ -53,7 +54,7 @@ pub fn sair() -> std::result::Result<(), String> {
         }
         std::thread::sleep(std::time::Duration::from_millis(250));
     }
-    Err("a Doca aberta não fechou".into())
+    Err(t("a Doca aberta não fechou").into())
 }
 
 /// Copia este executável para o lugar dele e o abre.
@@ -65,7 +66,7 @@ pub fn instalar() -> std::result::Result<(), String> {
         std::fs::copy(std::env::current_exe()?, &destino)?;
         std::process::Command::new(&destino).spawn()
     };
-    copiar().map(drop).map_err(|e| format!("não deu para instalar: {e}"))
+    copiar().map(drop).map_err(|e| tf("não deu para instalar: {}", &[&e]))
 }
 
 /// Desfaz o que ela mudou no Windows; os arquivos ficam para o desinstalador.
@@ -84,5 +85,5 @@ pub fn ligar(sim: bool) -> std::result::Result<(), String> {
             r => r,
         }
     };
-    r.ok().map_err(|e| format!("não deu para mudar o início com o Windows: {e}"))
+    r.ok().map_err(|e| tf("não deu para mudar o início com o Windows: {}", &[&e]))
 }

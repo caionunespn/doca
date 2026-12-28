@@ -1,5 +1,6 @@
 //! O que a dock pede para os espaços.
 use crate::{confirma, espacos, falhou, Doca, Evento};
+use doca_idioma::tf;
 use doca_tipos::{Espaco, PedidoEspaco};
 use std::sync::atomic::Ordering;
 
@@ -16,7 +17,7 @@ impl Doca {
                 let Some(e) = self.estado.espaco(&id).cloned() else { return };
                 let f = self.fila.clone();
                 std::thread::spawn(move || {
-                    if confirma(&format!("Apagar o espaço {}?\nAs janelas abertas continuam como estão.", e.nome)) {
+                    if confirma(&tf("Apagar o espaço {}?\nAs janelas abertas continuam como estão.", &[&e.nome])) {
                         f.por(Evento::ApagarEspaco(e));
                     }
                 });
@@ -40,7 +41,7 @@ impl Doca {
             // Antes do aviso, que espera a pessoa.
             drop(livre);
             if !faltaram.is_empty() {
-                falhou(&format!("{}: não deu para pôr no lugar {}.", e.nome, faltaram.join(", ")));
+                falhou(&tf("{}: não deu para pôr no lugar {}.", &[&e.nome, &faltaram.join(", ")]));
             }
         });
     }

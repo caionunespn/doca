@@ -1,6 +1,7 @@
 //! Caixinha de vidro para digitar um timer com tempo livre ou o nome de um espaço.
 use crate::cena::Ambiente;
 use crate::Dpi;
+use doca_idioma::t;
 use doca_tipos::{formatar_tempo, ler_tempo, AcaoDock, App, PedidoEspaco, PedidoTimer};
 use smooth_compose::glass::{fade, go, scale};
 use smooth_compose::parts::Caret;
@@ -174,7 +175,7 @@ impl PedirTempo {
         let y = (canto.1 - (10.0 * k).round() as i32 - lh).clamp(topo_mon + 8, (amb.fundo - lh - 8).max(topo_mon)) - m;
         self.d.aberto.set(true);
         unsafe {
-            let _ = SetWindowTextW(self.d.janela, if self.d.est.borrow().espaco.is_some() { w!("Renomear espaço") } else { w!("Timer da Doca") });
+            let _ = SetWindowTextW(self.d.janela, &HSTRING::from(if self.d.est.borrow().espaco.is_some() { t("Renomear espaço") } else { t("Timer") }));
             self.d.antes.set(GetForegroundWindow());
             let _ = SetWindowPos(self.d.janela, Some(HWND_TOPMOST), x, y, area.0 as i32, area.1 as i32, SWP_NOOWNERZORDER);
             let _ = ShowWindow(self.d.janela, SW_SHOW);
@@ -222,12 +223,12 @@ impl Estado {
         let desloca = (w_texto - texto_max).max(0.0);
         camada.paint(LARGURA, ALTURA, k, |q| {
             q.icon(if nomeia { '\u{E8AC}' } else { '\u{E916}' }, rect(12.0, 11.0, 20.0, 20.0), 14.0, p.text);
-            q.text(if nomeia { "Renomear espaço" } else { "Timer" }, rect(35.0, 11.0, if nomeia { LARGURA - 47.0 } else { 64.0 }, 20.0), estilo(13.0, 600, Align::Left, p.text));
+            q.text(if nomeia { t("Renomear espaço") } else { t("Timer") }, rect(35.0, 11.0, if nomeia { LARGURA - 47.0 } else { 64.0 }, 20.0), estilo(13.0, 600, Align::Left, p.text));
             let (dica, cor_dica, peso) = match ler_tempo(&self.texto) {
                 _ if nomeia => (String::new(), p.faint, 400),
                 Some(s) => (formatar_tempo(s), p.accent, 600),
                 None if vazio => ("min · 1h30 · 90s".into(), p.faint, 400),
-                None => ("Formato inválido".into(), p.bad, 500),
+                None => (t("Formato inválido").into(), p.bad, 500),
             };
             q.text(&dica, rect(96.0, 11.0, LARGURA - 108.0, 20.0), estilo(11.5, peso, Align::Right, cor_dica));
 
@@ -236,7 +237,7 @@ impl Estado {
             q.stroke(CAMPO, 10.0, 1.3, borda);
             q.clip(rect(texto_x, CAMPO.y, texto_max, CAMPO.h));
             if vazio {
-                q.text(if nomeia { "Nome do espaço" } else { "Ex: 12, 1h30, 90s" }, rect(texto_x, CAMPO.y, texto_max, CAMPO.h), estilo(13.5, 400, Align::Left, p.faint));
+                q.text(if nomeia { t("Nome do espaço") } else { t("Ex: 12, 1h30, 90s") }, rect(texto_x, CAMPO.y, texto_max, CAMPO.h), estilo(13.5, 400, Align::Left, p.faint));
             } else {
                 if self.marcado {
                     q.fill(rect(texto_x - desloca - 1.0, CAMPO.cy() - 10.0, w_texto + 2.0, 20.0), 4.0, p.accent.alpha(0.35));

@@ -15,7 +15,7 @@ fn main() {
         dorme(200);
         doca_janelas::listar().into_iter().find(|j| j.titulo == "Teste de encaixe")
     });
-    if let Some(j) = achada {
+    if let Some(j) = &achada {
         for onde in [Esquerda, Direita, Maximizada, Esquerda, OutroMonitor] {
             doca_janelas::encaixar(j.id, onde);
             dorme(500);
@@ -23,6 +23,15 @@ fn main() {
             let _ = unsafe { DwmGetWindowAttribute(HWND(j.id as _), DWMWA_EXTENDED_FRAME_BOUNDS, (&raw mut r).cast(), size_of::<RECT>() as u32) };
             println!("{onde:?}: {r:?}");
         }
+    }
+    // Solta em volta de um ponto, na borda e no alto.
+    for (x, y) in [(700, 400), (0, 400), (700, 0), (900, 500)] {
+        let Some(j) = &achada else { break };
+        doca_janelas::levar_para(j.id, x, y);
+        dorme(500);
+        let mut r = RECT::default();
+        let _ = unsafe { DwmGetWindowAttribute(HWND(j.id as _), DWMWA_EXTENDED_FRAME_BOUNDS, (&raw mut r).cast(), size_of::<RECT>() as u32) };
+        println!("em {x},{y}: {r:?}");
     }
     let _ = p.kill();
 }

@@ -1,4 +1,5 @@
 //! Um GET ao GitHub, por HTTPS, sem cookies e sem nada que identifique a pessoa ou o computador.
+use doca_idioma::{t, tf};
 use std::ffi::c_void;
 use std::io::Write;
 use windows::Win32::Networking::WinHttp::*;
@@ -23,7 +24,7 @@ impl Drop for Alca {
 pub fn baixar(caminho: &str, maximo: u64, para: &mut impl Write) -> Result<(), String> {
     let falha = |e: windows_core::Error| {
         eprintln!("doca: {}", e.message());
-        "Não consegui falar com o GitHub".to_string()
+        t("Não consegui falar com o GitHub").to_string()
     };
     unsafe {
         let sessao = Alca::nova(WinHttpOpen(w!("Doca"), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, PCWSTR::null(), PCWSTR::null(), 0)).map_err(falha)?;
@@ -37,7 +38,7 @@ pub fn baixar(caminho: &str, maximo: u64, para: &mut impl Write) -> Result<(), S
         let (mut codigo, mut n) = (0u32, 4u32);
         WinHttpQueryHeaders(pedido.0, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, PCWSTR::null(), Some(&mut codigo as *mut u32 as _), &mut n, std::ptr::null_mut()).map_err(falha)?;
         if codigo != 200 {
-            return Err(format!("O GitHub respondeu {codigo}"));
+            return Err(tf("O GitHub respondeu {}", &[&codigo]));
         }
         let (mut b, mut total) = (vec![0u8; 64 << 10], 0u64);
         loop {
@@ -48,9 +49,9 @@ pub fn baixar(caminho: &str, maximo: u64, para: &mut impl Write) -> Result<(), S
             }
             total += u64::from(n);
             if total > maximo {
-                return Err("O GitHub mandou mais do que devia".into());
+                return Err(t("O GitHub mandou mais do que devia").into());
             }
-            para.write_all(&b[..n as usize]).map_err(|e| format!("Não deu para guardar o que veio: {e}"))?;
+            para.write_all(&b[..n as usize]).map_err(|e| tf("Não deu para guardar o que veio: {}", &[&e]))?;
         }
     }
 }

@@ -186,6 +186,75 @@ pub struct Status {
     pub bateria: Option<Bateria>,
     pub volume: Option<Volume>,
     pub uso: Uso,
+    /// Só com mais de um instalado.
+    pub teclado: Option<Teclado>,
+    /// Quem está ouvindo agora; `None` se ninguém.
+    pub microfone: Option<Microfone>,
+    /// Quem está com a câmera aberta.
+    pub camera: Vec<Quem>,
+}
+
+/// Os teclados instalados e o que está em uso na janela da frente.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Teclado {
+    pub atual: usize,
+    pub todos: Vec<Escrita>,
+}
+
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Escrita {
+    /// O número que o Windows dá a ela.
+    pub id: isize,
+    /// O que cabe na barra, como "PT".
+    pub sigla: String,
+    pub nome: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Microfone {
+    pub quem: Vec<Quem>,
+    /// Todos os microfones ligados estão calados.
+    pub mudo: bool,
+}
+
+/// Um programa que usa algo do computador: o executável ou o pacote da Loja, e como chamá-lo.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Quem {
+    pub id: String,
+    pub nome: String,
+}
+
+/// Quanto um programa está pesando, somados os processos dele.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Peso {
+    /// O caminho do executável.
+    pub id: String,
+    pub nome: String,
+    pub icone: Option<Arc<Imagem>>,
+    /// De 0 a 1, do computador inteiro.
+    pub processador: f32,
+    /// Em bytes.
+    pub memoria: u64,
+    /// No modo de eficiência, a pedido da pessoa.
+    pub calmo: bool,
+    /// Faz parte do Windows: não se acalma nem se fecha daqui.
+    pub do_windows: bool,
+}
+
+/// Algo que o próprio programa oferece no menu dele, como "Nova janela anônima".
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Tarefa {
+    pub nome: String,
+    pub programa: PathBuf,
+    pub argumentos: String,
+    pub pasta: String,
+}
+
+/// O que o menu de um app oferece além das ações da Doca.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct DoApp {
+    pub recentes: Vec<Recente>,
+    pub tarefas: Vec<Tarefa>,
 }
 
 /// De 0 a 1, arredondado para não avisar a cada tremida.
@@ -231,7 +300,24 @@ pub struct Opcoes {
     pub mostrar_captura: bool,
     /// Perguntar ao GitHub, ao abrir e uma vez por dia, se há versão nova. Instalar é sempre a pessoa que manda.
     pub procurar_atualizacao: bool,
+    pub idioma: Idioma,
     pub aparencia: Aparencia,
+}
+
+/// Em que língua a Doca fala.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum Idioma {
+    /// A do Windows.
+    #[default]
+    Windows,
+    Portugues,
+    Ingles,
+    Espanhol,
+    Frances,
+    Alemao,
+    Japones,
+    Chines,
+    Coreano,
 }
 
 /// A borda da tela em que a dock vive; nos lados, ela fica em pé.
@@ -458,6 +544,7 @@ impl Default for Opcoes {
             guardar_copiados: true,
             mostrar_captura: true,
             procurar_atualizacao: true,
+            idioma: Idioma::Windows,
             aparencia: Aparencia::default(),
         }
     }
@@ -554,6 +641,8 @@ pub enum Controle {
     UsarSaida(String),
     Microfone(f32),
     AlternarMudoMicrofone,
+    /// Todos de uma vez, seja qual for o que um programa escolheu.
+    CalarMicrofones(bool),
     UsarEntrada(String),
     VolumePrograma(String, f32),
     MudoPrograma(String),
@@ -636,6 +725,18 @@ pub enum AcaoDock {
     /// Encerra o app sem esperar por ele.
     ForcarFechar(String),
     AbrirRecente(String, Recente),
+    /// Uma das tarefas que o app põe no próprio menu.
+    AbrirTarefa(Tarefa),
+    /// Solta a janela neste ponto da tela, em pixels físicos: numa ponta ela se encaixa.
+    LevarJanela(Janela, i32, i32),
+    /// Mostra a janela ao vivo, pequena, por cima de tudo.
+    Flutuar(Janela),
+    PararDeFlutuar(Janela),
+    /// Passa a janela da frente para o teclado com este número.
+    UsarTeclado(isize),
+    /// Cala ou devolve todos os microfones ligados.
+    CalarMicrofone(bool),
+    Pesos(PedidoPeso),
     /// Arquivos soltos num ícone.
     Soltou(String, Vec<PathBuf>),
     /// Uma pasta solta na ilha, fora dos ícones.
@@ -679,6 +780,17 @@ pub enum AcaoDock {
     AbrirPagina(Pagina),
     /// "Sair da Doca", no menu do fundo.
     Sair,
+}
+
+/// O cartão de quem está pesando.
+#[derive(Clone, Debug, PartialEq)]
+pub enum PedidoPeso {
+    /// Passa a querer a lista, de tempos em tempos.
+    Abriu,
+    Fechou,
+    /// Põe ou tira o programa do modo de eficiência.
+    Acalmar(String, bool),
+    Fechar(String),
 }
 
 /// O que se sabe de uma versão mais nova.
@@ -800,20 +912,24 @@ pub fn ler_tempo(texto: &str) -> Option<u32> {
             i += 1;
         }
         let u_ini = i;
-        while i < bytes.len() && bytes[i].is_ascii_alphabetic() {
+        while i < bytes.len() && !bytes[i].is_ascii_whitespace() && !matches!(bytes[i], b'0'..=b'9' | b'.' | b',') {
             i += 1;
         }
         let u = &s[u_ini..i];
+        // Abreviada, como em "2 Std. 5 Min.".
+        if !u.is_empty() && bytes.get(i) == Some(&b'.') {
+            i += 1;
+        }
         let (fator, prox) = match u {
-            "h" | "hr" | "hrs" | "hora" | "horas" => {
+            "h" | "hr" | "hrs" | "hora" | "horas" | "hour" | "hours" | "heure" | "heures" | "std" | "stunde" | "stunden" | "時間" | "小时" | "小時" | "시간" => {
                 explicita = true;
                 (3600.0, 'h')
             }
-            "m" | "min" | "mins" | "minuto" | "minutos" => {
+            "m" | "min" | "mins" | "minuto" | "minutos" | "minute" | "minutes" | "minuten" | "分" | "分钟" | "分鐘" | "분" => {
                 explicita = true;
                 (60.0, 'm')
             }
-            "s" | "seg" | "segs" | "segundo" | "segundos" => {
+            "s" | "seg" | "segs" | "segundo" | "segundos" | "sec" | "secs" | "second" | "seconds" | "seconde" | "secondes" | "sek" | "sekunde" | "sekunden" | "秒" | "초" => {
                 explicita = true;
                 (1.0, 's')
             }
@@ -930,7 +1046,13 @@ mod testes {
             ("0:45", Some(45)),
             ("1:05:00", Some(3900)),
             ("24h", Some(86400)),
+            ("2 hours 5 minutes", Some(7500)),
+            ("1 Std. 30 Min", Some(5400)),
+            ("1時間30分", Some(5400)),
+            ("5分钟", Some(300)),
+            ("1시간 30분 5초", Some(5405)),
             ("0", None),
+            ("5é", None),
             ("", None),
             ("10 20", None),
             ("abc", None),

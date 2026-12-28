@@ -12,4 +12,5 @@ windows-core.workspace = true
 windows-collections.workspace = true
 doca-apps.workspace = true
 doca-status.workspace = true
+doca-idioma.workspace = true
 doca-tipos.workspace = true

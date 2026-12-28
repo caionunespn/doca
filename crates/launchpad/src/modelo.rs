@@ -68,7 +68,7 @@ pub fn simples(s: &str) -> String {
     let mut para = vec![0u16; de.len() * 4 + 8];
     let n = unsafe { NormalizeString(NormalizationD, &de, Some(&mut para)) };
     let aberto = if n > 0 { String::from_utf16_lossy(&para[..n as usize]) } else { s.to_string() };
-    aberto.chars().filter(|c| !('\u{300}'..='\u{36f}').contains(c)).flat_map(char::to_lowercase).collect()
+    aberto.chars().filter(|c| !matches!(c, '\u{300}'..='\u{36f}' | '\u{3099}' | '\u{309a}')).flat_map(char::to_lowercase).collect()
 }
 
 /// 0 no começo do nome, 1 no começo de uma palavra, 2 no meio. Os dois já passaram por `simples`.

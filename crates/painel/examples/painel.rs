@@ -318,6 +318,7 @@ fn main() -> Result<()> {
         // Tem de viver tanto quanto a thread.
         let _fila = CreateDispatcherQueueController(DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA })?;
         let gfx = Gfx::new()?;
+        gfx.shared.set_locale(doca_idioma::do_exemplo());
         let inicio = Instant::now();
         let painel = Painel::novo(
             &gfx,

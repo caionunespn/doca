@@ -1,4 +1,5 @@
 //! Programas instalados: lista, ícones e abertura.
+use doca_idioma::tf;
 use doca_tipos::{App, Imagem, Pagina, LIXEIRA, PASTA};
 use std::cmp::Ordering;
 use std::ffi::c_void;
@@ -7,6 +8,7 @@ use windows::Win32::Foundation::{ERROR_CANCELLED, E_ABORT, HANDLE, HWND, PROPERT
 use windows::Win32::Globalization::{CompareStringEx, CSTR_EQUAL, CSTR_GREATER_THAN, CSTR_LESS_THAN, LINGUISTIC_IGNORECASE, LINGUISTIC_IGNOREDIACRITIC};
 use windows::Win32::Graphics::Gdi::{DeleteObject, GetDC, GetDIBits, GetObjectW, ReleaseDC, BITMAP, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, HBITMAP};
 use windows::Win32::Storage::EnhancedStorage::{PKEY_Link_Arguments, PKEY_Link_TargetParsingPath};
+use windows::Win32::Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW};
 use windows::Win32::System::Com::{CoInitializeEx, CoTaskMemFree, CoUninitialize, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE};
 use windows::Win32::UI::Shell::{
     BHID_EnumItems, FOLDERID_Downloads, FOLDERID_Windows, IEnumShellItems, IShellItem, IShellItem2, IShellItemImageFactory, SHCreateItemFromParsingName, SHGetIDListFromObject, SHGetKnownFolderPath,
@@ -22,10 +24,12 @@ mod desinstalar;
 mod lixeira;
 mod recentes;
 mod soltar;
+mod tarefas;
 pub use desinstalar::{desinstalador, executar_desinstalador, Desinstalador};
 pub use lixeira::{esvaziar_lixeira, lixeira_vazia};
 pub use recentes::{abrir_recente, recentes};
 pub use soltar::soltar;
+pub use tarefas::{abrir_tarefa, arquivo_das_tarefas, tarefas};
 
 /// COM ligado nesta thread enquanto existir. Se a thread já tinha outro modo, usa o dela.
 struct Com(bool);
@@ -173,6 +177,28 @@ fn item(id: &str) -> windows_core::Result<IShellItem> {
 }
 
 /// O ícone do app com `lado` pixels. Também serve para um app que é só um caminho de executável.
+/// O nome que o próprio programa se dá; sem ele, o do arquivo.
+pub fn nome(exe: &Path) -> String {
+    descricao(exe).unwrap_or_else(|| exe.file_stem().unwrap_or(exe.as_os_str()).to_string_lossy().into_owned())
+}
+
+fn descricao(exe: &Path) -> Option<String> {
+    let arquivo = HSTRING::from(exe);
+    unsafe {
+        let n = GetFileVersionInfoSizeW(&arquivo, None);
+        let mut b = vec![0u32; n.div_ceil(4) as usize];
+        GetFileVersionInfoW(&arquivo, None, n, b.as_mut_ptr() as _).ok()?;
+        let le = |qual: &str| {
+            let (mut p, mut n) = (std::ptr::null_mut(), 0u32);
+            // O endereço devolvido é de dentro de `b`.
+            (VerQueryValueW(b.as_ptr() as _, &HSTRING::from(qual), &mut p, &mut n).as_bool() && !p.is_null() && n > 0).then(|| std::slice::from_raw_parts(p as *const u16, n as usize))
+        };
+        let lingua = le(r"\VarFileInfo\Translation").filter(|l| l.len() >= 2).map(|l| (l[0], l[1]))?;
+        let s = String::from_utf16_lossy(le(&format!(r"\StringFileInfo\{:04x}{:04x}\FileDescription", lingua.0, lingua.1))?);
+        Some(s.trim_matches(['\0', ' ']).to_string()).filter(|s| !s.is_empty())
+    }
+}
+
 pub fn icone(app: &App, lado: u32) -> Option<Imagem> {
     let _com = Com::novo();
     if app.lixeira() {
@@ -302,7 +328,7 @@ impl Drop for Frente {
 
 fn executar(app: &App, item_por: u32, verbo: PCWSTR, dono: HWND) -> Result<(), String> {
     let _com = Com::novo();
-    let falha = |e: windows_core::Error| format!("não abriu {}: {}", app.nome, e.message());
+    let falha = |e: windows_core::Error| tf("Não abriu {}: {}", &[&app.nome, &e.message()]);
     let diretorio = Path::new(&app.id).parent().filter(|p| p.is_absolute()).map(|p| HSTRING::from(p.as_os_str()));
     unsafe {
         let pidl = SHGetIDListFromObject(&item(&app.id).map_err(falha)?).map_err(falha)?;
@@ -342,8 +368,8 @@ fn sem_cancelar(e: windows_core::Error) -> windows_core::Result<()> {
 
 /// Abre o Explorador na pasta do programa, com ele selecionado.
 pub fn mostrar_pasta(app: &App) -> Result<(), String> {
-    let exe = app.exe.as_ref().ok_or_else(|| format!("{} não tem um executável", app.nome))?;
-    let falha = |e: windows_core::Error| format!("não mostrou a pasta de {}: {}", app.nome, e.message());
+    let exe = app.exe.as_ref().ok_or_else(|| tf("{} não tem um executável", &[&app.nome]))?;
+    let falha = |e: windows_core::Error| tf("não mostrou a pasta de {}: {}", &[&app.nome, &e.message()]);
     let _com = Com::novo();
     unsafe {
         let arquivo: IShellItem = SHCreateItemFromParsingName(&HSTRING::from(exe.as_path()), None).map_err(falha)?;
@@ -375,7 +401,7 @@ fn abrir_uri(uri: &str) -> Result<(), String> {
         ShellExecuteW(None, PCWSTR::null(), &HSTRING::from(uri), PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL).0 as isize
     };
     // O valor de volta é um código, e acima de 32 quer dizer que abriu.
-    (codigo > 32).then_some(()).ok_or_else(|| format!("não abriu {uri}: código {codigo}"))
+    (codigo > 32).then_some(()).ok_or_else(|| tf("não abriu {}: código {}", &[&uri, &codigo]))
 }
 
 fn endereco_valido(uri: &str) -> bool {

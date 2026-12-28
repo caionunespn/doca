@@ -1,6 +1,7 @@
 //! O que acontece com arquivos soltos em cima de um ícone da dock.
 use crate::recentes::{executavel, explorador};
 use crate::{abrir, extensao, item, lancar, sem_cancelar, texto, Com};
+use doca_idioma::{t, tf};
 use doca_tipos::App;
 use std::ffi::c_void;
 use std::path::{Path, PathBuf};
@@ -30,10 +31,10 @@ fn soltar_como(app: &App, arquivos: &[PathBuf], extra: FILEOPERATION_FLAGS) -> R
         return Ok(());
     }
     if app.lixeira() {
-        return jogar_fora(arquivos, extra).map_err(|e| format!("não mandou para a Lixeira: {}", e.message()));
+        return jogar_fora(arquivos, extra).map_err(|e| tf("Não mandou para a Lixeira: {}", &[&e.message()]));
     }
     if let Some(destino) = app.pasta() {
-        return mover(arquivos, destino, extra).map_err(|e| format!("não moveu para {}: {}", app.nome, e.message()));
+        return mover(arquivos, destino, extra).map_err(|e| tf("Não moveu para {}: {}", &[&app.nome, &e.message()]));
     }
     if explorador(app) {
         let mut pastas: Vec<&Path> = arquivos.iter().filter_map(|a| if a.is_dir() { Some(a.as_path()) } else { a.parent() }).collect();
@@ -47,10 +48,10 @@ fn soltar_como(app: &App, arquivos: &[PathBuf], extra: FILEOPERATION_FLAGS) -> R
 /// Abre os caminhos com o programa, todos num pedido só. Um endereço da web também serve, fora os apps da loja.
 pub(crate) fn abrir_com(app: &App, alvos: &[impl AsRef<str>]) -> Result<(), String> {
     let _com = Com::novo();
-    let falha = |e: windows_core::Error| format!("{} não abriu: {}", app.nome, e.message());
+    let falha = |e: windows_core::Error| tf("{} não abriu: {}", &[&app.nome, &e.message()]);
     let Some(exe) = executavel(app) else {
         if !app.id.contains('!') {
-            return Err(format!("{} não recebe arquivos", app.nome));
+            return Err(tf("{} não recebe arquivos", &[&app.nome]));
         }
         return com_app_da_loja(app, alvos);
     };
@@ -72,7 +73,7 @@ fn com_app_da_loja(app: &App, alvos: &[impl AsRef<str>]) -> Result<(), String> {
             continue;
         }
         let achado = if alvo.is_dir() { None } else { abridor_da_loja(&app.id, &ext) };
-        abridor = Some(achado.ok_or_else(|| format!("{} não abre {}", app.nome, alvo.file_name().unwrap_or_default().to_string_lossy()))?);
+        abridor = Some(achado.ok_or_else(|| tf("{} não abre {}", &[&app.nome, &alvo.file_name().unwrap_or_default().to_string_lossy()]))?);
         vistas.push(ext);
     }
     let Some(abridor) = abridor else { return Ok(()) };
@@ -81,7 +82,7 @@ fn com_app_da_loja(app: &App, alvos: &[impl AsRef<str>]) -> Result<(), String> {
         let _ = AllowSetForegroundWindow(ASFW_ANY);
         abridor.Invoke(&dados).or_else(sem_cancelar)
     };
-    abre().map_err(|e| format!("{} não abriu: {}", app.nome, e.message()))
+    abre().map_err(|e| tf("{} não abriu: {}", &[&app.nome, &e.message()]))
 }
 
 fn abridor_da_loja(aumid: &str, ext: &str) -> Option<IAssocHandler> {
@@ -108,7 +109,7 @@ fn argumentos(do_atalho: &str, alvos: &[impl AsRef<str>]) -> Result<String, Stri
         s += &format!("\"{a}{}\"", &a[a.trim_end_matches('\\').len()..]);
     }
     // O limite do Windows é 32767, com o executável junto.
-    (s.encode_utf16().count() < 32000).then_some(s).ok_or_else(|| "arquivos demais de uma vez".into())
+    (s.encode_utf16().count() < 32000).then_some(s).ok_or_else(|| t("Arquivos demais de uma vez").into())
 }
 
 fn itens(caminhos: impl Iterator<Item = HSTRING>) -> windows_core::Result<IShellItemArray> {

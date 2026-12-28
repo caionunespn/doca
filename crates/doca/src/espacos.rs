@@ -1,5 +1,6 @@
 //! Os espaços: guardar o que está aberto e remontar depois.
 use crate::estado::{placa, Estado, LADO};
+use doca_idioma::{t, tf};
 use doca_tipos::{agrupar, App, Espaco, Imagem, ItemDock, Janela, JanelaSalva, LugarDaJanela, ModoDaJanela};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -34,13 +35,13 @@ impl Estado {
     }
     pub fn salvar_espaco(&mut self, janelas: Vec<JanelaSalva>) -> Result<(), String> {
         if self.espacos.len() >= MAX_ESPACOS {
-            return Err(format!("Já há {MAX_ESPACOS} espaços. Apague um para salvar outro."));
+            return Err(tf("Já há {} espaços. Apague um para salvar outro.", &[&MAX_ESPACOS]));
         }
         alguma(&janelas)?;
         let livre = |usado: &dyn Fn(u32) -> bool| (1..).find(|n| !usado(*n)).unwrap_or(0);
         let id = livre(&|n| self.espacos.iter().any(|e| e.id == n));
-        let n = livre(&|n| self.espacos.iter().any(|e| e.nome == format!("Espaço {n}")));
-        let e = Espaco { id, nome: format!("Espaço {n}"), janelas };
+        let n = livre(&|n| self.espacos.iter().any(|e| e.nome == tf("Espaço {}", &[&n])));
+        let e = Espaco { id, nome: tf("Espaço {}", &[&n]), janelas };
         self.fixados.push(e.app());
         self.espacos.push(e);
         Ok(())
@@ -69,7 +70,7 @@ impl Estado {
 
 fn alguma(janelas: &[JanelaSalva]) -> Result<(), String> {
     if janelas.is_empty() {
-        return Err("Não há nenhuma janela aberta para guardar.".into());
+        return Err(t("Não há nenhuma janela aberta para guardar.").into());
     }
     Ok(())
 }

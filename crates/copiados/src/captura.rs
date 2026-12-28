@@ -98,7 +98,7 @@ impl Captura {
             _ => return None,
         };
         let t = unsafe { GetLocalTime() };
-        let nome = format!("Captura {}-{:02}-{:02} {:02}.{:02}.png", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute);
+        let nome = format!("{} {}-{:02}-{:02} {:02}.{:02}.png", doca_idioma::t("Captura"), t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute);
         Some(Captura { png, dib, miniatura: Miniatura { largura, altura, bgra }, nome })
     }
 

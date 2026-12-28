@@ -12,6 +12,7 @@ windows-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 smooth-compose.workspace = true
+doca-idioma.workspace = true
 doca-tipos.workspace = true
 doca-apps.workspace = true
 doca-janelas.workspace = true

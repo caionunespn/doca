@@ -2,6 +2,7 @@
 //! nova é com a janela do próprio Windows.
 use crate::sinal::{resultado, Sinal, FIM, SEM_FIO};
 use crate::Quadro;
+use doca_idioma::t;
 use doca_tipos::{Aparelho, Bluetooth, RedeWifi, Wifi};
 use std::collections::HashMap;
 use std::ffi::c_void;
@@ -178,7 +179,7 @@ pub fn ler_wifi(sinal: &Arc<Sinal>) -> Option<Wifi> {
     }
     let redes = w.redes();
     let rede =
-        if w.estado == wlan_interface_state_connected { redes.iter().flatten().find(|r| r.conectada).map(|r| r.nome.clone()).or_else(em_uso).or_else(|| Some("Conectado".into())) } else { None };
+        if w.estado == wlan_interface_state_connected { redes.iter().flatten().find(|r| r.conectada).map(|r| r.nome.clone()).or_else(em_uso).or_else(|| Some(t("Conectado").into())) } else { None };
     let conectando = [wlan_interface_state_associating, wlan_interface_state_authenticating, wlan_interface_state_discovering].contains(&w.estado);
     Some(Wifi { ligado, conectando, rede, redes })
 }
