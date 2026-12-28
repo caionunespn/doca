@@ -172,9 +172,14 @@ fn xis(w: f32) -> Rect {
     rect(w - BORDA - XIS, (TITULO - XIS) / 2.0, XIS, XIS)
 }
 
-/// Altura sobre largura da janela; `None` se ela está minimizada ou não tem miniatura.
-fn proporcao(j: Janela, na: HWND) -> Option<f32> {
-    crate::tamanho(na, j).map(|(w, h)| (h / w).clamp(0.1, 4.0))
+/// Altura sobre largura.
+fn proporcao((w, h): (f32, f32)) -> f32 {
+    (h / w).clamp(0.1, 4.0)
+}
+
+/// A largura com que a miniatura nasce, sem o cartão passar de `alto`.
+fn de_inicio(prop: f32, alto: f32) -> f32 {
+    LARGURA.min(ALTURA / prop).max(MENOR).min(((alto - TITULO - BORDA) / prop).max(XIS * 2.0))
 }
 
 fn titulo(j: Janela) -> String {
@@ -216,7 +221,8 @@ struct Estado {
     titulo: String,
     /// A última conhecida, para o cartão não mudar de forma ao minimizar.
     prop: f32,
-    minimizada: bool,
+    /// O tamanho da janela de verdade; `None` se ela está minimizada ou não tem miniatura.
+    fonte: Option<(f32, f32)>,
     larga: f32,
     canto: (i32, i32),
     no_xis: bool,
@@ -226,22 +232,21 @@ struct Estado {
 
 impl Estado {
     fn pinta(&mut self, j: Janela) {
-        let _ = self.vista.pinta((!self.minimizada).then_some(j), &self.titulo, self.larga, self.prop, self.no_xis);
+        let _ = self.vista.pinta(self.fonte.map(|_| j), &self.titulo, self.larga, self.prop, self.no_xis);
     }
 }
 
 impl Flutuante {
     fn nova(gfx: &Rc<Gfx>, acao: Rc<dyn Fn(AcaoDock)>, j: Janela, amb: Ambiente, p: Palette, area: Rect, ocupados: &[Rect]) -> Result<Flutuante> {
         let vista = Vista::nova(gfx, amb, p)?;
-        let prop = proporcao(j, vista.h);
-        let minimizada = prop.is_none();
-        let prop = prop.unwrap_or(0.6);
-        let larga = LARGURA.min(ALTURA / prop).max(MENOR);
+        let fonte = crate::tamanho(vista.h, j);
+        let prop = fonte.map_or(0.6, proporcao);
+        let larga = de_inicio(prop, area.h / vista.k - 2.0 * FOLGA);
         let (w, h) = vista.tamanho(larga, prop);
         let (x, y) = livre(area, (w as f32, h as f32), (FOLGA * vista.k).round(), ocupados);
         let _dpi = Dpi::novo();
         let entrada = janela(w!("DocaFlutuante"), Some(recebe), WINDOW_EX_STYLE(0))?;
-        let mut est = Estado { vista, titulo: titulo(j), prop, minimizada, larga, canto: (x as i32, y as i32), no_xis: false, mao: None, ouvindo_saida: false };
+        let mut est = Estado { vista, titulo: titulo(j), prop, fonte, larga, canto: (x as i32, y as i32), no_xis: false, mao: None, ouvindo_saida: false };
         est.pinta(j);
         let f = Flutuante { d: Rc::new(Dentro { acao, janela: j, entrada, est: RefCell::new(est) }) };
         unsafe {
@@ -318,12 +323,12 @@ impl Dentro {
             if e.mao.is_some() {
                 return;
             }
-            let (prop, titulo) = (proporcao(self.janela, e.vista.h), titulo(self.janela));
-            let mudou = e.minimizada != prop.is_none() || prop.is_some_and(|p| (p - e.prop).abs() > 0.004);
+            let (fonte, titulo) = (crate::tamanho(e.vista.h, self.janela), titulo(self.janela));
+            let mudou = e.fonte != fonte;
             if !mudou && e.titulo == titulo {
                 return;
             }
-            (e.minimizada, e.prop, e.titulo) = (prop.is_none(), prop.unwrap_or(e.prop), titulo);
+            (e.fonte, e.prop, e.titulo) = (fonte, fonte.map_or(e.prop, proporcao), titulo);
             if mudou {
                 // De outro tamanho, a miniatura recomeça.
                 e.vista.imagem.clear();
@@ -510,7 +515,7 @@ impl Interno {
         self.regiao();
         let (amb, p) = self.para_janelinha();
         let levada = Vista::nova(&self.gfx, amb, p).and_then(|mut vista| {
-            let prop = proporcao(j, vista.h);
+            let prop = crate::tamanho(vista.h, j).map(proporcao);
             let (larga, titulo) = ((240.0f32).min(200.0 / prop.unwrap_or(0.6)), titulo(j));
             vista.pinta(prop.map(|_| j), &titulo, larga, prop.unwrap_or(0.6), false)?;
             let tamanho = vista.tamanho(larga, prop.unwrap_or(0.6));
@@ -540,6 +545,14 @@ impl Interno {
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    #[test]
+    fn nasce_inteira_na_tela() {
+        assert_eq!(de_inicio(0.6, 1000.0), LARGURA);
+        for (prop, alto) in [(4.0, 640.0), (4.0, 300.0), (1.5, 400.0)] {
+            assert!(medidas(de_inicio(prop, alto), prop).0 .1 <= alto, "{prop} em {alto}");
+        }
+    }
 
     #[test]
     fn empilha_sem_cobrir() {

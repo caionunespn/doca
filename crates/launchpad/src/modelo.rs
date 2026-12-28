@@ -82,14 +82,16 @@ fn nota(nome: &str, busca: &str) -> Option<u8> {
         .min()
 }
 
-fn filtrar(nomes: &[String], busca: &str) -> Vec<usize> {
-    let busca = simples(busca.trim());
+/// Entre dois na mesma posição, primeiro o que também tem os acentos: "ガメラ" não é "カメラ".
+fn filtrar(nomes: &[String], itens: &[ItemLaunchpad], busca: &str) -> Vec<usize> {
+    let exata = busca.trim().to_lowercase();
+    let busca = simples(&exata);
     if busca.is_empty() {
         return (0..nomes.len()).collect();
     }
-    let mut v: Vec<_> = nomes.iter().enumerate().filter_map(|(i, n)| Some((nota(n, &busca)?, i))).collect();
+    let mut v: Vec<_> = nomes.iter().enumerate().filter_map(|(i, n)| Some((nota(n, &busca)?, !itens[i].app.nome.to_lowercase().contains(&exata), i))).collect();
     v.sort();
-    v.into_iter().map(|(_, i)| i).collect()
+    v.into_iter().map(|(_, _, i)| i).collect()
 }
 
 impl Modelo {
@@ -126,7 +128,7 @@ impl Modelo {
     }
     fn listar(&self) -> Vec<Entrada> {
         if self.buscando() {
-            return filtrar(&self.nomes, &self.busca.texto).into_iter().map(Entrada::App).collect();
+            return filtrar(&self.nomes, &self.itens, &self.busca.texto).into_iter().map(Entrada::App).collect();
         }
         let soltos: Vec<_> = self.itens.iter().enumerate().filter(|(_, i)| !self.pastas.tem(&i.app.id)).map(|(i, _)| (i, self.nomes[i].as_str())).collect();
         let pastas = self.pastas.lista.iter().enumerate().filter(|(_, p)| self.instalados(&p.id).next().is_some());
@@ -525,6 +527,8 @@ mod testes {
         assert_eq!(achados(&mut m, "CAMERA"), ["Câmera"]);
         assert_eq!(achados(&mut m, "relóg"), ["Relógio"]);
         assert_eq!(achados(&mut m, "Rélo"), ["Relógio"]);
+        let mut m = modelo(&["カメラ", "ガメラ"]);
+        assert_eq!(achados(&mut m, "ガメラ"), ["ガメラ", "カメラ"]);
     }
 
     #[test]

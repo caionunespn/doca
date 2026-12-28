@@ -21,7 +21,7 @@ fn calcular_com(texto: &str, sinais: Sinais) -> Option<String> {
     if data(s) {
         return None;
     }
-    let mut c = Conta { s, fundo: 0, contas: 0, virgula: sinais.1 == ',' };
+    let mut c = Conta { s, fundo: 0, contas: 0, virgula: sinais.1 == ',', espaco: sinais.0 == '\u{202f}' };
     let r = c.soma()?;
     (c.s.trim_start().is_empty() && c.contas > 0).then(|| escrever(r.0, sinais))
 }
@@ -43,6 +43,8 @@ struct Conta<'a> {
     contas: usize,
     /// Se os decimais levam vírgula.
     virgula: bool,
+    /// Se os milhares levam espaço.
+    espaco: bool,
 }
 
 /// O valor, e se é uma porcentagem solta: em "200 + 10%" ela é do 200.
@@ -126,9 +128,10 @@ impl Conta<'_> {
             v
         } else {
             let s = self.s.trim_start();
-            let fim = s.find(|c: char| !c.is_ascii_digit() && c != '.' && c != ',').unwrap_or(s.len());
+            let inteiro = if self.espaco { com_espacos(s) } else { 0 };
+            let fim = s[inteiro..].find(|c: char| !c.is_ascii_digit() && c != '.' && c != ',').map_or(s.len(), |n| inteiro + n);
             self.s = &s[fim..];
-            ler(&s[..fim], self.virgula)?
+            ler(&s[..fim].replace(ESPACOS, ""), self.virgula)?
         };
         let mut porcento = false;
         while self.come(&[('%', '%')]).is_some() {
@@ -137,6 +140,26 @@ impl Conta<'_> {
         }
         Some((v, porcento))
     }
+}
+
+/// O da conta francesa, e os que ele vira ao ser colado.
+const ESPACOS: [char; 3] = ['\u{202f}', '\u{a0}', ' '];
+
+/// Até onde vai um "1 500 000", ou 0 se não for um: em "2 3" são dois números.
+fn com_espacos(s: &str) -> usize {
+    let algarismos = |s: &str| s.bytes().take_while(u8::is_ascii_digit).count();
+    let mut fim = algarismos(s);
+    if !(1..=3).contains(&fim) || s.starts_with('0') {
+        return 0;
+    }
+    while let Some(c) = s[fim..].chars().next().filter(|c| ESPACOS.contains(c)) {
+        let grupo = fim + c.len_utf8();
+        if algarismos(&s[grupo..]) != 3 {
+            break;
+        }
+        fim = grupo + 3;
+    }
+    fim
 }
 
 /// Vírgula ou ponto decimal. Onde há dúvida vale o jeito da língua: "1.500" é mil e quinhentos em português e um e
@@ -240,7 +263,12 @@ mod testes {
         for (t, r) in [("1,500*2", "3,000"), ("1.500*2", "3"), ("1,234.56*2", "2,469.12"), ("1,5*2", "3"), ("10/4", "2.5"), ("15% of 300", "45"), ("15% von 300", "45")] {
             assert_eq!(calcular_com(t, (',', '.')).as_deref(), Some(r), "{t}");
         }
-        assert_eq!(calcular_com("1000*1,5", ('\u{202f}', ',')).as_deref(), Some("1\u{202f}500"));
+        let frances = |t| calcular_com(t, ('\u{202f}', ','));
+        // O resultado volta a ser lido, também com o espaço comum que fica ao colar.
+        for (t, r) in [("1000*1,5", "1\u{202f}500"), ("1\u{202f}500+1", "1\u{202f}501"), ("1 000 500,5 + 1", "1\u{202f}000\u{202f}501,5"), ("2 * 3", "6")] {
+            assert_eq!(frances(t).as_deref(), Some(r), "{t}");
+        }
+        assert!(["2 3", "1 50+1", "1000 500+1", "2 3+1"].iter().all(|t| frances(t).is_none()));
     }
 
     #[test]

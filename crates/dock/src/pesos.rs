@@ -344,6 +344,8 @@ impl Interno {
             let e = self.est.borrow();
             let Some(e) = e.as_ref() else { return };
             match e.sob {
+                // O que saiu pode ter voltado com outro processo.
+                Some(Parte::Acalmar(i) | Parte::Fechar(i)) if !e.mexe(i) => return,
                 Some(Parte::Acalmar(i)) => e.linhas.get(i).map(|l| PedidoPeso::Acalmar(l.peso.id.clone(), !l.peso.calmo)),
                 Some(Parte::Fechar(i)) => e.linhas.get(i).map(|l| PedidoPeso::Fechar(l.peso.id.clone())),
                 Some(Parte::Gerenciador) => None,

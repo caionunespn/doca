@@ -281,7 +281,7 @@ fn dia_e_mes(data: &str) -> String {
     let Some(dia) = palavras.iter().position(|p| p.starts_with(|c: char| c.is_ascii_digit())) else { return data.into() };
     // Em inglês o mês vem antes; em japonês e chinês, grudado no dia.
     let de = if dia + 1 == palavras.len() && palavras[dia].chars().all(|c| c.is_ascii_digit()) { dia.saturating_sub(1) } else { dia };
-    palavras[de..].iter().take(2).copied().collect::<Vec<_>>().join(" ")
+    palavras[de..].iter().take(if palavras[dia].ends_with('日') { 1 } else { 2 }).copied().collect::<Vec<_>>().join(" ")
 }
 
 /// Uma tela vazia com a barra dela.
@@ -470,7 +470,7 @@ mod testes {
     }
     #[test]
     fn data_curta() {
-        assert_eq!(["sex., 25 de dez.", "Fri, Dec 25", "金, 12月25日", "금, 12월 25일", "hoje"].map(dia_e_mes), ["25 dez", "Dec 25", "12月25日", "12월 25일", "hoje"]);
+        assert_eq!(["sex., 25 de dez.", "Fri, Dec 25", "12月25日 金", "12월 25일 금", "hoje"].map(dia_e_mes), ["25 dez", "Dec 25", "12月25日", "12월 25일", "hoje"]);
     }
     #[test]
     fn partes_somem_sem_aparelho() {

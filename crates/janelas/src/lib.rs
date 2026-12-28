@@ -259,7 +259,7 @@ pub fn levar_para(j: Janela, x: i32, y: i32) {
             return;
         }
         let borda = na_borda(x, y, i.rcMonitor);
-        let maximiza = borda == Some(Encaixe::Maximizada) || IsZoomed(h).as_bool() && MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST) != para;
+        let maximiza = borda == Some(Encaixe::Maximizada) || borda.is_none() && IsZoomed(h).as_bool() && MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST) != para;
         let Some((fora, vista)) = solta(h) else { return };
         let alvo = match borda {
             Some(Encaixe::Esquerda) => metade(i.rcWork, false),

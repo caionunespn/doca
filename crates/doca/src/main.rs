@@ -427,13 +427,7 @@ impl Doca {
             }
             AcaoDock::PararDeFlutuar(j) => self.flutuantes.retain(|f| f.janela() != j),
             AcaoDock::UsarTeclado(id) => doca_status::usar_teclado(id),
-            AcaoDock::CalarMicrofone(sim) => {
-                _ = self.age.send(Controle::CalarMicrofones(sim));
-                // O aviso de que calou leva até um segundo; se não calar, é ele que corrige.
-                let mut s = self.status.clone();
-                _ = s.microfone.as_mut().map(|m| m.mudo = sim);
-                self.mostrar_status(s);
-            }
+            AcaoDock::CalarMicrofone(sim) => _ = self.age.send(Controle::CalarMicrofones(sim)),
             AcaoDock::Pesos(p) => self.pedir_peso(p),
             AcaoDock::Soltou(id, arquivos) => {
                 let Some(app) = self.estado.app(&id) else { return true };
@@ -775,6 +769,8 @@ impl Doca {
             doca_idioma::definir(novas.idioma);
             self.gfx.shared.set_locale(doca_idioma::etiqueta());
         }
+        // O nome vem gravado, da língua em que ela foi fixada.
+        self.estado.fixados.iter_mut().filter(|a| a.lixeira()).for_each(|a| *a = estado::lixeira());
         // Também na primeira vez, e se alguém tirou da lista por fora sem desligar aqui.
         if novas.iniciar_com_windows != antes.iniciar_com_windows || (novas.iniciar_com_windows && inicio::instalada()) {
             avisar_erro(inicio::ligar(novas.iniciar_com_windows));
@@ -1099,9 +1095,17 @@ fn rodar(ao_lado: bool, segundos: Option<u32>, nao_atualizou: bool) -> Result<()
 
         let (pede_icone, pedidos) = channel::<App>();
         let (age, controles) = channel::<Controle>();
+        let f = fila.clone();
         std::thread::spawn(move || {
             while let Ok(c) = controles.recv() {
-                so_os_ultimos(std::iter::once(c).chain(controles.try_iter()).collect()).into_iter().for_each(doca_controles::agir);
+                for c in so_os_ultimos(std::iter::once(c).chain(controles.try_iter()).collect()) {
+                    let calar = matches!(c, Controle::CalarMicrofones(_));
+                    doca_controles::agir(c);
+                    // Só depois de lido de volta: a barra não pode dizer que calou sem ter calado.
+                    if calar {
+                        f.por(Evento::Status(com_nomes(doca_status::ler())));
+                    }
+                }
             }
         });
         let f = fila.clone();

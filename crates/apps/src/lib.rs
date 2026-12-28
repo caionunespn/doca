@@ -188,13 +188,14 @@ fn descricao(exe: &Path) -> Option<String> {
         let n = GetFileVersionInfoSizeW(&arquivo, None);
         let mut b = vec![0u32; n.div_ceil(4) as usize];
         GetFileVersionInfoW(&arquivo, None, n, b.as_mut_ptr() as _).ok()?;
-        let le = |qual: &str| {
+        // De um texto o tamanho vem em letras; do resto, em bytes.
+        let le = |qual: &str, por_letra: u32| {
             let (mut p, mut n) = (std::ptr::null_mut(), 0u32);
             // O endereço devolvido é de dentro de `b`.
-            (VerQueryValueW(b.as_ptr() as _, &HSTRING::from(qual), &mut p, &mut n).as_bool() && !p.is_null() && n > 0).then(|| std::slice::from_raw_parts(p as *const u16, n as usize))
+            (VerQueryValueW(b.as_ptr() as _, &HSTRING::from(qual), &mut p, &mut n).as_bool() && !p.is_null() && n > 0).then(|| std::slice::from_raw_parts(p as *const u16, (n / por_letra) as usize))
         };
-        let lingua = le(r"\VarFileInfo\Translation").filter(|l| l.len() >= 2).map(|l| (l[0], l[1]))?;
-        let s = String::from_utf16_lossy(le(&format!(r"\StringFileInfo\{:04x}{:04x}\FileDescription", lingua.0, lingua.1))?);
+        let lingua = le(r"\VarFileInfo\Translation", 2).filter(|l| l.len() >= 2).map(|l| (l[0], l[1]))?;
+        let s = String::from_utf16_lossy(le(&format!(r"\StringFileInfo\{:04x}{:04x}\FileDescription", lingua.0, lingua.1), 1)?);
         Some(s.trim_matches(['\0', ' ']).to_string()).filter(|s| !s.is_empty())
     }
 }

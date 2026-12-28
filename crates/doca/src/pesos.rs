@@ -10,20 +10,26 @@ use std::time::{Duration, Instant};
 use windows::core::{Owned, PWSTR};
 use windows::Win32::Foundation::{FILETIME, HANDLE};
 use windows::Win32::System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS_EX2};
+use windows::Win32::System::SystemInformation::GetSystemTimeAsFileTime;
 use windows::Win32::System::Threading::*;
 
 /// O navegador embutido em outros programas: conta para quem o abriu.
 const EMBUTIDO: &str = "msedgewebview2.exe";
 const PASSO: Duration = Duration::from_secs(2);
-/// Quantos vão para o cartão, além dos que ele mostra: ele acompanha os que já estava mostrando.
+/// Quantos entram de cada vez. Os que já foram continuam indo: sem eles, o cartão os daria por fechados.
 const QUANTOS: usize = 40;
 
-/// Os processos acalmados, com a hora em que começaram e a prioridade de antes.
-static CALMOS: Mutex<Vec<Calmo>> = Mutex::new(vec![]);
+/// Os processos acalmados; `None` depois que a Doca começou a sair.
+static CALMOS: Mutex<Option<Vec<Calmo>>> = Mutex::new(Some(vec![]));
 
+#[derive(Clone, Debug, PartialEq)]
 struct Calmo {
+    exe: String,
     id: u32,
     nasceu: u64,
+    /// Quem ele abriu a partir daqui herdou a prioridade baixa.
+    desde: u64,
+    /// A de antes.
     prioridade: PROCESS_CREATION_FLAGS,
 }
 
@@ -53,7 +59,12 @@ pub fn vigiar(nomes: HashMap<String, String>, avisa: impl Fn(Vec<Peso>) + Send +
             // Dois pedidos seguidos dariam uma medida curta demais.
             std::thread::sleep(Duration::from_millis(300).saturating_sub(antes.quando.elapsed()));
             let agora = medir();
+            let mut n = 0;
             let mut v = pesar(&antes, &agora);
+            v.retain(|p| {
+                n += 1;
+                n <= QUANTOS || vistos.contains_key(&p.id)
+            });
             for p in &mut v {
                 let (nome, icone) = vistos.entry(p.id.clone()).or_insert_with(|| {
                     let app = App { id: p.id.clone(), nome: String::new(), exe: Some(p.id.clone().into()) };
@@ -86,6 +97,11 @@ struct Um {
 
 fn abre(id: u32, acesso: PROCESS_ACCESS_RIGHTS) -> Option<Owned<HANDLE>> {
     unsafe { OpenProcess(acesso, false, id).ok().map(|h| Owned::new(h)) }
+}
+
+/// O mesmo processo que foi medido, e não outro que tenha ficado com o número dele.
+fn abre_este(id: u32, nasceu: u64, acesso: PROCESS_ACCESS_RIGHTS) -> Option<Owned<HANDLE>> {
+    abre(id, acesso | PROCESS_QUERY_LIMITED_INFORMATION).filter(|h| tempos(**h).is_some_and(|t| t.0 == nasceu))
 }
 
 /// Os que não se deixam abrir, do sistema ou de outra conta, ficam de fora.
@@ -136,15 +152,18 @@ fn tempos(h: HANDLE) -> Option<(u64, u64)> {
     let mut t = [FILETIME::default(); 4];
     let [nasceu, saiu, nucleo, dele] = &mut t;
     unsafe { GetProcessTimes(h, nasceu, saiu, nucleo, dele).ok()? };
-    let n = |t: &FILETIME| u64::from(t.dwHighDateTime) << 32 | u64::from(t.dwLowDateTime);
-    Some((n(&t[0]), n(&t[2]) + n(&t[3])))
+    Some((numero(&t[0]), numero(&t[2]) + numero(&t[3])))
+}
+
+fn numero(t: &FILETIME) -> u64 {
+    u64::from(t.dwHighDateTime) << 32 | u64::from(t.dwLowDateTime)
 }
 
 fn pesar(antes: &Medida, agora: &Medida) -> Vec<Peso> {
     let processadores = std::thread::available_parallelism().map_or(1, |n| n.get());
     let havia = agora.quando.duration_since(antes.quando).as_nanos() as f32 / 100.0 * processadores as f32;
     let calmos = CALMOS.lock().unwrap_or_else(PoisonError::into_inner);
-    somar(&antes.de, &agora.de, havia, |u| calmos.iter().any(|c| c.id == u.id && c.nasceu == u.nasceu))
+    somar(&antes.de, &agora.de, havia, |u| calmos.iter().flatten().any(|c| c.id == u.id && c.nasceu == u.nasceu))
 }
 
 fn somar(antes: &[Um], agora: &[Um], havia: f32, calmo: impl Fn(&Um) -> bool) -> Vec<Peso> {
@@ -167,44 +186,67 @@ fn somar(antes: &[Um], agora: &[Um], havia: f32, calmo: impl Fn(&Um) -> bool) ->
     // Os que usam muita memória parados ficariam no fim da fila.
     let mut por_memoria = v.split_off(v.len().min(QUANTOS / 2));
     por_memoria.sort_by_key(|p| std::cmp::Reverse(p.memoria));
-    v.extend(por_memoria.into_iter().take(QUANTOS / 2));
+    v.extend(por_memoria);
     v
 }
 
 /// Modo de eficiência: núcleos econômicos e prioridade baixa. shortcut: vale para os processos que o programa tem
 /// agora; os que ele abrir depois só entram se a pessoa pedir de novo.
 pub fn acalmar(exe: &str, sim: bool) {
-    let mut calmos = CALMOS.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut guarda = CALMOS.lock().unwrap_or_else(PoisonError::into_inner);
+    let Some(calmos) = guarda.as_mut() else { return };
+    let (deste, outros) = std::mem::take(calmos).into_iter().partition(|c| c.exe.eq_ignore_ascii_case(exe));
+    *calmos = outros;
+    if !sim {
+        return soltar(deste);
+    }
+    calmos.extend(deste);
     for u in medir().de.into_iter().filter(|u| u.exe.eq_ignore_ascii_case(exe)) {
-        let ja = calmos.iter().position(|c| c.id == u.id && c.nasceu == u.nasceu);
-        if ja.is_some() == sim {
+        if calmos.iter().any(|c| c.id == u.id && c.nasceu == u.nasceu) {
             continue;
         }
-        let Some(h) = abre(u.id, PROCESS_SET_INFORMATION | PROCESS_QUERY_LIMITED_INFORMATION) else { continue };
-        if let Some(i) = ja {
-            devolver(*h, calmos.swap_remove(i).prioridade);
-            continue;
-        }
+        let Some(h) = abre_este(u.id, u.nasceu, PROCESS_SET_INFORMATION) else { continue };
         let prioridade = PROCESS_CREATION_FLAGS(unsafe { GetPriorityClass(*h) });
         if prioridade.0 != 0 && economia(*h, true) {
+            let desde = numero(&unsafe { GetSystemTimeAsFileTime() });
             _ = unsafe { SetPriorityClass(*h, IDLE_PRIORITY_CLASS) };
-            calmos.push(Calmo { id: u.id, nasceu: u.nasceu, prioridade });
+            calmos.push(Calmo { exe: u.exe, id: u.id, nasceu: u.nasceu, desde, prioridade });
         }
     }
 }
 
 /// Ao sair: quem fica rodando não pode ficar lento sem ninguém para desfazer.
 pub fn soltar_todos() {
-    for c in CALMOS.lock().unwrap_or_else(PoisonError::into_inner).drain(..) {
-        if let Some(h) = abre(c.id, PROCESS_SET_INFORMATION | PROCESS_QUERY_LIMITED_INFORMATION).filter(|h| tempos(**h).is_some_and(|t| t.0 == c.nasceu)) {
-            devolver(*h, c.prioridade);
+    soltar(CALMOS.lock().unwrap_or_else(PoisonError::into_inner).take().unwrap_or_default());
+}
+
+fn soltar(calmos: Vec<Calmo>) {
+    if calmos.is_empty() {
+        return;
+    }
+    let vivos: Vec<_> = processos().iter().filter_map(|p| Some((p.id, p.pai, tempos(*abre(p.id, PROCESS_QUERY_LIMITED_INFORMATION)?)?.0))).collect();
+    for c in com_herdeiros(calmos, &vivos) {
+        let Some(h) = abre_este(c.id, c.nasceu, PROCESS_SET_INFORMATION) else { continue };
+        economia(*h, false);
+        // Outra prioridade foi o próprio programa que escolheu.
+        if unsafe { GetPriorityClass(*h) } == IDLE_PRIORITY_CLASS.0 {
+            _ = unsafe { SetPriorityClass(*h, c.prioridade) };
         }
     }
 }
 
-fn devolver(h: HANDLE, prioridade: PROCESS_CREATION_FLAGS) {
-    economia(h, false);
-    _ = unsafe { SetPriorityClass(h, prioridade) };
+/// Com os que eles abriram desde então, e os que estes abriram. `vivos`: número, pai e quando nasceu.
+fn com_herdeiros(mut v: Vec<Calmo>, vivos: &[(u32, u32, u64)]) -> Vec<Calmo> {
+    let mut i = 0;
+    while let Some(c) = v.get(i).cloned() {
+        for &(id, _, nasceu) in vivos.iter().filter(|(_, pai, nasceu)| *pai == c.id && *nasceu >= c.desde) {
+            if !v.iter().any(|o| o.id == id) {
+                v.push(Calmo { id, nasceu, desde: nasceu, ..c.clone() });
+            }
+        }
+        i += 1;
+    }
+    v
 }
 
 fn economia(h: HANDLE, sim: bool) -> bool {
@@ -216,7 +258,7 @@ fn economia(h: HANDLE, sim: bool) -> bool {
 
 /// Seguros abertos: enquanto isso, o número de cada um não passa para outro.
 pub fn processos_de(exe: &str) -> Vec<Owned<HANDLE>> {
-    medir().de.iter().filter(|u| u.exe.eq_ignore_ascii_case(exe)).filter_map(|u| abre(u.id, PROCESS_TERMINATE | PROCESS_SYNCHRONIZE)).collect()
+    medir().de.iter().filter(|u| u.exe.eq_ignore_ascii_case(exe)).filter_map(|u| abre_este(u.id, u.nasceu, PROCESS_TERMINATE | PROCESS_SYNCHRONIZE)).collect()
 }
 
 pub fn encerrar(alvos: Vec<Owned<HANDLE>>) -> Result<(), String> {
@@ -247,6 +289,14 @@ mod testes {
         let p = |id, pai, nome: &str| Processo { id, pai, nome: nome.into() };
         let v = [p(1, 0, "teams.exe"), p(2, 1, EMBUTIDO), p(3, 2, EMBUTIDO), p(4, 99, EMBUTIDO), p(5, 1, "outro.exe")];
         assert_eq!(v.iter().map(|p| dono(p, &v)).collect::<Vec<_>>(), [None, Some(1), Some(1), None, None]);
+    }
+
+    #[test]
+    fn quem_nasceu_de_um_acalmado_tambem_volta() {
+        let c = |id, nasceu, desde| Calmo { exe: "a".into(), id, nasceu, desde, prioridade: NORMAL_PRIORITY_CLASS };
+        // O 2 já existia; o 3 e o neto 4, não; o 5 é de outro.
+        let vivos = [(1, 0, 10), (2, 1, 20), (3, 1, 60), (4, 3, 70), (5, 9, 80)];
+        assert_eq!(com_herdeiros(vec![c(1, 10, 50)], &vivos), [c(1, 10, 50), c(3, 60, 60), c(4, 70, 70)]);
     }
 
     /// Num programa daqui mesmo, que ninguém está usando.
