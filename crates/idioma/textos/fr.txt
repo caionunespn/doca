@@ -1424,3 +1424,18 @@ icônes de la barre, zone de notification, horloge
 
 > ícones da área de trabalho, cursor
 icônes du bureau, curseur
+
+> em para
+en vers
+
+> 1 dia
+1 jour
+
+> {} dias
+{} jours
+
+> dia dias semana semanas mês meses ano anos
+jour jours semaine semaines mois mois an ans
+
+> ontem hoje amanhã
+hier aujourd’hui demain

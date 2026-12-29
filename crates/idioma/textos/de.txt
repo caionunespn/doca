@@ -1424,3 +1424,18 @@ symbole der leiste, infobereich, uhr
 
 > ícones da área de trabalho, cursor
 desktopsymbole, cursor
+
+> em para
+in nach
+
+> 1 dia
+1 Tag
+
+> {} dias
+{} Tage
+
+> dia dias semana semanas mês meses ano anos
+Tag Tage Woche Wochen Monat Monate Jahr Jahre
+
+> ontem hoje amanhã
+gestern heute morgen

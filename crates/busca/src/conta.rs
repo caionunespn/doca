@@ -3,16 +3,20 @@
 const FUNDO: usize = 40;
 
 /// O que separa os milhares e os decimais.
-type Sinais = (char, char);
+pub type Sinais = (char, char);
 
 /// O resultado já escrito, ou `None` se o texto não é claramente uma conta.
 pub fn calcular(texto: &str) -> Option<String> {
-    let sinais = match doca_idioma::etiqueta() {
+    calcular_com(texto, sinais())
+}
+
+/// Os da língua em uso.
+pub fn sinais() -> Sinais {
+    match doca_idioma::etiqueta() {
         _ if !doca_idioma::virgula() => (',', '.'),
         "fr-FR" => ('\u{202f}', ','),
         _ => ('.', ','),
-    };
-    calcular_com(texto, sinais)
+    }
 }
 
 fn calcular_com(texto: &str, sinais: Sinais) -> Option<String> {
@@ -164,7 +168,7 @@ fn com_espacos(s: &str) -> usize {
 
 /// Vírgula ou ponto decimal. Onde há dúvida vale o jeito da língua: "1.500" é mil e quinhentos em português e um e
 /// meio em inglês.
-fn ler(s: &str, virgula: bool) -> Option<f64> {
+pub fn ler(s: &str, virgula: bool) -> Option<f64> {
     let milhares = |s: &str, sep: char| {
         let mut p = s.split(sep);
         p.next().is_some_and(|a| (1..=3).contains(&a.len()) && !a.starts_with('0')) && p.all(|g| g.len() == 3 && g.bytes().all(|b| b.is_ascii_digit()))
@@ -188,7 +192,7 @@ fn ler(s: &str, virgula: bool) -> Option<f64> {
     limpo.parse().ok()
 }
 
-fn escrever(v: f64, (milhar, decimal): Sinais) -> String {
+pub fn escrever(v: f64, (milhar, decimal): Sinais) -> String {
     let a = v.abs();
     if a != 0.0 && !(1e-9..1e15).contains(&a) {
         let s = format!("{v:.9e}");

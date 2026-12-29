@@ -1424,3 +1424,18 @@ iconos de la barra, bandeja, reloj
 
 > ícones da área de trabalho, cursor
 iconos del escritorio, cursor
+
+> em para
+en a
+
+> 1 dia
+1 día
+
+> {} dias
+{} días
+
+> dia dias semana semanas mês meses ano anos
+día días semana semanas mes meses año años
+
+> ontem hoje amanhã
+ayer hoy mañana

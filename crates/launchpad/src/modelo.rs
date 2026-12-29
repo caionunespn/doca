@@ -82,6 +82,15 @@ fn nota(nome: &str, busca: &str) -> Option<u8> {
         .min()
 }
 
+/// Se `busca` é o começo de `palavra` com uma letra trocada, a mais, a menos ou fora do lugar. A primeira tem de estar certa.
+fn quase(palavra: &str, busca: &str) -> bool {
+    let (p, b): (Vec<char>, Vec<char>) = (palavra.chars().collect(), busca.chars().collect());
+    let i = p.iter().zip(&b).take_while(|(x, y)| x == y).count();
+    let resto = |p_em: usize, b_em: usize| p.get(p_em..).zip(b.get(b_em..)).is_some_and(|(p, b)| p.starts_with(b));
+    let trocadas = p.get(i).is_some() && p.get(i) == b.get(i + 1) && p.get(i + 1) == b.get(i);
+    b.len() >= 4 && i > 0 && (resto(i + 1, i + 1) || resto(i, i + 1) || resto(i + 1, i) || (trocadas && resto(i + 2, i + 2)))
+}
+
 /// Entre dois na mesma posição, primeiro o que também tem os acentos: "ガメラ" não é "カメラ".
 fn filtrar(nomes: &[String], itens: &[ItemLaunchpad], busca: &str) -> Vec<usize> {
     let exata = busca.trim().to_lowercase();
@@ -89,7 +98,14 @@ fn filtrar(nomes: &[String], itens: &[ItemLaunchpad], busca: &str) -> Vec<usize>
     if busca.is_empty() {
         return (0..nomes.len()).collect();
     }
-    let mut v: Vec<_> = nomes.iter().enumerate().filter_map(|(i, n)| Some((nota(n, &busca)?, !itens[i].app.nome.to_lowercase().contains(&exata), i))).collect();
+    let palavras: Vec<&str> = busca.split_whitespace().collect();
+    // Fora de ordem, a pior das palavras é a que conta, e vem depois de quem tem o texto inteiro.
+    let soltas = |n: &str| palavras.iter().map(|p| nota(n, p)).collect::<Option<Vec<_>>>()?.into_iter().max().map(|x| x + 3);
+    let mut v: Vec<_> = nomes.iter().enumerate().filter_map(|(i, n)| Some((nota(n, &busca).or_else(|| soltas(n))?, !itens[i].app.nome.to_lowercase().contains(&exata), i))).collect();
+    if v.is_empty() {
+        let errada = |n: &str, p: &str| nota(n, p).is_some() || n.split(|c: char| !c.is_alphanumeric()).any(|x| quase(x, p));
+        v = nomes.iter().enumerate().filter(|(_, n)| palavras.iter().all(|p| errada(n, p))).map(|(i, _)| (0, false, i)).collect();
+    }
     v.sort();
     v.into_iter().map(|(_, _, i)| i).collect()
 }
@@ -541,6 +557,19 @@ mod testes {
         assert_eq!(m.escolhido, None);
         // O meio aparece antes, mas a palavra adiante vale mais.
         assert_eq!(nota("barco arco", "arco"), Some(1));
+    }
+
+    #[test]
+    fn palavras_fora_de_ordem_e_uma_letra_errada() {
+        let mut m = modelo(&["Calculadora", "Studio Code", "Visual Studio Code", "Spotify"]);
+        assert_eq!(achados(&mut m, "studio code"), ["Studio Code", "Visual Studio Code"]);
+        assert_eq!(achados(&mut m, "code vis"), ["Visual Studio Code"]);
+        for certo_de in ["spitify", "sptify", "spootify", "psotify", "sopti", "spotifyy"] {
+            assert_eq!(achados(&mut m, certo_de).len(), usize::from(certo_de != "psotify"), "{certo_de}");
+        }
+        assert_eq!(achados(&mut m, "vusual code"), ["Visual Studio Code"]);
+        assert!(achados(&mut m, "spx").is_empty(), "curta demais para adivinhar");
+        assert!(achados(&mut m, "spatula").is_empty());
     }
 
     #[test]

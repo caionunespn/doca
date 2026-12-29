@@ -2,6 +2,8 @@
 mod arquivos;
 mod configuracoes;
 mod conta;
+mod conversao;
+mod datas;
 
 use doca_idioma::t;
 use doca_tipos::{Achado, App, TipoAchado};
@@ -17,7 +19,13 @@ use windows::Win32::System::Ole::CF_UNICODETEXT;
 pub fn buscar(texto: &str, ainda: &dyn Fn() -> bool) -> Vec<Achado> {
     let texto = texto.trim();
     let timer = timer(texto);
-    let conta = conta::calcular(texto).map(|r| Achado { id: "conta".into(), titulo: r, detalhe: texto.into(), tipo: TipoAchado::Conta, icone: None });
+    let conta = datas::calcular(texto).or_else(|| conversao::converter(texto)).or_else(|| conta::calcular(texto)).map(|r| Achado {
+        id: "conta".into(),
+        titulo: r,
+        detalhe: texto.into(),
+        tipo: TipoAchado::Conta,
+        icone: None,
+    });
     let mut v: Vec<Achado> = timer.into_iter().chain(conta).chain(configuracoes::procurar(texto)).collect();
     v.extend(arquivos::procurar(texto, ainda));
     if ainda() {

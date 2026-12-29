@@ -657,7 +657,9 @@ impl Cartao {
                 let cima = if a.tipo == TipoAchado::Conta { format!("{} =", a.detalhe) } else { a.detalhe.clone() };
                 let dica = if a.tipo == TipoAchado::Conta { t("Copiar o resultado") } else { t("Iniciar timer") };
                 p.text(&cima, rect(x, 14.0, w, 20.0), texto(14.0, 400, Align::Left, branco(0.78)));
-                p.text(&a.titulo, rect(x, 34.0, w - 120.0, 46.0), texto(34.0, 600, Align::Left, Color::WHITE));
+                // Uma data por extenso numa tela estreita diminui em vez de perder o fim.
+                let tamanho = 34.0 * ((w - 120.0) / p.measure(&a.titulo, 34.0, 600).max(1.0)).clamp(0.5, 1.0);
+                p.text(&a.titulo, rect(x, 34.0, w - 120.0, 46.0), texto(tamanho, 600, Align::Left, Color::WHITE));
                 p.text(dica, rect(r.w - 164.0, 0.0, 140.0, r.h), texto(12.0, 400, Align::Right, branco(0.60)));
             } else {
                 let mut titulo = a.titulo.clone();

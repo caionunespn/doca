@@ -1424,3 +1424,18 @@ xbox, ゲーム バー, コントローラー
 
 > ícones da área de trabalho, cursor
 デスクトップ アイコン, カーソル
+
+> em para
+to in
+
+> 1 dia
+1日
+
+> {} dias
+{}日
+
+> dia dias semana semanas mês meses ano anos
+日 日間 週 週間 月 か月 年 年間
+
+> ontem hoje amanhã
+昨日 今日 明日
