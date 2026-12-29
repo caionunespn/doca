@@ -9,7 +9,7 @@ use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
 use std::sync::{Mutex, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
-use windows::Networking::Connectivity::{ConnectionProfile, NetworkConnectivityLevel, NetworkInformation};
+use windows::Networking::Connectivity::{ConnectionProfile, NetworkConnectivityLevel, NetworkInformation, NetworkStatusChangedEventHandler};
 use windows::Win32::Foundation::FILETIME;
 use windows::Win32::Foundation::{PROPERTYKEY, SYSTEMTIME};
 use windows::Win32::Globalization::{GetDateFormatEx, GetLocaleInfoEx, GetTimeFormatEx, ENUM_DATE_FORMATS_FLAGS, LOCALE_SMONTHDAY, TIME_NOSECONDS};
@@ -24,8 +24,10 @@ use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTAT
 use windows::Win32::System::Threading::GetSystemTimes;
 use windows_core::{implement, Result, HSTRING, PCWSTR};
 
-/// Rede e bateria são conferidas nesse passo; também é o máximo que o relógio fica errado se a hora mudar.
+/// Bateria e uso são conferidos nesse passo; também é o máximo que o relógio fica errado se a hora mudar.
 const PASSO: Duration = Duration::from_secs(3);
+/// Perguntar pela rede é quase todo o custo de uma leitura. O Windows avisa quando ela muda; só a força do sinal, não.
+const PASSO_DA_REDE: Duration = Duration::from_secs(15);
 
 pub fn ler() -> Status {
     ler_com(saida().ok().as_ref(), &mut Devagar::novo())
@@ -35,13 +37,20 @@ pub fn ler() -> Status {
 struct Devagar {
     em_uso: Option<em_uso::Uso>,
     teclado: Option<Teclado>,
+    rede: Option<(Instant, Rede)>,
     /// Quantas leituras faltam para conferir os teclados instalados.
     falta: u32,
 }
 
 impl Devagar {
     fn novo() -> Devagar {
-        Devagar { em_uso: em_uso::Uso::novo(), teclado: None, falta: 0 }
+        Devagar { em_uso: em_uso::Uso::novo(), teclado: None, rede: None, falta: 0 }
+    }
+    fn rede(&mut self) -> Rede {
+        match self.rede {
+            Some((quando, r)) if quando.elapsed() < PASSO_DA_REDE => r,
+            _ => self.rede.insert((Instant::now(), rede())).1,
+        }
     }
     fn teclado(&mut self) -> Option<Teclado> {
         self.falta = match self.falta.checked_sub(1) {
@@ -105,6 +114,7 @@ pub fn vigiar(aviso: impl Fn(Status) + Send + 'static) -> Vigia {
         let mut atual = inicial;
         let mut devagar = Devagar::novo();
         let _dispositivos = Dispositivos::novo(para_eventos.clone());
+        let _rede = AvisoDaRede::novo(para_eventos.clone());
         let mut ouvido = Ouvido::novo(para_eventos.clone());
         loop {
             let novo = ler_com(ouvido.as_ref().map(|o| &o.saida), &mut devagar);
@@ -142,6 +152,7 @@ pub fn vigiar(aviso: impl Fn(Status) + Send + 'static) -> Vigia {
             }
             match evento {
                 Ok(Evento::Fim) | Err(RecvTimeoutError::Disconnected) => return,
+                Ok(Evento::Rede) => devagar.rede = None,
                 Ok(Evento::Dispositivo) => ouvido = Ouvido::novo(para_eventos.clone()),
                 _ if ouvido.is_none() => ouvido = Ouvido::novo(para_eventos.clone()),
                 _ => {}
@@ -164,6 +175,7 @@ impl Drop for Vigia {
 
 enum Evento {
     Volume,
+    Rede,
     Dispositivo,
     Fim,
 }
@@ -183,7 +195,7 @@ fn ate_o_minuto(segundo: u16, milissegundo: u16) -> Duration {
 fn ler_com(saida: Option<&IAudioEndpointVolume>, devagar: &mut Devagar) -> Status {
     let agora = unsafe { GetLocalTime() };
     let (microfone, camera) = devagar.em_uso.as_mut().map(em_uso::Uso::ler).unwrap_or_default();
-    Status { hora: hora(&agora), data: data(&agora), rede: rede(), bateria: bateria(), volume: saida.and_then(ler_volume), uso: uso(), teclado: devagar.teclado(), microfone, camera }
+    Status { hora: hora(&agora), data: data(&agora), rede: devagar.rede(), bateria: bateria(), volume: saida.and_then(ler_volume), uso: uso(), teclado: devagar.teclado(), microfone, camera }
 }
 
 /// O processador desde a leitura anterior, e a memória agora.
@@ -303,6 +315,26 @@ fn saida() -> Result<IAudioEndpointVolume> {
 
 fn ler_volume(s: &IAudioEndpointVolume) -> Option<Volume> {
     unsafe { Some(Volume { nivel: s.GetMasterVolumeLevelScalar().ok()?, mudo: s.GetMute().ok()?.as_bool() }) }
+}
+
+/// O registro nas mudanças de rede, desfeito ao soltar.
+struct AvisoDaRede(i64);
+
+impl AvisoDaRede {
+    fn novo(envio: Sender<Evento>) -> Option<Self> {
+        com();
+        let avisa = NetworkStatusChangedEventHandler::new(move |_| {
+            let _ = envio.send(Evento::Rede);
+            Ok(())
+        });
+        NetworkInformation::NetworkStatusChanged(&avisa).ok().map(AvisoDaRede)
+    }
+}
+
+impl Drop for AvisoDaRede {
+    fn drop(&mut self) {
+        let _ = NetworkInformation::RemoveNetworkStatusChanged(self.0);
+    }
 }
 
 /// O registro no volume do dispositivo padrão, desfeito ao soltar.

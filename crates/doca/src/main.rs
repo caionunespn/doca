@@ -192,6 +192,8 @@ impl Doca {
         let (mut dock, mut launchpad, mut tela) = (false, false, false);
         for e in eventos {
             match e {
+                // O título de uma janela de dentro ou uma que nem aparece também avisam. Na primeira vez ainda não há vigia.
+                Evento::Janelas(js, cheia) if js == self.estado.janelas && cheia == self.cheia && self.vigia_status.is_some() => self.ver_lixeira(),
                 Evento::Janelas(js, cheia) => {
                     self.titulos = js.iter().map(|j| (j.id, j.titulo.clone())).collect();
                     self.cheia = cheia;
