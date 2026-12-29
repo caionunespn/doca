@@ -1,14 +1,14 @@
-//! O lugar de uma janela, para guardar e para repor em outro dia, tela ou escala.
+//! A window's place, to save and to restore on another day, screen or scale.
 use super::*;
 use doca_types::{WindowMode, WindowPlacement};
 use std::{thread::sleep, time::Duration};
 use windows::core::PCWSTR;
 use windows::Win32::UI::HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi};
 
-/// `None` se ela já fechou.
+/// `None` if it already closed.
 pub fn placement(j: Window) -> Option<WindowPlacement> {
     let h = hwnd(j);
-    // SAFETY: consultas por HWND.
+    // SAFETY: queries by HWND.
     let mode = unsafe {
         match (IsIconic(h).as_bool(), IsZoomed(h).as_bool()) {
             (true, _) => WindowMode::Minimized,
@@ -22,11 +22,11 @@ pub fn placement(j: Window) -> Option<WindowPlacement> {
     Some(WindowPlacement { monitor: name(m), x, y, width, height, mode })
 }
 
-/// Põe a janela onde `l` diz; se o monitor sumiu, no principal. Espera por ela: chamar fora da thread da
-/// interface. `false` se o Windows não deixa mexer nela, como na de um administrador.
+/// Puts the window where `l` says; if the monitor is gone, on the primary one. Waits for it: call off the UI thread.
+/// `false` if Windows won't let us touch it, as with an administrator's.
 pub fn put_back(j: Window, l: &WindowPlacement) -> bool {
     let h = hwnd(j);
-    // SAFETY: consultas e pedidos por HWND, sem esperar o processo dono dela.
+    // SAFETY: queries and requests by HWND, without waiting on its owner process.
     unsafe {
         let m = monitors().into_iter().find(|m| name(*m) == l.monitor).unwrap_or_else(|| MonitorFromPoint(POINT::default(), MONITOR_DEFAULTTOPRIMARY));
         let (Some(area), Some((outside, view))) = (free_area(m), frame(h)) else { return false };
@@ -50,7 +50,7 @@ pub fn put_back(j: Window, l: &WindowPlacement) -> bool {
                 }
             }
         }
-        // De novo se preciso: ao mudar de escala no caminho, a janela escolhe outro tamanho e outras bordas.
+        // Again if needed: when the scale changes on the way, the window picks another size and other borders.
         for _ in 0..4 {
             let Some((outside, view)) = frame(h) else { return false };
             if view == target {
@@ -66,20 +66,20 @@ pub fn put_back(j: Window, l: &WindowPlacement) -> bool {
     }
 }
 
-/// Traz todas para a frente das outras, a primeira por cima.
+/// Brings them all ahead of the others, the first one on top.
 pub fn stack_up(js: &[Window]) {
     let Some(&first_one) = js.first() else { return };
     activate(first_one);
     for pair in js.windows(2) {
-        // SAFETY: só enfileira o pedido.
+        // SAFETY: only queues the request.
         let _ = unsafe { SetWindowPos(hwnd(pair[1]), Some(hwnd(pair[0])), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS) };
     }
 }
 
-/// O retângulo da janela e o que se vê dele. Maximizada ou minimizada, os de quando for restaurada, e aí as
-/// bordas invisíveis são as que o Windows usa por padrão.
+/// The window rectangle and what you see of it. Maximized or minimized, the ones for when it is restored, and then the
+/// invisible borders are the ones Windows uses by default.
 fn frame(h: HWND) -> Option<(RECT, RECT)> {
-    // SAFETY: consultas por HWND com saídas locais do tamanho certo.
+    // SAFETY: queries by HWND with local outputs of the right size.
     unsafe {
         if !IsIconic(h).as_bool() && !IsZoomed(h).as_bool() {
             let mut outside = RECT::default();
@@ -100,9 +100,9 @@ fn frame(h: HWND) -> Option<(RECT, RECT)> {
     }
 }
 
-/// Minimizada, a janela está fora de qualquer monitor; vale onde ela vai voltar.
+/// Minimized, the window is off any monitor; what counts is where it will come back.
 fn monitor_of(h: HWND, outside: RECT) -> HMONITOR {
-    // SAFETY: consultas sem saída.
+    // SAFETY: queries with no outputs.
     unsafe {
         if IsIconic(h).as_bool() {
             MonitorFromRect(&outside, MONITOR_DEFAULTTONEAREST)
@@ -112,10 +112,10 @@ fn monitor_of(h: HWND, outside: RECT) -> HMONITOR {
     }
 }
 
-/// O WINDOWPLACEMENT conta a partir da área de trabalho, e o resto do Windows, do monitor.
+/// WINDOWPLACEMENT counts from the work area, and the rest of Windows from the monitor.
 fn deviation(m: HMONITOR) -> (i32, i32) {
     let mut i = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
-    // SAFETY: `i` é local, com o tamanho certo; se falhar, fica zerado.
+    // SAFETY: `i` is local, with the right size; if it fails, it stays zeroed.
     let _ = unsafe { GetMonitorInfoW(m, &mut i) };
     (i.rcWork.left - i.rcMonitor.left, i.rcWork.top - i.rcMonitor.top)
 }
@@ -129,17 +129,17 @@ fn set_down(h: HWND, r: RECT, m: HMONITOR, mode: SHOW_WINDOW_CMD) -> bool {
         rcNormalPosition: RECT { left: r.left - dx, top: r.top - dy, right: r.right - dx, bottom: r.bottom - dy },
         ..Default::default()
     };
-    // SAFETY: `p` é local; assíncrono, não espera o dono da janela.
+    // SAFETY: `p` is local; asynchronous, doesn't wait for the window's owner.
     unsafe { SetWindowPlacement(h, &p) }.is_ok()
 }
 
-/// O que identifica o monitor mesmo depois de reiniciar; sem isso, a saída em que ele está.
+/// What identifies the monitor even after a reboot; without that, the output it is on.
 fn name(m: HMONITOR) -> String {
     let mut i = MONITORINFOEXW::default();
     i.monitorInfo.cbSize = size_of::<MONITORINFOEXW>() as u32;
     let mut d = DISPLAY_DEVICEW { cb: size_of::<DISPLAY_DEVICEW>() as u32, ..Default::default() };
     let text = |v: &[u16]| String::from_utf16_lossy(v.split(|c| *c == 0).next().unwrap_or_default());
-    // SAFETY: as duas saídas são locais, com o tamanho certo.
+    // SAFETY: both outputs are local, with the right size.
     unsafe {
         if !GetMonitorInfoW(m, (&raw mut i).cast()).as_bool() {
             return String::new();
@@ -154,12 +154,12 @@ fn in_parts(r: RECT, a: RECT) -> [f32; 4] {
     [(r.left - a.left) as f32 / l, (r.top - a.top) as f32 / h, (r.right - r.left) as f32 / l, (r.bottom - r.top) as f32 / h]
 }
 
-/// Iguais, a menos do arredondamento.
+/// Equal, apart from rounding.
 fn near(a: RECT, b: RECT) -> bool {
     [a.left - b.left, a.top - b.top, a.right - b.right, a.bottom - b.bottom].iter().all(|d| d.abs() <= 2)
 }
 
-/// A volta de `in_parts`, toda dentro da área. Os limites valem para um arquivo mexido à mão.
+/// The reverse of `in_parts`, all inside the area. The limits are there for a hand-edited file.
 fn in_pixels([x, y, width, height]: [f32; 4], a: RECT) -> RECT {
     let (l, h) = ((a.right - a.left) as f32, (a.bottom - a.top) as f32);
     let (left, top) = (a.left + (x.clamp(-1.0, 1.0) * l).round() as i32, a.top + (y.clamp(-1.0, 1.0) * h).round() as i32);
@@ -176,12 +176,12 @@ mod tests {
         let r = |left, top, right, bottom| RECT { left, top, right, bottom };
         let (a, b) = (r(0, 0, 1920, 1040), r(-2560, 100, 0, 1500));
         for j in [r(960, 0, 1920, 1040), r(101, 57, 733, 641), a] {
-            assert_eq!(in_pixels(in_parts(j, a), a), j, "a mesma tela devolve o mesmo lugar");
+            assert_eq!(in_pixels(in_parts(j, a), a), j, "the same screen gives back the same place");
         }
         assert_eq!(in_pixels(in_parts(r(960, 0, 1920, 1040), a), b), r(-1280, 100, 0, 1500));
-        // Saía pela direita e por cima: é puxada para dentro com o mesmo tamanho.
+        // It stuck out to the right and above: it is pulled inside with the same size.
         assert_eq!(in_pixels(in_parts(r(1700, -50, 2100, 250), a), a), r(1520, 0, 1920, 300));
-        // Maior que a tela, encolhe.
+        // Larger than the screen, it shrinks.
         assert_eq!(in_pixels([0.5, 0.5, 3.0, f32::MAX], a), a);
         assert_eq!(in_pixels([0.0, 0.0, -1.0, 0.0], a), r(0, 0, 96, 52));
     }

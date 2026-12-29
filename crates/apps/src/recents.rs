@@ -1,4 +1,4 @@
-//! O que um app abriu há pouco, como na lista de atalhos da barra do Windows.
+//! What an app opened lately, as in the jump list of the Windows taskbar.
 use crate::drop_on::open_with;
 use crate::{folder, open, text, Com};
 use doca_i18n::tf;
@@ -13,7 +13,7 @@ use windows::Win32::UI::Shell::{
 };
 use windows_core::HSTRING;
 
-/// Os mais novos primeiro. Lê o disco: chamar fora da thread da interface.
+/// Newest first. Reads the disk: call off the UI thread.
 pub fn recents(app: &App, max: usize) -> Vec<Recent> {
     if let Some(p) = app.folder() {
         return in_folder(p, max);
@@ -25,8 +25,8 @@ pub fn recents(app: &App, max: usize) -> Vec<Recent> {
     ids(app).iter().map(|id| from_id(id, max)).find(|v| !v.is_empty()).unwrap_or_default()
 }
 
-/// Os nomes com que o Windows pode ter guardado a lista: o do menu Iniciar e, para quem não declara um, o
-/// feito do caminho do executável.
+/// The names Windows may have stored the list under: the Start menu one and, for apps that don't declare one, the one
+/// made from the executable path.
 pub(crate) fn ids(app: &App) -> Vec<String> {
     let mut v = vec![app.id.clone()];
     if let Some(exe) = executable(app) {
@@ -36,14 +36,14 @@ pub(crate) fn ids(app: &App) -> Vec<String> {
     v
 }
 
-/// O executável; o de um programa aberto que não está no menu é o próprio id.
+/// The executable; for an open program that isn't in the menu it is the id itself.
 pub(crate) fn executable(app: &App) -> Option<PathBuf> {
     app.exe.clone().or_else(|| Some(PathBuf::from(&app.id)).filter(|p| p.is_absolute() && crate::extension(p) == "exe"))
 }
 
-/// `{pasta conhecida}\resto`, o contrário de `resolve`.
+/// `{pasta conhecida}\resto`, the reverse of `resolve`.
 fn by_path(exe: &Path) -> Option<String> {
-    // System32 antes de Windows, que a contém.
+    // System32 before Windows, which contains it.
     [FOLDERID_ProgramFilesX64, FOLDERID_ProgramFilesX86, FOLDERID_System, FOLDERID_SystemX86, FOLDERID_Windows].iter().find_map(|g| {
         let (base, exe) = (folder(g)?.to_string_lossy().into_owned() + "\\", exe.to_string_lossy());
         let rest = exe.get(..base.len()).filter(|i| i.eq_ignore_ascii_case(&base)).map(|_| &exe[base.len()..])?;
@@ -57,7 +57,7 @@ fn from_id(id: &str, max: usize) -> Vec<Recent> {
         listings.SetAppID(&HSTRING::from(id))?;
         listings.GetList::<IObjectArray>(ADLT_RECENT, 0)
     };
-    // Sem lista é um erro para uns ids e uma lista vazia para outros.
+    // No list is an error for some ids and an empty list for others.
     let Ok(list) = list() else { return vec![] };
     let n = unsafe { list.GetCount() }.unwrap_or(0);
     (0..n).filter_map(|i| read(&unsafe { list.GetAt(i) }.ok()?)).take(max).collect()
@@ -66,7 +66,7 @@ fn from_id(id: &str, max: usize) -> Vec<Recent> {
 fn read(item: &IShellItem) -> Option<Recent> {
     let name = |shape| text(unsafe { item.GetDisplayName(shape) });
     let target = name(SIGDN_DESKTOPABSOLUTEPARSING)?;
-    // O resto são chamadas internas entre programas, como `ms-gamingoverlay:`, que nada dizem à pessoa.
+    // The rest are internal calls between programs, like `ms-gamingoverlay:`, which tell the user nothing.
     let suits = match name(SIGDN_FILESYSPATH) {
         Some(p) => !has_vanished(Path::new(&p)),
         None => page(&target),
@@ -79,7 +79,7 @@ pub(crate) fn page(target: &str) -> bool {
     target.starts_with("https://") || target.starts_with("http://")
 }
 
-/// Só afirma quando dá para saber sem esperar pela rede.
+/// Only claims it when it can tell without waiting on the network.
 fn has_vanished(p: &Path) -> bool {
     const DRIVE_REMOTE: u32 = 4;
     let local = match p.components().next() {
@@ -99,7 +99,7 @@ fn in_folder(p: &Path, max: usize) -> Vec<Recent> {
         .flatten()
         .filter_map(|e| {
             let m = e.metadata().ok().filter(|m| m.file_attributes() & FILE_ATTRIBUTE_HIDDEN.0 == 0)?;
-            // Um arquivo baixado ou copiado pode trazer a data de modificação antiga.
+            // A downloaded or copied file may carry an old modification date.
             Some((m.creation_time().max(m.last_write_time()), Recent { name: e.file_name().to_string_lossy().into_owned(), target: e.path().to_string_lossy().into_owned() }))
         })
         .collect();
@@ -107,7 +107,7 @@ fn in_folder(p: &Path, max: usize) -> Vec<Recent> {
     v.into_iter().take(max).map(|x| x.1).collect()
 }
 
-/// Abre com o app do ícone ou, se ele não abre, com o programa padrão.
+/// Opens with the icon's app or, if that doesn't open it, with the default program.
 pub fn open_recent(app: &App, r: &Recent) -> Result<(), String> {
     let path = Path::new(&r.target);
     if has_vanished(path) {
@@ -120,7 +120,7 @@ pub fn open_recent(app: &App, r: &Recent) -> Result<(), String> {
     open(&App { id: r.target.clone(), name: r.name.clone(), exe: None })
 }
 
-/// O Explorador não abre arquivos: só passa adiante, ou mostra a pasta.
+/// Explorer doesn't open files: it only passes them on, or shows the folder.
 pub(crate) fn explorer_app(app: &App) -> bool {
     executable(app).and_then(|e| Some(e.file_name()?.eq_ignore_ascii_case("explorer.exe"))).unwrap_or(false)
 }

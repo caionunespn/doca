@@ -1,4 +1,4 @@
-//! O que a dock pede para os espaços.
+//! What the dock asks for spaces.
 use crate::{confirm, failed, spaces, Doca, Event};
 use doca_i18n::tf;
 use doca_types::{Space, SpaceRequest};
@@ -38,7 +38,7 @@ impl Doca {
         let (free, pinned_apps, installed) = (spaces::Busy(self.reassembling.clone()), self.state.pinned_apps.clone(), self.state.installed.clone());
         std::thread::spawn(move || {
             let were_missing = spaces::reassemble(&e, &pinned_apps, &installed, doca_apps::open);
-            // Antes do aviso, que espera a pessoa.
+            // Before the message, which waits for the person.
             drop(free);
             if !were_missing.is_empty() {
                 failed(&tf("{}: não deu para pôr no lugar {}.", &[&e.name, &were_missing.join(", ")]));

@@ -1,5 +1,6 @@
-//! A miniatura da captura de tela que acabou de ser feita, junto da dock por uns segundos: para arrastar, copiar o
-//! texto ou fechar. Duas janelas, como a dock: a que mostra tem a sombra em volta e a que recebe o ponteiro, não.
+//! The thumbnail of the screenshot just taken, next to the dock for a few seconds: to drag, copy the text or close.
+//! Two windows, like the dock: the one that shows has the shadow around it and the one that receives the pointer
+//! doesn't.
 use crate::scene::Ambience;
 use crate::{default_one, side, window, Dock, Dpi, Internal};
 use doca_clipboard::{copy_text, zero_out, Capture, ReadResult};
@@ -30,7 +31,7 @@ const MARGIN: f32 = 36.0;
 const PHOTO: Rect = rect(8.0, 8.0, WIDTH - 16.0, 132.0);
 const BUTTON: Rect = rect(8.0, 148.0, WIDTH - 16.0, 30.0);
 const CLOSE_BOX: Rect = rect(WIDTH - 36.0, 14.0, 22.0, 22.0);
-/// Entre a miniatura e a dock, ou a borda da tela.
+/// Between the thumbnail and the dock, or the screen edge.
 const GAP: f32 = 10.0;
 
 const LIVES: usize = 1;
@@ -45,7 +46,7 @@ enum Piece {
     CloseBox,
 }
 
-/// Onde a leitura do texto está; é o que o botão diz.
+/// Where the text reading stands; it's what the button says.
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Speaks {
     Ready,
@@ -74,7 +75,8 @@ impl Speaks {
     }
 }
 
-/// O canto da miniatura, que é `(w, h)`: para dentro da tela, na ponta da direita da dock ou, em pé, na de baixo.
+/// The thumbnail's corner, which is `(w, h)`: toward the inside of the screen, at the dock's right end or, upright, at
+/// the bottom one.
 fn placement(side: Side, dock: Rect, screen: Rect, (w, h): (f32, f32), gap: f32) -> (f32, f32) {
     let (x, y) = match side {
         Side::Bottom => (dock.right() - w, dock.y - gap - h),
@@ -87,7 +89,7 @@ fn placement(side: Side, dock: Rect, screen: Rect, (w, h): (f32, f32), gap: f32)
 }
 
 fn part_at(x: f32, y: f32) -> Option<Piece> {
-    // O X fica por cima da foto.
+    // The X sits on top of the picture.
     [(CLOSE_BOX, Piece::CloseBox), (PHOTO, Piece::Photo), (BUTTON, Piece::Button)].into_iter().find(|(r, _)| r.contains(x, y)).map(|(_, p)| p)
 }
 
@@ -101,7 +103,7 @@ struct Inside {
     input_window: HWND,
     root: ContainerVisual,
     _target: DesktopWindowTarget,
-    /// Nada disto fica emprestado enquanto se chama algo do Windows que possa voltar para cá.
+    /// None of this stays borrowed while calling something in Windows that may come back here.
     st: RefCell<Option<State>>,
 }
 
@@ -139,7 +141,7 @@ impl CardView {
                 let _ = DestroyWindow(view);
             })?;
             let assembles = || -> Result<CardView> {
-                // Nem na próxima captura, nem numa gravação da tela.
+                // Neither in the next screenshot nor in a screen recording.
                 SetWindowDisplayAffinity(view, WDA_EXCLUDEFROMCAPTURE)?;
                 let sim = BOOL(1);
                 DwmSetWindowAttribute(view, DWMWA_USE_HOSTBACKDROPBRUSH, &sim as *const _ as _, 4)?;
@@ -157,7 +159,7 @@ impl CardView {
         }
     }
 
-    /// `dock` é o lugar dela na tela, em pixels físicos.
+    /// `dock` is its place on screen, in physical pixels.
     fn open(&self, amb: Ambience, side: Side, dock: Rect, p: Palette, capture: Arc<Capture>) -> Result<()> {
         let d = &self.d;
         let k = amb.scale;
@@ -229,7 +231,7 @@ impl State {
         self.layer_view.paint(WIDTH, HEIGHT, self.k, |q| {
             q.fill(PHOTO, 10.0, p.text.alpha(0.07));
             let (w, h) = (self.photo.w as f32, self.photo.h as f32);
-            // Uma pequena não cresce: ficaria borrada.
+            // A small one doesn't grow: it would look blurry.
             let k = (PHOTO.w / w).min(PHOTO.h / h).min(1.0 / self.k);
             q.image(&self.photo, PHOTO.center(w * k, h * k), 6.0, 1.0);
 
@@ -251,7 +253,7 @@ impl Inside {
         let time = {
             let mut e = self.st.borrow_mut();
             let Some(e) = e.as_mut() else { return };
-            // Fechada, não mexe mais no que está copiado.
+            // Closed, it no longer touches what's copied.
             e.is_reading = None;
             let _ = e.pane.pop_out(e.motion.content_out());
             e.motion.content_out()
@@ -263,7 +265,7 @@ impl Inside {
             }
         }
     }
-    /// A imagem sai da memória aqui.
+    /// The image leaves memory here.
     fn vanish(&self) {
         unsafe {
             let _ = KillTimer(Some(self.input_window), VANISH);
@@ -278,7 +280,7 @@ impl Inside {
             SetTimer(Some(self.input_window), LIVES, TIME, None);
         }
     }
-    /// Acabou o tempo; com o ponteiro em cima, num arraste ou com o texto sendo lido, espera mais.
+    /// Time's up; with the pointer on top, during a drag or while text is being read, it waits longer.
     fn ran_out(&self) {
         let _dpi = Dpi::fresh();
         let (mut p, mut r) = (POINT::default(), RECT::default());
@@ -304,7 +306,7 @@ impl Inside {
         self.says(Speaks::IsReading);
     }
     fn did_read(&self) {
-        // O aviso pode ser de uma captura que já foi trocada por outra.
+        // The message may be about a screenshot already replaced by another.
         let Some(read_result) = self.st.borrow_mut().as_mut().and_then(|e| {
             let r = e.is_reading.as_ref()?.try_recv().ok()?;
             e.is_reading = None;
@@ -402,7 +404,7 @@ impl Inside {
 unsafe extern "system" fn receives(w: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     let p = GetWindowLongPtrW(w, GWLP_USERDATA) as *const Inside;
     if !p.is_null() {
-        // O arraste tem o próprio laço de mensagens; esta cópia segura o cartão até o fim dele.
+        // The drag has its own message loop; this copy holds the card until it ends.
         Rc::increment_strong_count(p);
         let d = Rc::from_raw(p);
         if let Some(r) = d.message(m, wp, lp) {
@@ -413,17 +415,18 @@ unsafe extern "system" fn receives(w: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> L
 }
 
 impl Dock {
-    /// Mostra a captura por uns segundos no lugar da anterior.
+    /// Shows the screenshot for a few seconds in place of the previous one.
     pub fn capture(&self, c: Capture) {
         let _ = self.d.shows_capture(c);
     }
-    /// Tira a captura que estiver à mostra.
+    /// Removes whatever screenshot is showing.
     pub fn drop_capture(&self) {
         if let Some(c) = self.d.capture.borrow().as_ref() {
             c.d.close();
         }
     }
-    /// Só para o exemplo: a janela que mostra a captura, agora visível em gravações, e a que recebe o ponteiro.
+    /// Only for the example: the window that shows the screenshot, now visible in recordings, and the one that
+    /// receives the pointer.
     #[doc(hidden)]
     pub fn capture_windows(&self) -> Option<[isize; 2]> {
         let c = self.d.capture.borrow();
@@ -443,7 +446,7 @@ impl Internal {
         let (side, dock) = self.plate_on_screen();
         self.capture.borrow().as_ref().map_or(Ok(()), |c| c.open(amb, side, dock, p, Arc::new(capture)))
     }
-    /// O lado e o lugar da barra dos ícones na tela, com o espaço em que eles crescem. Escondida, o lugar para onde ela volta.
+    /// The side and place of the icon bar on screen, with the space they grow into. Hidden, the place it returns to.
     fn plate_on_screen(&self) -> (Side, Rect) {
         let (e, a) = (self.st.borrow(), self.amb.get());
         let r = e.scene.plate_rect();
@@ -464,17 +467,17 @@ mod tests {
             let (x, y) = placement(side, dock, screen, dimension, 10.0);
             let r = rect(x, y, dimension.0, dimension.1);
             assert!(r.x >= 10.0 && r.y >= 10.0 && r.right() <= 1910.0 && r.bottom() <= 1070.0, "{side:?} {r:?}");
-            assert!(r.right() <= dock.x || r.x >= dock.right() || r.bottom() <= dock.y || r.y >= dock.bottom(), "{side:?} por cima da dock");
+            assert!(r.right() <= dock.x || r.x >= dock.right() || r.bottom() <= dock.y || r.y >= dock.bottom(), "{side:?} on top of the dock");
             (x, y)
         };
         assert_eq!(at_place(Side::Bottom, rect(600.0, 980.0, 700.0, 90.0)), (1000.0, 770.0));
         assert_eq!(at_place(Side::Top, rect(600.0, 10.0, 700.0, 90.0)), (1000.0, 110.0));
         assert_eq!(at_place(Side::Left, rect(10.0, 200.0, 90.0, 700.0)), (110.0, 700.0));
         assert_eq!(at_place(Side::Right, rect(1820.0, 200.0, 90.0, 700.0)), (1510.0, 700.0));
-        // Recolhida num ícone só, no canto da tela.
+        // Hidden into a single icon, in the screen corner.
         assert_eq!(at_place(Side::Bottom, rect(10.0, 980.0, 80.0, 90.0)), (10.0, 770.0));
         assert_eq!(at_place(Side::Right, rect(1820.0, 10.0, 90.0, 80.0)), (1510.0, 10.0));
-        // Num segundo monitor, à esquerda do principal.
+        // On a second monitor, to the left of the primary.
         assert_eq!(placement(Side::Top, rect(-1800.0, 10.0, 100.0, 90.0), rect(-1920.0, 0.0, 1920.0, 1080.0), dimension, 10.0), (-1910.0, 110.0));
     }
 

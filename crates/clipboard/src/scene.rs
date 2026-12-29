@@ -1,5 +1,5 @@
-//! O que se vê: o vidro, a busca, a lista e os dois botões. Existe só enquanto a janela está aberta, para o que
-//! foi pintado ir embora junto. Medidas em pixels lógicos, a partir do canto do vidro.
+//! What you see: the glass, the search, the list and the two buttons. Exists only while the window is open, so what
+//! was painted goes away with it. Sizes in logical pixels, from the corner of the glass.
 use crate::ambience::Ambience;
 use crate::background::Photo;
 use crate::history::{has_some, Item, Kind, Model, Thumbnail};
@@ -21,19 +21,19 @@ use windows_numerics::{Vector2, Vector3};
 
 const WIDTH: f32 = 420.0;
 const HEIGHT: f32 = 480.0;
-/// Onde cabe a sombra.
+/// Where the shadow fits.
 const MARGIN: f32 = 42.0;
 const CORNER: f32 = 22.0;
 const TOP_Y: f32 = 62.0;
 const FOOT: f32 = 50.0;
-/// Quanto da lista fica pintado além do que se vê, para ela poder deslizar.
+/// How much of the list is painted beyond what shows, so it can slide.
 const SPARE: f32 = 160.0;
 const GAP: f32 = 4.0;
 const QUERY: Rect = rect(14.0, 14.0, WIDTH - 28.0, 38.0);
-/// Onde o texto fica dentro dela.
+/// Where the text sits inside it.
 const FIELD: Rect = rect(QUERY.x + 38.0, QUERY.y, QUERY.w - 54.0, QUERY.h);
 
-/// O que há sob o ponteiro.
+/// What is under the pointer.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Target {
     Item(u64),
@@ -48,7 +48,7 @@ pub struct Scene {
     gfx: Rc<Gfx>,
     pub amb: Ambience,
     high: f32,
-    /// Da janela, com a margem: x, y, largura e altura em pixels da tela.
+    /// Of the window, with the margin: x, y, width and height in screen pixels.
     pub placement: (i32, i32, i32, i32),
     p: Palette,
     pane: Glass,
@@ -56,7 +56,7 @@ pub struct Scene {
     fixed: Layer,
     list: Layer,
     cursor: Caret,
-    /// Quanto do começo de uma busca comprida ficou para fora do campo.
+    /// How much of the start of a long search is left outside the field.
     spare: Cell<f32>,
     scroll: Animated,
 }
@@ -80,7 +80,7 @@ impl Scene {
         let c = &gfx.compositor;
         let k = amb.scale;
         let q = |v: f32| (v * k).round();
-        // Numa tela baixa a lista encolhe.
+        // On a short screen the list shrinks.
         let high = HEIGHT.min((background - amb.y) as f32 / k - 12.0).max(TOP_Y + FOOT + 62.0).floor();
         let (m, w, h) = (q(MARGIN), q(WIDTH), q(high));
         let placement = (amb.x + (amb.w - w as i32) / 2 - m as i32, background - h as i32 - m as i32, (w + 2.0 * m) as i32, (h + 2.0 * m) as i32);
@@ -108,7 +108,7 @@ impl Scene {
         Ok(Scene { gfx: gfx.clone(), amb, high, placement, p, pane, wallpaper, fixed, list, cursor, spare: Cell::new(0.0), scroll: Animated::new(0.0) })
     }
 
-    /// Sem foto o vidro fica fosco.
+    /// Without a shot the glass is opaque frost.
     pub fn dress(&self, photo: Option<Photo>) -> Result<()> {
         let background = match photo {
             Some(f) => {
@@ -121,7 +121,7 @@ impl Scene {
         };
         self.pane.style(&GlassStyle::new(&self.gfx, background, self.amb.scale, if self.amb.is_dark { 0.85 } else { 0.5 })?, &self.p)
     }
-    /// Cresce de baixo, de onde se clicou.
+    /// Grows from the bottom, from where the click was.
     pub fn go_in(&self) -> Result<()> {
         let k = self.amb.scale;
         self.pane.pop_in(((MARGIN + WIDTH / 2.0) * k, (MARGIN + self.high) * k), self.amb.movement.popover())
@@ -137,7 +137,7 @@ impl Scene {
     fn limit(&self, m: &Model) -> f32 {
         (m.visible_ones().map(height).sum::<f32>() + 2.0 * GAP - self.view()).max(0.0)
     }
-    /// Cada item da lista com seu lugar no vidro, já rolado.
+    /// Each list item with its place on the glass, already scrolled.
     fn rows<'a>(&self, m: &'a Model) -> impl Iterator<Item = (&'a Item, Rect)> {
         let mut y = TOP_Y + GAP - self.scroll.target();
         m.visible_ones().map(move |i| {
@@ -150,7 +150,7 @@ impl Scene {
         let y = self.high - FOOT + 8.0;
         [(Target::Clear, t("Limpar tudo"), rect(10.0, y, 104.0, 34.0)), (Target::Erase, t("Apagar tudo, até os fixados"), rect(WIDTH - 10.0 - 206.0, y, 206.0, 34.0))]
     }
-    /// `x` e `y` em pixels da janela.
+    /// `x` and `y` in window pixels.
     pub fn at_place(&self, m: &Model, x: i32, y: i32) -> Target {
         let k = self.amb.scale;
         let (x, y) = (x as f32 / k - MARGIN, y as f32 / k - MARGIN);
@@ -166,14 +166,14 @@ impl Scene {
         self.buttons().into_iter().find(|b| !m.items.is_empty() && b.2.contains(x, y)).map_or(Target::Pane, |b| b.0)
     }
 
-    /// O lugar no texto da busca mais perto de `x`, em pixels da janela.
+    /// The position in the search text closest to `x`, in window pixels.
     pub fn letter_at(&self, m: &Model, x: i32) -> usize {
         let x = x as f32 / self.amb.scale - MARGIN - FIELD.x + self.spare.get();
         let n = self.gfx.shared.char_at(&m.query.text, 14.0, 400, x);
         m.query.text.char_indices().nth(n).map_or(m.query.text.len(), |(i, _)| i)
     }
 
-    /// Rola `d` pixels lógicos. Não pinta.
+    /// Scrolls `d` logical pixels. Doesn't paint.
     pub fn scroll_by(&mut self, m: &Model, d: f32) -> Result<()> {
         let now = Instant::now();
         let dest = (self.scroll.target() + d).clamp(0.0, self.limit(m));
@@ -184,17 +184,17 @@ impl Scene {
         self.scroll.set(dest - has_moved);
         let spring = self.amb.movement.retreat().filter(|_| has_moved.abs() > 0.5);
         self.scroll.go(now, dest, spring);
-        // A lista já é pintada no destino; o que desliza é o que falta.
+        // The list is already painted at the destination; what slides is the remainder.
         let k = self.amb.scale;
         let base = -(SPARE * k).round();
         go(&self.list.visual, h!("Offset.Y"), spring.map(|_| base + has_moved * k), base, spring, Duration::ZERO)
     }
-    /// De uma vez: a busca trocou a lista.
+    /// At once: the search swapped the list.
     pub fn jump_to_top(&mut self) -> Result<()> {
         self.scroll.set(0.0);
         put(&self.list.visual, h!("Offset.Y"), -(SPARE * self.amb.scale).round())
     }
-    /// O bastante para o escolhido aparecer inteiro.
+    /// Enough for the selected one to show whole.
     pub fn show_chosen(&mut self, m: &Model) -> Result<()> {
         let Some(r) = self.rows(m).find(|(i, _)| Some(i.id) == m.chosen).map(|(_, r)| r) else { return self.scroll_by(m, 0.0) };
         let above = r.y - GAP - TOP_Y;
@@ -209,10 +209,10 @@ impl Scene {
     fn paint_fixed(&self, m: &Model, enabled: bool, under_pointer: Option<Target>) -> Result<()> {
         let (k, p) = (self.amb.scale, &self.p);
         let field = FIELD;
-        // Com largura para quebrar, a medida não fica guardada: a busca pode repetir algo copiado.
+        // With a wrapping width, the measurement isn't cached: the search may repeat something copied.
         let until = |i: usize| self.gfx.shared.measure(&m.query.text[..i], 14.0, 400, Some(1e5)).0;
         let (width, cursor, marked) = (until(m.query.text.len()), until(m.query.cursor), m.query.selection());
-        // Texto comprido só anda quando o cursor sairia do campo.
+        // Long text only moves when the cursor would leave the field.
         let spare = self.spare.get().min(cursor).max(cursor - field.w).clamp(0.0, (width - field.w).max(0.0));
         self.spare.set(spare);
         self.fixed.paint(WIDTH, self.high, k, |q| {
@@ -314,7 +314,7 @@ fn thumbnail(q: &Painter, m: &Thumbnail, a: Rect, measurement: (u32, u32)) {
     if measurement.0 as f32 >= a.w && measurement.1 as f32 >= a.h {
         q.image(&b, a, 9.0, 1.0);
     } else {
-        // Uma imagem pequena não é ampliada.
+        // A small image is not scaled up.
         q.image_fit(&b, a.center((measurement.0 as f32).min(a.w), (measurement.1 as f32).min(a.h)), 1.0);
     }
     if let Ok(mut b) = Rc::try_unwrap(b) {

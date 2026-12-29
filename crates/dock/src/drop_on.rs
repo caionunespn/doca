@@ -1,4 +1,4 @@
-//! Arquivos arrastados de outro programa para a dock.
+//! Files dragged from another program onto the dock.
 use crate::Internal;
 use std::path::PathBuf;
 use std::rc::{Rc, Weak};
@@ -20,7 +20,7 @@ impl Receives {
     }
     fn passes(&self, p: &POINTL, effect_fn: *mut DROPEFFECT) {
         let wants = self.d.upgrade().is_some_and(|d| d.hovers(p.x, p.y));
-        // SAFETY: o OLE passa um número dele, válido durante a chamada.
+        // SAFETY: OLE passes one of its numbers, valid during the call.
         if let Some(e) = unsafe { effect_fn.as_mut() } {
             let can = [DROPEFFECT_COPY, DROPEFFECT_LINK, DROPEFFECT_MOVE].into_iter().find(|x| e.0 & x.0 != 0);
             *e = can.filter(|_| wants).unwrap_or(DROPEFFECT_NONE);
@@ -48,8 +48,8 @@ impl IDropTarget_Impl for Receives_Impl {
     }
     fn Drop(&self, _: Ref<IDataObject>, _: MODIFIERKEYS_FLAGS, p: &POINTL, effect_fn: *mut DROPEFFECT) -> Result<()> {
         self.passes(p, effect_fn);
-        // Quem move os arquivos somos nós: respondendo "movido", o programa de origem apagaria os dele.
-        // SAFETY: como em `passes`.
+        // We are the ones who move the files: answering "moved", the source program would delete its own. SAFETY: as
+        // in `passes`.
         if let Some(e) = unsafe { effect_fn.as_mut() } {
             *e = DROPEFFECT_NONE;
         }
@@ -62,7 +62,7 @@ impl IDropTarget_Impl for Receives_Impl {
 
 fn files(info_data: &IDataObject) -> Vec<PathBuf> {
     let format_id = FORMATETC { cfFormat: CF_HDROP.0, ptd: std::ptr::null_mut(), dwAspect: DVASPECT_CONTENT.0, lindex: -1, tymed: TYMED_HGLOBAL.0 as u32 };
-    // SAFETY: a lista é lida antes de o meio ser solto, com buffers do tamanho que o Windows pediu.
+    // SAFETY: the list is read before the medium is released, with buffers of the size Windows asked for.
     unsafe {
         let Ok(mut middle) = info_data.GetData(&format_id) else { return vec![] };
         let h = HDROP(middle.u.hGlobal.0);

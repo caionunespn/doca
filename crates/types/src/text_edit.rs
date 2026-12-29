@@ -1,20 +1,20 @@
-//! Um texto de uma linha com cursor, seleção e desfazer: as buscas e o nome da pasta. Não desenha nada.
-//! O que sai daqui é zerado: a busca dos copiados pode repetir algo secreto.
+//! A single-line text with cursor, selection and undo: the searches and the folder name. Draws nothing. What leaves
+//! here is zeroed: the clipboard search may repeat something secret.
 use std::ops::Range;
 
-/// As posições são em bytes, sempre no limite de um caractere.
+/// Positions are in bytes, always on a char boundary.
 #[derive(Clone, Default, PartialEq)]
 pub struct TextEdit {
     pub text: String,
     pub cursor: usize,
-    /// A outra ponta da seleção; igual ao cursor quando não há nenhuma.
+    /// The other end of the selection; equal to the cursor when there is none.
     anchor: usize,
     before: Vec<(String, usize, usize)>,
 }
 
-/// Escrita volátil: uma comum em memória que ninguém mais lê o compilador pode tirar.
+/// Volatile write: the compiler may remove an ordinary one to memory nobody reads again.
 fn zero_out(s: &mut String) {
-    // SAFETY: zeros são UTF-8 válido.
+    // SAFETY: zeros are valid UTF-8.
     for b in unsafe { s.as_bytes_mut() } {
         unsafe { std::ptr::write_volatile(b, 0) };
     }
@@ -30,7 +30,7 @@ impl Drop for TextEdit {
 }
 
 impl TextEdit {
-    /// Com o cursor no fim.
+    /// With the cursor at the end.
     pub fn new_one(text: String) -> TextEdit {
         let end = text.len();
         TextEdit { text, cursor: end, anchor: end, before: vec![] }
@@ -41,19 +41,20 @@ impl TextEdit {
     pub fn selected(&self) -> &str {
         &self.text[self.selection()]
     }
-    /// Sem seleção e com o cursor no fim, onde as setas dos lados não têm o que fazer.
+    /// No selection and cursor at the end, where the side arrows have nothing to do.
     pub fn at_the_end(&self) -> bool {
         self.selection() == (self.text.len()..self.text.len())
     }
     fn switch(&mut self, where_to: Range<usize>, put: &str) {
-        // Já do tamanho certo: crescer deixaria uma cópia para trás.
+        // Already the right size: growing would leave a copy behind.
         let mut fresh = String::with_capacity(self.text.len() + put.len());
         fresh.extend([&self.text[..where_to.start], put, &self.text[where_to.end..]]);
         self.before.push((std::mem::replace(&mut self.text, fresh), self.cursor, self.anchor));
         self.cursor = where_to.start + put.len();
         self.anchor = self.cursor;
     }
-    /// No lugar da seleção, até o texto ter `maximum` letras. Todos daqui para baixo dizem se algo mudou.
+    /// In place of the selection, until the text has `maximum` characters. All from here down say whether anything
+    /// changed.
     pub fn insert(&mut self, s: &str, maximum: usize) -> bool {
         let they_stay = self.text.chars().count() - self.selected().chars().count();
         let mut fresh = String::with_capacity(s.len());
@@ -65,7 +66,7 @@ impl TextEdit {
         zero_out(&mut fresh);
         has
     }
-    /// O que se colou, numa linha só.
+    /// What was pasted, on a single line.
     pub fn paste(&mut self, mut s: String, maximum: usize) -> bool {
         let mut row = String::with_capacity(s.len());
         for p in s.split_whitespace() {
@@ -76,7 +77,7 @@ impl TextEdit {
         zero_out(&mut s);
         changed
     }
-    /// A seleção ou, sem ela, a letra ou palavra ao lado do cursor.
+    /// The selection or, without one, the character or word next to the cursor.
     pub fn erase(&mut self, front: bool, word: bool) -> bool {
         let mut where_to = self.selection();
         if where_to.is_empty() {
@@ -100,7 +101,7 @@ impl TextEdit {
         (self.anchor, self.cursor) = (0, self.text.len());
         before != self.selection()
     }
-    /// `mark_it` estica a seleção até lá.
+    /// `mark_it` stretches the selection to there.
     pub fn go_to(&mut self, dest: usize, mark_it: bool) -> bool {
         let before = (self.cursor, self.anchor);
         self.cursor = dest;
@@ -109,7 +110,8 @@ impl TextEdit {
         }
         before != (self.cursor, self.anchor)
     }
-    /// Mexe por `f` numa busca, onde só espaços valem como nada. Diz se algo mudou, nem que só o cursor.
+    /// Edits through `f` in a search, where only spaces count as nothing. Says whether anything changed, even if just
+    /// the cursor.
     pub fn in_a_search(&mut self, f: impl FnOnce(&mut TextEdit) -> bool) -> bool {
         let before = self.clone();
         if !f(self) {
@@ -164,10 +166,10 @@ mod tests {
         assert!(e.insert("ação já feita", 64));
         assert!(e.floor_level(false, true, false) && &e.text[e.cursor..] == "feita");
         assert!(e.floor_level(false, true, true) && e.selected() == "já ");
-        assert!(e.floor_level(true, false, false) && &e.text[e.cursor..] == "feita", "sem Shift, vai à ponta da seleção");
+        assert!(e.floor_level(true, false, false) && &e.text[e.cursor..] == "feita", "without Shift, goes to the end of the selection");
         assert!(e.go_to(0, false) && e.floor_level(true, false, false) && e.erase(true, false) && e.text == "aão já feita");
         assert!(e.erase(true, true) && e.text == "ajá feita");
-        assert!(e.insert("çã", 10) && e.text == "açjá feita", "só cabe uma");
+        assert!(e.insert("çã", 10) && e.text == "açjá feita", "only one fits");
         assert!(e.undo() && e.undo() && e.undo() && e.text == "ação já feita");
         assert!(e.undo() && e.text.is_empty() && !e.undo());
     }

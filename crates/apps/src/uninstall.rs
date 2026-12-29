@@ -1,4 +1,4 @@
-//! Qual desinstalador é o de um app, segundo a lista de programas do Windows.
+//! Which uninstaller belongs to an app, according to the Windows list of programs.
 use crate::Com;
 use doca_types::App;
 use windows::Win32::Foundation::ERROR_SUCCESS;
@@ -9,9 +9,9 @@ use windows_core::{w, HSTRING, PCWSTR, PWSTR};
 
 #[derive(Debug, PartialEq)]
 pub enum Uninstaller {
-    /// O nome é o da lista do Windows, para a pessoa conferir.
+    /// The name is the one in the Windows list, so the user can check it.
     Program { name: String, command: String },
-    /// Um endereço `ms-settings:`.
+    /// An `ms-settings:` address.
     Page(String),
 }
 
@@ -24,7 +24,7 @@ struct RegistryEntry {
 }
 
 pub fn uninstaller(app: &App) -> Uninstaller {
-    // Os da loja têm uma página só deles, com o botão de desinstalar.
+    // Store apps have a page of their own, with the uninstall button.
     if let Some((family, _)) = app.id.split_once('!') {
         return Uninstaller::Page(format!("ms-settings:appsfeatures-app?{family}"));
     }
@@ -34,7 +34,7 @@ pub fn uninstaller(app: &App) -> Uninstaller {
     }
 }
 
-/// Da pista mais certa para a menos; em cada uma, dois candidatos diferentes é o mesmo que nenhum.
+/// From the most reliable clue to the least; in each, two different candidates is the same as none.
 fn choose<'a>(app: &App, everything: &'a [RegistryEntry]) -> Option<&'a RegistryEntry> {
     let exe = app.exe.as_ref().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
     let name = app.name.trim().to_lowercase();
@@ -45,12 +45,12 @@ fn choose<'a>(app: &App, everything: &'a [RegistryEntry]) -> Option<&'a Registry
     };
     let folder = |r: &RegistryEntry| {
         let p = r.folder.trim().trim_matches('"').trim_end_matches('\\').to_lowercase();
-        // `C:\Arquivos de Programas` não é a pasta de ninguém.
+        // `C:\Arquivos de Programas` is nobody's folder.
         p.matches('\\').count() >= 2 && exe.strip_prefix(&p).is_some_and(|rest| rest.starts_with('\\'))
     };
     let called = |r: &RegistryEntry| {
         let r = r.name.trim().to_lowercase();
-        // "Cursor (User)", "WinRAR 7.23" e "Doca versão 0.1.0".
+        // "Cursor (User)", "WinRAR 7.23" and "Doca versão 0.1.0".
         r.strip_prefix(&name).is_some_and(|rest| {
             let rest = rest.trim_start_matches(" versão").trim_start_matches(" version");
             rest.is_empty() || rest.strip_prefix(' ').is_some_and(|t| t.starts_with(|c: char| c == '(' || c.is_ascii_digit()))
@@ -100,11 +100,11 @@ pub(crate) unsafe fn read(key_id: HKEY, sub: PCWSTR, value: PCWSTR) -> String {
     if RegGetValueW(key_id, sub, value, RRF_RT_REG_SZ, None, Some(b.as_mut_ptr() as _), Some(&mut n)) != ERROR_SUCCESS {
         return String::new();
     }
-    // Há quem grave um zero a mais no fim.
+    // Some write an extra zero at the end.
     String::from_utf16_lossy(&b[..n as usize / 2]).split('\0').next().unwrap_or_default().into()
 }
 
-/// O programa e os argumentos. Há quem escreva o caminho com espaços e sem aspas.
+/// The program and the arguments. Some write the path with spaces and no quotes.
 fn separate(command: &str) -> (String, String) {
     let c = command.trim();
     let (exe, rest) = if let Some((exe, rest)) = c.strip_prefix('"').and_then(|r| r.split_once('"')) {
@@ -115,14 +115,14 @@ fn separate(command: &str) -> (String, String) {
         c.split_at(end.or_else(|| c.find(' ')).unwrap_or(c.len()))
     };
     let mut rest = rest.trim().to_string();
-    // Com /I o instalador abriria a tela de modificar.
+    // With /I the installer would open the modify screen.
     if exe.to_ascii_lowercase().ends_with("msiexec.exe") && rest.get(..2).is_some_and(|r| r.eq_ignore_ascii_case("/i")) {
         rest.replace_range(..2, "/X");
     }
     (exe.into(), rest)
 }
 
-/// O Windows pede a permissão de administrador se o desinstalador precisar.
+/// Windows asks for administrator permission if the uninstaller needs it.
 pub fn run_uninstaller(command: &str) -> Result<(), String> {
     let (exe, rest) = separate(command);
     let _com = Com::fresh();
@@ -130,7 +130,7 @@ pub fn run_uninstaller(command: &str) -> Result<(), String> {
         let _ = AllowSetForegroundWindow(ASFW_ANY);
         ShellExecuteW(None, PCWSTR::null(), &HSTRING::from(&exe), &HSTRING::from(rest), PCWSTR::null(), SW_SHOWNORMAL).0 as isize
     };
-    // 5 também é a pessoa recusando a permissão.
+    // 5 is also the user refusing permission.
     (code_text > 32 || code_text == 5).then_some(()).ok_or_else(|| doca_i18n::tf("não abriu {}: código {}", &[&exe, &code_text]))
 }
 
@@ -160,7 +160,7 @@ mod tests {
         assert_eq!(finds(app("Hub", r"C:\P\Unity Hub\Unity Hub.exe")), Some("Unity Hub 3.22"));
         assert_eq!(finds(app("Ajuda", r"C:\Program Files\WinRAR\ajuda.exe")), Some("WinRAR 7.23 (64-bit)"));
         assert_eq!(finds(app("WinRAR", "")), Some("WinRAR 7.23 (64-bit)"));
-        // Dois possíveis, ou nenhum: quem decide é a pessoa, na lista do Windows.
+        // Two candidates, or none: the user decides, in the Windows list.
         assert_eq!(finds(app("Unity", "")), None);
         assert_eq!(finds(app("Outro", r"C:\Program Files\Outro\outro.exe")), None);
         assert_eq!(finds(app("Win", "")), None);

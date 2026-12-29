@@ -1,4 +1,4 @@
-//! Arquivos da pessoa pelo nome, no índice que o Windows já mantém.
+//! The person's files by name, from the index Windows already keeps.
 use doca_types::{App, Hit, HitKind};
 use std::ffi::c_void;
 use std::mem::{offset_of, size_of};
@@ -17,11 +17,11 @@ use windows_core::{w, IUnknown, Interface, GUID, HSTRING};
 
 const MAXIMUM: usize = 6;
 const LIMIT: Duration = Duration::from_millis(500);
-/// Lado do ícone, em pixels.
+/// Icon side, in pixels.
 const ICON: u32 = 48;
-/// Consultas abandonadas que ainda não voltaram; com o serviço travado, elas não podem se acumular.
+/// Abandoned queries that haven't returned yet; with the service hung, they must not pile up.
 const JOINED: usize = 4;
-/// O dialeto padrão da OLE DB; a crate não traz.
+/// The default OLE DB dialect; the crate doesn't provide it.
 const DIALECT: GUID = GUID::from_u128(0xc8b521fb_5cf3_11ce_ade5_00aa0044773d);
 
 static RUNNING_NOW: AtomicUsize = AtomicUsize::new(0);
@@ -35,11 +35,11 @@ pub fn find_all(text: &str, still: &dyn Fn() -> bool) -> Vec<Hit> {
     let Some(sql) = query(text, &folders) else { return vec![] };
     let (commands, receives) = channel();
     RUNNING_NOW.fetch_add(1, Ordering::Relaxed);
-    // Numa thread à parte porque a consulta não tem como ser interrompida no meio.
+    // On a separate thread because the query can't be interrupted midway.
     let born = std::thread::Builder::new().spawn(move || {
         unsafe {
             let com = CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE).is_ok();
-            // Serviço parado ou índice desligado: só não há arquivos.
+            // Service stopped or index off: there are just no files.
             let _ = do_work(&sql, &folders, &commands);
             if com {
                 CoUninitialize();
@@ -53,7 +53,7 @@ pub fn find_all(text: &str, still: &dyn Fn() -> bool) -> Vec<Hit> {
     let mut v: Vec<Hit> = vec![];
     while still() && Instant::now() < end {
         match receives.recv_timeout(Duration::from_millis(15)) {
-            // Primeiro todos sem ícone; depois, de novo, cada um com o seu.
+            // First all without icons; then again, each with its own.
             Ok(a) => match v.iter_mut().find(|x| x.id == a.id) {
                 Some(x) => *x = a,
                 None => v.push(a),
@@ -65,7 +65,7 @@ pub fn find_all(text: &str, still: &dyn Fn() -> bool) -> Vec<Hit> {
     v
 }
 
-/// O perfil e as pastas dele que a pessoa mudou de lugar.
+/// The profile and those of its folders the person has moved.
 fn folders() -> Vec<PathBuf> {
     let mut v: Vec<PathBuf> = vec![];
     for id in [&FOLDERID_Profile, &FOLDERID_Desktop, &FOLDERID_Documents, &FOLDERID_Downloads, &FOLDERID_Pictures, &FOLDERID_Music, &FOLDERID_Videos] {
@@ -79,15 +79,15 @@ fn folders() -> Vec<PathBuf> {
     v
 }
 
-/// Cada palavra como começo de uma palavra do nome. Só letras e números passam: nada fecha as aspas nem vira
-/// operador, e o índice já separa o resto. Bem mais rápido que um LIKE, que lê todos os nomes.
+/// Each word as the start of a word in the name. Only letters and digits get through: nothing closes the quotes or
+/// becomes an operator, and the index already splits on the rest. Much faster than a LIKE, which reads every name.
 fn condition(word: &str) -> Option<String> {
     let cleaned_one: String = word.chars().map(|c| if c.is_alphanumeric() { c } else { ' ' }).collect();
     let cleaned_one = cleaned_one.split_whitespace().collect::<Vec<_>>().join(" ");
     (!cleaned_one.is_empty()).then(|| format!("CONTAINS(System.FileName, '\"{cleaned_one}*\"')"))
 }
 
-/// Só o `SYSTEMINDEX` local. Cada palavra precisa estar no nome, em qualquer ordem.
+/// Only the local `SYSTEMINDEX`. Every word must be in the name, in any order.
 fn query(text: &str, folders: &[PathBuf]) -> Option<String> {
     let names: Vec<String> = text.split_whitespace().take(8).filter_map(condition).collect();
     let where_to: Vec<String> = folders.iter().map(|p| format!("SCOPE='file:{}'", p.to_string_lossy().replace('\\', "/").replace('\'', "''"))).collect();
@@ -95,13 +95,13 @@ fn query(text: &str, folders: &[PathBuf]) -> Option<String> {
         .then(|| format!("SELECT System.ItemUrl FROM SYSTEMINDEX WHERE ({}) AND {} ORDER BY System.DateModified DESC", where_to.join(" OR "), names.join(" AND ")))
 }
 
-/// O caminho de um endereço do índice, que não vem com `%20`.
+/// The path of an index address, which doesn't come with `%20`.
 fn path(url: &str) -> Option<PathBuf> {
     let p = PathBuf::from(url.strip_prefix("file:")?.replace('/', "\\"));
     p.is_absolute().then_some(p)
 }
 
-/// Falso para o que é de programas, temporário ou oculto. Só olha abaixo das pastas da pessoa.
+/// False for what belongs to programs, is temporary or hidden. Only looks below the person's folders.
 fn suits(p: &Path, folders: &[PathBuf]) -> bool {
     let Some(rest) = folders.iter().find_map(|b| p.strip_prefix(b).ok()) else { return false };
     let name = rest.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
@@ -110,13 +110,14 @@ fn suits(p: &Path, folders: &[PathBuf]) -> bool {
     !temporary && !rest.components().any(|c| outside(&c.as_os_str().to_string_lossy().to_lowercase()))
 }
 
-/// O ícone destes é escolhido por quem os fez e pode estar em outro computador, que o Windows iria procurar.
+/// The icon of these is chosen by whoever made them and may be on another computer, which Windows would go looking
+/// for.
 fn point_at(name: &str) -> bool {
     let name = name.to_lowercase();
     [".lnk", ".url", ".website", ".pif", ".scf", ".library-ms", ".searchconnector-ms", ".search-ms", ".theme", ".themepack", ".appref-ms"].iter().any(|f| name.ends_with(f))
 }
 
-/// Confere no disco: o índice pode estar atrasado, e uma pasta oculta esconde o que há dentro.
+/// Checks the disk: the index may be stale, and a hidden folder hides what is inside.
 fn visible(p: &Path, folders: &[PathBuf]) -> bool {
     let attributes = |p: &Path| std::fs::symlink_metadata(p).map(|m| m.file_attributes()).ok();
     let concealed = |a: u32| a & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM).0 != 0;
@@ -130,7 +131,7 @@ struct Row {
     text: [u16; 1024],
 }
 
-/// Para quando ninguém mais escuta.
+/// Stops when nobody is listening anymore.
 unsafe fn do_work(sql: &str, folders: &[PathBuf], commands: &Sender<Hit>) -> windows_core::Result<()> {
     let mut hits = vec![];
     read(sql, |url| {
@@ -149,7 +150,7 @@ unsafe fn do_work(sql: &str, folders: &[PathBuf], commands: &Sender<Hit>) -> win
     Ok(())
 }
 
-/// Passa cada linha da única coluna a `each`, até ela devolver falso.
+/// Passes each row of the single column to `each`, until it returns false.
 unsafe fn read(sql: &str, mut each: impl FnMut(&str) -> bool) -> windows_core::Result<()> {
     const BATCH: usize = 32;
     let start: IDataInitialize = CoCreateInstance(&MSDAINITIALIZE, None, CLSCTX_INPROC_SERVER)?;
@@ -180,14 +181,14 @@ unsafe fn read(sql: &str, mut each: impl FnMut(&str) -> bool) -> windows_core::R
     let mut row = Row { state: 0, text: [0; 1024] };
     while follows {
         let mut ids = [0usize; BATCH];
-        // O provedor lê só o primeiro ponteiro: é onde ele escreve as linhas.
+        // The provider reads only the first pointer: that's where it writes the rows.
         let mut pointers = [ids.as_mut_ptr(); BATCH];
         let mut n = 0;
         if rows.GetNextRows(0, 0, &mut n, &mut pointers).is_err() || n == 0 {
             break;
         }
         for id in &ids[..n.min(BATCH)] {
-            // Um caminho maior que o espaço vem com outro estado e fica de fora.
+            // A path longer than the space comes with another status and is left out.
             if follows && rows.GetData(*id, access, &mut row as *mut Row as *mut c_void).is_ok() && row.state == DBSTATUS_S_OK.0 as u32 {
                 let end = row.text.iter().position(|c| *c == 0).unwrap_or(row.text.len());
                 follows = each(&String::from_utf16_lossy(&row.text[..end]));
@@ -214,7 +215,7 @@ mod tests {
         assert_eq!(condition("\"*%_[']"), None);
         let sql = query("x\"') OR 1=1 -- %' a", &[r"C:\Users\D'Ávila".into()]).unwrap();
         assert!(sql.contains("SCOPE='file:C:/Users/D''Ávila'"));
-        // Fora dos textos entre aspas não sobra nada do que foi digitado.
+        // Outside the quoted strings nothing of what was typed remains.
         let outside: String = sql.replace("''", "").split('\'').step_by(2).collect();
         assert_eq!(outside.matches("CONTAINS").count(), 4);
         assert!(!outside.contains("1=1") && !outside.contains("1 1") && !outside.contains("--") && !outside.contains('"'));
@@ -243,7 +244,7 @@ mod tests {
         assert_eq!(path("file:a.txt"), None);
     }
 
-    /// Com arquivos que o próprio teste cria.
+    /// With files the test itself creates.
     #[test]
     fn hidden_or_inside_a_hidden_folder() {
         let root = std::env::temp_dir().join(format!("doca-busca-{}", std::process::id()));

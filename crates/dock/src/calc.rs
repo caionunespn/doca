@@ -1,33 +1,33 @@
-//! A matemática da ilha: onde cada ícone fica, quanto cresce e quem está sob o ponteiro.
+//! The island math: where each icon sits, how much it grows and who is under the pointer.
 //!
-//! `spread` leva uma posição em repouso à posição na tela. A derivada dela é o crescimento, então as
-//! bordas vizinhas continuam coladas, nada se sobrepõe, e o ponto sob o ponteiro não sai do lugar: o
-//! ícone acertado é o mesmo com ou sem crescimento.
+//! `spread` maps a resting position to the on-screen position. Its derivative is the growth, so
+//! neighboring edges stay touching, nothing overlaps, and the point under the pointer doesn't move: the
+//! icon hit is the same with or without growth.
 use doca_types::{Joint, SIZES};
 use smooth_shapes::Rect;
 use std::f32::consts::PI;
 
-/// Quanto o ícone sob o ponteiro ganha, se a pessoa não escolheu.
+/// How much the icon under the pointer gains, if the person didn't choose.
 #[cfg(test)]
 pub const GROWS: f32 = 0.6;
-/// Até onde o ponteiro alcança, em células.
+/// How far the pointer reaches, in cells.
 pub const REACH: f32 = 2.6;
 
-/// Conta de referência da fórmula que o compositor roda; os testes valem para as duas.
+/// Reference version of the formula the compositor runs; the tests apply to both.
 #[cfg(test)]
 pub fn spread(u: f32, x: f32, strength: f32, reach: f32) -> f32 {
     let t = (u - x).clamp(-reach, reach);
     u + strength * 0.5 * (t + reach / PI * (PI * t / reach).sin())
 }
 
-/// `spread` na língua do compositor, com `l` sendo a lente (x, k, r).
+/// `spread` in the compositor's language, with `l` being the lens (x, k, r).
 pub fn formula(u: &str) -> String {
     let t = format!("Clamp({u} - l.x, -l.r, l.r)");
     format!("({u} + l.k * 0.5 * ({t} + l.r / {PI} * Sin({PI} * {t} / l.r)))")
 }
 
-/// Os centros em repouso e as bordas da ilha, em pixels inteiros à esquerda. `grip` é o que há antes do
-/// primeiro ícone, além do recuo; o mesmo sobra depois do último, para os ícones ficarem no meio do vidro.
+/// The resting centers and the island edges, in whole pixels to the left. `grip` is what comes before the first icon,
+/// besides the padding; the same is left after the last one, so the icons sit in the middle of the glass.
 pub fn placements(widths: &[f32], middle: f32, indent: f32, grip: f32) -> (Vec<f32>, f32, f32) {
     let total = widths.iter().sum::<f32>() + 2.0 * (indent + grip);
     let a = (middle - total / 2.0).round();
@@ -42,13 +42,13 @@ pub fn placements(widths: &[f32], middle: f32, indent: f32, grip: f32) -> (Vec<f
     (centers, a, a + total)
 }
 
-/// A célula cheia, ou a maior que faz `n` ícones caberem em `free`.
+/// The full cell, or the largest that makes `n` icons fit in `free`.
 pub fn cell_size(n: usize, free: f32, fullscreen: f32) -> f32 {
     fullscreen.min((free / n.max(1) as f32).floor()).max(8.0)
 }
 
-/// A largura de cada miniatura e a altura de todas: cada uma na proporção da sua janela, e todas menores
-/// por igual se a soma passa de `free`.
+/// The width of each thumbnail and the height of all: each in its window's proportion, and all shrunk equally if the
+/// sum exceeds `free`.
 pub fn thumbnails(sizes: &[Option<(f32, f32)>], free: f32, larger: (f32, f32), smaller: f32) -> (Vec<f32>, f32) {
     let widths: Vec<f32> = sizes.iter().map(|t| t.map_or(smaller, |(w, h)| (larger.1 * w / h.max(1.0)).clamp(smaller, larger.0))).collect();
     let k = (free / widths.iter().sum::<f32>().max(1.0)).clamp(0.02, 1.0);
@@ -59,26 +59,26 @@ pub fn adjustment(x: f32, placements: impl Iterator<Item = (f32, f32)>) -> Optio
     placements.enumerate().find(|(_, (c, w))| *w > 0.0 && x >= c - w / 2.0 && x < c + w / 2.0).map(|(i, _)| i)
 }
 
-/// Em que posição entre `n` fixados cai um ícone solto em `x`.
+/// At which position among `n` pinned an icon dropped at `x` lands.
 pub fn destination(x: f32, start: f32, cell_size: f32, n: usize) -> usize {
     (((x - start) / cell_size).floor().max(0.0) as usize).min(n.saturating_sub(1))
 }
 
-/// O tamanho novo da dock, em por cento, para quem puxa a ponta (que leva a outra junto) ou o separador.
+/// The new dock size, in percent, for whoever drags the end (which takes the other one along) or the separator.
 pub fn pulled(de: u8, has_moved: f32, measurement: f32) -> u8 {
     let t = f32::from(de) * (1.0 + has_moved / measurement.max(1.0));
     let (smaller, larger) = (f32::from(*SIZES.start()), f32::from(*SIZES.end()));
     t.round().clamp(smaller, larger) as u8
 }
 
-/// Onde fica a coluna `i`, de -2 a 2: o meio é `normal`, e as pontas, os limites.
+/// Where column `i` is, from -2 to 2: the middle is `normal`, and the ends, the limits.
 pub fn column(i: i8, smaller: f32, normal: f32, larger: f32) -> f32 {
     let tip = if i < 0 { smaller } else { larger };
     normal + (tip - normal) * f32::from(i.unsigned_abs().min(2)) / 2.0
 }
 
-/// De que lado dos ícones o relógio gruda, se está a menos de `near` deles. Enquanto só encosta, vale onde ele
-/// está; já por cima, vale por onde ele entrou (`before`).
+/// Which side of the icons the clock sticks to, if it's less than `near` from them. While just touching, where it is
+/// counts; once on top, where it came in from (`before`) counts.
 pub fn side(icons: Rect, clock: Rect, near: f32, before: Option<Joint>) -> Option<Joint> {
     let spacing_x = (icons.x - clock.right()).max(clock.x - icons.right());
     let spacing_y = (icons.y - clock.bottom()).max(clock.y - icons.bottom());
@@ -98,7 +98,7 @@ pub fn side(icons: Rect, clock: Rect, near: f32, before: Option<Joint>) -> Optio
     })
 }
 
-/// Na linha dos ícones, a barra do relógio só cabe nas pontas.
+/// On the icon row, the clock bar only fits at the ends.
 pub fn column_of_clock(i: i8, joined: bool) -> i8 {
     match i {
         _ if !joined => i,
@@ -107,12 +107,12 @@ pub fn column_of_clock(i: i8, joined: bool) -> i8 {
     }
 }
 
-/// A altura da linha `i`, de 0 a 4.
+/// The height of row `i`, from 0 to 4.
 pub fn row(i: u8, larger: i32) -> i32 {
     larger * i32::from(i.min(4)) / 4
 }
 
-/// Os pontos mais perto de onde a dock foi solta. No empate vale o lugar normal.
+/// The points closest to where the dock was dropped. On a tie the normal spot wins.
 pub fn nearest(x: f32, rises: i32, (smaller, normal, larger): (f32, f32, f32), high: i32) -> (i8, u8) {
     let c = [0, -1, 1, -2, 2].into_iter().min_by(|a, b| (column(*a, smaller, normal, larger) - x).abs().total_cmp(&(column(*b, smaller, normal, larger) - x).abs()));
     (c.unwrap_or(0), (0..=4).min_by_key(|i| (row(*i, high) - rises).abs()).unwrap_or(0))
@@ -135,7 +135,7 @@ mod tests {
         let i = rect(600.0, 900.0, 700.0, 80.0);
         let at_place = |x: f32, y: f32, before| side(i, rect(x - 190.0, y - 24.0, 380.0, 48.0), 16.0, before);
         assert_eq!(at_place(950.0, 700.0, None), None);
-        assert_eq!(at_place(1600.0, 940.0, None), None, "na mesma linha, mas longe");
+        assert_eq!(at_place(1600.0, 940.0, None), None, "on the same line, but far");
         assert_eq!(at_place(700.0, 870.0, None), Some(Joint::Above));
         assert_eq!(at_place(1200.0, 1010.0, None), Some(Joint::Below));
         assert_eq!(at_place(1495.0, 930.0, None), Some(Joint::Right));
@@ -166,7 +166,7 @@ mod tests {
         assert_eq!(nearest(970.0, 90, l, 800), (0, 0));
         assert_eq!(nearest(500.0, 110, l, 800), (-2, 1));
         assert_eq!(nearest(1100.0, 9000, l, 800), (1, 4));
-        // Sem espaço para os lados, todas as colunas são o meio.
+        // With no room to the sides, all columns are the middle.
         assert_eq!(nearest(300.0, 0, (960.0, 960.0, 960.0), 0), (0, 0));
     }
 
@@ -193,7 +193,7 @@ mod tests {
                 assert!(spread(w[1], x, GROWS, R) - spread(w[0], x, GROWS, R) >= w[1] - w[0] - 1e-2);
             }
         }
-        // O vidro alarga e continua em volta dos ícones.
+        // The glass widens and stays continuous around the icons.
         assert!(spread(a, c[2], GROWS, R) < a && spread(b, c[2], GROWS, R) > b);
     }
 
@@ -220,7 +220,7 @@ mod tests {
         assert_eq!(does(2, 1000.0), (vec![231.0; 2], 130.0));
         let (w, h) = does(12, 1000.0);
         assert!(w.iter().sum::<f32>() <= 1000.0 && h < 130.0 && (w[0] / h - 16.0 / 9.0).abs() < 0.05);
-        // Comprida, estreita e sem miniatura.
+        // Long, narrow and no thumbnail.
         assert_eq!(thumbnails(&[Some((3000.0, 500.0)), Some((100.0, 900.0)), None], 1000.0, (240.0, 130.0), 120.0).0, [240.0, 120.0, 120.0]);
     }
 

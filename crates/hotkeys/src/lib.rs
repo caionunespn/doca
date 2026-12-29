@@ -1,8 +1,9 @@
-//! A tecla Windows sozinha vira Win+`KEY`, que a Doca registra como atalho, e Win+1 a Win+9 (fileira de cima, sem
-//! Ctrl, Alt ou Shift) são engolidos e viram um aviso. O gancho vê todas as teclas passarem, mas só compara: na
-//! memória ficam se a tecla Windows desceu sozinha, quais desses números engolidos ainda não subiram e a hora do
-//! último. Alt+Tab também é engolido e vira aviso, e até o Alt subir todas as teclas vão para a troca de janelas, que
-//! as usa para andar e filtrar. Fora disso, das demais teclas nada é guardado, enviado, registrado ou mudado.
+//! The Windows key alone becomes Win+`KEY`, which Doca registers as a shortcut, and Win+1 to Win+9 (top row, without
+//! Ctrl, Alt or Shift) are swallowed and become a notice. The hook sees every key go by, but only compares: all it
+//! keeps in memory is whether the Windows key went down alone, which of those swallowed numbers haven't come up yet
+//! and the time of the last one. Alt+Tab is also swallowed and becomes a notice, and until Alt comes up every key goes
+//! to the window switcher, which uses them to move and filter. Other than that, nothing about the other keys is
+//! stored, sent, logged or changed.
 use std::cell::Cell;
 use std::sync::mpsc::channel;
 use std::thread::JoinHandle;
@@ -12,46 +13,48 @@ use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
-/// Um código que nenhum teclado manda. As F mais altas não servem: o Windows já usa várias com a tecla dele.
+/// A code no keyboard sends. The higher F keys won't do: Windows already uses several with its key.
 pub const KEY: VIRTUAL_KEY = VIRTUAL_KEY(0xE8);
 
-/// Entra no meio de Win+número. Não pode ser a `KEY`, que com a tecla Windows abre o launchpad. O 0xFF é o código
-/// das teclas sem função: não escreve nada nem é atalho do Windows, e o PowerToys o usa para este mesmo fim.
+/// Goes in the middle of Win+number. It can't be `KEY`, which with the Windows key opens the launchpad. 0xFF is the
+/// code for keys with no function: it types nothing and isn't a Windows shortcut, and PowerToys uses it for this same
+/// purpose.
 const NEUTRAL: VIRTUAL_KEY = VIRTUAL_KEY(0xFF);
 
-/// O número engolido, na fila da thread do gancho.
+/// The swallowed number, in the hook thread's queue.
 const NUMBER: u32 = WM_APP;
-/// Uma tecla da troca de janelas, com o Shift no bit 16, ou zero quando o Alt subiu.
+/// A window switcher key, with Shift in bit 16, or zero when Alt came up.
 const SWAPS: u32 = WM_APP + 1;
 
-/// O que vem de nós, para o gancho não tratar de novo.
+/// What comes from us, so the hook doesn't handle it again.
 const OURS: usize = 0x0D0C_A001;
 
 thread_local! {
     static STATE: Cell<State> = const { Cell::new(State { alone: false, held_ones: 0, hour: 0 }) };
-    /// Se cuida da tecla Windows e do Alt+Tab.
+    /// Whether it takes care of the Windows key and Alt+Tab.
     static WHICH_ONES: Cell<(bool, bool)> = const { Cell::new((false, false)) };
     static SWITCHING: Cell<bool> = const { Cell::new(false) };
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum StrokeKey {
-    /// Win+1 a Win+9.
+    /// Win+1 to Win+9.
     Number(u8),
-    /// Uma tecla com o Alt+Tab em curso, o próprio Tab inclusive, e se o Shift estava embaixo.
+    /// A key with Alt+Tab in progress, Tab itself included, and whether Shift was down.
     Swaps(u16, bool),
-    /// O Alt subiu: fica a janela escolhida.
+    /// Alt came up: the selected window stays.
     Released,
 }
 
-/// Enquanto existir, um toque na tecla Windows vira Win+`KEY` no lugar do menu Iniciar, e Win+número vira aviso.
+/// While it exists, a tap on the Windows key becomes Win+`KEY` instead of the Start menu, and Win+number becomes a
+/// notice.
 pub struct Watcher {
     thread: u32,
     end: Option<JoinHandle<()>>,
 }
 
-/// `notice` é chamado na thread do gancho: tem de ser breve, porque o teclado inteiro espera por ela, e não
-/// pode soltar o `Watcher` nem esperar por quem o solta.
+/// `notice` is called on the hook thread: it must be quick, because the whole keyboard waits for it, and it must not
+/// drop the `Watcher` or wait for whoever drops it.
 pub fn watch(windows: bool, alt_tab: bool, notice: impl Fn(StrokeKey) + Send + 'static) -> Result<Watcher, String> {
     let (says, listens) = channel();
     let end = std::thread::spawn(move || unsafe {
@@ -65,11 +68,11 @@ pub fn watch(windows: bool, alt_tab: bool, notice: impl Fn(StrokeKey) + Send + '
             }
         };
         let mut m = MSG::default();
-        // Cria a fila desta thread antes de alguém poder mandar o WM_QUIT.
+        // Creates this thread's queue before anyone can post the WM_QUIT.
         _ = PeekMessageW(&mut m, None, 0, 0, PM_NOREMOVE);
         _ = says.send(Ok(GetCurrentThreadId()));
         while GetMessageW(&mut m, None, 0, 0).0 > 0 {
-            // Outro programa também pode pôr mensagens nesta fila.
+            // Other programs can also put messages in this queue.
             match (m.message, m.wParam.0) {
                 (NUMBER, n @ 1..=9) => notice(StrokeKey::Number(n as u8)),
                 (SWAPS, 0) => notice(StrokeKey::Released),
@@ -101,7 +104,8 @@ unsafe extern "system" fn hook(code_text: i32, w: WPARAM, l: LPARAM) -> LRESULT 
                 let (switching, action) = swaps(SWITCHING.get(), key, went_down, holds_on);
                 let began = !SWITCHING.replace(switching) && switching;
                 match action {
-                    // Sem outra tecla no meio, o Alt solto abriria o menu do programa que estava na frente.
+                    // With no other key in between, releasing Alt would open the menu of the program that was in
+                    // front.
                     Swaps::Key if (!began || make_dirty()) && post(SWAPS, key.0 as usize | usize::from(holds_on(VK_SHIFT)) << 16) => return LRESULT(1),
                     Swaps::Key => SWITCHING.set(false),
                     Swaps::Released => _ = post(SWAPS, 0),
@@ -118,7 +122,7 @@ unsafe extern "system" fn hook(code_text: i32, w: WPARAM, l: LPARAM) -> LRESULT 
                 Action::StrokeKey => switch(key),
                 Action::Number(n) => make_dirty() && post(NUMBER, n.into()),
             };
-            // O número que não deu para tratar segue para o Windows, e o soltar dele também.
+            // A number that couldn't be handled goes on to Windows, and so does its release.
             if let (Action::Number(n), false) = (action, swallow) {
                 e.held_ones &= !(1 << n);
             }
@@ -135,33 +139,33 @@ unsafe extern "system" fn hook(code_text: i32, w: WPARAM, l: LPARAM) -> LRESULT 
 enum Action {
     PassOver,
     Swallow,
-    /// O fim de um toque na tecla Windows sozinha.
+    /// The end of a tap on the Windows key alone.
     StrokeKey,
     Number(u8),
 }
 
 #[derive(Clone, Copy)]
 struct State {
-    /// A tecla Windows desceu e nada mais veio depois.
+    /// The Windows key went down and nothing else came after.
     alone: bool,
-    /// Um bit por número engolido que ainda não subiu.
+    /// One bit per swallowed number that hasn't come up yet.
     held_ones: u16,
-    /// Quando um número engolido desceu pela última vez, em milissegundos.
+    /// When a swallowed number last went down, in milliseconds.
     hour: u32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Swaps {
     PassOver,
-    /// Engolida, e quem troca as janelas a recebe.
+    /// Swallowed, and the window switcher gets it.
     Key,
     Released,
 }
 
-/// Se a troca segue em curso, e o que fazer com a tecla. `holds_on` é como em `step`.
+/// Whether the switch is still in progress, and what to do with the key. `holds_on` is as in `step`.
 fn swaps(switching: bool, key: VIRTUAL_KEY, went_down: bool, holds_on: impl Fn(VIRTUAL_KEY) -> bool) -> (bool, Swaps) {
     let alt = [VK_MENU, VK_LMENU, VK_RMENU].contains(&key);
-    // Também se o soltar passou sem ser visto, com uma janela de administrador na frente.
+    // Also if the release went by unseen, with an admin window in front.
     if switching && (if alt { !went_down } else { !holds_on(VK_MENU) }) {
         return (false, Swaps::Released);
     }
@@ -174,31 +178,33 @@ fn swaps(switching: bool, key: VIRTUAL_KEY, went_down: bool, holds_on: impl Fn(V
     }
 }
 
-/// Maior que a maior espera do teclado até repetir (1 s).
+/// Longer than the longest keyboard repeat delay (1 s).
 const REPETITION: u32 = 1500;
 
-/// `holds_on` diz se uma tecla já estava embaixo antes desta, como o Windows a vê: as engolidas não aparecem.
+/// `holds_on` says whether a key was already down before this one, as Windows sees it: swallowed ones don't show.
 fn step(e: State, key: VIRTUAL_KEY, went_down: bool, hour: u32, holds_on: impl Fn(VIRTUAL_KEY) -> bool) -> (State, Action) {
     let windows = || holds_on(VK_LWIN) || holds_on(VK_RWIN);
     let another = || [VK_CONTROL, VK_MENU, VK_SHIFT].into_iter().any(&holds_on);
     if key == VK_LWIN || key == VK_RWIN {
         return if went_down {
-            // Com a própria tecla já no estado, esta descida é repetição: não recomeça um toque que outra estragou.
+            // With the key itself already in the state, this key down is a repeat: it doesn't restart a tap another
+            // key spoiled.
             (State { alone: e.alone || !(another() || windows()), ..e }, Action::PassOver)
         } else {
             (State { alone: false, ..e }, if e.alone { Action::StrokeKey } else { Action::PassOver })
         };
     }
     let e = State { alone: e.alone && !went_down, ..e };
-    // Só a fileira de cima: o teclado numérico tem outros códigos.
+    // Top row only: the numeric keypad has other codes.
     let Some(n) = key.0.checked_sub(VK_0.0).filter(|n| (1..=9).contains(n)) else { return (e, Action::PassOver) };
     let (bit, held) = (1 << n, e.held_ones & 1 << n != 0);
     let loose = State { held_ones: e.held_ones & !bit, ..e };
     match went_down {
         false => (loose, if held { Action::Swallow } else { Action::PassOver }),
-        // Sem o prazo, um soltar que não vimos (janela de administrador na frente) comeria o próximo número digitado.
+        // Without the timeout, a release we didn't see (admin window in front) would eat the next number typed.
         true if held && hour.wrapping_sub(e.hour) < REPETITION => (State { hour, ..e }, Action::Swallow),
-        // Já embaixo para o Windows, é repetição de um que passou, como em Win+Shift+1 depois de soltar o Shift.
+        // Already down as far as Windows knows, it's a repeat of one that passed, as in Win+Shift+1 after releasing
+        // Shift.
         true if windows() && !another() && !holds_on(key) => (State { held_ones: e.held_ones | bit, hour, ..e }, Action::Number(n as u8)),
         true => (loose, Action::PassOver),
     }
@@ -208,12 +214,12 @@ fn holds_on(t: VIRTUAL_KEY) -> bool {
     unsafe { GetAsyncKeyState(t.0 as i32) < 0 }
 }
 
-/// Engole o soltar da tecla e o repõe depois da nossa: com outra tecla no meio, o Iniciar não abre.
+/// Swallows the key's release and replays it after ours: with another key in between, Start doesn't open.
 fn switch(windows: VIRTUAL_KEY) -> bool {
     send_to(&[(KEY, KEYBD_EVENT_FLAGS(0)), (KEY, KEYEVENTF_KEYUP), (windows, KEYEVENTF_KEYUP | KEYEVENTF_EXTENDEDKEY)])
 }
 
-/// O Windows não vê o número engolido: sem outra tecla no meio, soltar a tecla Windows abriria o Iniciar.
+/// Windows doesn't see the swallowed number: with no other key in between, releasing the Windows key would open Start.
 fn make_dirty() -> bool {
     send_to(&[(NEUTRAL, KEYBD_EVENT_FLAGS(0)), (NEUTRAL, KEYEVENTF_KEYUP)])
 }
@@ -224,7 +230,7 @@ fn send_to(hotkeys: &[(VIRTUAL_KEY, KEYBD_EVENT_FLAGS)]) -> bool {
     unsafe { SendInput(&all_of, size_of::<INPUT>() as i32) == all_of.len() as u32 }
 }
 
-/// Deixa o recado na fila desta thread: o gancho tem de voltar logo.
+/// Leaves the message in this thread's queue: the hook has to return quickly.
 fn post(which: u32, n: usize) -> bool {
     unsafe { PostThreadMessageW(GetCurrentThreadId(), which, WPARAM(n), LPARAM(0)).is_ok() }
 }
@@ -236,7 +242,7 @@ mod tests {
 
     const WIN: VIRTUAL_KEY = VK_LWIN;
 
-    /// Passa cada (tecla, desceu, hora), com o Windows vendo só o que não foi engolido.
+    /// Feeds each (key, down, time), with Windows seeing only what wasn't swallowed.
     fn run_along(hotkeys: &[(VIRTUAL_KEY, bool, u32)]) -> Vec<Action> {
         let (mut e, mut bottom_side) = (State { alone: false, held_ones: 0, hour: 0 }, Vec::new());
         let one = |&(key, went_down, hour): &(VIRTUAL_KEY, bool, u32)| {
@@ -267,7 +273,7 @@ mod tests {
             let n = Number(i as u8 + 1);
             assert_eq!(view, [PassOver, n, Swallow, Swallow, Swallow, n, Swallow, PassOver]);
         }
-        // Soltar a tecla Windows antes não deixa o número escapar para o programa da frente.
+        // Releasing the Windows key first doesn't let the number leak to the program in front.
         assert_eq!(
             run_along(&[(WIN, true, 0), (VK_1, true, 10), (WIN, false, 20), (VK_1, true, 500), (VK_1, false, 510), (VK_1, true, 600)]),
             [PassOver, Number(1), PassOver, Swallow, Swallow, PassOver]
@@ -281,7 +287,7 @@ mod tests {
             assert_eq!(run_along(&[(WIN, true, 0), (key, true, 0), (key, false, 0), (WIN, false, 0)]), [PassOver; 4]);
         }
         for another in [VK_CONTROL, VK_MENU, VK_SHIFT] {
-            // Soltar a outra com o número ainda embaixo não o transforma em Win+número.
+            // Releasing the other one with the number still down doesn't turn it into Win+number.
             assert_eq!(run_along(&[(WIN, true, 0), (another, true, 0), (VK_1, true, 0), (another, false, 0), (VK_1, true, 0), (VK_1, false, 0)]), [PassOver; 6]);
         }
         assert_eq!(run_along(&[(VK_1, true, 0), (VK_1, true, 0), (VK_1, false, 0)]), [PassOver; 3]);
@@ -291,14 +297,14 @@ mod tests {
     fn alt_tab_from_start_to_end() {
         let com = |v: &'static [VIRTUAL_KEY]| move |t: VIRTUAL_KEY| v.contains(&t);
         assert_eq!(swaps(false, VK_TAB, true, com(&[])), (false, Swaps::PassOver));
-        assert_eq!(swaps(false, VK_TAB, true, com(&[VK_MENU, VK_CONTROL])), (false, Swaps::PassOver), "Ctrl+Alt+Tab é do Windows");
+        assert_eq!(swaps(false, VK_TAB, true, com(&[VK_MENU, VK_CONTROL])), (false, Swaps::PassOver), "Ctrl+Alt+Tab belongs to Windows");
         assert_eq!(swaps(false, VK_A, true, com(&[VK_MENU])), (false, Swaps::PassOver));
         assert_eq!(swaps(false, VK_TAB, true, com(&[VK_MENU])), (true, Swaps::Key));
         assert_eq!(swaps(true, VK_TAB, false, com(&[VK_MENU])), (true, Swaps::PassOver));
         assert_eq!(swaps(true, VK_LSHIFT, true, com(&[VK_MENU])), (true, Swaps::PassOver));
         assert_eq!(swaps(true, VK_A, true, com(&[VK_MENU])), (true, Swaps::Key));
         assert_eq!(swaps(true, VK_LMENU, false, com(&[VK_MENU])), (false, Swaps::Released));
-        assert_eq!(swaps(true, VK_A, true, com(&[])), (false, Swaps::Released), "o soltar do Alt não foi visto");
+        assert_eq!(swaps(true, VK_A, true, com(&[])), (false, Swaps::Released), "the Alt release was not seen");
     }
 
     #[test]

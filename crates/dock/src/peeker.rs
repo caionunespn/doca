@@ -1,4 +1,4 @@
-//! Uma janela mostrada no lugar e no tamanho dela, por baixo da dock, sem trazê-la para a frente.
+//! A window shown in its own place and size, under the dock, without bringing it to the front.
 use crate::{default_one, window, Dpi};
 use doca_types::Window;
 use smooth_compose::glass::{fade, ui_color};
@@ -18,7 +18,7 @@ use windows_numerics::Vector2;
 pub struct Peeker {
     h: HWND,
     image: Thumbs,
-    /// Escurece o resto da tela.
+    /// Dims the rest of the screen.
     veil: SpriteVisual,
     _target: DesktopWindowTarget,
 }
@@ -43,7 +43,7 @@ impl Peeker {
         }
     }
 
-    /// `None` esconde. Devolve se há algo à mostra: uma janela de outro monitor não aparece.
+    /// `None` hides. Returns whether there is something to show: a window on another monitor doesn't appear.
     pub fn shows(&mut self, who: Option<Window>, m: RECT, under: HWND) -> bool {
         let _dpi = Dpi::fresh();
         let placement = who.and_then(|j| unsafe {

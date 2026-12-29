@@ -1,10 +1,10 @@
-//! De HICON para BGRA pré-multiplicado.
+//! From HICON to premultiplied BGRA.
 use doca_types::Image;
 use std::ffi::c_void;
 use windows::Win32::Graphics::Gdi::{DeleteObject, GetDC, GetDIBits, GetObjectW, ReleaseDC, BITMAP, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, HBITMAP};
 use windows::Win32::UI::WindowsAndMessaging::{GetIconInfo, HICON, ICONINFO};
 
-/// Copia na hora: o dono pode destruir o ícone assim que Shell_NotifyIcon voltar.
+/// Copies right away: the owner may destroy the icon as soon as Shell_NotifyIcon returns.
 pub fn copy_out(hicon: isize) -> Option<Image> {
     let mut info = ICONINFO::default();
     unsafe { GetIconInfo(HICON(hicon as _), &mut info) }.ok()?;
@@ -20,7 +20,7 @@ fn join_up(color: Option<Image>, mut mask: Image) -> Option<Image> {
     let mut img = match color {
         Some(c) => c,
         None => {
-            // Sem cores, a máscara traz as duas metades empilhadas: transparência e desenho.
+            // With no colors, the mask holds both halves stacked: transparency and drawing.
             let middle = mask.bgra.len() / 2;
             let bgra = mask.bgra.split_off(middle);
             mask.height /= 2;
@@ -30,7 +30,7 @@ fn join_up(color: Option<Image>, mut mask: Image) -> Option<Image> {
     if img.bgra.len() != mask.bgra.len() || img.bgra.is_empty() {
         return None;
     }
-    // Ícones antigos têm o alfa todo zerado; neles vale a máscara, onde preto é opaco.
+    // Old icons have alpha all zero; for them the mask applies, where black is opaque.
     let without_alpha = img.bgra.as_chunks::<4>().0.iter().all(|p| p[3] == 0);
     for (p, m) in img.bgra.as_chunks_mut::<4>().0.iter_mut().zip(mask.bgra.as_chunks::<4>().0) {
         if without_alpha {
@@ -46,11 +46,11 @@ fn join_up(color: Option<Image>, mut mask: Image) -> Option<Image> {
 fn pixels(hbm: HBITMAP) -> Option<Image> {
     unsafe {
         let mut bm = BITMAP::default();
-        // O tamanho vem de outro programa: um ícone maior que isto não é de bandeja.
+        // The size comes from another program: an icon larger than this is not a tray icon.
         if GetObjectW(hbm.into(), size_of::<BITMAP>() as i32, Some(&mut bm as *mut _ as *mut c_void)) == 0 || !(1..=256).contains(&bm.bmWidth) || !(1..=512).contains(&bm.bmHeight) {
             return None;
         }
-        // Altura negativa: linhas de cima para baixo.
+        // Negative height: rows from top to bottom.
         let header =
             BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: bm.bmWidth, biHeight: -bm.bmHeight, biPlanes: 1, biBitCount: 32, biCompression: BI_RGB.0, ..Default::default() };
         let mut info = BITMAPINFO { bmiHeader: header, ..Default::default() };

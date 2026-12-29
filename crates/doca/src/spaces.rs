@@ -1,4 +1,4 @@
-//! Os espaços: guardar o que está aberto e remontar depois.
+//! Spaces: save what's open and rebuild it later.
 use crate::state::{plate, State, SIDE};
 use doca_i18n::{t, tf};
 use doca_types::{group_up, App, Image, ItemDock, SavedWindow, Space, Window, WindowMode, WindowPlacement};
@@ -9,21 +9,21 @@ use std::time::{Duration, Instant};
 
 const MAX_SPACES: usize = 20;
 const MAX_WINDOWS: usize = 40;
-/// Quanto se espera a janela de um programa que foi aberto.
+/// How long to wait for the window of a program that was opened.
 const DELAY: Duration = Duration::from_secs(15);
-/// Muitos programas põem a própria janela onde ela estava logo depois de mostrá-la: o lugar é conferido mais uma vez.
+/// Many programs put their window back where it was right after showing it: the position is checked once more.
 const SETTLES: Duration = Duration::from_millis(1500);
-/// Quem abre várias janelas de uma vez, como um navegador, ganha este tempo antes de ser chamado de novo.
+/// One that opens several windows at once, like a browser, gets this time before being called again.
 const BREATH: Duration = Duration::from_secs(2);
 
-/// O que está aberto agora, a da frente primeiro.
+/// What's open now, the front one first.
 pub fn open_ones(items: &[ItemDock]) -> Vec<SavedWindow> {
     let saved = |j: Window| Some(SavedWindow { app: items.iter().find(|i| i.windows.contains(&j))?.app.clone(), placement: doca_windows::placement(j)? });
     doca_windows::in_z_order().into_iter().filter_map(saved).take(MAX_WINDOWS).collect()
 }
 
 impl State {
-    /// Os do arquivo. Um ícone fixado cujo espaço não existe mais sai da dock.
+    /// The ones from the file. A pinned icon whose space no longer exists leaves the dock.
     pub fn bring_spaces(&mut self, mut spaces: Vec<Space>) {
         spaces.truncate(MAX_SPACES);
         spaces.iter_mut().for_each(|e| e.windows.truncate(MAX_WINDOWS));
@@ -75,7 +75,7 @@ fn any_one(windows: &[SavedWindow]) -> Result<(), String> {
     Ok(())
 }
 
-/// Enquanto existir, há uma remontagem em andamento.
+/// While it exists, a rebuild is in progress.
 pub struct Busy(pub Arc<AtomicBool>);
 impl Drop for Busy {
     fn drop(&mut self) {
@@ -85,16 +85,16 @@ impl Drop for Busy {
 
 struct Program<'a> {
     app: &'a App,
-    /// Quando abri-lo, se até lá ainda faltar janela; `None` depois de aberto.
+    /// When to open it, if by then a window is still missing; `None` once opened.
     opens: Option<Instant>,
     gives_up: Instant,
-    /// Quantas vezes ainda se pode abri-lo: um que fecha logo depois de abrir não prende a remontagem.
+    /// How many more times it can be opened: one that closes right after opening doesn't hang the rebuild.
     times_n: usize,
     gave_up: bool,
 }
 
-/// Põe cada janela do espaço no lugar, abrindo o que não está aberto, e devolve os programas que faltaram.
-/// Demora: chamar fora da thread da interface.
+/// Puts each window of the space in place, opening what isn't open, and returns the programs that were missing. Slow:
+/// call off the UI thread.
 pub fn reassemble(e: &Space, pinned_apps: &[App], installed: &[App], open: fn(&App) -> Result<(), String>) -> Vec<String> {
     let start = Instant::now();
     let mut programs: Vec<Program> = vec![];
@@ -105,14 +105,14 @@ pub fn reassemble(e: &Space, pinned_apps: &[App], installed: &[App], open: fn(&A
     }
     let mut posted: Vec<Option<Window>> = vec![None; e.windows.len()];
     let mut were_missing: Vec<String> = vec![];
-    // As que foram abertas aqui e quando conferir o lugar delas.
+    // The ones opened here and when to check their position.
     let mut new_ones: Vec<(usize, Option<Instant>)> = vec![];
     let (sender, errors) = channel::<String>();
     let mut first_one = true;
     loop {
         let alive_ones = doca_windows::enumerate_all();
         let groups = group_up(pinned_apps, installed, &alive_ones);
-        // Era a tela de abertura do programa: a de verdade ainda vem.
+        // It was the program's splash screen: the real one is still coming.
         new_ones.retain(|(i, _)| {
             let is_alive = posted[*i].is_some_and(|j| alive_ones.iter().any(|v| v.id == j));
             if !is_alive {
@@ -146,7 +146,7 @@ pub fn reassemble(e: &Space, pinned_apps: &[App], installed: &[App], open: fn(&A
             }
             if p.times_n > 0 && p.opens.is_some_and(|t| now >= t) {
                 (p.opens, p.gives_up, p.times_n) = (None, now + DELAY, p.times_n - 1);
-                // Numa thread só dele: um pedido de administrador espera a pessoa responder.
+                // On its own thread: an administrator prompt waits for the person to answer.
                 let (app, sender) = (p.app.clone(), sender.clone());
                 std::thread::spawn(move || open(&app).map_err(|_| sender.send(app.id)));
             } else if (p.opens.is_none() || p.times_n == 0) && (now >= p.gives_up || did_fail.contains(&p.app.id)) {
@@ -172,7 +172,7 @@ pub fn reassemble(e: &Space, pinned_apps: &[App], installed: &[App], open: fn(&A
         }
         std::thread::sleep(Duration::from_millis(200));
     }
-    // Se a pessoa já foi para outra janela, a dela fica na frente.
+    // If the person already moved to another window, theirs stays in front.
     if !new_ones.is_empty() && doca_windows::enumerate_all().iter().any(|j| j.active && posted.contains(&Some(j.id))) {
         doca_windows::stack_up(&in_sight(e, &posted));
     }
@@ -181,7 +181,7 @@ pub fn reassemble(e: &Space, pinned_apps: &[App], installed: &[App], open: fn(&A
     were_missing
 }
 
-/// Cada abertura pode trazer uma janela só; mais duas para a que se perde no caminho.
+/// Each launch may bring only one window; two more for the one that gets lost on the way.
 fn times_n(windows: &[SavedWindow], id: &str) -> usize {
     windows.iter().filter(|j| j.app.id == id).count() + 2
 }
@@ -190,13 +190,13 @@ fn in_sight(e: &Space, posted: &[Option<Window>]) -> Vec<Window> {
     e.windows.iter().zip(posted).filter(|(s, _)| s.placement.mode != WindowMode::Minimized).filter_map(|(_, j)| *j).collect()
 }
 
-/// As janelas abertas do programa. O id muda se ele foi fixado ou instalado de outro jeito; o executável, não.
+/// The program's open windows. The id changes if it was pinned or installed another way; the executable doesn't.
 fn of_program(groups: &[ItemDock], app: &App) -> Vec<Window> {
     let same_exe = |g: &&ItemDock| matches!((&g.app.exe, &app.exe), (Some(a), Some(b)) if a.as_os_str().eq_ignore_ascii_case(b));
     groups.iter().find(|g| g.app.id == app.id).or_else(|| groups.iter().find(same_exe)).map(|g| g.windows.clone()).unwrap_or_default()
 }
 
-/// Junta cada lugar com uma janela, os pares mais próximos primeiro: a que já está no lugar fica nele.
+/// Pairs each spot with a window, closest pairs first: one already in place stays there.
 fn pair_up(wants: &[(usize, &WindowPlacement)], free_ones: &[(Window, WindowPlacement)]) -> Vec<(usize, Window)> {
     let distance = |a: &WindowPlacement, b: &WindowPlacement| {
         let far = (a.x - b.x).abs() + (a.y - b.y).abs() + (a.width - b.width).abs() + (a.height - b.height).abs();
@@ -215,7 +215,7 @@ fn pair_up(wants: &[(usize, &WindowPlacement)], free_ones: &[(Window, WindowPlac
 
 type MadeOnes = HashMap<String, (Vec<Option<Arc<Image>>>, Space, Arc<Image>)>;
 
-/// O ícone do espaço; o mesmo de antes se nada mudou nele, para a dock não repintar.
+/// The space's icon; the same as before if nothing changed in it, so the dock doesn't repaint.
 pub fn drawing(e: &Space, icons: &HashMap<String, Option<Arc<Image>>>, made_ones: &mut MadeOnes) -> Arc<Image> {
     let id = e.app().id;
     let pieces: Vec<_> = e.windows.iter().map(|j| icons.get(&j.app.id).cloned().flatten()).collect();
@@ -228,7 +228,7 @@ pub fn drawing(e: &Space, icons: &HashMap<String, Option<Arc<Image>>>, made_ones
     m
 }
 
-/// O arranjo visto de longe sobre a placa dos grupos: cada janela com o ícone dela, os monitores lado a lado.
+/// The layout seen from afar on the group tile: each window with its icon, monitors side by side.
 fn thumbnail(windows: &[SavedWindow], icons: &[Option<Arc<Image>>]) -> Image {
     let mut bgra = plate();
     let mut put = |x: usize, y: usize, color: [f32; 3], a: f32| {
@@ -245,7 +245,7 @@ fn thumbnail(windows: &[SavedWindow], icons: &[Option<Arc<Image>>]) -> Image {
         let l = &j.placement;
         let (x, y, w, h) = if l.mode == WindowMode::Maximized { (0.0, 0.0, 1.0, 1.0) } else { (l.x, l.y, l.width, l.height) };
         let i = monitors.iter().position(|m| *m == l.monitor).unwrap_or(0);
-        // Um vão entre as vizinhas, e nunca pequena demais para se ver.
+        // A gap between neighbors, and never too small to see.
         let measurement = |v: f32, every: f32| ((v.clamp(0.0, 1.0) * every) as usize).max(16).min(every as usize).saturating_sub(2);
         let (w, h) = (measurement(w, column), measurement(h, 68.0));
         let start = |v: f32, every: f32, m: usize| ((v.clamp(0.0, 1.0) * every) as usize).min((every as usize).saturating_sub(m + 2)) + 1;
@@ -267,7 +267,7 @@ fn thumbnail(windows: &[SavedWindow], icons: &[Option<Arc<Image>>]) -> Image {
                 let media = |c: usize| strip(y).flat_map(|py| strip(x).map(move |px| (py * SIDE + px) * 4 + c)).map(|p| f32::from(icon.bgra[p])).sum::<f32>() / n;
                 let a = media(3) / 255.0;
                 if a > 0.0 {
-                    // O ícone vem pré-multiplicado.
+                    // The icon comes premultiplied.
                     put(x0 + (w - side) / 2 + x, y0 + (h - side) / 2 + y, [0, 1, 2].map(|c| media(c) / a), a);
                 }
             }
@@ -303,7 +303,7 @@ mod tests {
         assert_eq!(e.pinned_apps.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), ["Trabalho", "Espaço 3"]);
         e.save_space(vec![saved("a", 0.0)]).unwrap();
         assert_eq!((e.spaces[2].name.as_str(), e.spaces[2].id), ("Espaço 1", 2));
-        // Fora da dock ele continua existindo, e pode voltar.
+        // Off the dock it still exists, and can come back.
         e.unpin(&one);
         e.pin_app(&one);
         assert_eq!(e.pinned_apps.last().unwrap().name, "Trabalho");
@@ -327,8 +327,8 @@ mod tests {
     fn each_place_gets_the_nearest_window() {
         let (a, b, c) = (at_place(0.0, "m"), at_place(0.5, "m"), at_place(0.5, "outro"));
         assert_eq!(pair_up(&[(0, &a), (1, &b)], &[(7, at_place(0.5, "m")), (8, at_place(0.1, "m"))]), [(1, 7), (0, 8)]);
-        assert_eq!(pair_up(&[(0, &b), (1, &c)], &[(7, c.clone())]), [(1, 7)], "falta uma");
-        assert_eq!(pair_up(&[(4, &a)], &[(7, c.clone()), (8, b.clone())]), [(4, 8)], "sobra uma");
+        assert_eq!(pair_up(&[(0, &b), (1, &c)], &[(7, c.clone())]), [(1, 7)], "one is missing");
+        assert_eq!(pair_up(&[(4, &a)], &[(7, c.clone()), (8, b.clone())]), [(4, 8)], "one too many");
     }
 
     #[test]
@@ -353,7 +353,7 @@ mod tests {
         assert!(Arc::ptr_eq(&m, &drawing(&e, &icons, &mut made_ones)));
         e.windows[0].placement.mode = WindowMode::Minimized;
         assert!(!Arc::ptr_eq(&m, &drawing(&e, &icons, &mut made_ones)));
-        // Lugares absurdos, de um arquivo mexido à mão, não saem do desenho.
+        // Absurd positions, from a hand-edited file, don't escape the drawing.
         let bad_one = |x, width| SavedWindow { app: app("a"), placement: WindowPlacement { x, y: x, width, height: width, ..super::tests::at_place(0.0, &x.to_string()) } };
         thumbnail(&(0..MAX_WINDOWS).map(|i| bad_one(i as f32 - 9.0, i as f32 - 20.0)).collect::<Vec<_>>(), &vec![icons["a"].clone(); MAX_WINDOWS]);
     }

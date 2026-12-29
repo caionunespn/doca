@@ -1,5 +1,6 @@
-//! Uma janela ao vivo, pequena, por cima de tudo: a que fica no canto da tela e a que vai com o ponteiro ao se levar
-//! uma prévia. Duas janelas, como a dock: a que mostra tem a sombra em volta e a que recebe o ponteiro, não.
+//! A small live window on top of everything: the one that stays in the screen corner and the one that follows the
+//! pointer while dragging a preview out. Two windows, like the dock: the one that shows has the shadow around it and
+//! the one that takes the pointer doesn't.
 use crate::scene::Ambience;
 use crate::{default_one, window, Dock, Dpi, Internal, Target};
 use doca_i18n::t;
@@ -25,24 +26,24 @@ const MARGIN: f32 = 36.0;
 const BORDER: f32 = 7.0;
 const TITLE: f32 = 30.0;
 const CLOSE_BOX: f32 = 22.0;
-/// A largura com que a miniatura nasce, a menor e a maior.
+/// The width the thumbnail starts with, the smallest and the largest.
 const WIDTH: f32 = 340.0;
 const SMALLER: f32 = 170.0;
 const LARGER: f32 = 1100.0;
-/// De uma janela em pé, a altura é que nasce limitada.
+/// For a tall window, it's the initial height that is capped.
 const HEIGHT: f32 = 380.0;
-/// Quanto de cada canto serve para mudar o tamanho.
+/// How much of each corner is used for resizing.
 const TIP: f32 = 16.0;
 const GAP: f32 = 12.0;
 const CHECK: usize = 1;
 
-/// O cartão e a miniatura dentro dele, a partir da largura dela.
+/// The card and the thumbnail inside it, from the thumbnail's width.
 fn metrics(width_px: f32, prop: f32) -> ((f32, f32), Rect) {
     let photo = rect(BORDER, TITLE, width_px, width_px * prop);
     ((width_px + 2.0 * BORDER, TITLE + photo.h + BORDER), photo)
 }
 
-/// O canto livre mais perto da direita e do fundo da área: sobe e, sem lugar, vai para a esquerda.
+/// The free corner closest to the right and bottom of the area: moves up and, when out of room, goes left.
 fn free(area: Rect, (w, h): (f32, f32), gap: f32, taken: &[Rect]) -> (f32, f32) {
     let de = (area.right() - w - gap, area.bottom() - h - gap);
     let beats = |x: f32, y: f32| taken.iter().find(|o| x < o.right() && o.x < x + w && y < o.bottom() && o.y < y + h);
@@ -59,7 +60,7 @@ fn free(area: Rect, (w, h): (f32, f32), gap: f32, taken: &[Rect]) -> (f32, f32) 
     (x, y)
 }
 
-/// Quanto a miniatura cresce com a mão andando `(dx, dy)` a partir de um canto que cresce para `way`.
+/// How much the thumbnail grows as the hand moves `(dx, dy)` from a corner that grows toward `way`.
 fn grows((dx, dy): (f32, f32), way: (f32, f32), prop: f32) -> f32 {
     let (a, b) = (dx * way.0, dy * way.1 / prop);
     if a.abs() > b.abs() {
@@ -69,7 +70,7 @@ fn grows((dx, dy): (f32, f32), way: (f32, f32), prop: f32) -> f32 {
     }
 }
 
-/// A janela que só mostra.
+/// The window that only shows.
 struct View {
     h: HWND,
     gfx: Rc<Gfx>,
@@ -87,13 +88,13 @@ impl View {
     fn new_one(gfx: &Rc<Gfx>, amb: Ambience, p: Palette) -> Result<View> {
         let _dpi = Dpi::fresh();
         unsafe {
-            // Com o nome da prévia da barra do Windows, o Chrome e os parentes dele continuam desenhando a janela que
-            // está coberta; com outro, a miniatura deles congelaria.
+            // With the name of the Windows taskbar preview, Chrome and its relatives keep drawing the window that is
+            // covered; with any other, their thumbnail would freeze.
             let h = window(w!("TaskListThumbnailWnd"), Some(default_one), WS_EX_LAYERED | WS_EX_TRANSPARENT)?;
             let assembles = || -> Result<View> {
                 let sim = BOOL(1);
                 DwmSetWindowAttribute(h, DWMWA_USE_HOSTBACKDROPBRUSH, &sim as *const _ as _, 4)?;
-                // Embaixo: a camada de cima da janela é da miniatura.
+                // Below: the window's top layer belongs to the thumbnail.
                 let target = gfx.compositor.cast::<ICompositorDesktopInterop>()?.CreateDesktopWindowTarget(h, false)?;
                 let k = amb.scale;
                 let root: ContainerVisual = gfx.compositor.CreateContainerVisual()?;
@@ -115,13 +116,13 @@ impl View {
         }
     }
 
-    /// O tamanho do cartão em pixels.
+    /// The card size in pixels.
     fn size(&self, width_px: f32, prop: f32) -> (i32, i32) {
         let (w, h) = metrics(width_px, prop).0;
         ((w * self.k).round() as i32, (h * self.k).round() as i32)
     }
 
-    /// Com `None` no lugar da janela, diz que ela está minimizada.
+    /// With `None` in place of the window, says it is minimized.
     fn paints(&mut self, who: Option<Window>, title: &str, width_px: f32, prop: f32, on_close: bool) -> Result<()> {
         let (k, p) = (self.k, self.p);
         let ((w, h), photo) = metrics(width_px, prop);
@@ -142,7 +143,7 @@ impl View {
         let placement = photo.scale(k).offset(m, m);
         match who {
             None => self.image.clear(),
-            // Recomeçar a cada passo do ponteiro faria a miniatura piscar.
+            // Restarting on every pointer step would make the thumbnail flicker.
             Some(_) if self.image.any() && self.image.healthy() => self.image.stretch(placement, 8.0 * k),
             Some(j) => self.image.show(&[(j, placement)], 8.0 * k),
         }
@@ -172,12 +173,12 @@ fn close_box(w: f32) -> Rect {
     rect(w - BORDER - CLOSE_BOX, (TITLE - CLOSE_BOX) / 2.0, CLOSE_BOX, CLOSE_BOX)
 }
 
-/// Altura sobre largura.
+/// Height over width.
 fn aspect((w, h): (f32, f32)) -> f32 {
     (h / w).clamp(0.1, 4.0)
 }
 
-/// A largura com que a miniatura nasce, sem o cartão passar de `high`.
+/// The width the thumbnail starts with, without the card going past `high`.
 fn from_start(prop: f32, high: f32) -> f32 {
     WIDTH.min(HEIGHT / prop).max(SMALLER).min(((high - TITLE - BORDER) / prop).max(CLOSE_BOX * 2.0))
 }
@@ -202,14 +203,14 @@ struct Inside {
 #[derive(Clone, Copy, PartialEq)]
 enum Piece {
     CloseBox,
-    /// Um canto, e para onde ele cresce.
+    /// A corner, and where it grows toward.
     Tip(f32, f32),
     Rest,
 }
 
 struct Hand {
     piece: Piece,
-    /// Onde começou, na tela, com o lugar e a largura de então.
+    /// Where it started, on screen, with the position and width at the time.
     de: (i32, i32),
     corner: (i32, i32),
     width_px: f32,
@@ -219,9 +220,9 @@ struct Hand {
 struct State {
     view: View,
     title: String,
-    /// A última conhecida, para o cartão não mudar de forma ao minimizar.
+    /// The last known one, so the card doesn't change shape on minimize.
     prop: f32,
-    /// O tamanho da janela de verdade; `None` se ela está minimizada ou não tem miniatura.
+    /// The real window size; `None` if it is minimized or has no thumbnail.
     source: Option<(f32, f32)>,
     width_px: f32,
     corner: (i32, i32),
@@ -260,17 +261,17 @@ impl Floater {
     pub fn window(&self) -> Window {
         self.d.window
     }
-    /// O lugar dela na tela, em pixels físicos.
+    /// Its position on screen, in physical pixels.
     pub fn placement(&self) -> Rect {
         let e = self.d.st.borrow();
         let (w, h) = e.view.size(e.width_px, e.prop);
         rect(e.corner.0 as f32, e.corner.1 as f32, w as f32, h as f32)
     }
-    /// Volta para dentro da tela, se o monitor em que estava se foi.
+    /// Moves back inside the screen, if the monitor it was on is gone.
     pub fn settle_in(&self) {
         self.d.pull_inside();
     }
-    /// Só para o exemplo: a que recebe o ponteiro.
+    /// Only for the example: the one that takes the pointer.
     #[doc(hidden)]
     pub fn input_window(&self) -> isize {
         self.d.input_window.0 as isize
@@ -313,7 +314,7 @@ impl Inside {
         self.situate();
     }
 
-    /// A janela pode ter fechado, mudado de tamanho ou de título, ou se minimizado.
+    /// The window may have closed, changed size or title, or been minimized.
     fn check(&self) {
         if !unsafe { IsWindow(Some(HWND(self.window as _))) }.as_bool() {
             return (self.action)(DockAction::StopFloating(self.window));
@@ -330,7 +331,7 @@ impl Inside {
             }
             (e.source, e.prop, e.title) = (source, source.map_or(e.prop, aspect), title);
             if changed {
-                // De outro tamanho, a miniatura recomeça.
+                // At a different size, the thumbnail restarts.
                 e.view.image.clear();
             }
             e.paints(self.window);
@@ -381,7 +382,7 @@ impl Inside {
                 let was = e.view.size(m.width_px, e.prop);
                 e.width_px = (m.width_px + grows((has_moved.0 as f32 / k, has_moved.1 as f32 / k), (sx, sy), e.prop)).clamp(SMALLER, LARGER);
                 let (w, h) = e.view.size(e.width_px, e.prop);
-                // O canto oposto fica parado.
+                // The opposite corner stays put.
                 e.corner = (if sx < 0.0 { m.corner.0 + was.0 - w } else { m.corner.0 }, if sy < 0.0 { m.corner.1 + was.1 - h } else { m.corner.1 });
                 e.paints(self.window);
             } else {
@@ -469,7 +470,7 @@ unsafe extern "system" fn receives(w: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> L
     DefWindowProcW(w, m, wp, lp)
 }
 
-/// A miniatura na mão.
+/// The thumbnail in hand.
 pub(crate) struct Carried {
     window: Window,
     view: View,
@@ -488,7 +489,7 @@ impl Carried {
 }
 
 impl Dock {
-    /// Põe a janela ao vivo no canto da tela, fora dos lugares já `taken` por outras.
+    /// Puts the live window in the screen corner, outside the spots already `taken` by others.
     pub fn float_window(&self, j: Window, taken: &[Rect]) -> Option<Floater> {
         let d = &self.d;
         let (amb, p) = d.for_small_window();
@@ -500,7 +501,7 @@ impl Dock {
 }
 
 impl Internal {
-    /// Leva a janela da miniatura que está apertada; `false` se não há nenhuma na mão.
+    /// Moves the window of the thumbnail being held; `false` if none is in hand.
     pub(crate) fn carries(&self, x: f32, y: f32) -> bool {
         if let Some(l) = self.carried.borrow().as_ref() {
             l.follows();
@@ -534,7 +535,7 @@ impl Internal {
         true
     }
 
-    /// Solta a janela onde o ponteiro está; sobre a dock, desiste.
+    /// Drops the window where the pointer is; over the dock, gives up.
     pub(crate) fn delivers(&self, x: f32, y: f32) {
         let _dpi = Dpi::fresh();
         let j = self.carried.borrow().as_ref().map(|l| l.window);
@@ -556,7 +557,7 @@ mod tests {
     fn is_born_whole_on_screen() {
         assert_eq!(from_start(0.6, 1000.0), WIDTH);
         for (prop, high) in [(4.0, 640.0), (4.0, 300.0), (1.5, 400.0)] {
-            assert!(metrics(from_start(prop, high), prop).0 .1 <= high, "{prop} em {high}");
+            assert!(metrics(from_start(prop, high), prop).0 .1 <= high, "{prop} at {high}");
         }
     }
 
@@ -570,7 +571,7 @@ mod tests {
         assert_eq!(two, (790.0, 80.0));
         let r2 = rect(two.0, two.1, 200.0, 200.0);
         assert_eq!(free(area, (200.0, 200.0), 10.0, &[r1, r2]), (580.0, 290.0));
-        // Sem lugar nenhum, no canto mesmo.
+        // With no free spot, right in the corner.
         assert_eq!(free(area, (200.0, 200.0), 10.0, &[area]), (790.0, 290.0));
     }
 

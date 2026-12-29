@@ -1,4 +1,4 @@
-//! O cartão de quem está pesando no computador, aberto pelo anel de uso da barra.
+//! The card of who is weighing on the computer, opened by the bar's usage ring.
 use crate::scene::Ambience;
 use crate::{painting, Dock, Dpi, Internal as FromDock};
 use doca_i18n::t;
@@ -36,11 +36,11 @@ const JA: Duration = Duration::ZERO;
 #[derive(Clone, Debug, PartialEq)]
 struct Row {
     load: Load,
-    /// Já não está rodando; a linha fica para as outras não andarem embaixo do ponteiro.
+    /// No longer running; the row stays so the others don't move under the pointer.
     left_already: bool,
 }
 
-/// Os mais pesados primeiro. `stopped_one`: com o ponteiro em cima, só os números mudam.
+/// Heaviest first. `stopped_one`: with the pointer over it, only the numbers change.
 fn joins(before: Vec<Row>, mut fresh_ones: Vec<Load>, stopped_one: bool) -> Vec<Row> {
     if stopped_one && !before.is_empty() {
         return before
@@ -51,7 +51,7 @@ fn joins(before: Vec<Row>, mut fresh_ones: Vec<Load>, stopped_one: bool) -> Vec<
             })
             .collect();
     }
-    // Um gigabyte parado pesa como uns três por cento do processador.
+    // An idle gigabyte weighs about as much as three percent of the processor.
     let how_much = |p: &Load| p.processor + p.memory as f32 / (1u64 << 30) as f32 * 0.03;
     fresh_ones.sort_by(|a, b| how_much(b).total_cmp(&how_much(a)));
     fresh_ones.into_iter().take(HOW_MANY_OF).map(|load| Row { load, left_already: false }).collect()
@@ -137,7 +137,7 @@ impl CardView {
         self.d.is_open.get()
     }
 
-    /// Acima de `corner` (direita e topo da barra), ou abaixo dele com `goes_down`, em pixels físicos.
+    /// Above `corner` (right and top of the bar), or below it with `goes_down`, in physical pixels.
     fn open(&self, amb: Ambience, (right_side, border, goes_down): (i32, i32, bool), p: Palette) -> Result<()> {
         let d = &self.d;
         let k = amb.scale;
@@ -317,7 +317,7 @@ impl Internal {
         }
     }
 
-    /// Com o teclado: pelas linhas e, dentro delas, pelos botões.
+    /// With the keyboard: through the rows and, within them, the buttons.
     fn walks(&self, key: VIRTUAL_KEY) {
         self.point_at(|e| {
             let n = e.rows.len();
@@ -344,7 +344,7 @@ impl Internal {
             let e = self.st.borrow();
             let Some(e) = e.as_ref() else { return };
             match e.under_pointer {
-                // O que saiu pode ter voltado com outro processo.
+                // What exited may have come back with another process.
                 Some(Piece::CalmDown(i) | Piece::Close(i)) if !e.stirs(i) => return,
                 Some(Piece::CalmDown(i)) => e.rows.get(i).map(|l| LoadRequest::CalmDown(l.load.id.clone(), !l.load.is_calm)),
                 Some(Piece::Close(i)) => e.rows.get(i).map(|l| LoadRequest::Close(l.load.id.clone())),
@@ -422,13 +422,13 @@ unsafe extern "system" fn receives(w: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> L
 }
 
 impl Dock {
-    /// Uma medida nova dos programas; só interessa com o cartão aberto.
+    /// A new reading of the programs; only matters with the card open.
     pub fn loads(&self, loads: &[Load]) {
         if let Some(c) = self.d.loads.borrow().as_ref().filter(|c| c.is_open()) {
             c.d.shows(loads.to_vec());
         }
     }
-    /// Só para o exemplo.
+    /// Only for the example.
     #[doc(hidden)]
     pub fn open_loads(&self) {
         self.d.toggle_loads();

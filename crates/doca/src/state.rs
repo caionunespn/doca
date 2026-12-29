@@ -1,4 +1,4 @@
-//! O que está fixado, aberto e em uso, e o que cada clique quer dizer. Sem nada de Windows aqui.
+//! What is pinned, open and in use, and what each click means. Nothing Windows-specific here.
 use crate::spaces;
 use doca_i18n::t;
 use doca_types::{group_up, App, Image, ItemDock, ItemLaunchpad, LaunchpadFolder, Mark, Opened, Recent, Space, Window, WindowInfo, TRASH};
@@ -10,19 +10,19 @@ pub struct State {
     pub pinned_apps: Vec<App>,
     pub installed: Vec<App>,
     pub windows: Vec<WindowInfo>,
-    /// `None` quando já foi pedido e ainda não chegou, ou não existe.
+    /// `None` when it was already requested and hasn't arrived yet, or doesn't exist.
     pub icons: HashMap<String, Option<Arc<Image>>>,
-    /// O que os programas puseram nos botões das janelas deles.
+    /// What programs put on their windows' buttons.
     pub marks: HashMap<Window, Mark>,
-    /// As do launchpad, que podem estar na dock como grupos.
+    /// The launchpad's, which may be on the dock as groups.
     pub folders: Vec<LaunchpadFolder>,
     pub spaces: Vec<Space>,
-    /// O desenho de cada espaço, os ícones de que foi feito e o arranjo.
+    /// The drawing of each space, the icons it was made from and the layout.
     pub thumbnails: HashMap<String, (Vec<Option<Arc<Image>>>, Space, Arc<Image>)>,
-    /// O desenho de cada grupo e os ícones de que foi feito.
+    /// The drawing of each group and the icons it was made from.
     mosaics: HashMap<String, (Vec<Arc<Image>>, Arc<Image>)>,
     pub items: Vec<ItemDock>,
-    /// As janelas por ordem de uso, a mais recente primeiro.
+    /// Windows in order of use, the most recent first.
     recents: Vec<Window>,
 }
 
@@ -71,7 +71,7 @@ impl State {
         self.installed.iter().map(|a| ItemLaunchpad { app: a.clone(), pinned: self.pinned(&a.id), icon: self.icons.get(&a.id).cloned().flatten() }).collect()
     }
 
-    /// Os apps cujo ícone ainda não foi pedido, os da dock primeiro. Passam a contar como pedidos.
+    /// The apps whose icon hasn't been requested yet, the dock's first. They then count as requested.
     pub fn missing_icons(&mut self) -> Vec<App> {
         let mut v = vec![];
         let of_spaces = self.spaces.iter().flat_map(|e| &e.windows).map(|j| &j.app);
@@ -96,7 +96,7 @@ impl State {
         self.windows.iter().filter(|j| j.exe.as_ref().is_some_and(|e| e.as_os_str().eq_ignore_ascii_case(exe))).map(|j| j.id).collect()
     }
 
-    /// Tudo por que o app pode ser conhecido no som: o id, o executável dele e os das janelas.
+    /// Everything the app may be known by in audio: the id, its executable and those of its windows.
     pub fn names(&self, id: &str) -> Vec<String> {
         let js = self.windows_of(id);
         let exe = |e: &Option<std::path::PathBuf>| e.as_ref().map(|e| e.to_string_lossy().into_owned());
@@ -104,7 +104,7 @@ impl State {
         [Some(id.to_string()), self.app(id).and_then(|a| exe(&a.exe))].into_iter().chain(of_windows).flatten().collect()
     }
 
-    /// Fechado abre; atrás vem para a frente; na frente minimiza, ou passa para a próxima janela do app.
+    /// Closed opens; behind comes to the front; in front minimizes, or moves to the app's next window.
     pub fn on_click(&self, id: &str) -> Perform {
         let js = self.windows_of(id);
         let active = self.windows.iter().find(|j| j.active && js.contains(&j.id)).map(|j| j.id);
@@ -119,8 +119,8 @@ impl State {
         }
     }
 
-    /// As janelas para o Alt+Tab, a de uso mais recente primeiro, e por qual começar. `in_z_order` são todas da frente
-    /// para trás: desempata as que não foram usadas desde que a Doca abriu.
+    /// The windows for Alt+Tab, the most recently used first, and which one to start on. `in_z_order` is all of them
+    /// front to back: breaks ties for the ones not used since Doca opened.
     pub fn for_switching(&self, in_z_order: &[Window]) -> (Vec<Opened>, usize) {
         let placement = |v: &[Window], j: Window| v.iter().position(|o| *o == j).unwrap_or(usize::MAX);
         let mut js: Vec<&WindowInfo> = self.windows.iter().collect();
@@ -145,17 +145,17 @@ impl State {
     pub fn unpin(&mut self, id: &str) {
         self.pinned_apps.retain(|a| a.id != id);
     }
-    /// Os apps de um grupo da dock que ainda estão instalados.
+    /// The apps of a dock group that are still installed.
     pub fn of_group(&self, name: &str) -> Vec<App> {
         let ids = self.folders.iter().find(|p| p.name == name).map(|p| p.apps.as_slice()).unwrap_or_default();
         ids.iter().filter_map(|id| self.app(id)).collect()
     }
-    /// O que o menu de cada grupo mostra.
+    /// What each group's menu shows.
     pub fn groups(&self) -> HashMap<String, Vec<Recent>> {
         let names = self.pinned_apps.iter().filter_map(App::group);
         names.map(|n| (n.to_string(), self.of_group(n).into_iter().map(|a| Recent { name: a.name, target: a.id }).collect())).collect()
     }
-    /// As pastas do launchpad mudaram: o grupo renomeado continua na dock, o desfeito sai.
+    /// The launchpad folders changed: the renamed group stays on the dock, the dissolved one leaves.
     pub fn replace_folders(&mut self, new_ones: Vec<LaunchpadFolder>) {
         let before = std::mem::replace(&mut self.folders, new_ones);
         let new_ones = &self.folders;
@@ -169,11 +169,11 @@ impl State {
         });
         self.pinned_apps = pinned_apps.collect();
     }
-    /// O app no lugar `n` da dock, contando de 1.
+    /// The app at position `n` on the dock, counting from 1.
     pub fn number(&self, n: u8) -> Option<String> {
         self.items.get(usize::from(n).checked_sub(1)?).map(|i| i.app.id.clone())
     }
-    /// Põe na dock, ou tira se já está.
+    /// Adds to the dock, or removes if already there.
     pub fn toggle(&mut self, app: App) {
         if self.pinned(&app.id) {
             self.unpin(&app.id);
@@ -181,7 +181,7 @@ impl State {
             self.pinned_apps.push(app);
         }
     }
-    /// Quem não estava fixado e entrou no meio deles passa a estar.
+    /// One that wasn't pinned and landed among them becomes pinned.
     pub fn reorder(&mut self, ids: &[String]) {
         ids.iter().for_each(|i| self.pin_app(i));
         self.pinned_apps.sort_by_key(|a| ids.iter().position(|i| *i == a.id).unwrap_or(usize::MAX));
@@ -194,7 +194,7 @@ pub fn trash() -> App {
 
 pub const SIDE: usize = 128;
 
-/// Uma placa clara de cantos redondos.
+/// A light tile with rounded corners.
 pub fn plate() -> Vec<u8> {
     let mut bgra = vec![0u8; SIDE * SIDE * 4];
     for y in 0..SIDE {
@@ -207,9 +207,9 @@ pub fn plate() -> Vec<u8> {
     bgra
 }
 
-/// Até quatro ícones de `SIDE` pixels sobre a placa.
+/// Up to four icons of `SIDE` pixels on the tile.
 fn mosaic(pieces: &[Arc<Image>]) -> Image {
-    // Um pixel em cada três de cada ícone vira a média do quadrado em volta.
+    // Each pixel of three of each icon becomes the average of the surrounding square.
     const SMALL: usize = 42;
     let mut bgra = plate();
     for (i, p) in pieces.iter().enumerate().filter(|(_, p)| p.bgra.len() == SIDE * SIDE * 4) {
@@ -227,7 +227,7 @@ fn mosaic(pieces: &[Arc<Image>]) -> Image {
     Image { width: SIDE as u32, height: SIDE as u32, bgra }
 }
 
-/// O "(3)" que programas de conversa e páginas põem no começo do título.
+/// The "(3)" that chat programs and pages put at the start of the title.
 fn countdown(title: &str) -> Option<u32> {
     let (n, _) = title.strip_prefix('(')?.split_once(')')?;
     n.trim_end_matches('+').parse().ok().filter(|n| *n > 0)

@@ -1,4 +1,4 @@
-//! A roda no ícone de um programa. Numa thread só dela: achar as sessões de som leva mais que um giro da roda.
+//! The wheel on a program's icon. On its own thread: finding the audio sessions takes longer than one wheel turn.
 use doca_types::Volume;
 use std::sync::mpsc::{channel, Sender};
 
@@ -9,7 +9,7 @@ pub struct Turn {
     pub steps: f32,
 }
 
-/// `says` recebe o app e como ficou o volume, só se ele está com o som aberto.
+/// `says` gets the app and how its volume ended up, only if it has audio open.
 pub fn begin(says: impl Fn(String, Volume) + Send + 'static) -> Sender<Turn> {
     let (sender, receives) = channel::<Turn>();
     std::thread::spawn(move || {
@@ -24,7 +24,8 @@ pub fn begin(says: impl Fn(String, Volume) + Send + 'static) -> Sender<Turn> {
     sender
 }
 
-/// Os giros seguidos no mesmo ícone e para o mesmo lado viram um só: subir e descer tira do mudo, e a soma daria zero.
+/// Consecutive turns on the same icon and in the same direction become one: up then down unmutes, and the sum would be
+/// zero.
 fn join_up(turns: impl Iterator<Item = Turn>) -> Vec<Turn> {
     let mut v: Vec<Turn> = vec![];
     for g in turns {

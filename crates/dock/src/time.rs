@@ -1,4 +1,4 @@
-//! Caixinha de vidro para digitar um timer com tempo livre ou o nome de um espaço.
+//! Little glass box to type a timer with any duration or the name of a space.
 use crate::scene::Ambience;
 use crate::Dpi;
 use doca_i18n::t;
@@ -42,7 +42,7 @@ struct Internal {
     _target: DesktopWindowTarget,
     is_open: Cell<bool>,
     before: Cell<HWND>,
-    /// A primeira metade de um emoji, que chega em duas mensagens.
+    /// The first half of an emoji, which arrives in two messages.
     half: Cell<u16>,
     st: RefCell<State>,
 }
@@ -57,9 +57,9 @@ struct State {
     _style_of: Option<GlassStyle>,
     _pane: Option<Glass>,
     text: String,
-    /// O espaço que está ganhando nome; `None` é o timer.
+    /// The space being named; `None` is the timer.
     space: Option<App>,
-    /// O nome de antes está todo marcado: a primeira letra entra no lugar dele.
+    /// The old name is fully selected: the first letter replaces it.
     marked: bool,
     over_button: bool,
 }
@@ -122,7 +122,7 @@ impl AskTime {
         self.d.is_open.get()
     }
 
-    /// Abre acima de `corner` (direita e topo da ilha de status), em pixels físicos.
+    /// Opens above `corner` (right and top of the status island), in physical pixels.
     pub fn open(&self, amb: Ambience, corner: (i32, i32), p: Palette, space: Option<App>) -> Result<()> {
         let k = amb.scale;
         let area = (((WIDTH + 2.0 * MARGIN) * k).round(), ((HEIGHT + 2.0 * MARGIN) * k).round());
@@ -202,7 +202,7 @@ impl Drop for AskTime {
 }
 
 impl State {
-    /// O que o texto de agora pede, se vale.
+    /// What the current text asks for, if valid.
     fn request(&self) -> Option<DockAction> {
         match &self.space {
             Some(a) => Some(self.text.trim()).filter(|n| !n.is_empty()).map(|n| DockAction::Space(SpaceRequest::Rename(a.id.clone(), n.into()))),

@@ -1,4 +1,4 @@
-//! O que é pintado em cada peça. Medidas em pixels lógicos.
+//! What is painted on each piece. Sizes in logical pixels.
 use crate::calendar::DAYS;
 use crate::plan::*;
 use crate::Tab;
@@ -20,13 +20,13 @@ fn tone(t: Tone, p: &Palette) -> Color {
     }
 }
 
-/// `None` se o tamanho não bate com os pixels.
+/// `None` if the size doesn't match the pixels.
 fn bitmap(i: &Image) -> Option<Rc<Bitmap>> {
     let correct = i.width > 0 && i.height > 0 && i.bgra.len() as u64 == i.width as u64 * i.height as u64 * 4;
     correct.then(|| Bitmap::new(i.width, i.height, i.bgra.clone()))
 }
 
-/// O ícone, ou uma placa com a inicial numa cor que o nome escolhe.
+/// The icon, or a plate with the initial in a color picked by the name.
 fn icon(q: &Painter, f: &Photo, name: &str, a: Rect) {
     if let Some(b) = f.0.as_deref().and_then(bitmap) {
         return q.image_fit(&b, a, 1.0);
@@ -178,7 +178,7 @@ fn slider(q: &Painter, value: f32, dimmed: bool, fine: bool, color: Option<Color
     }
     q.fill(rail, h / 2.0, p.text.alpha(if p.dark { 0.17 } else { 0.13 }));
     q.fill(rect(rail.x, rail.y, x - rail.x, h), h / 2.0, if dimmed { p.faint } else { fullscreen });
-    // Um halo escuro no lugar da sombra solta o botão do trilho.
+    // A dark halo in place of the shadow lifts the knob off the track.
     q.circle(x, a.cy(), r, Color::BLACK.alpha(if p.dark { 0.30 } else { 0.22 }));
     q.circle(x, a.cy(), r - 1.0, Color::WHITE.mix(Color::BLACK, if dimmed && p.dark { 0.25 } else { 0.0 }));
 }

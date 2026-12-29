@@ -1,4 +1,4 @@
-//! O menu dos espaços e a caixinha do nome.
+//! The spaces menu and the little name box.
 use crate::menu::Row;
 use crate::{time, Choice, Internal, State};
 use doca_i18n::t;
@@ -8,7 +8,7 @@ fn action(name: &str, a: DockAction) -> Row<Choice> {
     Row::MenuOption(name.into(), Choice::Action(a))
 }
 
-/// O que se faz com um espaço, no ícone dele ou no menu do fundo.
+/// What you can do with a space, on its icon or in the background menu.
 pub fn rows(a: &App, on_dock: bool) -> Vec<Row<Choice>> {
     let id = || a.id.clone();
     vec![
@@ -33,7 +33,7 @@ impl State {
 }
 
 impl crate::Dock {
-    /// Só para o exemplo: a caixinha do nome, sem passar pelo menu.
+    /// For the example only: the name box, without going through the menu.
     #[doc(hidden)]
     pub fn show_name(&self, a: App, where_to: (i32, i32)) {
         self.d.ask_name(a, where_to);
@@ -41,7 +41,7 @@ impl crate::Dock {
 }
 
 impl Internal {
-    /// Abre a caixinha onde estava o menu, em `x`, `y` da tela.
+    /// Opens the little box where the menu was, at screen `x`, `y`.
     pub fn ask_name(&self, a: App, (x, y): (i32, i32)) {
         let amb = self.for_small_window().0;
         let at_place = |v: f32| (v * amb.scale) as i32;

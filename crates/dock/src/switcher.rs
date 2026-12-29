@@ -1,5 +1,5 @@
-//! O Alt+Tab: as janelas ao vivo, da usada por último para trás. Quem vê o teclado é o gancho de `doca_hotkeys`; daqui
-//! sai só qual janela a pessoa escolheu.
+//! Alt+Tab: live windows, from most recently used back. The `doca_hotkeys` hook is what sees the keyboard; all that
+//! comes out of here is which window the person picked.
 use crate::scene::Ambience;
 use crate::{painting, size, Dpi};
 use doca_types::{DockAction, Opened, Window};
@@ -23,18 +23,18 @@ use windows::UI::Composition::ContainerVisual;
 use windows::UI::Composition::Desktop::DesktopWindowTarget;
 use windows_numerics::{Vector2, Vector3};
 
-/// Em volta do vidro, para a sombra.
+/// Around the glass, for the shadow.
 const MARGIN: f32 = 36.0;
 const INSIDE: f32 = 18.0;
 const NAME: f32 = 30.0;
 const BREATH: f32 = 8.0;
 const FILTER_TEXT: f32 = 38.0;
-/// Num toque rápido a troca acaba antes disto, e nada pisca na tela.
+/// On a quick tap the switch ends before this, and nothing flashes on screen.
 const DELAY: u32 = 70;
 const SHOWS: usize = 1;
 
-/// Onde fica cada janela, das proporções delas, e o tamanho de tudo. As linhas são centradas, e a altura das
-/// miniaturas diminui até caber.
+/// Where each window goes, from their proportions, and the size of everything. Rows are centered, and the thumbnail
+/// height shrinks until it fits.
 fn grid(aspects: &[f32], (width, height): (f32, f32)) -> (Vec<Rect>, (f32, f32)) {
     let assembles = |h: f32| {
         let mut rows: Vec<Vec<f32>> = vec![vec![]];
@@ -46,7 +46,7 @@ fn grid(aspects: &[f32], (width, height): (f32, f32)) -> (Vec<Rect>, (f32, f32))
                 used_one = 0.0;
             }
             used_one += w;
-            rows.last_mut().expect("começa com uma linha").push(w);
+            rows.last_mut().expect("starts with one line").push(w);
         }
         rows
     };
@@ -54,7 +54,7 @@ fn grid(aspects: &[f32], (width, height): (f32, f32)) -> (Vec<Rect>, (f32, f32))
     let heights = [190.0, 165.0, 140.0, 118.0, 98.0, 80.0];
     let (h, rows) = heights.into_iter().map(|h| (h, assembles(h))).find(|(h, l)| l.len() as f32 * high(*h) <= height).unwrap_or_else(|| (80.0, assembles(80.0)));
     let w = rows.iter().map(|l| l.iter().sum::<f32>()).fold(0.0, f32::max);
-    // As que nem assim cabem são as usadas há mais tempo; a busca chega a elas.
+    // The ones that don't fit even then are the least recently used; search reaches them.
     let fit_in = ((height / high(h)) as usize).max(1).min(rows.len());
     let mut v = vec![];
     for (i, l) in rows[..fit_in].iter().enumerate() {
@@ -67,7 +67,7 @@ fn grid(aspects: &[f32], (width, height): (f32, f32)) -> (Vec<Rect>, (f32, f32))
     (v, (w, fit_in as f32 * high(h)))
 }
 
-/// Sem acento e em minúsculas, para a busca.
+/// No accents and lowercase, for search.
 pub fn smooth(s: &str) -> String {
     s.to_lowercase()
         .chars()
@@ -84,7 +84,7 @@ pub fn smooth(s: &str) -> String {
         .collect()
 }
 
-/// Se todas as palavras de `filter_text` estão em `where_to`.
+/// Whether all the words of `filter_text` are in `where_to`.
 pub fn finds(where_to: &str, filter_text: &str) -> bool {
     let where_to = smooth(where_to);
     smooth(filter_text).split_whitespace().all(|p| where_to.contains(p))
@@ -106,7 +106,7 @@ struct Internal {
     _target: DesktopWindowTarget,
     is_open: Cell<bool>,
     before: Cell<HWND>,
-    /// Nunca emprestado enquanto se chama o Windows de um jeito que devolve mensagens.
+    /// Never borrowed while calling Windows in a way that returns messages.
     st: RefCell<State>,
 }
 
@@ -115,11 +115,11 @@ struct State {
     p: Option<Palette>,
     all_of: Vec<Opened>,
     filter_text: String,
-    /// Posições de `all_of` que passaram pelo filtro e couberam, e o lugar de cada uma.
+    /// Positions in `all_of` that passed the filter and fit, and the place of each.
     seen_ones: Vec<usize>,
     placements: Vec<Rect>,
     chosen_one: usize,
-    /// Do ponteiro ao abrir: parado ali, ele não escolhe nada.
+    /// The pointer's spot at opening: resting there, it selects nothing.
     pointer: Option<(i32, i32)>,
     on_display: bool,
     thumbnails: Thumbs,
@@ -143,7 +143,7 @@ impl Switcher {
             let _ = DwmSetWindowAttribute(window, DWMWA_TRANSITIONS_FORCEDISABLED, &sim as *const BOOL as _, 4);
             let _ = DwmSetWindowAttribute(window, DWMWA_USE_HOSTBACKDROPBRUSH, &sim as *const BOOL as _, 4);
             let assembles = || -> Result<Switcher> {
-                // Embaixo: a camada de cima da janela é das miniaturas.
+                // Below: the window's top layer belongs to the thumbnails.
                 let target = gfx.compositor.cast::<ICompositorDesktopInterop>()?.CreateDesktopWindowTarget(window, false)?;
                 let root = gfx.compositor.CreateContainerVisual()?;
                 target.SetRoot(&root)?;
@@ -176,7 +176,7 @@ impl Switcher {
         self.d.is_open.get()
     }
 
-    /// `start` é a escolhida de saída.
+    /// `start` is the initial selection.
     pub fn open(&self, amb: Ambience, p: Palette, all_of: Vec<Opened>, start: usize) {
         let d = &self.d;
         if all_of.is_empty() {
@@ -208,7 +208,8 @@ impl Switcher {
     pub fn chosen_one(&self) -> Option<Window> {
         self.d.st.borrow().window()
     }
-    /// Sem trocar. Para trocar, a escolhida vem para a frente antes: é estar na frente que dá o direito de chamá-la.
+    /// Without switching. To switch, the selected one comes to the front first: being in front is what grants the
+    /// right to activate it.
     pub fn close(&self) {
         self.d.close();
     }
@@ -227,7 +228,7 @@ impl State {
     fn window(&self) -> Option<Window> {
         self.seen_ones.get(self.chosen_one).map(|&i| self.all_of[i].window)
     }
-    /// O cartão no ponto da janela, em pixels.
+    /// The card at the window's point, in pixels.
     fn at_place(&self, x: i32, y: i32) -> Option<usize> {
         let k = self.amb?.scale;
         self.placements.iter().position(|r| r.contains(x as f32 / k - MARGIN, y as f32 / k - MARGIN))
@@ -258,7 +259,7 @@ impl State {
 }
 
 impl Internal {
-    /// O filtro ou a lista mudou: o vidro, os nomes e as miniaturas de novo, no tamanho que pedem.
+    /// The filter or the list changed: redo the glass, the names and the thumbnails, at the size they ask for.
     fn arrange(&self) {
         let placement = {
             let e = &mut *self.st.borrow_mut();
@@ -282,7 +283,7 @@ impl Internal {
         let maximum = (amb.width as f32 / k * 0.86 - 2.0 * INSIDE, amb.height as f32 / k * 0.8 - 2.0 * INSIDE - top_y);
         let (placements, (w, h)) = if went_by.is_empty() { (vec![], (320.0, 60.0)) } else { grid(&aspects, maximum) };
         let (w, h) = (w.max(260.0), h);
-        // Uma só, ou poucas estreitas, ficam no meio do mínimo.
+        // A single one, or a few narrow ones, sit centered in the minimum size.
         let spare = (w - placements.iter().map(Rect::right).fold(0.0, f32::max)) / 2.0;
         e.placements = placements.into_iter().map(|r| r.offset(INSIDE + spare, INSIDE + top_y)).collect();
         e.seen_ones = went_by[..e.placements.len()].to_vec();
@@ -350,7 +351,7 @@ impl Internal {
         }
         let e = &mut *self.st.borrow_mut();
         e.thumbnails.clear();
-        // Os títulos não ficam guardados com ela fechada.
+        // Titles aren't kept while it's closed.
         e.all_of.clear();
         (e.layer_view, e.highlighter, e._pane) = (None, None, None);
         let _ = self.root.Children().and_then(|f| f.RemoveAll());
@@ -371,7 +372,7 @@ impl Internal {
             self.chooses((i + step).rem_euclid(n) as usize);
         }
     }
-    /// A mais perto na linha de cima ou na de baixo.
+    /// The nearest in the row above or below.
     fn rises(&self, signal: f32) {
         let goes = {
             let e = self.st.borrow();
@@ -444,7 +445,7 @@ impl Internal {
                 self.before.take();
                 self.close();
             }
-            // O Alt solto aqui abriria o menu da janela.
+            // Releasing Alt here would open the window's menu.
             WM_SYSCOMMAND if wp.0 as u32 & 0xfff0 == SC_KEYMENU => {}
             WM_SYSKEYUP | WM_SYSCHAR => {}
             _ if !self.is_open.get() => return None,
@@ -458,7 +459,7 @@ impl Internal {
                 let is_calm = e.amb.is_some_and(|a| a.is_calm);
                 let _ = fade(&self.root, Some(0.0), 1.0, Duration::from_millis(if is_calm { 0 } else { 90 }), Duration::ZERO);
             }
-            // Só chegam aqui se o gancho deixou passar.
+            // They only get here if the hook let them through.
             WM_KEYDOWN | WM_SYSKEYDOWN => self.key(VIRTUAL_KEY(wp.0 as u16), unsafe { GetKeyState(VK_SHIFT.0 as i32) } < 0),
             WM_MOUSEMOVE => {
                 let mut screen = POINT::default();

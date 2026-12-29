@@ -1,4 +1,4 @@
-//! O painel de vidro acima da ilha da direita: controles, segundo plano e avisos.
+//! The glass panel above the right island: controls, background apps and notifications.
 mod ambience;
 mod calendar;
 mod hand;
@@ -34,19 +34,19 @@ const CLEANUP: usize = 2;
 const TIME: usize = 3;
 const HAND: usize = 4;
 const WARN: u32 = WM_APP + 1;
-/// Por passo da roda ou da seta.
+/// Per wheel or arrow step.
 const STEP: f32 = 0.02;
 const SCROLLS: f32 = 60.0;
 const PRIVACY: &str = "ms-settings:privacy-notifications";
 const LOCAL: &str = "ms-settings:privacy-location";
-/// A lista do próprio Windows, que é quem pede a senha.
+/// Windows' own list, which is what asks for the password.
 const NETWORKS: &str = "ms-availablenetworks:";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tab {
-    /// Música, volumes, brilho e os ícones de segundo plano.
+    /// Music, volumes, brightness and the background icons.
     ControlState,
-    /// Calendário do mês e notificações.
+    /// Month calendar and notifications.
     Notices,
 }
 
@@ -57,20 +57,21 @@ pub struct Panel {
 struct Internal {
     gfx: Rc<Gfx>,
     action: Rc<dyn Fn(PanelAction)>,
-    /// A que mostra, atravessada pelo ponteiro, e a que recebe ponteiro e teclado, do tamanho do vidro.
+    /// The one that shows, which the pointer passes through, and the one that gets pointer and keyboard, sized to the
+    /// glass.
     view: HWND,
     input_window: HWND,
     root: ContainerVisual,
     _target: DesktopWindowTarget,
     theme: Cell<Option<bool>>,
-    /// Só para o exemplo: aparece sem tomar o teclado de quem está usando o computador.
+    /// For the example only: shows up without taking the keyboard from whoever is using the computer.
     discreet: Cell<bool>,
-    /// Quem estava na frente, para devolver o lugar.
+    /// Who was in front, to give the place back.
     before: Cell<HWND>,
-    /// Falta mandar o `DidClose`.
+    /// The `DidClose` still has to be sent.
     warn: Cell<bool>,
     is_open: Cell<Option<Tab>>,
-    /// Nunca emprestado enquanto se chama `action` ou o que o Windows responde com mensagens.
+    /// Never borrowed while calling `action` or anything Windows answers with messages.
     st: RefCell<State>,
 }
 
@@ -79,25 +80,25 @@ struct State {
     corner: (i32, i32, bool),
     tab: Tab,
     info_data: InfoData,
-    /// Posição da música e quando ela valia.
+    /// Song position and when it was valid.
     music: (f32, Instant),
-    /// Um pulo pedido há pouco: até lá, a posição velha não vale.
+    /// A seek requested a moment ago: until then, the old position doesn't count.
     jumped: Option<Instant>,
     outputs: bool,
     inputs: bool,
     wireless: Option<Wireless>,
-    /// Meses a partir do atual.
+    /// Months from the current one.
     month: i32,
     start: u32,
     plan: Plan,
     scrolled: plan::Scroll,
-    /// Último aviso de touchpad ou roda fina, que já vem suavizado pelo Windows.
+    /// Last touchpad or fine wheel event, which Windows already smooths.
     fine: Option<Instant>,
     hands: Hands,
     pointer: Option<(f32, f32)>,
     pressed: Option<(Id, u32)>,
     focused: Option<Id>,
-    /// O segundo clique já saiu como `Double`.
+    /// The second click already went out as `Double`.
     swallows: bool,
 }
 
@@ -128,7 +129,7 @@ impl State {
         self.scene.apply(self.tab, n, &self.plan, self.scrolled, animate)?;
         self.point_at()
     }
-    /// Realce, etiqueta e anel de acordo com o ponteiro e o teclado.
+    /// Highlight, tooltip and ring according to pointer and keyboard.
     fn point_at(&mut self) -> Result<()> {
         let under_pointer = match &self.pressed {
             Some((id, _)) => self.plan.chunk(id),
@@ -148,7 +149,7 @@ impl State {
     }
     fn scrolls(&mut self, z: Zone, put: f32, animate: bool) -> Result<()> {
         let (c, l) = (self.plan.body, self.plan.list);
-        // No fim da lista, a roda passa a mexer no miolo.
+        // At the end of the list, the wheel moves on to the body.
         let before = self.scrolled;
         if z == Zone::List {
             self.scrolled.1 = (self.scrolled.1 + put).clamp(0.0, l.spare());
@@ -159,7 +160,7 @@ impl State {
         if self.scrolled == before {
             return Ok(());
         }
-        // Enquanto a lista anda sob o ponteiro parado, o realce não deve correr de cartão em cartão.
+        // While the list moves under a still pointer, the highlight shouldn't run from card to card.
         self.pointer = None;
         self.show_scroll(animate)
     }
@@ -168,7 +169,7 @@ impl State {
         self.scene.parts_list(&self.plan, self.scrolled, None, false)?;
         self.point_at()
     }
-    /// Dá o teclado a uma peça e a traz para a vista.
+    /// Gives the keyboard to a piece and brings it into view.
     fn focus(&mut self, id: Id) -> Result<()> {
         if let Some(p) = self.plan.chunk(&id) {
             let (z, a) = (p.zone, p.area);
@@ -184,14 +185,14 @@ impl State {
         self.focused = Some(id);
         self.show_scroll(true)
     }
-    /// O valor que está à mostra.
+    /// The value on display.
     fn value(&self, c: &Ctl) -> Option<f32> {
         match &self.plan.chunk(&Id::Ctl(c.clone()))?.drawing {
             plan::Drawing::Slider { value, .. } => Some(*value),
             _ => None,
         }
     }
-    /// O pedido a mandar. O pulo da música já vale aqui, para a barra seguir dali.
+    /// The request to send. The song seek already applies here, so the bar continues from there.
     fn request(&mut self, c: Ctl, v: f32) -> PanelAction {
         PanelAction::ControlCommand(match c {
             Ctl::Volume => ControlCommand::Volume(v),
@@ -224,12 +225,12 @@ fn window(class_name: PCWSTR, proc: WNDPROC, style_of: WINDOW_EX_STYLE) -> Resul
 }
 
 impl Panel {
-    /// Na thread da interface. As ações saem por `action`, que não pode chamar o painel de volta na hora.
+    /// On the UI thread. Actions go out through `action`, which must not call the panel back right away.
     pub fn fresh(gfx: &Rc<Gfx>, action: Rc<dyn Fn(PanelAction)>) -> Result<Panel> {
         let amb = Ambience::read((0, 0), None, gfx.generation())?;
         let _dpi = Dpi::fresh();
         unsafe {
-            // WS_EX_LAYERED é o que faz o clique passar também para janelas de outros programas.
+            // WS_EX_LAYERED is what lets the click pass through to other programs' windows too.
             let view = window(w!("DocaPainelVista"), Some(default_one), WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE)?;
             let input_window = window(w!("DocaPainel"), Some(receives), WINDOW_EX_STYLE(0)).inspect_err(|_| {
                 let _ = DestroyWindow(view);
@@ -289,7 +290,7 @@ impl Panel {
         }
     }
 
-    /// Os dados podem chegar com ele aberto ou fechado.
+    /// Data can arrive with it open or closed.
     pub fn controls(&self, c: &ControlState) {
         {
             let e = &mut *self.d.st.borrow_mut();
@@ -297,7 +298,7 @@ impl Panel {
                 return;
             }
             let now = Instant::now();
-            // Só a música que mudou traz uma posição nova; igual, ela continua andando sozinha.
+            // Only a song that changed brings a new position; if the same, it keeps advancing on its own.
             if e.info_data.controls.music != c.music {
                 if let Some(m) = &c.music {
                     let same = e.info_data.controls.music.as_ref().is_some_and(|v| v.title == m.title && v.artist == m.artist);
@@ -332,7 +333,7 @@ impl Panel {
         }
         self.d.did_arrive(Tab::ControlState);
     }
-    /// `None`: o Windows não deixou ler as notificações.
+    /// `None`: Windows didn't let us read notifications.
     pub fn notices(&self, notices: Option<&[Notice]>) {
         {
             let d = &mut self.d.st.borrow_mut().info_data;
@@ -344,13 +345,14 @@ impl Panel {
         self.d.did_arrive(Tab::Notices);
     }
 
-    /// Mostra a lista do Wi-Fi, no painel já aberto nos controles. Devolve se ela já não estava à vista.
+    /// Shows the Wi-Fi list, in the panel already open on the controls. Returns whether it wasn't already visible.
     pub fn show_wifi(&self) -> bool {
         let was = self.d.st.borrow_mut().wireless.replace(Wireless::Wifi);
         self.d.arrange(true);
         was != Some(Wireless::Wifi)
     }
-    /// Encosta neste canto da tela, em pixels físicos: a direita, e o fundo do painel, ou o topo se ele `goes_down`.
+    /// Docks at this screen corner, in physical pixels: the right edge, and the panel's bottom, or its top if it
+    /// `goes_down`.
     pub fn open(&self, tab: Tab, corner: (i32, i32, bool)) {
         let d = &self.d;
         let ja = d.is_open.get().is_some();
@@ -388,7 +390,7 @@ impl Panel {
                 let _ = SetFocus(Some(d.input_window));
             }
         }
-        // Se o foco escapou enquanto a janela aparecia, ele já está fechando.
+        // If focus slipped away while the window was appearing, it is already closing.
         if d.is_open.get().is_some() {
             let _ = d.st.borrow().scene.go_in(from_scratch);
         }
@@ -399,7 +401,7 @@ impl Panel {
     pub fn is_open(&self) -> Option<Tab> {
         self.d.is_open.get()
     }
-    /// O monitor, a escala ou o tema mudaram: refaz medidas, vidro e pintura.
+    /// The monitor, scale or theme changed: redo measurements, glass and painting.
     pub fn rebuild(&self) {
         let d = &self.d;
         d.width_px();
@@ -411,14 +413,15 @@ impl Panel {
         }
     }
 
-    /// Só para o exemplo: escolhe o tema sem mexer no do sistema e, se `discreet`, não toma o teclado.
+    /// Only for the example: picks the theme without touching the system's and, if `discreet`, doesn't take the
+    /// keyboard.
     #[doc(hidden)]
     pub fn force(&self, is_dark: Option<bool>, discreet: bool) {
         self.d.theme.set(is_dark);
         self.d.discreet.set(discreet);
         self.rebuild();
     }
-    /// Só para o exemplo: a janela que recebe o ponteiro e o retângulo do painel na tela.
+    /// Only for the example: the window that gets the pointer and the panel rectangle on screen.
     #[doc(hidden)]
     pub fn window(&self) -> (Window, RECT) {
         let mut r = RECT::default();
@@ -426,7 +429,7 @@ impl Panel {
         let _ = unsafe { GetWindowRect(self.d.input_window, &mut r) };
         (self.d.input_window.0 as Window, r)
     }
-    /// Só para o exemplo: o meio de uma peça, pelo nome de depuração, na janela que recebe o ponteiro.
+    /// Only for the example: the middle of a piece, by debug name, in the window that gets the pointer.
     #[doc(hidden)]
     pub fn middle(&self, name: &str) -> Option<(i32, i32)> {
         let e = self.d.st.borrow();
@@ -434,7 +437,7 @@ impl Panel {
         let a: Rect = p.area.offset(0.0, e.plan.shifts(p.zone, e.scrolled)).scale(e.scene.amb.scale);
         Some((a.cx() as i32, a.cy() as i32))
     }
-    /// Só para o exemplo: quantas peças já foram pintadas.
+    /// Only for the example: how many pieces have been painted.
     #[doc(hidden)]
     pub fn paintings(&self) -> u32 {
         self.d.st.borrow().scene.paintings
@@ -468,14 +471,14 @@ impl Internal {
         }
     }
 
-    /// Troca a cena se o monitor, a escala, o tema ou a placa mudaram, ou se `always`.
+    /// Swaps the scene if monitor, scale, theme or graphics card changed, or if `always`.
     fn check_ambience(&self, always: bool) {
         let e = &mut *self.st.borrow_mut();
         let Ok(amb) = Ambience::read((e.corner.0 - 1, e.corner.1 - 1), self.theme.get(), self.gfx.generation()) else { return };
         if !always && amb == e.scene.amb {
             return;
         }
-        // Se algo falhar, a cena antiga continua.
+        // If something fails, the old scene stays.
         let new_one = Scene::new_one(&self.gfx, amb).and_then(|c| {
             let children = self.root.Children()?;
             children.RemoveAll()?;
@@ -487,7 +490,7 @@ impl Internal {
         }
     }
 
-    /// Refaz o plano e põe as janelas no lugar dele.
+    /// Redoes the plan and places the windows accordingly.
     fn arrange(&self, animate: bool) {
         let (view, r, radius, missing) = {
             let e = &mut *self.st.borrow_mut();
@@ -514,7 +517,7 @@ impl Internal {
                 return;
             }
             let _ = SetWindowPos(self.input_window, Some(HWND_TOPMOST), x, y, w, h, mode);
-            // Os cantos de fora do vidro não são dele. Aceita, a região passa a ser do sistema.
+            // The outer corners of the glass aren't part of it. Once accepted, the region belongs to the system.
             let g = CreateRoundRectRgn(0, 0, w + 1, h + 1, radius, radius);
             if SetWindowRgn(self.input_window, Some(g), false) == 0 {
                 let _ = DeleteObject(g.into());
@@ -523,7 +526,7 @@ impl Internal {
     }
 
     fn did_arrive(&self, tab: Tab) {
-        // O número de avisos aparece nas duas abas.
+        // The notification count appears on both tabs.
         if self.is_open.get().is_some_and(|a| a == tab || tab == Tab::Notices) {
             self.arrange(true);
         }
@@ -537,7 +540,7 @@ impl Internal {
         {
             let e = &mut *self.st.borrow_mut();
             (e.tab, e.scrolled, e.outputs, e.inputs, e.month) = (tab, (0.0, 0.0), false, false, 0);
-            // As abas existem nas duas folhas; o resto, não.
+            // The tabs exist on both sheets; the rest doesn't.
             e.focused = e.focused.take().filter(|f| matches!(f, Id::Tab(_)));
         }
         self.arrange(true);
@@ -556,7 +559,7 @@ impl Internal {
             e.scene.quit().unwrap_or_default()
         };
         self.clock(TIME, None);
-        // Uns quadros a mais, para a janela não sumir antes do fim.
+        // A few extra frames, so the window doesn't vanish before the end.
         self.clock(HIDE, Some(time.as_millis() as u32 + 20));
         unsafe {
             let before = self.before.take();
@@ -564,7 +567,7 @@ impl Internal {
                 let _ = SetForegroundWindow(before);
             }
             let _ = ShowWindow(self.input_window, SW_HIDE);
-            // Pelo correio: quem chamou `close` pode estar com o próprio estado emprestado.
+            // Posted: whoever called `close` may have their own state borrowed.
             let _ = PostMessageW(Some(self.input_window), WARN, WPARAM(0), LPARAM(0));
         }
     }
@@ -581,7 +584,7 @@ impl Internal {
         self.gfx.trim();
     }
 
-    /// Solta o que estiver apertado. O último valor de um arraste interrompido ainda sai.
+    /// Releases whatever is pressed. The last value of an interrupted drag still goes out.
     fn width_px(&self) {
         let (lets_go, end) = {
             let e = &mut *self.st.borrow_mut();
@@ -613,7 +616,7 @@ impl Internal {
             self.act(a);
         }
     }
-    /// Um passo de roda ou de seta.
+    /// One wheel or arrow step.
     fn step(&self, c: &Ctl, n: f32) {
         let v = {
             let e = self.st.borrow();
@@ -721,7 +724,7 @@ impl Internal {
         };
         self.tray(i, Button::Double, p);
     }
-    /// O programa pode tomar o foco dentro desta chamada, o que fecha o painel no meio dela; nada está emprestado.
+    /// The program may take focus inside this call, which closes the panel midway; nothing is borrowed.
     fn tray(&self, id: String, b: Button, p: (i32, i32)) {
         let mut t = POINT { x: p.0, y: p.1 };
         unsafe {
@@ -786,7 +789,7 @@ impl Internal {
                 e.wireless = (e.wireless != Some(r)).then_some(r);
             }
             Id::TurnOn(r) => {
-                // Já vale aqui: a leitura de verdade chega em seguida.
+                // Applies here already: the real reading follows.
                 let sim = {
                     let c = &mut self.st.borrow_mut().info_data.controls;
                     let enabled = match r {
@@ -959,7 +962,7 @@ impl Internal {
                     let e = &mut *self.st.borrow_mut();
                     let v = e.hands.overdue(now);
                     let actions: Vec<_> = v.into_iter().map(|(c, v)| e.request(c, v)).collect();
-                    // Sem confirmação, volta a valer o que o sistema diz.
+                    // Without confirmation, what the system says applies again.
                     if e.hands.run_out(now) && self.is_open.get().is_some() {
                         let _ = e.redo(true);
                     }
@@ -986,12 +989,12 @@ impl Internal {
             WM_CLOSE => self.close(),
             WM_ACTIVATE if wp.0 as u32 & 0xffff == WA_INACTIVE => {
                 if !self.discreet.get() {
-                    // Quem tomou a frente, talvez o menu de um ícone, fica com ela.
+                    // Whoever took the foreground, maybe an icon's menu, keeps it.
                     self.before.take();
                     self.close();
                 }
             }
-            // Enquanto some, não reage a mais nada.
+            // While fading out, it no longer reacts to anything.
             _ if self.is_open.get().is_none() => return None,
             WM_KEYDOWN => return self.key(VIRTUAL_KEY(wp.0 as u16)).then_some(LRESULT(0)),
             WM_MOUSEMOVE => self.pointer_moves(point),
@@ -1007,7 +1010,7 @@ impl Internal {
             WM_RBUTTONDBLCLK => self.goes_down(point, WM_RBUTTONDOWN),
             WM_LBUTTONUP => self.rises(point, WM_LBUTTONDOWN),
             WM_RBUTTONUP => self.rises(point, WM_RBUTTONDOWN),
-            // Só chega com algo ainda apertado se outro tomou o ponteiro no meio.
+            // Only arrives with something still held if someone else took the pointer midway.
             WM_CAPTURECHANGED => {
                 if self.st.try_borrow().is_ok_and(|e| e.pressed.is_some()) {
                     self.width_px();
@@ -1027,7 +1030,7 @@ unsafe extern "system" fn default_one(w: HWND, m: u32, wp: WPARAM, lp: LPARAM) -
 unsafe extern "system" fn receives(w: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     let p = GetWindowLongPtrW(w, GWLP_USERDATA) as *const Internal;
     if !p.is_null() {
-        // Uma ação pode soltar o painel; esta cópia o segura até o fim da mensagem.
+        // An action may drop the panel; this copy holds it until the end of the message.
         Rc::increment_strong_count(p);
         let d = Rc::from_raw(p);
         if let Some(r) = d.message(m, wp, lp) {

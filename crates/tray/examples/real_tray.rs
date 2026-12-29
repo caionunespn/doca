@@ -1,5 +1,5 @@
-//! Confere a bandeja com o Explorer de verdade, usando só ícones e processos criados aqui. Mostra quantos
-//! ícones há, nunca de quem são. Encerra sozinho em poucos segundos.
+//! Checks the tray against the real Explorer, using only icons and processes created here. Shows how many icons there
+//! are, never whose they are. Exits by itself in a few seconds.
 use doca_tray::Tray;
 use doca_types::{Button, TrayIcon};
 use std::io::{BufRead, BufReader, Write};
@@ -21,7 +21,7 @@ fn main() {
     unsafe { _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
     std::thread::spawn(|| {
         std::thread::sleep(Duration::from_secs(14));
-        eprintln!("passou do tempo");
+        eprintln!("timed out");
         std::process::exit(2);
     });
     match std::env::args().nth(1).as_deref() {
@@ -29,20 +29,20 @@ fn main() {
         Some("hospedeiro") => {
             let b = Tray::new_one(|_| {}, |_| {});
             println!("{}", if b.is_ok() { "pronto" } else { "falhou" });
-            // Fica até ser morto.
+            // Stays until killed.
             std::thread::sleep(Duration::from_secs(12));
         }
-        // SHAppBarMessage troca dados de um jeito dentro do processo da barra e de outro fora dele.
+        // SHAppBarMessage exchanges data one way inside the bar's process and another way outside it.
         Some("barras") => println!("{:?}", system_bars()),
         _ => parent(),
     }
 }
 
-// ---- o programa que tem o ícone
+// ---- the program that owns the icon
 
 unsafe extern "system" fn proc(j: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     if msg == CALLBACK {
-        println!("clique {:x} {:x}", w.0, l.0 as u32);
+        println!("click {:x} {:x}", w.0, l.0 as u32);
     }
     unsafe { DefWindowProcW(j, msg, w, l) }
 }
@@ -62,7 +62,7 @@ fn icon() {
         RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(proc), hInstance: inst.into(), lpszClassName: w!("DocaTesteIcone"), ..Default::default() });
         let Ok(j) = CreateWindowExW(WS_EX_TOOLWINDOW, w!("DocaTesteIcone"), w!(""), WS_POPUP, 0, 0, 0, 0, None, None, Some(inst.into()), None) else { return };
         let comes_back = j.0 as isize;
-        // Uma ordem por linha, atendida na thread da janela.
+        // One command per line, handled on the window's thread.
         std::thread::spawn(move || {
             for l in std::io::stdin().lock().lines().map_while(Result::ok) {
                 _ = PostMessageW(Some(HWND(comes_back as _)), MADE, WPARAM(l.bytes().next().unwrap_or(0) as usize), LPARAM(0));
@@ -88,19 +88,19 @@ fn icon() {
                     Shell_NotifyIconGetRect(&NOTIFYICONIDENTIFIER { cbSize: size_of::<NOTIFYICONIDENTIFIER>() as u32, hWnd: j, uID: 77, ..Default::default() }).map(|r| println!("rect {r:?}")).is_ok()
                 }
             };
-            println!("feito {correct} {} ms", start.elapsed().as_millis());
+            println!("done {correct} {} ms", start.elapsed().as_millis());
         }
     }
 }
 
-// ---- o teste
+// ---- the test
 
 struct ChildProcess(Child, Receiver<String>);
 impl ChildProcess {
     fn fresh(wallpaper: &str) -> ChildProcess {
         let exe = std::env::current_exe().expect("exe");
-        let mut c = Command::new(exe).arg(wallpaper).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().expect("filho");
-        let output = BufReader::new(c.stdout.take().expect("saída"));
+        let mut c = Command::new(exe).arg(wallpaper).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().expect("child");
+        let output = BufReader::new(c.stdout.take().expect("output"));
         let (sender, receives) = channel();
         std::thread::spawn(move || output.lines().map_while(Result::ok).for_each(|l| _ = sender.send(l)));
         ChildProcess(c, receives)
@@ -109,7 +109,7 @@ impl ChildProcess {
         self.1.recv_timeout(Duration::from_secs(5)).unwrap_or_else(|_| "nada".into())
     }
     fn send_to(&mut self, o: &str) -> String {
-        _ = writeln!(self.0.stdin.as_mut().expect("entrada"), "{o}");
+        _ = writeln!(self.0.stdin.as_mut().expect("input"), "{o}");
         let mut all_things = self.row();
         while !all_things.contains("feito") && !all_things.contains("nada") {
             all_things = format!("{all_things} | {}", self.row());
@@ -135,7 +135,8 @@ fn system_bars() -> (usize, usize, RECT, u32, HWND, usize, [i32; 4]) {
         let did_find = SHAppBarMessage(ABM_GETTASKBARPOS, &mut d);
         let mut e = APPBARDATA { cbSize: size_of::<APPBARDATA>() as u32, uEdge: 3, ..Default::default() };
         let auto = SHAppBarMessage(ABM_GETAUTOHIDEBAR, &mut e);
-        // Registrada e tirada sem ABM_SETPOS: não mexe na área de trabalho. O Explorer sobe o fundo pedido.
+        // Registered and removed without ABM_SETPOS: it doesn't touch the work area. Explorer raises the bottom as
+        // requested.
         let inst = GetModuleHandleW(None).map(Into::into).ok();
         let j = CreateWindowExW(WS_EX_TOOLWINDOW, w!("STATIC"), w!(""), WS_POPUP, 0, 0, 0, 0, None, None, inst, None).unwrap_or_default();
         let mut q = APPBARDATA { cbSize: size_of::<APPBARDATA>() as u32, hWnd: j, uEdge: 3, rc: RECT { left: 0, top: 1000, right: 1920, bottom: 1080 }, ..Default::default() };
@@ -203,7 +204,7 @@ fn parent() {
     std::thread::sleep(Duration::from_millis(500));
     let (notices, everything) = see();
     println!(
-        "       {} ícones na lista, {} sem imagem, {} sem dica, {notices} avisos",
+        "       {} icons in the list, {} without image, {} without tooltip, {notices} notices",
         everything.len(),
         everything.iter().filter(|i| i.icon.is_none()).count(),
         everything.iter().filter(|i| i.hint.is_empty()).count()

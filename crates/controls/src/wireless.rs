@@ -1,5 +1,5 @@
-//! Wi-Fi e Bluetooth: ver, ligar, desligar e conectar ao que o Windows já conhece. Nenhuma senha passa por aqui: rede
-//! nova é com a janela do próprio Windows.
+//! Wi-Fi and Bluetooth: see, turn on, turn off and connect to what Windows already knows. No password goes through
+//! here: a new network is handled by Windows' own window.
 use crate::signal::{result_text, Signal, END, WIRELESS};
 use crate::Quad;
 use doca_i18n::t;
@@ -20,16 +20,17 @@ use windows::Win32::Storage::EnhancedStorage::PKEY_Devices_ContainerId;
 use windows::Win32::System::Com::{CoCreateInstance, CoTaskMemFree, StructuredStorage::PropVariantToGUID, CLSCTX_ALL, STGM_READ};
 use windows_core::{Interface, GUID, HSTRING, PCWSTR};
 
-/// Quem reler logo depois de um pedido nosso.
+/// Who should reread right after a request of ours.
 static LISTENERS: Mutex<Vec<Weak<Signal>>> = Mutex::new(vec![]);
-/// Mais que isto não cabe olhar de uma vez.
+/// More than this can't be looked at at once.
 const NETWORKS: usize = 8;
 
 fn changed() {
     LISTENERS.lock().unwrap_or_else(PoisonError::into_inner).retain(|s| s.upgrade().map(|s| s.warn(WIRELESS)).is_some());
 }
 
-/// Chama `read` até o fim: a cada 4 s, e a cada segundo por um tempo depois de um pedido, que não avisa quando acaba.
+/// Calls `read` until the end: every 4 s, and every second for a while after a request, which doesn't say when it's
+/// done.
 fn repeat(signal: &Arc<Signal>, mut read: impl FnMut()) {
     LISTENERS.lock().unwrap_or_else(PoisonError::into_inner).push(Arc::downgrade(signal));
     let mut attentive = 0u32;
@@ -78,7 +79,7 @@ pub fn turn_on_bluetooth(sim: bool) {
     turn_on(RadioKind::Bluetooth, sim);
 }
 
-/// A primeira placa de Wi-Fi.
+/// The first Wi-Fi adapter.
 struct Wlan {
     client: HANDLE,
     plate: GUID,
@@ -113,7 +114,7 @@ impl Wlan {
     fn find_all(&self) {
         unsafe { WlanScan(self.client, &self.plate, None, None, None) };
     }
-    /// `None`: sem a permissão de local, o Windows não conta que redes há em volta.
+    /// `None`: without location permission, Windows doesn't say which networks are around.
     fn networks(&self) -> Option<Vec<WifiNetwork>> {
         unsafe {
             let mut list = std::ptr::null_mut();
@@ -145,7 +146,7 @@ fn network(n: &WLAN_AVAILABLE_NETWORK) -> WifiNetwork {
     }
 }
 
-/// Uma por nome, sem as escondidas: a conectada, as conhecidas, e o resto pelo sinal.
+/// One per name, without the hidden ones: the connected one, the known ones, and the rest by signal.
 fn join_up(networks: impl Iterator<Item = WifiNetwork>) -> Vec<WifiNetwork> {
     let mut v: Vec<WifiNetwork> = vec![];
     for r in networks.filter(|r| !r.name.is_empty()) {
@@ -162,7 +163,7 @@ fn join_up(networks: impl Iterator<Item = WifiNetwork>) -> Vec<WifiNetwork> {
     v
 }
 
-/// O nome da rede em uso, que o Windows conta mesmo sem a permissão de local.
+/// The name of the network in use, which Windows gives even without location permission.
 fn in_use() -> Option<String> {
     NetworkInformation::GetConnectionProfiles().ok()?.into_iter().find_map(|p| {
         let suits = p.IsWlanConnectionProfile().ok()? && p.GetNetworkConnectivityLevel().ok()? != NetworkConnectivityLevel::None;
@@ -170,7 +171,7 @@ fn in_use() -> Option<String> {
     })
 }
 
-/// `None` sem placa de Wi-Fi.
+/// `None` without a Wi-Fi adapter.
 pub fn read_wifi(signal: &Arc<Signal>) -> Option<Wifi> {
     let w = Wlan::open()?;
     let enabled = radio(signal, RadioKind::WiFi).is_none_or(|r| r.State() == Ok(RadioState::On));
@@ -202,7 +203,7 @@ pub fn disconnect_wifi() {
     changed();
 }
 
-/// `None` sem rádio Bluetooth.
+/// `None` without a Bluetooth radio.
 pub fn read_bluetooth(signal: &Arc<Signal>) -> Option<Bluetooth> {
     let enabled = radio(signal, RadioKind::Bluetooth)?.State() == Ok(RadioState::On);
     if !enabled {
@@ -212,7 +213,7 @@ pub fn read_bluetooth(signal: &Arc<Signal>) -> Option<Bluetooth> {
     let mut v: Vec<Device> = vec![];
     for filter_text in [BluetoothDevice::GetDeviceSelectorFromPairingState(true), BluetoothLEDevice::GetDeviceSelectorFromPairingState(true)] {
         for a in filter_text.ok().and_then(|f| paired(signal, &f)).into_iter().flatten() {
-            // Um aparelho pode falar dos dois jeitos.
+            // A device may speak both ways.
             match v.iter_mut().find(|o| o.id == a.id) {
                 Some(o) => o.connected |= a.connected,
                 None => v.push(Device { is_audio: is_audio.contains_key(&a.id), ..a }),
@@ -238,7 +239,7 @@ fn paired(signal: &Arc<Signal>, filter_text: &HSTRING) -> Option<Vec<Device>> {
     Some(hits.into_iter().filter_map(one).collect())
 }
 
-/// As pontas de som de cada aparelho Bluetooth, ligado ou não, pelo id dele.
+/// The audio endpoints of each Bluetooth device, connected or not, by its id.
 fn is_audio() -> HashMap<String, Vec<IKsControl>> {
     let mut m: HashMap<String, Vec<IKsControl>> = HashMap::new();
     let _ = (|| -> windows_core::Result<()> {
@@ -257,7 +258,7 @@ fn is_audio() -> HashMap<String, Vec<IKsControl>> {
     m
 }
 
-/// O controle do driver Bluetooth por trás de uma ponta de som; falha nas que não são Bluetooth.
+/// The Bluetooth driver control behind an audio endpoint; fails on the ones that aren't Bluetooth.
 unsafe fn control(everything: &IMMDeviceEnumerator, tip: &IMMDevice) -> windows_core::Result<(GUID, IKsControl)> {
     let box_rect = PropVariantToGUID(&tip.OpenPropertyStore(STGM_READ)?.GetValue(&PKEY_Devices_ContainerId)?)?;
     let other_side = tip.Activate::<IDeviceTopology>(CLSCTX_ALL, None)?.GetConnector(0)?.GetConnectedTo()?;
@@ -265,21 +266,21 @@ unsafe fn control(everything: &IMMDeviceEnumerator, tip: &IMMDevice) -> windows_
     let name = id.to_string();
     let device = everything.GetDevice(id);
     CoTaskMemFree(Some(id.0.cast()));
-    // Os drivers de som Bluetooth do Windows se chamam `bthenum`, `bthhfenum` e `bthleenum`.
+    // Windows' Bluetooth audio drivers are called `bthenum`, `bthhfenum` and `bthleenum`.
     if !name.is_ok_and(|n| n.to_ascii_lowercase().contains("bth")) {
         return Err(windows_core::Error::empty());
     }
     Ok((box_rect, device?.Activate::<IKsControl>(CLSCTX_ALL, None)?))
 }
 
-/// Pode levar alguns segundos: o aparelho precisa responder.
+/// It may take a few seconds: the device needs to answer.
 pub fn connect_bluetooth(id: &str, sim: bool) {
     const BLUETOOTH_AUDIO: GUID = GUID::from_u128(0x7fa06c40_b8f6_4c7e_8556_e8c33a12e54d);
     const READ: u32 = 1;
     let request = KSIDENTIFIER { Anonymous: KSIDENTIFIER_0 { Anonymous: KSIDENTIFIER_0_0 { Set: BLUETOOTH_AUDIO, Id: u32::from(!sim), Flags: READ } } };
     for c in is_audio().remove(id).into_iter().flatten() {
         let mut it_came = 0;
-        // Cada ponta (música, chamadas) se liga por si; a que recusa não impede as outras.
+        // Each endpoint (music, calls) connects on its own; one that refuses doesn't stop the others.
         let _ = unsafe { c.KsProperty(&request, size_of::<KSIDENTIFIER>() as u32, std::ptr::null_mut::<c_void>(), 0, &mut it_came) };
     }
     changed();

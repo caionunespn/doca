@@ -1,5 +1,5 @@
-//! O cartão com as janelas do app sob o ponteiro. As miniaturas são do Windows e ficam por cima de tudo;
-//! aqui se diz onde. Por isso o cartão não cresce nem sobe ao abrir: elas não acompanhariam.
+//! The card with the windows of the app under the pointer. The thumbnails belong to Windows and sit on top of
+//! everything; here we say where. That's why the card doesn't grow or rise when opening: they wouldn't keep up.
 use crate::calc;
 use crate::painting;
 use crate::pane::Pane;
@@ -22,7 +22,7 @@ const BORDER: f32 = 7.0;
 const INDENT: f32 = 6.0;
 const TITLE: f32 = 28.0;
 const CLOSE_BOX: f32 = 20.0;
-/// O maior lugar de uma miniatura, e a menor largura que ainda deixa ler o título.
+/// The largest slot for a thumbnail, and the smallest width that still leaves the title readable.
 const LARGER: (f32, f32) = (236.0, 132.0);
 const SMALLER: f32 = 128.0;
 pub const CORNER: f32 = 6.0;
@@ -31,24 +31,24 @@ pub const CORNER: f32 = 6.0;
 pub struct Mini {
     pub window: Window,
     pub title: String,
-    /// `None` quando não há miniatura, como nas minimizadas.
+    /// `None` when there is no thumbnail, as with minimized ones.
     pub size: Option<(f32, f32)>,
 }
 
 pub struct Preview {
     pane: Pane,
     layer_view: Layer,
-    /// Põe de pé o que está no cartão; dentro dele as contas são as da tela.
+    /// Stands upright what is on the card; inside it the math is the screen's.
     foot: ContainerVisual,
     highlighter: Frame,
     close_box: Layer,
     p: Palette,
-    /// O app de quem são as janelas; `None` com o cartão fechado.
+    /// The app the windows belong to; `None` with the card closed.
     pub owner_window: Option<String>,
     mini_views: Vec<Mini>,
-    /// Na janela da dock.
+    /// In the dock window.
     pub ret: Rect,
-    /// A partir do canto do cartão, como se vê na tela.
+    /// From the card's corner, as seen on screen.
     cells: Vec<Rect>,
     under_pointer: Option<(Window, bool)>,
     side: Side,
@@ -78,8 +78,8 @@ impl Preview {
         self.pane.tint_with(c, &p)
     }
 
-    /// Mostra as janelas de `item` com a base do cartão em `base`. Devolve o lugar de cada miniatura, ou
-    /// `None` se nada mudou.
+    /// Shows the windows of `item` with the card's base at `base`. Returns the place of each thumbnail, or
+    /// `None` if nothing changed.
     pub fn opens(&mut self, m: &Metrics, amb: &Ambience, motion: &Motion, (middle_point, base): (f32, f32), item: &ItemDock, mini_views: Vec<Mini>) -> Result<Option<Vec<(isize, Rect)>>> {
         let k = amb.scale;
         let q = |v: f32| (v * k).round();
@@ -109,7 +109,7 @@ impl Preview {
         self.shows(amb, motion, ret, cells, item, mini_views).map(Some)
     }
 
-    /// Uma miniatura embaixo da outra, todas da mesma largura.
+    /// One thumbnail below the other, all the same width.
     fn opens_upright(&mut self, m: &Metrics, amb: &Ambience, motion: &Motion, (middle_point, base): (f32, f32), item: &ItemDock, mini_views: Vec<Mini>) -> Result<Option<Vec<(isize, Rect)>>> {
         let k = amb.scale;
         let q = |v: f32| (v * k).round();
@@ -117,7 +117,7 @@ impl Preview {
         let n = mini_views.len() as f32;
         let free = m.width - 2.0 * (m.gap + border) - (title + indent) * n;
         let sizes: Vec<_> = mini_views.iter().map(|m| m.size.map(|(w, h)| (h, w))).collect();
-        // A mesma conta das deitadas, com altura no lugar de largura.
+        // Same math as the side-by-side ones, with height in place of width.
         let (tall_ones, width_px) = calc::thumbnails(&sizes, free, (q(LARGER.1), q(LARGER.0) * 0.8), q(80.0));
         let (cw, ch) = (2.0 * border + width_px + 2.0 * indent, 2.0 * border + tall_ones.iter().sum::<f32>() + (title + indent) * n);
         let x = (middle_point - ch / 2.0).round().min(m.width - m.gap - ch).max(m.gap);
@@ -137,7 +137,8 @@ impl Preview {
         self.shows(amb, motion, ret, cells, item, mini_views).map(Some)
     }
 
-    /// Pinta o cartão em `ret` da cena com estas células, que são da tela, e devolve o lugar das miniaturas na cena.
+    /// Paints the card in `ret` of the scene with these cells, which are in screen terms, and returns the thumbnails'
+    /// place in the scene.
     fn shows(&mut self, amb: &Ambience, motion: &Motion, ret: Rect, cells: Vec<Rect>, item: &ItemDock, mini_views: Vec<Mini>) -> Result<Vec<(isize, Rect)>> {
         let k = amb.scale;
         let q = |v: f32| (v * k).round();
@@ -169,7 +170,7 @@ impl Preview {
         }
         let placements = self.cells.iter().zip(&mini_views).filter(|(_, m)| m.size.is_some()).map(|(c, m)| (m.window, side::of_screen(amb.side, ret.h, placement(c)).offset(ret.x, ret.y))).collect();
         (self.owner_window, self.mini_views, self.ret) = (Some(item.app.id.clone()), mini_views, ret);
-        // As células mudaram de lugar embaixo do realce.
+        // The cells moved under the highlight.
         self.under_pointer = None;
         self.highlighter.hide(Duration::ZERO)?;
         self.close_box.visual.SetOpacity(0.0)?;
@@ -177,7 +178,7 @@ impl Preview {
         Ok(placements)
     }
 
-    /// Devolve se estava aberto.
+    /// Returns whether it was open.
     pub fn closes(&mut self, motion: &Motion) -> Result<bool> {
         let was_there = self.owner_window.take().is_some();
         if was_there {
@@ -193,12 +194,12 @@ impl Preview {
         rect(c.right() - (INDENT * k).round() - l, c.y + ((TITLE * k - l) / 2.0).round(), l, l)
     }
 
-    /// O tamanho da janela, se há miniatura dela no cartão.
+    /// The window size, if there is a thumbnail of it on the card.
     pub fn has(&self, j: Window) -> bool {
         self.mini_views.iter().any(|m| m.window == j && m.size.is_some())
     }
 
-    /// A janela sob o ponto, e se é no X dela; `Some(None)` na borda do cartão, `None` fora dele.
+    /// The window under the point, and whether it's on its X; `Some(None)` on the card's edge, `None` outside it.
     pub fn at_place(&self, x: f32, y: f32, k: f32) -> Option<Option<(Window, bool)>> {
         if self.owner_window.is_none() || !self.ret.contains(x, y) {
             return None;
@@ -210,7 +211,7 @@ impl Preview {
     }
 
     pub fn point_at(&mut self, under_pointer: Option<(Window, bool)>, k: f32, motion: &Motion) -> Result<()> {
-        // Quem pede pode ainda não saber que a janela fechou.
+        // The caller may not yet know the window closed.
         let under_pointer = under_pointer.filter(|(j, _)| self.mini_views.iter().any(|m| m.window == *j));
         if self.under_pointer == under_pointer {
             return Ok(());

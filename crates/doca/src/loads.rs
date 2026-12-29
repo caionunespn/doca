@@ -1,4 +1,4 @@
-//! Quanto cada programa usa do processador e da memória, e como acalmar ou encerrar um deles.
+//! How much CPU and memory each program uses, and how to calm or end one of them.
 use crate::relief::{processes, ProcessOf};
 use doca_i18n::t;
 use doca_types::{App, Image, Load};
@@ -13,13 +13,13 @@ use windows::Win32::System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEM
 use windows::Win32::System::SystemInformation::GetSystemTimeAsFileTime;
 use windows::Win32::System::Threading::*;
 
-/// O navegador embutido em outros programas: conta para quem o abriu.
+/// The browser embedded in other programs: counts toward whoever opened it.
 const EMBEDDED: &str = "msedgewebview2.exe";
 const STEP: Duration = Duration::from_secs(2);
-/// Quantos entram de cada vez. Os que já foram continuam indo: sem eles, o cartão os daria por fechados.
+/// How many get in at a time. The ones already in keep going: without them, the card would take them as closed.
 const HOW_MANY_OF: usize = 40;
 
-/// Os processos acalmados; `None` depois que a Doca começou a sair.
+/// The calmed processes; `None` after Doca started exiting.
 static CALMED: Mutex<Option<Vec<IsCalm>>> = Mutex::new(Some(vec![]));
 
 #[derive(Clone, Debug, PartialEq)]
@@ -27,36 +27,36 @@ struct IsCalm {
     exe: String,
     id: u32,
     born: u64,
-    /// Quem ele abriu a partir daqui herdou a prioridade baixa.
+    /// Whatever it opened from here on inherited the low priority.
     since: u64,
-    /// A de antes.
+    /// The previous one.
     priority: PROCESS_CREATION_FLAGS,
 }
 
-/// Enquanto existir, mede de tempos em tempos.
+/// While it exists, measures from time to time.
 #[derive(Clone)]
 pub struct Watcher(Sender<()>);
 
 impl Watcher {
-    /// Não espera a próxima vez.
+    /// Doesn't wait for the next time.
     pub fn now(&self) {
         _ = self.0.send(());
     }
 }
 
-/// `names`: como a pessoa conhece cada executável, com o caminho em minúsculas.
+/// `names`: how the person knows each executable, with the path in lowercase.
 pub fn watch(names: HashMap<String, String>, tell: impl Fn(Vec<Load>) + Send + 'static) -> Watcher {
     let (asks, requests) = channel::<()>();
     std::thread::spawn(move || {
         let mut seen: HashMap<String, (String, Option<Arc<Image>>)> = HashMap::new();
         let mut before = measure();
-        // Curta, para o cartão não ficar vazio.
+        // Short, so the card isn't left empty.
         let mut delay = Duration::from_millis(700);
         loop {
             if requests.recv_timeout(delay) == Err(std::sync::mpsc::RecvTimeoutError::Disconnected) {
                 return;
             }
-            // Dois pedidos seguidos dariam uma medida curta demais.
+            // Two requests in a row would give too short a measurement.
             std::thread::sleep(Duration::from_millis(300).saturating_sub(before.when.elapsed()));
             let now = measure();
             let mut n = 0;
@@ -85,12 +85,12 @@ struct Measurement {
     de: Vec<One>,
 }
 
-/// Um processo, com o programa para o qual ele conta.
+/// A process, with the program it counts toward.
 struct One {
     id: u32,
     born: u64,
     exe: String,
-    /// Em centésimos de microssegundo de processador desde que nasceu.
+    /// In hundredths of a microsecond of CPU since it was born.
     spent: u64,
     memory: u64,
 }
@@ -99,12 +99,12 @@ fn opens(id: u32, access: PROCESS_ACCESS_RIGHTS) -> Option<Owned<HANDLE>> {
     unsafe { OpenProcess(access, false, id).ok().map(|h| Owned::new(h)) }
 }
 
-/// O mesmo processo que foi medido, e não outro que tenha ficado com o número dele.
+/// The same process that was measured, not another one that may have taken its number.
 fn open_this(id: u32, born: u64, access: PROCESS_ACCESS_RIGHTS) -> Option<Owned<HANDLE>> {
     opens(id, access | PROCESS_QUERY_LIMITED_INFORMATION).filter(|h| times(**h).is_some_and(|t| t.0 == born))
 }
 
-/// Os que não se deixam abrir, do sistema ou de outra conta, ficam de fora.
+/// Those that won't open, from the system or another account, are left out.
 fn measure() -> Measurement {
     let everything = processes();
     let mut de: Vec<One> = everything.iter().filter_map(|p| one(p.id)).collect();
@@ -117,10 +117,10 @@ fn measure() -> Measurement {
     Measurement { when: Instant::now(), de }
 }
 
-/// O programa que abriu este navegador embutido, passando pelos outros processos dele.
+/// The program that opened this embedded browser, going through its other processes.
 fn owner(p: &ProcessOf, everything: &[ProcessOf]) -> Option<u32> {
     let mut current = p;
-    // O número de um pai que já saiu pode voltar em outro, e formar uma volta.
+    // The number of a parent that already exited may come back on another one, and form a loop.
     for _ in 0..8 {
         if !current.name.eq_ignore_ascii_case(EMBEDDED) {
             return (current.id != p.id).then_some(current.id);
@@ -135,7 +135,7 @@ fn one(id: u32) -> Option<One> {
     let (born, spent) = times(*h)?;
     unsafe {
         let mut m = PROCESS_MEMORY_COUNTERS_EX2 { cb: size_of::<PROCESS_MEMORY_COUNTERS_EX2>() as u32, ..Default::default() };
-        // A que é só dele, como no Gerenciador de Tarefas.
+        // The private one, as in Task Manager.
         let memory = if K32GetProcessMemoryInfo(*h, (&raw mut m).cast(), m.cb).as_bool() { m.PrivateWorkingSetSize as u64 } else { 0 };
         Some(One { id, born, exe: path(*h)?, spent, memory })
     }
@@ -170,10 +170,10 @@ fn add_up(before: &[One], now: &[One], had_some: f32, is_calm: impl Fn(&One) -> 
     let was: HashMap<(u32, u64), u64> = before.iter().map(|u| ((u.id, u.born), u.spent)).collect();
     let mut addition: HashMap<String, Load> = HashMap::new();
     let myself = std::env::current_exe().unwrap_or_default();
-    // A própria Doca também não se fecha daqui.
+    // Doca itself can't be closed from here either.
     let fixed = |exe: &str| myself.as_os_str().eq_ignore_ascii_case(exe) || App { id: String::new(), name: String::new(), exe: Some(exe.into()) }.of_windows_ui();
     for u in now {
-        // O de quem acabou de nascer é todo de agora.
+        // A newborn's is all from now.
         let spent = u.spent.saturating_sub(was.get(&(u.id, u.born)).copied().unwrap_or(0));
         let p = addition.entry(u.exe.to_lowercase()).or_insert_with(|| Load { id: u.exe.clone(), of_windows_ui: fixed(&u.exe), ..Default::default() });
         p.processor += spent as f32 / had_some.max(1.0);
@@ -183,15 +183,15 @@ fn add_up(before: &[One], now: &[One], had_some: f32, is_calm: impl Fn(&One) -> 
     let mut v: Vec<Load> = addition.into_values().collect();
     v.iter_mut().for_each(|p| p.processor = p.processor.min(1.0));
     v.sort_by(|a, b| (b.processor, b.memory).partial_cmp(&(a.processor, a.memory)).unwrap_or(std::cmp::Ordering::Equal));
-    // Os que usam muita memória parados ficariam no fim da fila.
+    // Those using lots of memory while idle would end up at the back of the line.
     let mut by_memory = v.split_off(v.len().min(HOW_MANY_OF / 2));
     by_memory.sort_by_key(|p| std::cmp::Reverse(p.memory));
     v.extend(by_memory);
     v
 }
 
-/// Modo de eficiência: núcleos econômicos e prioridade baixa. shortcut: vale para os processos que o programa tem
-/// agora; os que ele abrir depois só entram se a pessoa pedir de novo.
+/// Efficiency mode: efficiency cores and low priority. shortcut: applies to the processes the program has now; the
+/// ones it opens later only join if the person asks again.
 pub fn calm_down(exe: &str, sim: bool) {
     let mut guard = CALMED.lock().unwrap_or_else(PoisonError::into_inner);
     let Some(calmed) = guard.as_mut() else { return };
@@ -215,7 +215,7 @@ pub fn calm_down(exe: &str, sim: bool) {
     }
 }
 
-/// Ao sair: quem fica rodando não pode ficar lento sem ninguém para desfazer.
+/// On exit: what keeps running must not stay slow with no one to undo it.
 pub fn release_all() {
     drop_on(CALMED.lock().unwrap_or_else(PoisonError::into_inner).take().unwrap_or_default());
 }
@@ -228,14 +228,14 @@ fn drop_on(calmed: Vec<IsCalm>) {
     for c in with_heirs(calmed, &alive) {
         let Some(h) = open_this(c.id, c.born, PROCESS_SET_INFORMATION) else { continue };
         power_saving(*h, false);
-        // Outra prioridade foi o próprio programa que escolheu.
+        // A different priority was chosen by the program itself.
         if unsafe { GetPriorityClass(*h) } == IDLE_PRIORITY_CLASS.0 {
             _ = unsafe { SetPriorityClass(*h, c.priority) };
         }
     }
 }
 
-/// Com os que eles abriram desde então, e os que estes abriram. `alive`: número, pai e quando nasceu.
+/// With the ones they opened since then, and the ones those opened. `alive`: number, parent and when it was born.
 fn with_heirs(mut v: Vec<IsCalm>, alive: &[(u32, u32, u64)]) -> Vec<IsCalm> {
     let mut i = 0;
     while let Some(c) = v.get(i).cloned() {
@@ -250,13 +250,13 @@ fn with_heirs(mut v: Vec<IsCalm>, alive: &[(u32, u32, u64)]) -> Vec<IsCalm> {
 }
 
 fn power_saving(h: HANDLE, sim: bool) -> bool {
-    // Sem a máscara, o Windows volta a decidir sozinho.
+    // Without the mask, Windows goes back to deciding on its own.
     let which_ones = if sim { PROCESS_POWER_THROTTLING_EXECUTION_SPEED } else { 0 };
     let s = PROCESS_POWER_THROTTLING_STATE { Version: PROCESS_POWER_THROTTLING_CURRENT_VERSION, ControlMask: which_ones, StateMask: which_ones };
     unsafe { SetProcessInformation(h, ProcessPowerThrottling, (&raw const s).cast(), size_of_val(&s) as u32).is_ok() }
 }
 
-/// Seguros abertos: enquanto isso, o número de cada um não passa para outro.
+/// Held open: meanwhile, none of their numbers passes to another process.
 pub fn processes_of(exe: &str) -> Vec<Owned<HANDLE>> {
     measure().de.iter().filter(|u| u.exe.eq_ignore_ascii_case(exe)).filter_map(|u| open_this(u.id, u.born, PROCESS_TERMINATE | PROCESS_SYNCHRONIZE)).collect()
 }
@@ -265,7 +265,7 @@ pub fn terminate(targets: Vec<Owned<HANDLE>>) -> Result<(), String> {
     if targets.is_empty() {
         return Err(t("o Windows não deixa").into());
     }
-    // Um que já saiu com o fim do principal não é erro.
+    // One that already exited when the main one ended is not an error.
     let errors: Vec<_> = targets.iter().filter_map(|h| unsafe { TerminateProcess(**h, 1) }.err()).collect();
     match errors.into_iter().next() {
         Some(e) if targets.iter().all(|h| unsafe { WaitForSingleObject(**h, 0) }.0 != 0) => Err(e.message()),
@@ -294,12 +294,12 @@ mod tests {
     #[test]
     fn who_was_born_of_a_calmed_one_also_goes_back() {
         let c = |id, born, since| IsCalm { exe: "a".into(), id, born, since, priority: NORMAL_PRIORITY_CLASS };
-        // O 2 já existia; o 3 e o neto 4, não; o 5 é de outro.
+        // 2 already existed; 3 and grandchild 4 didn't; 5 belongs to another.
         let alive = [(1, 0, 10), (2, 1, 20), (3, 1, 60), (4, 3, 70), (5, 9, 80)];
         assert_eq!(with_heirs(vec![c(1, 10, 50)], &alive), [c(1, 10, 50), c(3, 60, 60), c(4, 70, 70)]);
     }
 
-    /// Num programa daqui mesmo, que ninguém está usando.
+    /// On a program from right here, which no one is using.
     #[test]
     fn calms_and_gives_back() {
         let copy_of = std::env::temp_dir().join(format!("doca-pesos-{}.exe", std::process::id()));

@@ -1,4 +1,4 @@
-//! Bloquear, suspender, reiniciar e desligar.
+//! Lock, sleep, restart and shut down.
 use doca_i18n::{t, tf};
 use doca_types::PowerAction;
 use windows::Win32::System::Power::SetSuspendState;
@@ -14,7 +14,7 @@ pub fn perform(e: PowerAction) -> Result<(), String> {
     }
 }
 
-/// Sem espera, o Windows ainda mostra os programas com algo por salvar em vez de encerrá-los à força.
+/// Without waiting, Windows still shows the programs with something unsaved instead of force-closing them.
 fn turn_off(mode: &[&str]) -> Result<(), String> {
     let exe = std::env::var("windir").map_err(|e| e.to_string())? + r"\System32\shutdown.exe";
     std::process::Command::new(exe).args(mode).args(["/t", "0"]).spawn().map(drop).map_err(|e| tf("não desligou: {}", &[&e]))

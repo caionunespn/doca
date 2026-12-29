@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 use windows_core::Result;
 
 pub const END: u32 = 1;
-/// Uma operação do WinRT acabou.
+/// A WinRT operation finished.
 const READY: u32 = 2;
 pub const LEVEL: u32 = 4;
 pub const ENDPOINT: u32 = 8;
@@ -14,7 +14,7 @@ pub const TIME: u32 = 64;
 pub const BRIGHTNESS: u32 = 128;
 pub const WIRELESS: u32 = 256;
 
-/// O que mudou desde a última olhada. Mil eventos iguais ocupam o mesmo bit, então nada se acumula.
+/// What changed since the last look. A thousand identical events take the same bit, so nothing piles up.
 #[derive(Default)]
 pub struct Signal(Mutex<u32>, Condvar);
 
@@ -26,7 +26,7 @@ impl Signal {
     pub fn ended(&self) -> bool {
         *self.0.lock().unwrap_or_else(PoisonError::into_inner) & END != 0
     }
-    /// Espera e consome tudo, menos `READY`. Zero se o prazo acabou; `END` nunca é consumido.
+    /// Waits and consumes everything except `READY`. Zero if time ran out; `END` is never consumed.
     pub fn wait_until(&self, deadline: Option<Duration>) -> u32 {
         self.consume(!READY, deadline)
     }
@@ -47,7 +47,7 @@ impl Signal {
     }
 }
 
-/// Falso se o outro programa não responde a tempo ou se o vigia foi solto.
+/// False if the other program doesn't answer in time or if the watcher was dropped.
 pub fn wait_for(signal: &Arc<Signal>, on_end: impl FnOnce(Box<dyn FnOnce() + Send>) -> Result<()>) -> bool {
     let (sender, receives) = channel();
     let its_own = signal.clone();
@@ -57,7 +57,7 @@ pub fn wait_for(signal: &Arc<Signal>, on_end: impl FnOnce(Box<dyn FnOnce() + Sen
     }));
     let until = Instant::now() + Duration::from_secs(3);
     while registry.is_ok() {
-        // O bit pode ser de uma operação anterior, da qual já se desistiu: quem confirma é o canal.
+        // The bit may be from an earlier operation that was already given up on: the channel is what confirms.
         if receives.try_recv().is_ok() {
             return true;
         }
@@ -69,7 +69,7 @@ pub fn wait_for(signal: &Arc<Signal>, on_end: impl FnOnce(Box<dyn FnOnce() + Sen
     false
 }
 
-/// O resultado de uma operação do WinRT, como `Option`.
+/// The result of a WinRT operation, as `Option`.
 macro_rules! result_text {
     ($signal:expr, $operation:expr) => {{
         let operation = $operation;

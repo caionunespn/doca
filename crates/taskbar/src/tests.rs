@@ -11,9 +11,9 @@ struct Fake {
     visible: Cell<bool>,
     state: Cell<u32>,
     refuse_hiding: bool,
-    /// Pedidos de mostrar e esconder só valem depois de um `wait_until`, como no Windows.
+    /// Show and hide requests only take effect after a `wait_until`, as on Windows.
     queue: RefCell<Vec<bool>>,
-    /// O Explorer volta depois de tantas esperas.
+    /// Explorer comes back after this many waits.
     back_in: Cell<Option<u32>>,
     all_made: RefCell<Vec<String>>,
 }
@@ -106,7 +106,7 @@ fn notes_before_touching_and_gives_back() {
 fn hiding_again_keeps_the_state_of_the_user() {
     let s = Fake::fresh("dupla", ABS_ALWAYSONTOP);
     hide_with(&s, &s.file).unwrap();
-    // O Explorer reiniciou: barra nova, visível, com o nosso auto-ocultar.
+    // Explorer restarted: new taskbar, visible, with our auto-hide.
     s.settle();
     *s.bars.borrow_mut() = vec![9];
     s.visible.set(true);
@@ -134,7 +134,7 @@ fn restoring_is_idempotent_and_without_a_note_touches_nothing() {
 fn a_hide_still_queued_does_not_fool_the_check() {
     let s = Fake::fresh("fila", ABS_ALWAYSONTOP);
     hide_with(&s, &s.file).unwrap();
-    assert!(s.visible.get(), "o pedido ainda não foi atendido");
+    assert!(s.visible.get(), "the request has not been handled yet");
     restore_with(&s, &s.file).unwrap();
     assert!(s.normal(ABS_ALWAYSONTOP));
 }
@@ -154,7 +154,7 @@ fn a_corrupt_note_gives_the_default() {
 fn an_unreadable_note_shows_the_taskbar_and_stays() {
     let s = Fake::fresh("ilegivel", AUTO);
     s.visible.set(false);
-    // Uma pasta no lugar do arquivo: existe e não dá para ler.
+    // A folder in place of the file: it exists and can't be read.
     std::fs::create_dir_all(&s.file).unwrap();
     assert!(hide_with(&s, &s.file).is_err());
     assert!(s.all_made.borrow().is_empty());
@@ -170,11 +170,11 @@ fn without_explorer_keeps_the_note() {
     s.bars.borrow_mut().clear();
     assert!(restore_with(&s, &s.file).is_err());
     assert!(pending_in(&s.file));
-    // Volta no meio da espera.
+    // Comes back in the middle of the wait.
     s.back_in.set(Some(3));
     restore_with(&s, &s.file).unwrap();
     assert!(s.normal(ABS_ALWAYSONTOP));
-    // Ausente ao esconder: não anota nem mexe.
+    // Absent when hiding: don't note or touch.
     s.bars.borrow_mut().clear();
     s.all_made.borrow_mut().clear();
     assert!(hide_with(&s, &s.file).is_err());
@@ -184,7 +184,7 @@ fn without_explorer_keeps_the_note() {
 #[test]
 fn failing_to_note_does_not_hide() {
     let s = Fake::fresh("semdisco", ABS_ALWAYSONTOP);
-    // Um arquivo onde deveria estar a pasta.
+    // A file where the folder should be.
     std::fs::write(s.file.parent().unwrap(), "").unwrap();
     assert!(hide_with(&s, &s.file).is_err());
     assert!(s.all_made.borrow().is_empty() && s.visible.get());
@@ -200,7 +200,7 @@ fn half_hiding_is_undone() {
 #[test]
 fn reads_the_real_state() {
     let s = Windows;
-    println!("barras {:?}, estado {:?}", s.bars(), s.state());
+    println!("bars {:?}, state {:?}", s.bars(), s.state());
     if let Some(e) = s.state() {
         assert!(e <= AUTO);
     }
@@ -258,9 +258,9 @@ fn the_guard_does_not_wait_for_a_foreign_or_missing_pid() {
         times_n.set(times_n.get() + 1);
         true
     };
-    // A hora de criação não bate: o pid foi reutilizado.
+    // The creation time doesn't match: the pid was reused.
     guard::wait_and_restore(child.id(), Some(1), calc);
-    // Pids são múltiplos de 4; este não existe.
+    // Pids are multiples of 4; this one doesn't exist.
     guard::wait_and_restore(u32::MAX, Some(1), calc);
     let took = start.elapsed();
     child.kill().unwrap();

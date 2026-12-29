@@ -1,4 +1,5 @@
-//! Arrastar a captura para outro programa sem criar arquivo: quem recebe pede os bytes, e eles vêm da memória.
+//! Dragging the capture to another program without creating a file: the receiver asks for the bytes, and they come
+//! from memory.
 use crate::area::{global, CF_DIB};
 use crate::capture::Capture;
 use std::sync::Arc;
@@ -10,7 +11,8 @@ use windows::Win32::System::Ole::{IDropSource, DROPEFFECT_COPY, DROPEFFECT_NONE}
 use windows::Win32::UI::Shell::*;
 
 impl Capture {
-    /// Na thread da interface, com o botão do mouse apertado: só volta quando ele sobe. Devolve se alguém a recebeu.
+    /// On the UI thread, with the mouse button down: only returns when it is released. Returns whether anyone received
+    /// it.
     pub fn drag(self: &Arc<Self>, window: HWND) -> bool {
         unsafe { SHDoDragDrop(Some(window), &self.info_data(), None::<&IDropSource>, DROPEFFECT_COPY) }.is_ok_and(|e| e != DROPEFFECT_NONE)
     }
@@ -32,13 +34,13 @@ struct InfoData {
 
 impl InfoData {
     fn formats(&self) -> Vec<FORMATETC> {
-        // O arquivo primeiro: é o que uma pasta e um navegador entendem.
+        // The file first: it is what a folder and a browser understand.
         let mut v = vec![(self.descriptor, -1), (self.contents, 0), (self.png, -1)];
         v.extend(self.c.dib.is_some().then_some((CF_DIB as u16, -1)));
         v.into_iter().map(|(f, lindex)| FORMATETC { cfFormat: f, ptd: std::ptr::null_mut(), dwAspect: DVASPECT_CONTENT.0, lindex, tymed: TYMED_HGLOBAL.0 as u32 }).collect()
     }
     fn has(&self, f: *const FORMATETC) -> HRESULT {
-        // SAFETY: o OLE passa um pedido dele, válido durante a chamada.
+        // SAFETY: OLE passes one of its requests, valid during the call.
         let Some(f) = (unsafe { f.as_ref() }) else { return E_INVALIDARG };
         if !self.formats().iter().any(|t| t.cfFormat == f.cfFormat) {
             DV_E_FORMATETC
@@ -64,11 +66,11 @@ impl InfoData {
 impl IDataObject_Impl for InfoData_Impl {
     fn GetData(&self, f: *const FORMATETC) -> Result<STGMEDIUM> {
         self.has(f).ok()?;
-        // SAFETY: `has` já recusou o ponteiro nulo.
+        // SAFETY: `has` already refused the null pointer.
         let format_id = unsafe { (*f).cfFormat };
         let h = if format_id == self.descriptor {
             let d = self.description();
-            // SAFETY: uma estrutura compacta, sem folga entre os campos.
+            // SAFETY: a packed structure, with no padding between fields.
             global(&[unsafe { std::slice::from_raw_parts(&d as *const _ as *const u8, size_of_val(&d)) }])?
         } else if format_id == CF_DIB as u16 {
             global(&[self.c.dib.as_deref().ok_or(Error::from(DV_E_FORMATETC))?])?
@@ -84,7 +86,7 @@ impl IDataObject_Impl for InfoData_Impl {
         self.has(f)
     }
     fn GetCanonicalFormatEtc(&self, _: *const FORMATETC, dest: *mut FORMATETC) -> HRESULT {
-        // SAFETY: como em `has`.
+        // SAFETY: as in `has`.
         if let Some(p) = unsafe { dest.as_mut() } {
             p.ptd = std::ptr::null_mut();
         }
@@ -141,7 +143,7 @@ mod tests {
         assert!(read(&everything[1]).starts_with(&c.png) && read(&everything[2]).starts_with(&c.png) && read(&everything[3]).starts_with(c.dib.as_ref().unwrap()));
         let refuses = |f: FORMATETC| unsafe { d.QueryGetData(&f) }.is_err();
         assert!(refuses(FORMATETC { cfFormat: 15, ..everything[0] }) && refuses(FORMATETC { tymed: TYMED_ISTREAM.0 as u32, ..everything[1] }) && refuses(FORMATETC { lindex: 1, ..everything[1] }));
-        // Sem ninguém segurando, a imagem é apagada.
+        // With nobody holding it, the image is erased.
         drop(d);
         assert_eq!(Arc::strong_count(&c), 1);
     }

@@ -1,6 +1,6 @@
-//! `painel [segundos] [cena] [claro|escuro]`, com dados fictícios. Cada cena manda mensagens só para a própria
-//! janela e guarda prints do retângulo do painel em `%TEMP%\doca-painel`. Sem cena, ou com `focused`, o painel toma
-//! o teclado e responde de verdade.
+//! `painel [segundos] [cena] [claro|escuro]`, with fake data. Each scene sends messages only to its own
+//! window and saves screenshots of the panel rectangle in `%TEMP%\doca-painel`. With no scene, or with `focused`, the panel takes
+//! the keyboard and really responds.
 use doca_panel::{Panel, Tab};
 use doca_types::*;
 use smooth_compose::Gfx;
@@ -19,7 +19,7 @@ use windows::Win32::UI::HiDpi::*;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
-/// Uma figura qualquer: um quadro arredondado em degradê com um anel.
+/// Some picture: a rounded gradient square with a ring.
 fn figure(color: [f32; 3], l: usize, corner: f32) -> Arc<Image> {
     let mut bgra = Vec::with_capacity(l * l * 4);
     let m = l as f32 / 2.0;
@@ -105,7 +105,7 @@ fn notices(n: usize) -> Vec<Notice> {
     (0..n).map(|i| (i, v[i % 5])).map(|(i, (app, title, text, hour))| Notice { id: i as u32, app: app.into(), name: app.into(), title: title.into(), text: text.into(), hour: hour.into() }).collect()
 }
 
-/// O retângulo da tela num PNG.
+/// The screen rectangle into a PNG.
 fn print(r: RECT, name: &str) -> Result<()> {
     let (w, h) = (r.right - r.left, r.bottom - r.top);
     let mut px = vec![0u8; (w * h * 4) as usize];
@@ -125,7 +125,7 @@ fn print(r: RECT, name: &str) -> Result<()> {
         let _ = DeleteDC(dc);
         ReleaseDC(None, screen);
         did_copy?;
-        // O PNG não aceita 32 bits sem alfa.
+        // PNG doesn't take 32 bits without alpha.
         let px: Vec<u8> = px.chunks(4).flat_map(|p| [p[0], p[1], p[2]]).collect();
         let folder = std::env::temp_dir().join("doca-painel");
         let _ = std::fs::create_dir_all(&folder);
@@ -148,9 +148,9 @@ fn print(r: RECT, name: &str) -> Result<()> {
 
 enum Step {
     Delay(u64),
-    /// Mensagem com o ponto no meio de uma peça, deslocado na horizontal.
+    /// Message with the point in the middle of a piece, shifted horizontally.
     AtPlace(u32, usize, &'static str, i32),
-    /// Aponta e gira num lugar fixo da tela, no meio da lista de avisos.
+    /// Points and scrolls at a fixed spot on screen, in the middle of the notification list.
     Wheel(i16),
     Key(VIRTUAL_KEY),
     Print(&'static str),
@@ -179,11 +179,11 @@ fn steps_script(scene: &str) -> Vec<Step> {
             v.extend(on_click("Output(\"s1\")"));
             v.push(Delay(300));
         }
-        // Descendo de uma barra no alto, já com o Wi-Fi.
+        // Coming down from a bar at the top, already on Wi-Fi.
         "alto" => v.extend([
             Does(|p, c| {
                 p.open(Tab::ControlState, (c.0, 90, true));
-                println!("abriu a lista: {}, de novo: {}", p.show_wifi(), p.show_wifi());
+                println!("opened the list: {}, again: {}", p.show_wifi(), p.show_wifi());
             }),
             Delay(900),
             Does(|p, _| println!("{:?}", p.window().1)),
@@ -223,7 +223,7 @@ fn steps_script(scene: &str) -> Vec<Step> {
             v.extend(on_click("Permit"));
             v.push(Delay(500));
         }
-        // Dois dentes da roda separados, seis seguidos, e um deslize de touchpad com a inércia; o ponteiro não sai do lugar.
+        // Two separate wheel notches, six in a row, and a touchpad swipe with inertia; the pointer doesn't move.
         "rola" => {
             v.extend([notices_open(), Delay(1000), Wheel(0), Delay(300)]);
             let wheel = Wheel;
@@ -245,7 +245,7 @@ fn steps_script(scene: &str) -> Vec<Step> {
             for i in 0..100 {
                 v.extend([AtPlace(WM_MOUSEMOVE, 1, "Ctl(Volume)", i - 40), Delay(10)]);
                 if i % 20 == 10 {
-                    // O estado velho, com outra coisa mudada para não ser igual ao anterior.
+                    // The old state, with something else changed so it differs from the previous one.
                     v.push(Does(|p, _| {
                         let mut c = controls(3, true);
                         c.brightness = Some(0.1 + (Instant::now().elapsed().subsec_nanos() % 7) as f32 / 10.0);
@@ -280,9 +280,9 @@ fn steps_script(scene: &str) -> Vec<Step> {
                     p.tray(&tray(6));
                     p.notices(Some(&notices(9)));
                 }
-                println!("pinturas em 600 chamadas iguais: {}", p.paintings() - before);
+                println!("paints in 600 identical calls: {}", p.paintings() - before);
                 p.controls(&ControlState { music: None, brightness: Some(0.3), ..controls(3, true) });
-                println!("pinturas ao mudar so o brilho: {}", p.paintings() - before);
+                println!("paints when changing only the brightness: {}", p.paintings() - before);
             }),
             Delay(300),
             Does(|p, _| {
@@ -290,17 +290,17 @@ fn steps_script(scene: &str) -> Vec<Step> {
                 p.close();
             }),
             Delay(500),
-            Does(|p, _| println!("aberto depois de fechar: {:?}", p.is_open())),
+            Does(|p, _| println!("open after closing: {:?}", p.is_open())),
         ]),
-        // Um "programa" que toma o foco dentro da própria ação, como o menu de um ícone; depois, Esc.
+        // A "program" that takes focus inside the action itself, like an icon's menu; then Esc.
         "foco" => v.extend([
             controls_open(),
             Delay(500),
-            Does(|p, _| println!("na frente de verdade: {}", unsafe { GetForegroundWindow() }.0 as isize == p.window().0)),
+            Does(|p, _| println!("really in front: {}", unsafe { GetForegroundWindow() }.0 as isize == p.window().0)),
             AtPlace(WM_RBUTTONDOWN, 0, "Icone(\"b1\")", 0),
             AtPlace(WM_RBUTTONUP, 0, "Icone(\"b1\")", 0),
             Delay(400),
-            Does(|p, _| println!("aberto depois de perder o foco: {:?}", p.is_open())),
+            Does(|p, _| println!("open after losing focus: {:?}", p.is_open())),
             controls_open(),
             Delay(400),
             Key(VK_ESCAPE),
@@ -318,7 +318,7 @@ fn main() -> Result<()> {
     let is_dark = arg(3).map(|t| t == "escuro");
     unsafe {
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-        // Tem de viver tanto quanto a thread.
+        // Must live as long as the thread.
         let _queue = CreateDispatcherQueueController(DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA })?;
         let gfx = Gfx::new()?;
         gfx.shared.set_locale(doca_i18n::for_example());
@@ -331,13 +331,13 @@ fn main() -> Result<()> {
                     println!("{:>5} {a:?}", start.elapsed().as_millis());
                     if takes && matches!(a, PanelAction::Tray(..)) {
                         if let Ok(w) = CreateWindowExW(WS_EX_TOOLWINDOW, w!("STATIC"), w!("Teste da Doca"), WS_POPUP | WS_VISIBLE, 0, 0, 1, 1, None, None, None, None) {
-                            println!("outra janela na frente: {}", SetForegroundWindow(w).as_bool() && GetForegroundWindow() == w);
+                            println!("another window in front: {}", SetForegroundWindow(w).as_bool() && GetForegroundWindow() == w);
                         }
                     }
                 }
             }),
         )?;
-        println!("novo em {:?}", start.elapsed());
+        println!("new one in {:?}", start.elapsed());
         let simulates = !matches!(scene.as_str(), "" | "foco");
         panel.force(is_dark, simulates);
         panel.controls(&controls(3, true));
@@ -345,7 +345,7 @@ fn main() -> Result<()> {
         panel.notices(Some(&notices(9)));
         let mut m = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
         GetMonitorInfoW(MonitorFromPoint(POINT::default(), MONITOR_DEFAULTTOPRIMARY), &mut m).ok()?;
-        // Onde a ilha da direita ficaria, com a barra real no lugar dela.
+        // Where the right island would be, with the real bar in its place.
         let corner = (m.rcWork.right - 14, m.rcWork.bottom - 10);
 
         let mut steps: VecDeque<Step> = steps_script(&scene).into();
@@ -353,7 +353,7 @@ fn main() -> Result<()> {
         SetTimer(None, 0, 10, None);
         let mut msg = MSG::default();
         while start.elapsed().as_secs_f32() < seconds && GetMessageW(&mut msg, None, 0, 0).0 > 0 {
-            // O ponteiro de verdade está longe, então o Windows avisa a saída logo depois de cada movimento simulado.
+            // The real pointer is far away, so Windows reports the leave right after each simulated move.
             if !(simulates && msg.message == WM_MOUSELEAVE) {
                 let _ = TranslateMessage(&msg);
                 DispatchMessageW(&msg);
@@ -369,7 +369,7 @@ fn main() -> Result<()> {
                             println!("sem {chunk}");
                             continue;
                         };
-                        // A roda fala em coordenadas da tela, não da janela.
+                        // The wheel speaks in screen coordinates, not window ones.
                         let (x, y) = if msg == WM_MOUSEWHEEL { (x + dx + r.left, y + r.top) } else { (x + dx, y) };
                         PostMessageW(w, msg, WPARAM(wp), LPARAM((x as u16 as isize) | (y as u16 as isize) << 16))?;
                         free = Instant::now() + Duration::from_millis(5);
@@ -396,7 +396,7 @@ fn main() -> Result<()> {
                 break;
             }
         }
-        println!("fim, pinturas {}", panel.paintings());
+        println!("done, paints {}", panel.paintings());
     }
     Ok(())
 }

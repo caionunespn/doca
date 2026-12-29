@@ -1,4 +1,4 @@
-//! Quais apps têm tarefas próprias e quais são. `tarefas <parte do nome>` mostra só um, e onde se procurou.
+//! Which apps have their own tasks and what they are. `tarefas <parte do nome>` shows just one, and where it looked.
 fn main() {
     let filter_text = std::env::args().nth(1).unwrap_or_default();
     let t = std::time::Instant::now();

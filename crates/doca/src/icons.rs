@@ -1,15 +1,15 @@
-//! Os ícones guardados em disco, porque o Windows leva segundos para desenhar todos.
+//! The icons saved to disk, because Windows takes seconds to draw them all.
 use doca_types::{App, Image};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-/// Um programa da loja troca de ícone sem que dê para notar; estes são refeitos de tempos em tempos.
+/// A Store program changes its icon with no way to notice; these are redone from time to time.
 const VALIDITY: Duration = Duration::from_secs(7 * 24 * 3600);
 
-/// O ícone guardado ou, se não há ou o programa foi atualizado, o de `draw`, que passa a ser o guardado.
+/// The saved icon or, if there is none or the program was updated, the one from `draw`, which becomes the saved one.
 pub fn obtain(folder: &Path, app: &App, side: u32, draw: impl Fn(&App, u32) -> Option<Image>) -> Option<Image> {
-    // O da Lixeira muda quando ela enche ou esvazia.
+    // The Recycle Bin's changes when it fills or empties.
     if app.trash() {
         return draw(app, side);
     }
@@ -19,7 +19,7 @@ pub fn obtain(folder: &Path, app: &App, side: u32, draw: impl Fn(&App, u32) -> O
         return Some(Image { width: side, height: side, bgra });
     }
     let image = draw(app, side)?;
-    // Sem conseguir guardar, o ícone só demora de novo na próxima vez.
+    // If it can't be saved, the icon is just slow again next time.
     let _ = std::fs::create_dir_all(folder).and_then(|()| std::fs::write(&file, [&version.to_le_bytes(), image.bgra.as_slice()].concat()));
     Some(image)
 }
@@ -30,7 +30,7 @@ fn file(folder: &Path, app: &App) -> PathBuf {
     folder.join(format!("{:016x}.icone", h.finish()))
 }
 
-/// Quando o executável mudou pela última vez.
+/// When the executable last changed.
 fn version(app: &App) -> u64 {
     let changed = app.exe.as_ref().and_then(|e| std::fs::metadata(e).ok()?.modified().ok()?.duration_since(UNIX_EPOCH).ok());
     changed.map_or(0, |d| d.as_secs())

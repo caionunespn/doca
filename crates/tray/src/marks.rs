@@ -1,22 +1,22 @@
-//! O que os programas mandam por ITaskbarList3, guardado por janela. Sem chamadas ao Windows.
-//! Os números das mensagens são os do ManagedShell (Apache-2.0, github.com/cairoshell/ManagedShell),
-//! conferidos no explorerframe.dll do Windows 11 26300 e com `examples/progresso.rs`.
+//! What programs send through ITaskbarList3, stored per window. No Windows calls. The message numbers are
+//! ManagedShell's (Apache-2.0, github.com/cairoshell/ManagedShell), checked in explorerframe.dll of Windows 11 26300
+//! and with `examples/progresso.rs`.
 use doca_types::{Image, Mark, Progress, Window};
 use std::collections::HashMap;
 use std::sync::Arc;
 use windows::Win32::UI::Shell::{TBPF_ERROR, TBPF_INDETERMINATE, TBPF_NORMAL, TBPF_PAUSED};
 use windows::Win32::UI::WindowsAndMessaging::WM_USER;
 
-/// wParam é a janela; lParam, a fração.
+/// wParam is the window; lParam, the fraction.
 pub const PROGRESS: u32 = WM_USER + 64;
-/// lParam são os TBPF_*.
+/// lParam holds the TBPF_* flags.
 pub const STATE: u32 = WM_USER + 65;
-/// lParam é um HICON que só vale enquanto quem mandou espera.
+/// lParam is an HICON that is only valid while the sender waits.
 pub const BADGE: u32 = WM_USER + 79;
-/// As que levam memória dividida em lParam: botões da miniatura (pôr, mudar, imagens), dica, recorte e
-/// descrição do selo.
+/// The ones that carry shared memory in lParam: thumbnail buttons (add, update, images), tooltip, clip and badge
+/// description.
 pub const WITH_MEMORY: [u32; 6] = [WM_USER + 76, WM_USER + 77, WM_USER + 78, WM_USER + 80, WM_USER + 81, WM_USER + 85];
-/// O que o explorerframe manda quando terminou.
+/// What explorerframe sends when it is done.
 const FILLED: f32 = 0xfffe as f32;
 
 #[derive(Default)]
@@ -24,7 +24,7 @@ pub struct Marks(HashMap<Window, State>);
 
 #[derive(Default)]
 struct State {
-    /// TBPF_*; 0 é sem progresso.
+    /// TBPF_*; 0 is no progress.
     kind: i32,
     value: f32,
     badge: Option<Arc<Image>>,
@@ -42,7 +42,7 @@ impl Marks {
     pub fn progress(&mut self, window: Window, value: isize) {
         self.change(window, |e| {
             e.value = (value as f32 / FILLED).clamp(0.0, 1.0);
-            // Dar um valor mostra o progresso normal, menos se estiver parado ou com erro.
+            // Setting a value shows normal progress, unless it is paused or in error.
             if e.kind & (TBPF_ERROR.0 | TBPF_PAUSED.0) == 0 {
                 e.kind = TBPF_NORMAL.0;
             }
@@ -94,23 +94,23 @@ mod tests {
         let mut m = Marks::default();
         let p = |m: &Marks| m.map().get(&1).and_then(|m| m.progress);
         m.progress(1, 0x7fff);
-        assert_eq!(p(&m), Some(Progress::Normal(0.5)), "sem estado, vira normal");
+        assert_eq!(p(&m), Some(Progress::Normal(0.5)), "with no state, becomes normal");
         m.state(1, 8);
-        assert_eq!(p(&m), Some(Progress::Paused(0.5)), "guarda o valor");
+        assert_eq!(p(&m), Some(Progress::Paused(0.5)), "keeps the value");
         m.progress(1, 0xfffe);
-        assert_eq!(p(&m), Some(Progress::Paused(1.0)), "o valor não tira a pausa");
+        assert_eq!(p(&m), Some(Progress::Paused(1.0)), "the value doesn't clear the pause");
         m.state(1, 4);
         assert_eq!(p(&m), Some(Progress::Fault(1.0)));
         m.state(1, 1);
         assert_eq!(p(&m), Some(Progress::Lacking));
         m.progress(1, -5);
-        assert_eq!(p(&m), Some(Progress::Normal(0.0)), "número estranho não passa da faixa");
+        assert_eq!(p(&m), Some(Progress::Normal(0.0)), "odd number doesn't go out of range");
         let badge = Some(Arc::new(Image { width: 1, height: 1, bgra: vec![1, 2, 3, 255] }));
         m.badge(1, badge.clone());
         m.state(1, 0);
         assert_eq!(m.map(), HashMap::from([(1, Mark { countdown: None, badge, progress: None })]));
         m.badge(1, None);
-        assert!(m.0.is_empty(), "marca vazia sai");
+        assert!(m.0.is_empty(), "empty mark goes away");
         m.state(2, 2);
         assert!(!m.remove_dead(|_| true) && m.remove_dead(|_| false) && m.map().is_empty());
     }

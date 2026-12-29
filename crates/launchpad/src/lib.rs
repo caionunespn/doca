@@ -1,4 +1,4 @@
-//! A tela cheia de aplicativos, com busca.
+//! The full screen of apps, with search.
 mod ambience;
 mod background;
 mod folders;
@@ -33,10 +33,10 @@ const HIDE: usize = 1;
 const SWEEP: usize = 2;
 const STOPPED: usize = 3;
 const LAND: usize = 4;
-/// Segurar um app sobre outro, ou na beira da tela, em ms.
+/// Holding an app over another, or at the screen edge, in ms.
 const HOLD: u32 = 350;
 const TURN_OVER: u32 = 600;
-/// Em pixels lógicos: a mão treme num clique, e treme parada.
+/// In logical pixels: the hand shakes on a click, and shakes while still.
 const DRAG_STARTS: f32 = 10.0;
 const JITTER: f32 = 6.0;
 const EDGE: f32 = 28.0;
@@ -46,14 +46,14 @@ pub struct Launchpad {
     inside: Rc<Inside>,
 }
 
-/// O que há sob o ponteiro.
+/// What is under the pointer.
 #[derive(Clone, Debug, PartialEq)]
 enum Target {
     App(String),
     Folder(String),
     Hit(String),
     Page(usize),
-    /// O nome da pasta aberta, o resto do cartão dela, e fora dele.
+    /// The open folder's name, the rest of its card, and outside it.
     Name,
     CardView,
     Outside,
@@ -61,23 +61,23 @@ enum Target {
     Blank,
 }
 
-/// Um app com o botão apertado em cima, e depois arrastado.
+/// An app with the button pressed on it, and then dragged.
 struct DragState {
     id: String,
     start: (i32, i32),
     pointer: (i32, i32),
     moving: bool,
     over: Option<Over>,
-    /// Onde o ponteiro parou, e se já ficou lá o bastante.
+    /// Where the pointer stopped, and whether it has stayed there long enough.
     has_stopped: (i32, i32),
     ready: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 enum Over {
-    /// Outro app ou uma pasta.
+    /// Another app or a folder.
     Thing(String),
-    /// Uma beira que vira a página; verdadeiro para a frente.
+    /// An edge that turns the page; true means forward.
     Edge(bool),
     OutsideCard,
 }
@@ -88,25 +88,25 @@ struct Inside {
     action: Rc<dyn Fn(LaunchpadAction)>,
     window: Cell<HWND>,
     target: RefCell<Option<DesktopWindowTarget>>,
-    /// Nunca emprestados enquanto se chama o Windows ou `action`: os dois podem voltar para cá.
+    /// Never borrowed while calling Windows or `action`: both can come back here.
     scene: RefCell<Scene>,
     model: RefCell<Model>,
     is_open: Cell<bool>,
-    /// Falta mandar o `DidClose`.
+    /// The `DidClose` still has to be sent.
     warn: Cell<bool>,
     pressed: RefCell<Option<Target>>,
     drag_state: RefCell<Option<DragState>>,
-    /// O ponteiro desceu na busca e, enquanto não sobe, estica a seleção.
+    /// The pointer went down on the search and, until it comes up, stretches the selection.
     marking: Cell<bool>,
-    /// A primeira metade de um caractere que chega em duas mensagens.
+    /// The first half of a character that arrives in two messages.
     half: Cell<u16>,
     wheel: Cell<wheel::Wheel>,
-    /// Enter antes de os achados chegarem: abre o primeiro assim que vierem.
+    /// Enter before the results arrive: opens the first as soon as they come.
     enter: Cell<bool>,
 }
 
 impl Launchpad {
-    /// Na thread da interface. As ações saem por `action`, que não pode chamar o launchpad de volta na hora.
+    /// On the UI thread. Actions go out through `action`, which can't call the launchpad back right away.
     pub fn fresh(gfx: &Rc<Gfx>, action: Rc<dyn Fn(LaunchpadAction)>) -> Result<Launchpad> {
         let amb = Ambience::read(gfx.generation(), (0, 0));
         let window = create_window(&amb)?;
@@ -140,7 +140,7 @@ impl Launchpad {
         unsafe { SetWindowLongPtrW(window, GWLP_USERDATA, Rc::as_ptr(&inside) as isize) };
         Ok(Launchpad { inside })
     }
-    /// Pode chegar com ele aberto, por exemplo quando os ícones terminam de carregar.
+    /// Can arrive with it open, for example when the icons finish loading.
     pub fn items(&self, items: &[ItemLaunchpad]) {
         let d = &self.inside;
         let mut scene = d.scene.borrow_mut();
@@ -149,7 +149,7 @@ impl Launchpad {
         drop(scene);
         d.sweep_soon();
     }
-    /// As pastas salvas, antes dos itens. Não emite ação, e as mesmas de novo não mudam nada.
+    /// The saved folders, before the items. Emits no action, and the same ones again change nothing.
     pub fn folders(&self, folders: &[LaunchpadFolder]) {
         let d = &self.inside;
         {
@@ -161,7 +161,7 @@ impl Launchpad {
         }
         d.sweep_soon();
     }
-    /// Os achados para `text`; ignora se a busca já é outra.
+    /// The results for `text`; ignored if the search is already different.
     pub fn hits(&self, text: &str, hits: &[Hit]) {
         let d = &self.inside;
         {
@@ -172,7 +172,7 @@ impl Launchpad {
             let _ = c.arrange_all(&m, true, true);
         }
         d.sweep_soon();
-        // Um arquivo só abre depois de ter aparecido: quem apertou Enter ainda não sabia qual seria.
+        // A file only opens after it has been shown: whoever pressed Enter didn't know yet which it would be.
         let file = {
             let m = d.model.borrow();
             m.hit.and_then(|a| m.hits.get(a)).is_some_and(|a| a.kind == doca_types::HitKind::File)
@@ -181,7 +181,7 @@ impl Launchpad {
             d.open_chosen();
         }
     }
-    /// Deixa livres para a dock estes pixels, embaixo e no alto.
+    /// Leaves these pixels free for the dock, at the bottom and top.
     pub fn open(&self, dock: (i32, i32)) {
         let d = &self.inside;
         if d.is_open.get() {
@@ -196,7 +196,7 @@ impl Launchpad {
         d.half.set(0);
         d.is_open.set(true);
         let h = d.window.get();
-        // Ainda sumindo, ele mesmo sairia na foto; a que está lá serve.
+        // While still fading out, it would show up in the shot itself; the one already there will do.
         if !unsafe { IsWindowVisible(h) }.as_bool() {
             let mut c = d.scene.borrow_mut();
             let photo = background::take_photo(&c.amb);
@@ -209,7 +209,7 @@ impl Launchpad {
             let _ = SetForegroundWindow(h);
             let _ = SetFocus(Some(h));
         }
-        // Se o foco escapou enquanto a janela aparecia, ela já está fechando.
+        // If focus escaped while the window was appearing, it is already closing.
         if d.is_open.get() {
             let _ = d.scene.borrow().go_in();
         }
@@ -248,7 +248,7 @@ fn create_window(a: &Ambience) -> Result<HWND> {
             lpszClassName: CLASS_NAME,
             ..Default::default()
         };
-        // Zero na segunda vez, quando a classe já existe; se for outro erro, criar a janela falha.
+        // Zero the second time, when the class already exists; if it is another error, creating the window fails.
         RegisterClassExW(&class_name);
         let h =
             in_pixels(|| CreateWindowExW(WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOOLWINDOW | WS_EX_TOPMOST, CLASS_NAME, w!("Aplicativos"), WS_POPUP, a.x, a.y, a.w, a.h, None, None, Some(module), None))?;
@@ -282,7 +282,7 @@ impl Inside {
         }
         unsafe { SetWindowPos(self.window.get(), None, amb.x, amb.y, amb.w, amb.h, SWP_NOZORDER | SWP_NOACTIVATE) }
     }
-    /// Busca vazia e primeira página.
+    /// Empty search and first page.
     fn zero_out(&self) {
         let mut m = self.model.borrow_mut();
         if m.query.text.is_empty() && m.page == 0 && m.chosen.is_none() && m.opened.is_none() {
@@ -304,9 +304,9 @@ impl Inside {
         let time = self.scene.borrow().quit(did_open).unwrap_or_default();
         let h = self.window.get();
         unsafe {
-            // Uns quadros a mais, para a janela não sumir antes do fim.
+            // A few extra frames, so the window doesn't vanish before the end.
             SetTimer(Some(h), HIDE, time.as_millis() as u32 + 20, None);
-            // Pelo correio: quem chamou `close` pode estar com o próprio estado emprestado.
+            // Posted: whoever called `close` may have their own state borrowed.
             let _ = PostMessageW(Some(h), WARN, WPARAM(0), LPARAM(0));
         }
     }
@@ -352,7 +352,7 @@ impl Inside {
             None => m.chosen.and_then(|e| m.id(e)).map(Into::into),
         };
         let folder = app.clone().filter(|id| m.folders.a_single(id).is_some());
-        // Um achado do texto anterior pode ser outra conta; espera o certo.
+        // A result from the previous text may be a different calculation; wait for the right one.
         let hit = m.hit.filter(|_| m.up_to_date).and_then(|a| m.hits.get(a)).cloned();
         let wait_until = m.searching() && !m.up_to_date;
         drop(m);
@@ -365,7 +365,7 @@ impl Inside {
             _ => self.enter.set(wait_until),
         }
     }
-    /// Depois de mexer na página ou na escolha.
+    /// After changing the page or the selection.
     fn show(&self) {
         let mut c = self.scene.borrow_mut();
         let _ = c.point_to(None).and_then(|_| c.arrange_all(&self.model.borrow(), false, true));
@@ -423,7 +423,7 @@ impl Inside {
             self.show();
         }
     }
-    /// Muda as pastas, mostra e avisa.
+    /// Changes the folders, shows it and notifies.
     fn change_folders(&self, f: impl FnOnce(&mut Folders) -> bool) -> bool {
         let set_of = {
             let (mut m, mut c) = (self.model.borrow_mut(), self.scene.borrow_mut());
@@ -438,13 +438,13 @@ impl Inside {
         true
     }
 
-    /// A ordem é alfabética: quem mudou de lugar pode ter ido parar longe. Vai até lá e o realça.
+    /// The order is alphabetical: whatever changed places may have ended up far away. Go there and highlight it.
     fn go_until(&self, id: &str) {
         self.model.borrow_mut().show(id, &self.scene.borrow().grid);
         self.show();
     }
 
-    /// Verdadeiro enquanto um app segue o ponteiro.
+    /// True while an app follows the pointer.
     fn dragging(&self) -> bool {
         self.drag_state.borrow().as_ref().is_some_and(|a| a.moving)
     }
@@ -459,7 +459,7 @@ impl Inside {
             let Some(item) = m.items.iter().find(|i| i.app.id == id) else { return };
             let _ = self.scene.borrow_mut().take_hold(&Thing::app(item), (start.0 as f32, start.1 as f32));
         }
-        // Para soltar fora da janela, em outro monitor, também chegar aqui.
+        // So that releasing outside the window, on another monitor, also gets here.
         unsafe { SetCapture(self.window.get()) };
     }
     fn over(&self, id: &str, p: (i32, i32)) -> Option<Over> {
@@ -512,7 +512,7 @@ impl Inside {
             }
         }
     }
-    /// A página virou debaixo do app arrastado: sob o ponteiro há outra coisa.
+    /// The page turned under the dragged app: there's something else under the pointer.
     fn follow_pointer(&self) {
         let p = self.drag_state.borrow_mut().as_mut().filter(|a| a.moving).map(|a| {
             a.over = None;
@@ -560,9 +560,9 @@ impl Inside {
             _ => self.give_back(),
         }
     }
-    /// Tira o arraste do ar; o app solto continua onde estava.
+    /// Cancels the drag; the dropped app stays where it was.
     fn stop_drag(&self) -> Option<DragState> {
-        // Antes de soltar o ponteiro, que avisa com `WM_CAPTURECHANGED` na hora.
+        // Before releasing the pointer, which notifies with `WM_CAPTURECHANGED` right away.
         let a = self.drag_state.take().filter(|a| a.moving)?;
         unsafe {
             let _ = KillTimer(Some(self.window.get()), STOPPED);
@@ -594,20 +594,20 @@ impl Inside {
             self.give_back();
         }
     }
-    /// Desiste sem animar.
+    /// Gives up without animating.
     fn let_go(&self) {
         self.stop_drag();
         self.land();
     }
 
-    /// Mexe no nome da pasta, se está sendo escrito, ou na busca. `f` recebe também o máximo de letras.
+    /// Edits the folder name, if it's being typed, or the search. `f` also gets the maximum number of letters.
     fn edit(&self, f: impl FnOnce(&mut TextEdit, usize) -> bool) {
         let renaming = self.renaming();
         let mut m = self.model.borrow_mut();
         let before = m.query.text.clone();
         let changed = match m.opened.as_mut().and_then(|a| a.text_edit.as_mut()) {
             Some(e) => f(e, 40),
-            // 64 letras já não cabem em nome nenhum.
+            // 64 letters no longer fit in any name.
             None => m.edit(|e| f(e, 64)),
         };
         if !changed {
@@ -631,13 +631,13 @@ impl Inside {
             self.act(LaunchpadAction::Search(text));
         }
     }
-    /// O texto que está sendo escrito.
+    /// The text being typed.
     fn written<T>(&self, f: impl FnOnce(&TextEdit) -> T) -> T {
         let m = self.model.borrow();
         f(m.opened.as_ref().and_then(|a| a.text_edit.as_ref()).unwrap_or(&m.query))
     }
     fn write_out(&self, unit: u16) {
-        // O Windows já traduz Ctrl+letra, e AltGr não se confunde com ele.
+        // Windows already translates Ctrl+letter, and AltGr isn't confused with it.
         const CTRL_A: u16 = 1;
         const CTRL_C: u16 = 3;
         const ERASE: u16 = 8;
@@ -674,14 +674,14 @@ impl Inside {
             }
         }
     }
-    /// As teclas que andam pelo texto. Falso deixa a tecla para a grade.
+    /// The keys that move through the text. False leaves the key to the grid.
     fn text_key(&self, vk: VIRTUAL_KEY) -> bool {
         let pressed_one = |k: VIRTUAL_KEY| unsafe { GetKeyState(k.0 as i32) } < 0;
         let (ctrl, mark_it) = (pressed_one(VK_CONTROL), pressed_one(VK_SHIFT));
         let (blank, at_the_end) = self.written(|e| (e.text.is_empty(), e.at_the_end()));
         match vk {
             _ if blank => return false,
-            // Com o cursor no fim da busca, os lados escolhem na grade.
+            // With the cursor at the end of the search, left and right select in the grid.
             VK_LEFT | VK_RIGHT if at_the_end && !ctrl && !mark_it && !self.renaming() => return false,
             VK_LEFT | VK_RIGHT => self.edit(|e, _| e.floor_level(vk == VK_RIGHT, ctrl, mark_it)),
             VK_HOME => self.edit(|e, _| e.go_to(0, mark_it)),
@@ -691,7 +691,7 @@ impl Inside {
         }
         true
     }
-    /// Põe o cursor da busca sob o ponteiro.
+    /// Puts the search cursor under the pointer.
     fn cursor_at(&self, p: (i32, i32), mark_it: bool) {
         let i = {
             let c = self.scene.borrow();
@@ -741,7 +741,7 @@ impl Inside {
             _ => return false,
         };
         self.enter.set(false);
-        // Quem foi para a grade segue nela com as setas dos lados.
+        // Whoever moved into the grid stays in it with the left and right arrows.
         self.edit(|e, _| e.go_to(e.text.len(), false));
         self.model.borrow_mut().move_by(arrow, &self.scene.borrow().grid);
         self.show();
@@ -749,7 +749,7 @@ impl Inside {
     }
     fn scroll_by(&self, delta: i32) {
         let mut wheel = self.wheel.get();
-        // A hora da mensagem, e não a de agora: virar a página pode atrasar as seguintes.
+        // The message's time, not the current one: turning the page can delay the following ones.
         let turns_into = wheel.spin(delta, unsafe { GetMessageTime() } as u32);
         self.wheel.set(wheel);
         if let Some(side) = turns_into {
@@ -836,7 +836,7 @@ impl Inside {
             let _ = self.scene.borrow_mut().press(Some(id));
         }
         if let Target::App(id) = &target {
-            // Na busca não há pastas onde soltar.
+            // During a search there are no folders to drop into.
             let can = !self.model.borrow().searching();
             self.drag_state.replace(can.then(|| DragState { id: id.clone(), start: p, pointer: p, moving: false, over: None, has_stopped: p, ready: false }));
         }
@@ -893,7 +893,7 @@ impl Inside {
         self.finish_name(true);
         let in_a_folder = self.model.borrow().opened.is_some();
         let (pinned, has_exe, of_windows_ui) = self.model.borrow().items.iter().find(|i| i.app.id == id).map_or((false, false, true), |i| (i.pinned, i.app.exe.is_some(), i.app.of_windows_ui()));
-        // Zero separa.
+        // Zero is a separator.
         let mut options = vec![(OPEN, t("Abrir")), (PIN_APP, if pinned { t("Tirar da Doca") } else { t("Fixar na Doca") })];
         if in_a_folder {
             options.push((REMOVE, t("Tirar da pasta")));
@@ -909,7 +909,7 @@ impl Inside {
             OPEN => self.open_app(id),
             PIN_APP if pinned => self.act(LaunchpadAction::Unpin(id)),
             PIN_APP => self.act(LaunchpadAction::PinApp(id)),
-            // A tela cheia ficaria na frente do pedido do Windows e da pasta.
+            // The full screen would sit in front of the Windows prompt and the folder.
             ADMINISTRATOR => {
                 self.act(LaunchpadAction::AsAdmin(id.clone()));
                 self.close(Some(&id));
@@ -942,7 +942,7 @@ impl Inside {
         }
         Ok(())
     }
-    /// Um menu com a primeira opção em negrito. Zero se nada foi escolhido.
+    /// A menu with the first option in bold. Zero if nothing was chosen.
     fn choose(&self, p: (i32, i32), options: &[(usize, &str)]) -> Result<usize> {
         unsafe {
             let m = CreatePopupMenu()?;
@@ -980,7 +980,7 @@ impl Inside {
             WM_ERASEBKGND => return Some(LRESULT(1)),
             WM_CLOSE => self.close(None),
             WM_ACTIVATE if w.0 as u32 & 0xffff == WA_INACTIVE => self.close(None),
-            // Enquanto some, não reage a mais nada.
+            // While fading out, it no longer reacts to anything.
             _ if !self.is_open.get() => return None,
             WM_KEYDOWN => return self.key(VIRTUAL_KEY(w.0 as u16)).then_some(LRESULT(0)),
             WM_CHAR => self.write_out(w.0 as u16),
@@ -989,7 +989,7 @@ impl Inside {
             WM_LBUTTONDOWN => self.go_down(point),
             WM_LBUTTONDBLCLK => {
                 self.go_down(point);
-                // Sem esticar: o próximo tremor do ponteiro desfaria a seleção.
+                // Without stretching: the pointer's next tremor would undo the selection.
                 if self.marking.get() {
                     self.stop_marking();
                     self.edit(|e, _| e.select_all());
@@ -1000,7 +1000,7 @@ impl Inside {
                 let _ = self.menu(point);
             }
             WM_MOUSEWHEEL => self.scroll_by((w.0 >> 16) as i16 as i32),
-            // Na horizontal, positivo é para a direita.
+            // Horizontally, positive is to the right.
             WM_MOUSEHWHEEL => self.scroll_by(-((w.0 >> 16) as i16 as i32)),
             _ => return None,
         }
@@ -1011,7 +1011,7 @@ impl Inside {
 unsafe extern "system" fn process_it(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     let p = GetWindowLongPtrW(h, GWLP_USERDATA) as *const Inside;
     if !p.is_null() {
-        // Uma cópia, para o conteúdo durar até o fim mesmo se o launchpad for solto no caminho.
+        // A copy, so the content lasts to the end even if the launchpad is dropped along the way.
         Rc::increment_strong_count(p);
         let d = Rc::from_raw(p);
         if let Some(r) = d.message(msg, w, l) {

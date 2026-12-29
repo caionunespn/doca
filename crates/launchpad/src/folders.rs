@@ -1,14 +1,14 @@
-//! As pastas e a ordem delas entre os apps. Não desenha nem sabe o que está instalado.
+//! The folders and their order among the apps. Doesn't draw or know what's installed.
 use doca_i18n::t;
 use doca_types::LaunchpadFolder;
 
-/// O nome de uma pasta recém-criada.
+/// The name of a newly created folder.
 pub fn new_name() -> String {
     t("Pasta").into()
 }
 
 pub struct Folder {
-    /// Só daqui: segue a pasta enquanto o nome e os apps mudam. O zero no começo não existe em id de app.
+    /// From here only: follows the folder while the name and the apps change. A leading zero doesn't exist in app ids.
     pub id: String,
     pub info_data: LaunchpadFolder,
 }
@@ -19,7 +19,7 @@ pub struct Folders {
     made_ones: usize,
 }
 
-/// Cada app numa pasta só, e nenhuma pasta com menos de dois.
+/// Each app in only one folder, and no folder with fewer than two.
 fn arranged(folders: &[LaunchpadFolder]) -> Vec<LaunchpadFolder> {
     let mut seen = std::collections::HashSet::new();
     let mut v = folders.to_vec();
@@ -37,7 +37,7 @@ impl Folders {
     pub fn set_of(&self) -> Vec<LaunchpadFolder> {
         self.list.iter().map(|p| p.info_data.clone()).collect()
     }
-    /// Falso se já eram essas.
+    /// False if they were already these.
     pub fn switch(&mut self, new_ones: &[LaunchpadFolder]) -> bool {
         let new_ones = arranged(new_ones);
         if self.set_of() == new_ones {
@@ -67,7 +67,7 @@ impl Folders {
     pub fn has(&self, app: &str) -> bool {
         self.list.iter().any(|p| p.info_data.apps.iter().any(|a| a == app))
     }
-    /// Larga `app` sobre uma pasta ou sobre outro app. Devolve a pasta em que ficou.
+    /// Drops `app` onto a folder or onto another app. Returns the folder it ended up in.
     pub fn join_up(&mut self, app: &str, over: &str) -> Option<String> {
         match self.a_single(over) {
             Some(p) if p.info_data.apps.iter().any(|a| a == app) => return Some(over.into()),
@@ -81,7 +81,7 @@ impl Folders {
         }
         Some(self.create(LaunchpadFolder { name: new_name(), apps: vec![over.into(), app.into()] }))
     }
-    /// A pasta que fica com um app só se desfaz.
+    /// A folder left with a single app is dissolved.
     pub fn remove(&mut self, app: &str) -> bool {
         let had = self.has(app);
         self.list.iter_mut().for_each(|p| p.info_data.apps.retain(|a| a != app));
@@ -93,7 +93,7 @@ impl Folders {
         self.list.retain(|p| p.id != id);
         self.list.len() < before
     }
-    /// Vazio ou igual não muda nada.
+    /// Empty or equal changes nothing.
     pub fn rename(&mut self, id: &str, name: &str) -> bool {
         let name = name.trim();
         match self.change(id) {
@@ -108,13 +108,13 @@ impl Folders {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InputWindow {
-    /// Posição em `Model::items`.
+    /// Position in `Model::items`.
     App(usize),
-    /// Posição em `Folders::list`.
+    /// Position in `Folders::list`.
     Folder(usize),
 }
 
-/// Põe cada pasta antes do primeiro app de nome maior; os apps ficam na ordem em que vieram.
+/// Puts each folder before the first app with a greater name; apps keep the order they came in.
 pub fn interleave(apps: &[(usize, &str)], mut folders: Vec<(usize, String)>) -> Vec<InputWindow> {
     folders.sort_by(|a, b| a.1.cmp(&b.1));
     let mut folders = folders.into_iter().peekable();
@@ -144,7 +144,7 @@ mod tests {
         assert_eq!(p.set_of(), [folder("Pasta", &["b", "a"])]);
         assert_eq!(p.join_up("c", &id), Some(id.clone()));
         assert_eq!(p.set_of(), [folder("Pasta", &["b", "a", "c"])]);
-        // Já dentro, nela mesma ou sobre si mesmo não repete.
+        // Already inside, into itself or onto itself doesn't duplicate.
         p.join_up("c", &id);
         assert!(p.join_up("x", "x").is_none() && p.join_up("x", "a").is_none());
         assert_eq!(p.set_of()[0].apps.len(), 3);

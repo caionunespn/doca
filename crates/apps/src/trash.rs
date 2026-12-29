@@ -1,4 +1,4 @@
-//! O estado da Lixeira, o desenho dela e o esvaziar.
+//! The Recycle Bin's state, its icon and emptying it.
 use crate::uninstall::read;
 use crate::{ignore_cancel, pixels, Com};
 use doca_types::{Image, TRASH};
@@ -8,29 +8,29 @@ use windows::Win32::UI::Shell::{SHDefExtractIconW, SHEmptyRecycleBinW, SHQueryRe
 use windows::Win32::UI::WindowsAndMessaging::{AllowSetForegroundWindow, DestroyIcon, GetIconInfo, ASFW_ANY, HICON, ICONINFO};
 use windows_core::{HSTRING, PCWSTR};
 
-/// Soma as lixeiras de todos os discos. Sem conseguir perguntar, `false`: o esvaziar continua à mão.
+/// Adds up the recycle bins of all drives. If it can't ask, `false`: emptying is still available.
 pub fn trash_is_empty() -> bool {
     let _com = Com::fresh();
     let mut info = SHQUERYRBINFO { cbSize: size_of::<SHQUERYRBINFO>() as u32, ..Default::default() };
     unsafe { SHQueryRecycleBinW(PCWSTR::null(), &mut info) }.is_ok() && info.i64NumItems == 0
 }
 
-/// Apaga de vez o que está na Lixeira, depois que o Windows confirma com a pessoa.
+/// Permanently deletes what is in the Recycle Bin, after Windows confirms with the user.
 pub fn empty_trash() -> Result<(), String> {
-    // Vazia, o Windows responde com um erro.
+    // When empty, Windows answers with an error.
     if trash_is_empty() {
         return Ok(());
     }
     let _com = Com::fresh();
     unsafe {
         let _ = AllowSetForegroundWindow(ASFW_ANY);
-        // Sem nenhuma opção: com a confirmação e o andamento do Windows.
+        // No options at all: with Windows' confirmation and progress.
         SHEmptyRecycleBinW(None, PCWSTR::null(), 0).or_else(ignore_cancel).map_err(|e| doca_i18n::tf("não esvaziou a Lixeira: {}", &[&e.message()]))
     }
 }
 
-/// O desenho de cada estado vem do registro, onde o tema da pessoa o põe. O item da Lixeira no shell
-/// só muda depois que o Explorador percebe a troca.
+/// The icon for each state comes from the registry, where the user's theme puts it. The shell's Recycle Bin item only
+/// changes after Explorer notices the switch.
 pub(crate) fn drawing(is_blank: bool, side: u32) -> Option<Image> {
     let value = HSTRING::from(if is_blank { "empty" } else { "full" });
     let placements = [(HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer\CLSID"), (HKEY_CLASSES_ROOT, "CLSID")];
@@ -44,7 +44,7 @@ pub(crate) fn drawing(is_blank: bool, side: u32) -> Option<Image> {
 fn extract(file: &str, index: i32, side: u32) -> Option<Image> {
     unsafe {
         let mut icon = HICON::default();
-        // Um ícone que não existe é sucesso, com nada dentro.
+        // An icon that doesn't exist is a success, with nothing inside.
         if SHDefExtractIconW(&HSTRING::from(file), index, 0, Some(&mut icon), None, side & 0xffff).is_err() || icon.is_invalid() {
             return None;
         }

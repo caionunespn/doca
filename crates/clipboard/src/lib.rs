@@ -1,5 +1,5 @@
-//! O histórico do que foi copiado, só na memória, e a janela para colar de novo.
-//! Nada daqui vai para disco, log ou nome de janela, nem aparece em gravação de tela.
+//! The history of what was copied, in memory only, and the window to paste it again. Nothing here goes to disk, log or
+//! window name, or shows up in screen recordings.
 mod ambience;
 mod area;
 mod background;
@@ -40,7 +40,7 @@ const HIDE: usize = 1;
 const EXPIRE: usize = 2;
 const CLOCK: usize = 3;
 const PASTE: usize = 4;
-/// Letras numa busca.
+/// Letters in a search.
 const MAXIMUM: usize = 64;
 const ARRIVED: u32 = WM_APP + 1;
 
@@ -48,7 +48,7 @@ pub struct Clips {
     inside: Rc<Inside>,
 }
 
-/// Um item inventado, para o exemplo.
+/// A made-up item, for the example.
 #[doc(hidden)]
 pub enum Fictitious {
     Text(&'static str),
@@ -61,7 +61,7 @@ struct Inside {
     window: HWND,
     target: RefCell<Option<DesktopWindowTarget>>,
     names: Names,
-    /// Nenhum destes fica emprestado enquanto se chama algo do Windows que possa voltar para cá.
+    /// None of these stays borrowed while calling into Windows in a way that may come back here.
     scene: RefCell<Option<Scene>>,
     model: RefCell<Model>,
     watcher: RefCell<Option<Watcher>>,
@@ -70,24 +70,24 @@ struct Inside {
     paste_state: RefCell<Option<PasteState>>,
     is_open: Cell<bool>,
     background: Cell<i32>,
-    /// Quem estava na frente quando abriu.
+    /// Who was in front when it opened.
     owner: Cell<Option<paste::Target>>,
     under_pointer: Cell<Option<Target>>,
     pressed: Cell<Option<Target>>,
-    /// O Windows repete o movimento quando a tela muda sob um ponteiro parado.
+    /// Windows repeats the move when the screen changes under a still pointer.
     pointer: Cell<(i32, i32)>,
-    /// A primeira metade de um caractere que chega em duas mensagens.
+    /// The first half of a character that arrives in two messages.
     half: Cell<u16>,
-    /// Só no exemplo: itens inventados, tema forçado e a área de transferência intocada. Vale "ligado".
+    /// Example only: made-up items, forced theme and the clipboard untouched. It means "on".
     demonstrates: Cell<Option<bool>>,
     theme: Cell<Option<bool>>,
 }
 
 impl Clips {
-    /// Na thread da interface. Só guarda enquanto `guardar(true)`; começa desligado.
+    /// On the UI thread. Only keeps while `guardar(true)`; starts off.
     pub fn fresh(gfx: &Rc<Gfx>) -> Result<Clips> {
         let window = create_window()?;
-        // Sem a proteção contra gravação de tela a janela não existe.
+        // Without protection against screen recording the window doesn't exist.
         let target = unsafe { SetWindowDisplayAffinity(window, WDA_EXCLUDEFROMCAPTURE) }
             .and_then(|_| unsafe { gfx.compositor.cast::<ICompositorDesktopInterop>()?.CreateDesktopWindowTarget(window, true) })
             .inspect_err(|_| unsafe {
@@ -117,7 +117,7 @@ impl Clips {
         unsafe { SetWindowLongPtrW(window, GWLP_USERDATA, Rc::as_ptr(&inside) as isize) };
         Ok(Clips { inside })
     }
-    /// Desligar apaga tudo.
+    /// Turning it off erases everything.
     pub fn keep(&self, sim: bool) {
         let d = &self.inside;
         if d.demonstrates.get().is_some() {
@@ -127,7 +127,7 @@ impl Clips {
         d.wants.keep.store(sim, Ordering::Relaxed);
         d.watch_or_not();
         if !sim {
-            // O que já vinha a caminho.
+            // What was already on its way.
             d.arrived();
             d.model.borrow_mut().erase_all();
         } else if was {
@@ -135,7 +135,7 @@ impl Clips {
         }
         d.changed();
     }
-    /// Quem recebe cada captura de tela, na thread da interface; `None` para não olhar. Não depende de `keep`.
+    /// Who receives each screen capture, on the UI thread; `None` to not look. Doesn't depend on `keep`.
     pub fn take_capture(&self, on_capture: Option<Rc<dyn Fn(Capture)>>) {
         let d = &self.inside;
         if d.demonstrates.get().is_some() {
@@ -145,7 +145,7 @@ impl Clips {
         d.on_capture.replace(on_capture);
         d.watch_or_not();
     }
-    /// Abre no centro, embaixo, com o fundo neste ponto da tela em pixels físicos.
+    /// Opens centered, at the bottom, with the bottom at this point of the screen in physical pixels.
     pub fn open(&self, background: i32) {
         let _ = self.inside.open(background);
     }
@@ -155,12 +155,12 @@ impl Clips {
     pub fn is_open(&self) -> bool {
         self.inside.is_open.get()
     }
-    /// Relê tema, monitor e escala.
+    /// Rereads theme, monitor and scale.
     pub fn rebuild(&self) {
         let _ = self.inside.rebuild();
     }
-    /// Só para o exemplo: apaga tudo, deixa de ver a área de transferência para sempre, mostra estes itens (com
-    /// os minutos de cada um e se está fixado) e deixa a janela sair em prints.
+    /// Example only: erases everything, stops watching the clipboard for good, shows these items (with each one's
+    /// minutes and whether it is pinned) and lets the window show up in screenshots.
     #[doc(hidden)]
     pub fn demonstrate(&self, is_dark: bool, enabled: bool, items: Vec<(Fictitious, u64, bool)>) -> Result<()> {
         let d = &self.inside;
@@ -191,7 +191,7 @@ fn fictitious(f: Fictitious) -> Option<history::Fresh> {
         }
         Fictitious::Image(i) => {
             let mut b = vec![0; image::HEADER];
-            // Altura negativa: a primeira linha é a de cima.
+            // Negative height: the first row is the top one.
             for n in [40, i.width, (i.height as i32).wrapping_neg() as u32, 1 | 32 << 16, 0, 0, 0, 0, 0, 0] {
                 b.extend(n.to_le_bytes());
             }
@@ -225,7 +225,7 @@ fn create_window() -> Result<HWND> {
     unsafe {
         let module = HINSTANCE::from(GetModuleHandleW(None)?);
         let class_name = WNDCLASSW { style: CS_DBLCLKS, lpfnWndProc: Some(process_it), hInstance: module, hCursor: LoadCursorW(None, IDC_ARROW)?, lpszClassName: CLASS_NAME, ..Default::default() };
-        // Zero na segunda vez, quando a classe já existe; se for outro erro, criar a janela falha.
+        // Zero the second time, when the class already exists; if it is another error, creating the window fails.
         RegisterClassW(&class_name);
         let h = in_pixels(|| CreateWindowExW(WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOOLWINDOW | WS_EX_TOPMOST, CLASS_NAME, w!("Copiados"), WS_POPUP, 0, 0, 0, 0, None, None, Some(module), None))?;
         let sim = BOOL(1);
@@ -238,7 +238,7 @@ impl Inside {
     fn enabled(&self) -> bool {
         self.demonstrates.get().unwrap_or_else(|| self.wants.keep.load(Ordering::Relaxed) && self.watcher.borrow().is_some())
     }
-    /// Sem ninguém querendo, a área de transferência não é vigiada.
+    /// With nobody wanting it, the clipboard is not watched.
     fn watch_or_not(&self) {
         if !self.wants.keep.load(Ordering::Relaxed) && !self.wants.take_capture.load(Ordering::Relaxed) {
             self.watcher.take();
@@ -287,13 +287,13 @@ impl Inside {
             let _ = SetForegroundWindow(h);
             let _ = SetFocus(Some(h));
         }
-        // Se o foco escapou enquanto a janela aparecia, ela já está fechando.
+        // If focus escaped while the window was appearing, it is already closing.
         match &*self.scene.borrow() {
             Some(c) if self.is_open.get() => c.go_in(),
             _ => Ok(()),
         }
     }
-    /// A cena nova, no lugar, pintada e ainda invisível. A janela pode estar aberta: ela não sai na foto.
+    /// The new scene, in place, painted and still invisible. The window may be open: it doesn't show up in the shot.
     fn assemble(&self) -> Result<()> {
         let amb = Ambience::read(self.background.get(), self.theme.get());
         let scene = {
@@ -315,21 +315,21 @@ impl Inside {
         self.assemble()?;
         self.scene.borrow().as_ref().map_or(Ok(()), |c| c.go_in())
     }
-    /// `give_back`: a pessoa não foi para outra janela, então a de antes volta para a frente.
+    /// `give_back`: the user didn't go to another window, so the previous one comes back to the front.
     fn close(&self, give_back: bool) {
         if !self.is_open.replace(false) {
             return;
         }
         self.clock(CLOCK, None);
         let time = self.scene.borrow().as_ref().and_then(|c| c.quit().ok()).unwrap_or_default();
-        // Uns quadros a mais, para a janela não sumir antes do fim.
+        // A few extra frames, so the window doesn't vanish before the end.
         self.clock(HIDE, Some(time + Duration::from_millis(20)));
         if let Some(a) = self.owner.get().filter(|_| give_back && unsafe { GetForegroundWindow() } == self.window) {
             a.give_back();
         }
     }
     fn hide(&self) {
-        // Sumir com uma tecla ainda apertada mandaria as repetições dela para outra janela.
+        // Vanishing with a key still down would send its repeats to another window.
         if self.paste_state.borrow().as_ref().is_some_and(|c| !c.returned) {
             return;
         }
@@ -348,7 +348,7 @@ impl Inside {
         self.gfx.trim();
     }
 
-    /// Depois de mexer nos itens.
+    /// After changing the items.
     fn changed(&self) {
         let end = self.model.borrow().next_end(Instant::now());
         self.clock(EXPIRE, end.map(|t| t + Duration::from_millis(50)));
@@ -369,7 +369,7 @@ impl Inside {
         let mut any_of = false;
         if let Some(v) = &*self.watcher.borrow() {
             while let Ok(n) = v.arrive.try_recv() {
-                // Pode ter sido desligado enquanto este vinha.
+                // It may have been turned off while this one was coming.
                 any_of |= self.wants.keep.load(Ordering::Relaxed) && self.model.borrow_mut().keep(n, now);
             }
             let on_capture = self.on_capture.borrow().clone();
@@ -392,7 +392,7 @@ impl Inside {
     fn paste(&self, id: u64) {
         let clip_item = self.model.borrow().item(id).is_some_and(|i| self.demonstrates.get().is_some() || area::put(self.window, &self.names, i));
         if !clip_item {
-            // Continua aberta: outro programa está segurando a área de transferência.
+            // Stays open: another program is holding the clipboard.
             unsafe {
                 let _ = windows::Win32::System::Diagnostics::Debug::MessageBeep(MB_ICONWARNING);
             }
@@ -405,7 +405,7 @@ impl Inside {
         self.close(false);
     }
     fn advance_paste(&self) {
-        // Fora do lugar enquanto anda: mudar o foco traz mensagens para cá.
+        // Out of its place while in use: changing focus brings messages here.
         let Some(mut c) = self.paste_state.take() else { return self.clock(PASTE, None) };
         if c.floor_level(self.window) {
             self.paste_state.replace(Some(c));
@@ -414,7 +414,7 @@ impl Inside {
         }
     }
 
-    /// Mexe na busca e mostra o que mudou.
+    /// Changes the search and shows what changed.
     fn edit(&self, f: impl FnOnce(&mut TextEdit) -> bool) {
         let before = self.model.borrow().query.clone();
         if !self.model.borrow_mut().edit(f) {
@@ -426,7 +426,7 @@ impl Inside {
         self.show(false);
     }
     fn write_out(&self, unit: u16) {
-        // O Windows já traduz Ctrl+letra, e AltGr não se confunde com ele.
+        // Windows already translates Ctrl+letter, and AltGr isn't confused with it.
         const CTRL_A: u16 = 1;
         const CTRL_C: u16 = 3;
         const ERASE: u16 = 8;
@@ -465,14 +465,14 @@ impl Inside {
             }
         }
     }
-    /// Põe o cursor da busca sob o ponteiro.
+    /// Puts the search cursor under the pointer.
     fn cursor_at(&self, p: (i32, i32), mark_it: bool) {
         let i = self.scene.borrow().as_ref().map_or(0, |c| c.letter_at(&self.model.borrow(), p.0));
         self.edit(|e| e.go_to(i, mark_it));
     }
     fn pin_app(&self, id: Option<u64>) {
         if id.is_some_and(|id| self.model.borrow_mut().toggle_pinned(id)) {
-            // Soltar um que já passou da hora é deixá-lo ir.
+            // Releasing one that is past its time is letting it go.
             self.expire();
         }
     }
@@ -484,14 +484,14 @@ impl Inside {
             VK_LEFT | VK_RIGHT => self.edit(|e| e.floor_level(vk == VK_RIGHT, ctrl, mark_it)),
             VK_HOME => self.edit(|e| e.go_to(0, mark_it)),
             VK_END => self.edit(|e| e.go_to(e.text.len(), mark_it)),
-            // No fim da busca não há o que apagar nela: vale para o item escolhido.
+            // At the end of the search there is nothing to delete in it: it applies to the selected item.
             VK_DELETE if !at_the_end => self.edit(|e| e.erase(true, ctrl)),
             VK_ESCAPE => self.close(true),
             VK_UP | VK_DOWN => {
                 self.model.borrow_mut().move_by(if vk == VK_UP { -1 } else { 1 });
                 self.show(true);
             }
-            // Segurar a tecla não cola nem apaga vários.
+            // Holding the key doesn't paste or delete several.
             VK_RETURN | VK_DELETE if repeated => {}
             VK_RETURN => {
                 let id = self.model.borrow().chosen;
@@ -586,7 +586,7 @@ impl Inside {
                 PASTE => self.advance_paste(),
                 _ => return None,
             },
-            // O relógio da validade não anda com o computador dormindo.
+            // The expiry clock doesn't run while the computer sleeps.
             WM_POWERBROADCAST => {
                 self.expire();
                 return None;
@@ -594,7 +594,7 @@ impl Inside {
             WM_ERASEBKGND => return Some(LRESULT(1)),
             WM_CLOSE => self.close(true),
             WM_ACTIVATE if w.0 as u32 & 0xffff == WA_INACTIVE => self.close(false),
-            // Enquanto some, não reage a mais nada.
+            // While fading out, it no longer reacts to anything.
             _ if !self.is_open.get() => return None,
             WM_KEYDOWN => return self.key(VIRTUAL_KEY(w.0 as u16), l.0 >> 30 & 1 == 1).then_some(LRESULT(0)),
             WM_CHAR => self.write_out(w.0 as u16),
@@ -604,7 +604,7 @@ impl Inside {
             WM_LBUTTONDBLCLK => {
                 self.go_down(point);
                 if self.pressed.get() == Some(Target::Query) {
-                    // Sem esticar: o próximo tremor do ponteiro desfaria a seleção.
+                    // Without stretching: the pointer's next tremor would undo the selection.
                     self.go_up(point);
                     self.edit(TextEdit::select_all);
                 }
@@ -626,7 +626,7 @@ impl Inside {
 unsafe extern "system" fn process_it(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     let p = GetWindowLongPtrW(h, GWLP_USERDATA) as *const Inside;
     if !p.is_null() {
-        // Uma cópia, para o conteúdo durar até o fim mesmo se a janela for solta no caminho.
+        // A copy, so the content lasts to the end even if the window is dropped along the way.
         Rc::increment_strong_count(p);
         let d = Rc::from_raw(p);
         if let Some(r) = d.message(msg, w, l) {

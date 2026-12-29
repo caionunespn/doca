@@ -1,4 +1,4 @@
-//! O que está guardado, por quanto tempo, e o que a busca deixa ver. Sem nada de Windows além das letras.
+//! What is kept, for how long, and what the search lets you see. Nothing from Windows besides the letters.
 use crate::secret::{zero_text, Secret};
 use doca_i18n::{t, tf};
 use doca_types::TextEdit;
@@ -8,22 +8,22 @@ use windows::Win32::Globalization::{NormalizationD, NormalizeString};
 pub const MAX_ITEMS: usize = 60;
 pub const MAX_TOTAL: usize = 64 << 20;
 pub const MAX_ITEM: usize = 16 << 20;
-/// Milhares de caminhos: eles são lidos de novo a cada pintura e a cada letra da busca.
+/// Thousands of paths: they are read again on every paint and every letter typed in the search.
 pub const MAX_LISTING: usize = 1 << 20;
-/// O nome de arquivo mais comprido que o Windows aceita tem 255.
+/// The longest file name Windows accepts is 255.
 const MAX_NAME: usize = 255;
 pub const VALIDITY: Duration = Duration::from_secs(8 * 3600);
-/// shortcut: a busca só olha o começo de cada texto; aumentar se alguém procurar no fim de textos enormes.
+/// shortcut: the search only looks at the start of each text; raise it if someone searches at the end of huge texts.
 const SEEKS: usize = 64 * 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
-    /// UTF-16, sem o zero do fim.
+    /// UTF-16, without the trailing zero.
     Text,
     Png,
-    /// Um arquivo BMP: o CF_DIB começa depois dos 14 bytes do cabeçalho.
+    /// A BMP file: the CF_DIB starts after the 14 header bytes.
     Bmp,
-    /// O CF_HDROP como veio.
+    /// The CF_HDROP as it came.
     Files,
 }
 
@@ -37,7 +37,7 @@ pub struct Fresh {
     pub kind: Kind,
     pub info_data: Secret,
     pub thumbnail: Option<Thumbnail>,
-    /// Da imagem inteira.
+    /// Of the whole image.
     pub measurement: (u32, u32),
 }
 
@@ -58,7 +58,7 @@ fn letters(b: &[u8]) -> impl Iterator<Item = char> + Clone + '_ {
     char::decode_utf16(b.as_chunks::<2>().0.iter().map(|p| u16::from_le_bytes(*p))).map(|c| c.unwrap_or('\u{fffd}'))
 }
 
-/// Os caminhos de um DROPFILES. Vazio se ele não fizer sentido.
+/// The paths in a DROPFILES. Empty if it makes no sense.
 pub fn paths(b: &[u8]) -> Vec<String> {
     let number = |i: usize| b.get(i..i + 4).map(|p| u32::from_le_bytes([p[0], p[1], p[2], p[3]]));
     let (Some(at_place), Some(wide_one)) = (number(0), number(16)) else { return vec![] };
@@ -72,7 +72,7 @@ fn name(path: &str) -> &str {
 }
 
 impl Item {
-    /// Até duas linhas para mostrar; quem recebe apaga com `zero_text`.
+    /// Up to two lines to show; the receiver erases them with `zero_text`.
     pub fn digest(&self) -> String {
         match self.fresh.kind {
             Kind::Text => {
@@ -132,7 +132,7 @@ impl Item {
     }
 }
 
-/// Minúscula e sem acento. `None` para um acento solto.
+/// Lowercase and without accent. `None` for a lone accent.
 fn fold_text(c: char) -> Option<char> {
     if c.is_ascii() {
         return Some(c.to_ascii_lowercase());
@@ -146,7 +146,7 @@ fn fold_text(c: char) -> Option<char> {
     base.to_lowercase().next()
 }
 
-/// Letra a letra, para não deixar cópias do texto na memória.
+/// Letter by letter, so no copies of the text are left in memory.
 fn does_contain(text: impl Iterator<Item = char> + Clone, query: &[char]) -> bool {
     let mut t = text.filter_map(fold_text);
     loop {
@@ -171,12 +171,12 @@ pub fn has_some(passed: Duration) -> String {
     }
 }
 
-/// O histórico e o que a janela mostra dele.
+/// The history and what the window shows of it.
 #[derive(Default)]
 pub struct Model {
-    /// Do mais recente para o mais antigo.
+    /// From newest to oldest.
     pub items: Vec<Item>,
-    /// Posições de `items` que passaram pela busca.
+    /// Positions in `items` that passed the search.
     pub list: Vec<usize>,
     pub query: TextEdit,
     pub chosen: Option<u64>,
@@ -184,7 +184,7 @@ pub struct Model {
 }
 
 impl Model {
-    /// `false` se não coube e nada mudou.
+    /// `false` if it didn't fit and nothing changed.
     pub fn keep(&mut self, fresh: Fresh, now: Instant) -> bool {
         self.expire(now);
         if let Some(i) = self.items.iter().position(|i| i.fresh.kind == fresh.kind && *i.fresh.info_data == *fresh.info_data) {
@@ -196,7 +196,7 @@ impl Model {
         }
         let addition = |v: &[Item], pinned_only: bool| v.iter().filter(|i| i.pinned || !pinned_only).fold((0, 0), |s, i| (s.0 + 1, s.1 + i.fresh.bytes()));
         let fits = |(n, b): (usize, usize)| n < MAX_ITEMS && b + fresh.bytes() <= MAX_TOTAL;
-        // Se nem tirando todos os outros caberia, os outros ficam.
+        // If it wouldn't fit even after removing all the others, the others stay.
         if fresh.info_data.is_empty() || fresh.info_data.len() > MAX_ITEM || !fits(addition(&self.items, true)) {
             return false;
         }
@@ -209,11 +209,11 @@ impl Model {
         self.refilter();
         true
     }
-    /// Os que já passaram da hora vão embora.
+    /// Those past their time go away.
     pub fn expire(&mut self, now: Instant) -> bool {
         self.keep_only(|i| i.pinned || now.saturating_duration_since(i.when) < VALIDITY)
     }
-    /// Quanto falta para o próximo ir embora.
+    /// How long until the next one goes away.
     pub fn next_end(&self, now: Instant) -> Option<Duration> {
         self.items.iter().filter(|i| !i.pinned).map(|i| VALIDITY.saturating_sub(now.saturating_duration_since(i.when))).min()
     }
@@ -224,7 +224,7 @@ impl Model {
             return false;
         }
         self.refilter();
-        // A escolha passa para quem subiu para o lugar do que saiu.
+        // The selection passes to whoever moved up into the place of the one that left.
         if let (Some(p), None) = (placement, self.position()) {
             self.choose(p.min(self.list.len().saturating_sub(1)));
         }
@@ -268,7 +268,7 @@ impl Model {
         self.refilter();
         self.choose(0);
     }
-    /// Mexe na busca por `f` e, se o texto mudou, procura de novo. Falso se nem o cursor saiu do lugar.
+    /// Changes the search through `f` and, if the text changed, searches again. False if not even the cursor moved.
     pub fn edit(&mut self, f: impl FnOnce(&mut TextEdit) -> bool) -> bool {
         let before = self.query.clone();
         let changed = self.query.in_a_search(f);
@@ -303,7 +303,7 @@ pub mod tests {
             m.items[0].digest()
         };
         assert_eq!(digest(&[r"C:\a\b.txt"]), "b.txt\nC:\\a");
-        // Terminar em barra já derrubou a Doca quando o nome tinha acento.
+        // Ending in a slash once crashed Doca when the name had an accent.
         assert_eq!(digest(&["C:\\é\\"]), "é\nC:");
         assert_eq!(digest(&["C:\\"]), "C:\n");
         digest(&["\\\\"]);
@@ -330,7 +330,7 @@ pub mod tests {
             assert!(m.keep(text(s), t));
         }
         assert_eq!(seen(&m), ["um", "dois"]);
-        // O fixado continua fixado ao subir.
+        // A pinned item stays pinned when it moves up.
         let id = m.items[1].id;
         m.toggle_pinned(id);
         m.keep(text("dois"), t);
@@ -354,7 +354,7 @@ pub mod tests {
             assert!(m.keep(load(MAX_ITEM, i), t));
         }
         assert_eq!(m.items.len(), 4);
-        // Tudo fixado e cheio: o novo fica de fora e nada se perde.
+        // All pinned and full: the new one is left out and nothing is lost.
         (m.items[0].pinned, m.items[1].pinned, m.items[2].pinned, m.items[3].pinned) = (true, true, true, true);
         assert!(!m.keep(text("não cabe"), t));
         assert_eq!(m.items.len(), 4);
@@ -399,7 +399,7 @@ pub mod tests {
         m.keep(Fresh { kind: Kind::Files, info_data: Secret::fresh(file_listing(&[r"C:\Reuniões\foto.png", r"C:\x\Relatório.docx"])), thumbnail: None, measurement: (0, 0) }, t);
         m.keep(text("outra coisa"), t);
         assert!(m.edit(|e| e.insert("reuniao", 64)));
-        // A pasta não conta, só o nome do arquivo.
+        // The folder doesn't count, only the file name.
         assert_eq!(seen(&m), ["Reunião às 15h"]);
         assert_eq!(m.chosen, Some(1));
         m.clear_query();

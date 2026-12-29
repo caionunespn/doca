@@ -1,4 +1,4 @@
-//! O que a busca acha além dos aplicativos: contas, Configurações e arquivos. Nada de internet.
+//! What search finds besides apps: calculations, Settings and files. No internet.
 mod calc;
 mod conversion;
 mod dates;
@@ -15,7 +15,7 @@ use windows::Win32::System::DataExchange::{CloseClipboard, EmptyClipboard, GetCl
 use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock, GMEM_MOVEABLE};
 use windows::Win32::System::Ole::CF_UNICODETEXT;
 
-/// Pode demorar: chamar fora da thread da interface. `still` diz se o texto continua valendo.
+/// May take a while: call off the UI thread. `still` says whether the text is still current.
 pub fn search(text: &str, still: &dyn Fn() -> bool) -> Vec<Hit> {
     let text = text.trim();
     let timer = timer(text);
@@ -40,27 +40,27 @@ fn timer(text: &str) -> Option<Hit> {
     if cleaned_one == "pomodoro" {
         return Some(Hit { id: "timer:pomodoro".into(), title: "25:00 · 5:00".into(), detail: t("Pomodoro").into(), kind: HitKind::Timer, icon: None });
     }
-    // As línguas sem espaços escrevem o número grudado na palavra.
+    // Languages without spaces write the number stuck to the word.
     let rest =
         std::iter::once("timer").chain(t("temporizador cronometro cronômetro").split(' ')).find_map(|p| cleaned_one.strip_prefix(p).filter(|r| r.starts_with(char::is_whitespace) || !p.is_ascii()))?;
     let seg = doca_types::read_time(rest)?;
     Some(Hit { id: format!("timer:{seg}"), title: doca_types::format_time(seg), detail: t("Timer").into(), kind: HitKind::Timer, icon: None })
 }
 
-/// Abre o arquivo ou a configuração; numa conta, copia o resultado.
+/// Opens the file or setting; for a calculation, copies the result.
 pub fn open(a: &Hit) -> Result<(), String> {
     match a.kind {
         HitKind::Calc => copy_out(&a.title),
         HitKind::Timer => Ok(()),
         HitKind::SettingPage if system_settings::does_exist(&a.id) => doca_apps::open_address(&a.id),
         HitKind::SettingPage => Err(format!("configuração desconhecida: {}", a.id)),
-        // Sem isto, um id qualquer abriria um programa do menu Iniciar.
+        // Without this, any id would open a Start menu program.
         HitKind::File if !Path::new(&a.id).is_absolute() => Err(format!("não é um arquivo: {}", a.title)),
         HitKind::File => doca_apps::open(&App { id: a.id.clone(), name: a.title.clone(), exe: None }),
     }
 }
 
-/// Outro programa pode estar com ela aberta por um instante. Quem abre fecha.
+/// Another program may have it open for a moment. Whoever opens it closes it.
 unsafe fn open_clipboard() -> windows_core::Result<()> {
     let mut opened = OpenClipboard(None);
     for _ in 0..10 {
@@ -73,7 +73,7 @@ unsafe fn open_clipboard() -> windows_core::Result<()> {
     opened
 }
 
-/// O começo do texto que está na área de transferência.
+/// The start of the text in the clipboard.
 pub fn clip_item() -> Option<String> {
     const MAXIMUM: usize = 4096;
     unsafe {
@@ -84,7 +84,7 @@ pub fn clip_item() -> Option<String> {
             if p.is_null() {
                 return None;
             }
-            // O tamanho é o do bloco: quem copiou pode não ter posto o zero do fim.
+            // The size is the block's: whoever copied may not have added the trailing zero.
             let v = std::slice::from_raw_parts(p, (GlobalSize(m) / 2).min(MAXIMUM));
             let s = String::from_utf16_lossy(v.split(|&u| u == 0).next().unwrap_or_default());
             let _ = GlobalUnlock(m);
@@ -110,7 +110,7 @@ pub fn copy_out(text: &str) -> Result<(), String> {
             }
             p.copy_from_nonoverlapping(utf.as_ptr(), utf.len());
             let _ = GlobalUnlock(m);
-            // Se der certo, a memória passa a ser do Windows.
+            // On success, the memory belongs to Windows.
             EmptyClipboard().and_then(|_| SetClipboardData(CF_UNICODETEXT.0 as u32, Some(HANDLE(m.0)))).inspect_err(|_| {
                 let _ = GlobalFree(Some(m));
             })
@@ -120,7 +120,7 @@ pub fn copy_out(text: &str) -> Result<(), String> {
     }
 }
 
-/// Em minúsculas, sem acentos, com um espaço no lugar de cada pontuação.
+/// Lowercase, no accents, with a space in place of each punctuation mark.
 fn simplify(s: &str) -> String {
     let de: Vec<u16> = s.encode_utf16().collect();
     let mut dest = vec![0u16; de.len() * 4 + 8];

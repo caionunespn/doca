@@ -1,4 +1,4 @@
-//! Uma grade de ícones que se vira por páginas, com realce e pontinhos: a da tela e a de dentro de uma pasta.
+//! A grid of icons that turns by pages, with highlight and dots: the screen's and the one inside a folder.
 use crate::ambience::Ambience;
 use crate::grid::{Grid, ICON};
 use crate::model::Thing;
@@ -17,10 +17,10 @@ use windows::core::*;
 use windows::UI::Composition::*;
 
 const NAME: (f32, f32) = (134.0, 20.0);
-/// O nome de um app que está sendo arrastado.
+/// The name of an app being dragged.
 const FAR_NAME: f32 = 0.35;
 
-/// O que a faixa deve mostrar: a página, as vizinhas e a escolha.
+/// What the strip should show: the page, the neighbors and the selection.
 pub struct View<'a> {
     pub grid: Grid,
     total: usize,
@@ -37,12 +37,12 @@ impl<'a> View<'a> {
     }
 }
 
-/// Um ícone com o nome embaixo.
+/// An icon with the name underneath.
 struct CellSize {
     root: ContainerVisual,
     icon: Layer,
     name: Layer,
-    /// Em pixels do trilho.
+    /// In track pixels.
     where_to: (f32, f32),
     position: usize,
     painted: String,
@@ -53,17 +53,17 @@ pub struct Strip {
     gfx: Rc<Gfx>,
     amb: Ambience,
     pub root: ContainerVisual,
-    /// O que desliza ao virar a página.
+    /// What slides when the page turns.
     pub rail: ContainerVisual,
     highlighter: Layer,
-    /// Onde o realce está, em posições da lista.
+    /// Where the highlight is, in list positions.
     highlighted: Option<usize>,
     dots: Layer,
     point: Layer,
-    /// Quantos pontinhos estão pintados, e onde.
+    /// How many dots are painted, and where.
     little_dots: (usize, Rect),
     cells: HashMap<String, CellSize>,
-    /// Sumindo; vão embora na próxima `sweep`.
+    /// Fading out; removed on the next `sweep`.
     leaving: Vec<ContainerVisual>,
     grid: Grid,
     page: usize,
@@ -105,7 +105,7 @@ impl Strip {
     pub fn icons(&self) -> impl Iterator<Item = &Layer> {
         self.cells.values().map(|c| &c.icon)
     }
-    /// O canto do ícone, em pixels da `root` com a página já parada; `None` se está em outra página.
+    /// The icon's corner, in `root` pixels with the page already at rest; `None` if it's on another page.
     pub fn icon_place(&self, id: &str) -> Option<(f32, f32)> {
         let c = self.cells.get(id).filter(|c| c.position / self.grid.per_page() == self.page)?;
         let (dx, dy) = self.icon_in_cell();
@@ -114,22 +114,22 @@ impl Strip {
     fn icon_in_cell(&self) -> (f32, f32) {
         (((self.grid.box_rect(0).w * self.amb.scale - self.px(ICON)) / 2.0).round(), self.px(14.0))
     }
-    /// Enquanto um app é arrastado, o ícone dele está sob o ponteiro e não aqui.
+    /// While an app is dragged, its icon is under the pointer and not here.
     pub fn hide_icon(&self, id: &str, sim: bool) -> Result<()> {
         let Some(c) = self.cells.get(id) else { return Ok(()) };
         fade(&c.icon.visual, None, if sim { 0.0 } else { 1.0 }, Duration::ZERO, Duration::ZERO)?;
         fade(&c.name.visual, None, if sim { FAR_NAME } else { 1.0 }, self.amb.movement.content_in(), Duration::ZERO)
     }
 
-    /// Onde fica uma posição da lista, em pixels do trilho.
+    /// Where a list position is, in track pixels.
     fn placement(&self, position: usize) -> (f32, f32) {
         let n = self.grid.per_page();
         let a = self.grid.box_rect(position % n);
         ((position / n) as f32 * self.width() + self.px(a.x), self.px(a.y))
     }
 
-    /// Deixa prontas a página atual e as vizinhas. `new_listing` tira o que saiu da lista e leva o resto ao
-    /// novo lugar; sem ela o que ficou longe continua até `sweep`, porque ainda pode estar passando.
+    /// Gets the current page and the neighbors ready. `new_listing` removes what left the list and moves the rest to
+    /// its new place; without it, what ended up far stays until `sweep`, because it may still be passing by.
     pub fn arrange_all(&mut self, v: &View, dragged: Option<&str>, new_listing: bool, animate_it: bool) -> Result<()> {
         self.grid = v.grid;
         let n = self.grid.per_page();
@@ -138,7 +138,7 @@ impl Strip {
         let spring = motion.follow().filter(|_| animate_it && self.page == v.page);
         if new_listing {
             let they_stay: HashMap<&str, usize> = v.things.iter().map(|(p, c)| (c.id, *p)).collect();
-            // Quem sai desta página some onde está; no lugar novo, fora da vista, nasce outra.
+            // Whatever leaves this page fades where it is; in the new place, out of view, another one is born.
             let vanish = |id: &str, c: &CellSize| they_stay.get(id).is_none_or(|p| animate_it && c.page(width) == self.page && p / n != v.page);
             let outside: Vec<String> = self.cells.iter().filter(|(id, c)| vanish(id, c)).map(|(id, _)| id.clone()).collect();
             for c in outside.iter().filter_map(|id| self.cells.remove(id)) {
@@ -201,7 +201,7 @@ impl Strip {
         if std::mem::replace(&mut self.x, x) == x {
             return Ok(());
         }
-        // Sem passar do ponto: numa tela inteira, o ricochete mostraria a página ao lado.
+        // No overshoot: on a full screen, the bounce would show the next page.
         glide(&self.rail, x, 0.0, self.amb.movement.retreat().filter(|_| animate_it))
     }
     fn highlight_it(&mut self, chosen: Option<usize>, animate_it: bool) -> Result<()> {
@@ -240,7 +240,7 @@ impl Strip {
         glide(&self.point.visual, self.px(b.cx() - 4.0), self.px(b.cy() - 4.0), self.amb.movement.follow().filter(|_| animate_it && !changed))
     }
 
-    /// Solta o que já não se vê nem está ao lado; com `all_things`, também o que se vê.
+    /// Releases what is no longer visible or adjacent; with `all_things`, also what is visible.
     pub fn sweep(&mut self, all_things: bool) -> Result<()> {
         let children = self.rail.Children()?;
         for v in self.leaving.drain(..) {
@@ -255,7 +255,7 @@ impl Strip {
         Ok(())
     }
 
-    /// Na primeira ou na última página a faixa cede um pouco e volta.
+    /// On the first or last page the strip gives a little and springs back.
     pub fn yield_to(&self, forward: bool) -> Result<()> {
         if self.amb.movement.reduced {
             return Ok(());
@@ -274,7 +274,7 @@ impl CellSize {
         (self.where_to.0 / width) as usize
     }
     fn paint(&mut self, k: f32, c: &Thing) -> Result<()> {
-        // Sem imagem, o ícone é a inicial do nome.
+        // Without an image, the icon is the name's initial.
         let same_as = self.icons.len() == c.apps.len()
             && self.icons.iter().zip(&c.apps).all(|((name, icon), b)| match (icon, &b.icon) {
                 (Some(a), Some(b)) => Arc::ptr_eq(a, b),
@@ -297,7 +297,7 @@ impl CellSize {
     }
 }
 
-/// O ícone do app, ou o quadro de vidro com as miniaturas da pasta.
+/// The app's icon, or the glass frame with the folder's thumbnails.
 pub fn paint_icon(p: &mut Painter, c: &Thing) {
     if c.folder {
         quad(p);
@@ -311,7 +311,7 @@ pub fn paint_icon(p: &mut Painter, c: &Thing) {
     }
 }
 
-/// Vidro do tamanho da área toda.
+/// Glass the size of the whole area.
 pub fn quad(p: &mut Painter) {
     let r = p.area().inset(2.0, 2.0);
     let radius = r.w * 0.24;

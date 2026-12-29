@@ -1,5 +1,5 @@
-//! O pedido de Shell_NotifyIcon como chega pelo fio e a lista de ícones que ele monta. Sem chamadas ao Windows.
-//! A forma dos dados foi conferida com o ManagedShell (Apache-2.0, github.com/cairoshell/ManagedShell).
+//! The Shell_NotifyIcon request as it arrives on the wire and the icon list it builds. No Windows calls. The data
+//! layout was checked against ManagedShell (Apache-2.0, github.com/cairoshell/ManagedShell).
 use doca_types::{Button, Image, TrayIcon, Window};
 use std::sync::Arc;
 use windows::Win32::UI::Shell::{
@@ -7,7 +7,8 @@ use windows::Win32::UI::Shell::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{WM_CONTEXTMENU, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_RBUTTONDOWN, WM_RBUTTONUP};
 
-/// Volume, rede e energia do próprio Windows, que a dock já mostra: 7820ae73, 74 e 75-23e3-4229-82c1-e41cb67d5b9c.
+/// Windows' own volume, network and power, which the dock already shows: 7820ae73, 74 and
+/// 75-23e3-4229-82c1-e41cb67d5b9c.
 const OF_SYSTEM: [u128; 3] = [0x7820ae73_23e3_4229_82c1_e41cb67d5b9c, 0x7820ae74_23e3_4229_82c1_e41cb67d5b9c, 0x7820ae75_23e3_4229_82c1_e41cb67d5b9c];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -22,23 +23,23 @@ pub struct Request {
     pub key_id: Key,
     pub window: Window,
     uid: u32,
-    /// `None` em cada campo que o pedido não manda mudar.
+    /// `None` in each field the request doesn't ask to change.
     callback: Option<u32>,
-    /// Identificador do ícone; 0 tira o que havia.
+    /// Icon identifier; 0 removes what was there.
     pub hicon: Option<isize>,
     hint: Option<String>,
-    /// Estado e máscara.
+    /// State and mask.
     state: Option<(u32, u32)>,
     version: Option<u32>,
 }
 
-/// Os identificadores vêm em 32 bits e valem nos 64 com o sinal estendido.
+/// Identifiers come in 32 bits and are valid in 64 with the sign extended.
 fn identifier(v: u32) -> isize {
     v as i32 as isize
 }
 
-/// Lê assinatura, ação e NOTIFYICONDATA de 32 bits. `None` se faltar o começo obrigatório; campos que
-/// não couberam no tamanho recebido ou no declarado contam como não enviados.
+/// Reads signature, action and 32-bit NOTIFYICONDATA. `None` if the mandatory start is missing; fields that didn't fit
+/// in the received or declared size count as not sent.
 pub fn decode(info_data: &[u8]) -> Option<Request> {
     let action = NOTIFY_ICON_MESSAGE(number(info_data, 4)?);
     let nid = info_data.get(8..)?;
@@ -95,7 +96,7 @@ struct Item {
 pub struct Model(Vec<Item>);
 
 impl Model {
-    /// `image` é a cópia de `p.hicon`; `accepted`, a resposta do Explorer.
+    /// `image` is the copy of `p.hicon`; `accepted`, Explorer's reply.
     pub fn apply(&mut self, p: Request, image: Option<Arc<Image>>, accepted: bool, is_alive: impl Fn(Window) -> bool) {
         let hit = self.0.iter().position(|i| i.key_id == p.key_id);
         if p.action == NIM_DELETE {
@@ -110,7 +111,8 @@ impl Model {
             }
             return;
         }
-        // Um NIM_MODIFY aceito de ícone que não conhecemos é de quem já estava lá e não ouviu o TaskbarCreated.
+        // An accepted NIM_MODIFY for an icon we don't know is from one that was already there and didn't hear
+        // TaskbarCreated.
         let fresh = p.action == NIM_ADD || (p.action == NIM_MODIFY && accepted && p.callback.is_some() && p.hicon.is_some());
         if p.action != NIM_ADD && p.action != NIM_MODIFY {
             return;
@@ -125,13 +127,14 @@ impl Model {
         };
         let item = &mut self.0[i];
         if p.action == NIM_ADD {
-            // O Explorer recusa o que já existe; só vale se for do mesmo dono, ou se o antigo morreu.
+            // Explorer rejects what already exists; it only counts if from the same owner, or if the old one died.
             if !accepted && item.window != p.window && is_alive(item.window) {
                 return;
             }
             item.window = p.window;
             item.uid = p.uid;
-            // Aceito, ele começa do zero. Recusado, o Explorer guarda a versão de antes de nós, e a única pista é este campo.
+            // If accepted, it starts from zero. If rejected, Explorer keeps the version from before us, and the only
+            // clue is this field.
             if accepted {
                 (item.version, item.state) = (0, 0);
             } else if let Some(v @ 1..=4) = p.version {
@@ -166,8 +169,8 @@ impl Model {
             .collect()
     }
 
-    /// A janela e as mensagens (código, wParam, lParam) de um clique, na ordem em que o Explorer as manda.
-    /// O segundo clique de um duplo não repete o primeiro, que já foi como `LeftButton`.
+    /// The window and the messages (code, wParam, lParam) of a click, in the order Explorer sends them. The second
+    /// click of a double click doesn't repeat the first, which already went as `LeftButton`.
     pub fn on_click(&self, id: &str, b: Button, x: i32, y: i32) -> Option<(Window, Vec<(u32, usize, isize)>)> {
         let i = self.0.iter().find(|i| name(i.key_id) == id).filter(|i| i.callback != 0)?;
         let (press_down, lets_go, chooses) = match b {
@@ -230,11 +233,11 @@ mod tests {
 
     #[test]
     fn short_or_malformed_wire() {
-        // Nenhum tamanho recebido ou declarado pode derrubar a leitura.
+        // No received or declared size may crash the read.
         let integer_part = wire(NIM_ADD, u32::MAX, 7);
         for n in 0..=integer_part.len() {
             let r = decode(&integer_part[..n]);
-            assert!(n >= 8 + 952 || r.is_none(), "sem o GUID prometido, {n}");
+            assert!(n >= 8 + 952 || r.is_none(), "without the promised GUID, {n}");
             _ = decode(&put(integer_part.clone(), 0, n as u32));
         }
         let without_guid = wire(NIM_ADD, ALL_THINGS | NIF_STATE.0, 7);
@@ -242,10 +245,10 @@ mod tests {
             assert_eq!(decode(&without_guid[..n]).is_some(), n >= 8 + 24, "{n}");
         }
         assert!(decode(&put(without_guid.clone(), 0, u32::MAX)).is_some());
-        // A estrutura mais antiga: dica de 64 letras e nada depois.
+        // The oldest struct: 64-char tooltip and nothing after.
         let p = decode(&put(without_guid, 0, 152)).unwrap();
         assert_eq!((p.hint.as_deref(), p.state, p.version), (Some("Olá"), None, None));
-        // Dica sem o zero no fim.
+        // Tooltip without the trailing zero.
         let mut fullscreen = wire(NIM_ADD, ALL_THINGS, 7);
         fullscreen[32..].fill(b'a');
         assert_eq!(decode(&fullscreen).unwrap().hint.unwrap().chars().count(), 128);
@@ -258,16 +261,16 @@ mod tests {
             m.apply(decode(&d).unwrap(), img, accepted, |_| true);
             m.list()
         };
-        assert!(does(wire(NIM_MODIFY, 4, 1), None, true).is_empty(), "mudança incompleta de desconhecido");
-        assert!(does(wire(NIM_MODIFY, ALL_THINGS, 1), image(1), false).is_empty(), "mudança recusada");
-        assert_eq!(does(wire(NIM_MODIFY, ALL_THINGS, 1), image(1), true).len(), 1, "já estava no Explorer");
-        assert_eq!(does(wire(NIM_ADD, ALL_THINGS, 1), image(1), false).len(), 1, "registrou de novo");
+        assert!(does(wire(NIM_MODIFY, 4, 1), None, true).is_empty(), "incomplete change for an unknown one");
+        assert!(does(wire(NIM_MODIFY, ALL_THINGS, 1), image(1), false).is_empty(), "change rejected");
+        assert_eq!(does(wire(NIM_MODIFY, ALL_THINGS, 1), image(1), true).len(), 1, "was already in Explorer");
+        assert_eq!(does(wire(NIM_ADD, ALL_THINGS, 1), image(1), false).len(), 1, "registered again");
         assert_eq!(does(wire(NIM_ADD, ALL_THINGS, 2), image(2), true).len(), 2);
         let l = does(wire(NIM_MODIFY, 2, 2), image(3), true);
-        assert_eq!((l[1].icon.clone(), l[1].hint.as_str()), (image(3), "Olá"), "só o ícone mudou");
+        assert_eq!((l[1].icon.clone(), l[1].hint.as_str()), (image(3), "Olá"), "only the icon changed");
         let hides = put(put(wire(NIM_MODIFY, 8, 2), 280, 1), 284, 1);
         assert_eq!(does(hides, None, true).len(), 1);
-        assert_eq!(does(put(wire(NIM_MODIFY, 8, 2), 284, 1), None, true).len(), 2, "voltou");
+        assert_eq!(does(put(wire(NIM_MODIFY, 8, 2), 284, 1), None, true).len(), 2, "came back");
         assert_eq!(does(wire(NIM_DELETE, 0, 1), None, true).len(), 1);
         assert!(!m.remove_dead_ones(|_| true));
         assert!(m.remove_dead_ones(|_| false) && m.list().is_empty());
@@ -294,7 +297,7 @@ mod tests {
         assert_eq!(m.on_click("10:5", Button::RightButton, -1, 2).unwrap().1[2], (0x8001, 0x2ffff, 0x5007b));
         assert_eq!(m.on_click("10:5", Button::Double, 1, 2).unwrap().1[0], (0x8001, 0x20001, 0x50203));
         version(&mut m, 9);
-        assert_eq!(m.on_click("10:5", Button::LeftButton, 1, 2).unwrap().1.len(), 3, "versão inválida é ignorada");
+        assert_eq!(m.on_click("10:5", Button::LeftButton, 1, 2).unwrap().1.len(), 3, "invalid version is ignored");
         assert!(m.on_click("outro", Button::LeftButton, 1, 2).is_none());
     }
 }

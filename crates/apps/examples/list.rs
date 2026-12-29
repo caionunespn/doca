@@ -1,4 +1,4 @@
-//! Lista os programas, pede os ícones e grava uma folha de contato em `%TEMP%\doca-apps\folha.bmp`.
+//! Lists the programs, asks for the icons and writes a contact sheet to `%TEMP%\doca-apps\folha.bmp`.
 use doca_types::Image;
 use std::time::Instant;
 
@@ -9,17 +9,17 @@ const STEP: usize = SIDE + 16;
 fn main() -> std::io::Result<()> {
     let t = Instant::now();
     let apps = doca_apps::enumerate_all();
-    println!("{} apps em {:?}, {} com executável", apps.len(), t.elapsed(), apps.iter().filter(|a| a.exe.is_some()).count());
+    println!("{} apps in {:?}, {} with an executable", apps.len(), t.elapsed(), apps.iter().filter(|a| a.exe.is_some()).count());
     let t = Instant::now();
     let icons: Vec<_> = apps.iter().map(|a| (a, doca_apps::icon(a, SIDE as u32))).collect();
     let failures: Vec<_> = icons.iter().filter(|(_, i)| i.is_none()).map(|(a, _)| &a.name).collect();
-    println!("ícones em {:?}, {} falharam {failures:?}", t.elapsed(), failures.len());
+    println!("icons in {:?}, {} failed {failures:?}", t.elapsed(), failures.len());
 
-    // Espalha a escolha pela lista toda.
+    // Spreads the picks across the whole list.
     let step = icons.len().div_ceil(40).max(1);
     let chosen_ones: Vec<_> = icons.iter().step_by(step).filter_map(|(a, i)| Some((a, i.as_ref()?))).collect();
     for (n, row) in chosen_ones.chunks(COLUMN_COUNT).enumerate() {
-        println!("linha {}: {}", n + 1, row.iter().map(|(a, _)| a.name.as_str()).collect::<Vec<_>>().join(" | "));
+        println!("line {}: {}", n + 1, row.iter().map(|(a, _)| a.name.as_str()).collect::<Vec<_>>().join(" | "));
     }
     let folder = std::env::temp_dir().join("doca-apps");
     std::fs::create_dir_all(&folder)?;
@@ -29,7 +29,7 @@ fn main() -> std::io::Result<()> {
     Ok(())
 }
 
-/// Ícones sobre um fundo claro à esquerda e escuro à direita, para as bordas aparecerem nos dois.
+/// Icons over a light background on the left and a dark one on the right, so the edges show on both.
 fn leaf(icons: &[&Image]) -> Vec<u8> {
     let (l, a) = (COLUMN_COUNT * STEP, icons.len().div_ceil(COLUMN_COUNT) * STEP);
     let mut px: Vec<u8> = (0..l * a).flat_map(|i| if i % l < l / 2 { [235, 225, 215, 255] } else { [50, 35, 30, 255] }).collect();

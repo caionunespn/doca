@@ -1,5 +1,5 @@
-//! O guarda de verdade, em outro processo. LOCALAPPDATA aponta para uma pasta de teste vazia, então
-//! `restore` não acha anotação e não toca na barra real.
+//! The real guard, in another process. LOCALAPPDATA points to an empty test folder, so
+//! `restore` finds no note and doesn't touch the real taskbar.
 use std::ffi::c_void;
 use std::os::windows::io::AsRawHandle;
 use std::path::{Path, PathBuf};
@@ -39,14 +39,14 @@ fn main() {
     }
 }
 
-/// `let_leave`: o job do pai aceita CREATE_BREAKAWAY_FROM_JOB.
+/// `let_leave`: the parent's job accepts CREATE_BREAKAWAY_FROM_JOB.
 fn scenario(name: &str, let_leave: Option<bool>) {
     let folder = std::env::temp_dir().join(format!("doca-guarda-{}-{name}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
     let mut parent = Command::new(std::env::current_exe().unwrap()).arg("pai").env("LOCALAPPDATA", &folder).stdin(Stdio::null()).spawn().unwrap();
     let job = let_leave.map(|leaves_out| unsafe {
         let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
-        // JOBOBJECT_EXTENDED_LIMIT_INFORMATION, com LimitFlags no byte 16.
+        // JOBOBJECT_EXTENDED_LIMIT_INFORMATION, with LimitFlags at byte 16.
         let mut limits = [0u64; 18];
         limits[2] = if leaves_out { 0x800 } else { 0 };
         assert_ne!(SetInformationJobObject(job, 9, limits.as_ptr().cast(), 144), 0);
@@ -56,9 +56,9 @@ fn scenario(name: &str, let_leave: Option<bool>) {
     std::fs::write(folder.join("vai"), "").unwrap();
     until(|| count_up(&folder, "vigia") > 0);
     std::thread::sleep(Duration::from_millis(500));
-    assert_eq!((count_up(&folder, "vigia"), count_up(&folder, "fim")), (1, 0), "{name}: um guarda só, e esperando");
+    assert_eq!((count_up(&folder, "vigia"), count_up(&folder, "fim")), (1, 0), "{name}: only one guard, and waiting");
     match (job, let_leave) {
-        // Derruba tudo o que está no job: o guarda só sobrevive se saiu dele.
+        // Kills everything in the job: the guard only survives if it left it.
         (Some(job), Some(true)) => assert_ne!(unsafe { TerminateJobObject(job, 1) }, 0),
         _ => parent.kill().unwrap(),
     }
@@ -71,7 +71,7 @@ fn scenario(name: &str, let_leave: Option<bool>) {
 
 fn test_folder() -> PathBuf {
     let p = PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap());
-    // Trava de segurança: nunca com a pasta real do usuário.
+    // Safety lock: never with the user's real folder.
     assert!(p.file_name().unwrap().to_string_lossy().starts_with("doca-guarda-"));
     p
 }
@@ -83,7 +83,7 @@ fn count_up(folder: &Path, prefix: &str) -> usize {
 fn until(ready: impl Fn() -> bool) {
     let start = Instant::now();
     while !ready() {
-        assert!(start.elapsed() < Duration::from_secs(10), "demorou demais");
+        assert!(start.elapsed() < Duration::from_secs(10), "took too long");
         std::thread::sleep(Duration::from_millis(20));
     }
 }

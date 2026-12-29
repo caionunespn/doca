@@ -1,10 +1,9 @@
-//! Os controles que a pessoa está mexendo: o que ela pôs vale mais que o estado que chega, e os valores
-//! saem com calma.
+//! The controls the person is moving: what they set beats the incoming state, and values go out at a calm pace.
 use crate::plan::Ctl;
 use std::time::{Duration, Instant};
 
 pub const BETWEEN: Duration = Duration::from_millis(33);
-/// Tempo para o sistema confirmar o valor depois de solto.
+/// Time for the system to confirm the value after release.
 const DELAY: Duration = Duration::from_millis(900);
 
 const STOPPED: Duration = Duration::from_millis(250);
@@ -20,12 +19,12 @@ struct Hand {
 #[derive(Default)]
 pub struct Hands {
     v: Vec<Hand>,
-    /// O que está sob o dedo não vence.
+    /// What is under the finger doesn't expire.
     pub held_one: Option<Ctl>,
 }
 
 impl Hands {
-    /// Devolve se o valor já deve sair; senão ele sai em `overdue` ou `drop_on`.
+    /// Returns whether the value should go out now; otherwise it goes out in `overdue` or `drop_on`.
     pub fn move_by(&mut self, ctl: &Ctl, value: f32, now: Instant) -> bool {
         let i = self.v.iter().position(|m| m.ctl == *ctl).unwrap_or_else(|| {
             self.v.push(Hand { ctl: ctl.clone(), value: f32::NAN, stirred: now, sent: None, pending: false });
@@ -45,7 +44,7 @@ impl Hands {
         self.v
             .iter_mut()
             .filter_map(|m| {
-                // A roda e as setas não soltam a música: vale quando param.
+                // The wheel and arrows don't release the song: it applies when they stop.
                 let has_stopped = m.ctl == Ctl::Time && held_one != Some(&Ctl::Time) && now >= m.stirred + STOPPED;
                 let goes = m.pending && (has_stopped || m.leaves_out(now));
                 m.pending &= !goes;
@@ -53,7 +52,7 @@ impl Hands {
             })
             .collect()
     }
-    /// O dedo saiu: devolve o último valor, se ele ainda não foi.
+    /// The finger lifted: returns the last value, if it hasn't gone out yet.
     pub fn drop_on(&mut self, now: Instant) -> Option<(Ctl, f32)> {
         let ctl = self.held_one.take()?;
         let m = self.v.iter_mut().find(|m| m.ctl == ctl)?;
@@ -63,13 +62,13 @@ impl Hands {
     pub fn value(&self, ctl: &Ctl) -> Option<f32> {
         self.v.iter().find(|m| m.ctl == *ctl).map(|m| m.value)
     }
-    /// Esquece quem já esperou demais. Devolve se esqueceu alguém.
+    /// Forgets whoever has waited too long. Returns whether it forgot anyone.
     pub fn run_out(&mut self, now: Instant) -> bool {
         let n = self.v.len();
         self.v.retain(|m| m.pending || self.held_one.as_ref() == Some(&m.ctl) || now < m.stirred + DELAY);
         self.v.len() != n
     }
-    /// O sistema disse um valor; se é o pedido, não há mais o que segurar.
+    /// The system reported a value; if it's the requested one, there is nothing left to hold.
     pub fn arrived(&mut self, ctl: &Ctl, value: f32) {
         self.v.retain(|m| m.ctl != *ctl || m.pending || self.held_one.as_ref() == Some(ctl) || (m.value - value).abs() > 0.006);
     }
@@ -83,7 +82,7 @@ impl Hands {
 
 impl Hand {
     fn leaves_out(&mut self, now: Instant) -> bool {
-        // Buscar dezenas de vezes por segundo engasga o tocador: a música só pula ao soltar.
+        // Seeking dozens of times per second chokes the player: the song only jumps on release.
         let goes = self.ctl != Ctl::Time && self.sent.is_none_or(|e| now >= e + BETWEEN);
         if goes {
             self.sent = Some(now);

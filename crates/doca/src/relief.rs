@@ -1,5 +1,5 @@
-//! Com a Doca no lugar da barra, o Iniciar e a busca do Windows ficam abertos sem uso. Encerrá-los não
-//! adianta, porque voltam em segundos; o Windows aceita tirar da memória física o que eles não usam.
+//! With Doca in place of the taskbar, Windows' Start and search stay open unused. Ending them doesn't help, because
+//! they come back in seconds; Windows does let you take out of physical memory what they don't use.
 use std::collections::HashSet;
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
 use std::time::Duration;
@@ -9,16 +9,16 @@ use windows::Win32::System::ProcessStatus::EmptyWorkingSet;
 use windows::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SET_QUOTA};
 
 const PARTS_LIST: [&str; 5] = ["SearchHost.exe", "StartMenuExperienceHost.exe", "WidgetService.exe", "WidgetBoard.exe", "Widgets.exe"];
-/// O navegador que a busca abre para os resultados da web.
+/// The browser that search opens for web results.
 const BROWSER: &str = "msedgewebview2.exe";
 
-/// Enquanto existir, repete de tempos em tempos.
+/// While it exists, repeats from time to time.
 pub struct Relief(#[allow(dead_code)] Sender<()>);
 
 pub fn begin() -> Relief {
     let (lives, end) = channel::<()>();
     std::thread::spawn(move || {
-        // A primeira espera deixa o Windows terminar de reagir à barra que sumiu.
+        // The first wait lets Windows finish reacting to the taskbar that vanished.
         let mut delay = Duration::from_secs(20);
         while end.recv_timeout(delay) == Err(RecvTimeoutError::Timeout) {
             unused(&processes()).into_iter().for_each(relieve);
@@ -34,7 +34,7 @@ pub struct ProcessOf {
     pub name: String,
 }
 
-/// As peças e o navegador que descende delas; o de outros programas fica em paz.
+/// The pieces and the browser that descends from them; other programs' browsers are left alone.
 fn unused(everything: &[ProcessOf]) -> Vec<u32> {
     let mut ids: HashSet<u32> = everything.iter().filter(|p| PARTS_LIST.iter().any(|n| n.eq_ignore_ascii_case(&p.name))).map(|p| p.id).collect();
     loop {

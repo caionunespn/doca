@@ -1,4 +1,4 @@
-//! O que a pessoa escolheu, em `%LOCALAPPDATA%\Doca\config.json`.
+//! What the person chose, in `%LOCALAPPDATA%\Doca\config.json`.
 use doca_types::{App, LaunchpadFolder, Options, Space};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -10,7 +10,7 @@ pub struct Config {
     pub pinned_apps: Vec<App>,
     #[serde(rename = "opcoes")]
     pub options: Options,
-    /// As do launchpad.
+    /// The launchpad's.
     #[serde(rename = "pastas")]
     pub folders: Vec<LaunchpadFolder>,
     #[serde(rename = "espacos")]
@@ -21,7 +21,7 @@ pub fn path() -> Option<PathBuf> {
     Some(PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("Doca").join("config.json"))
 }
 
-/// `None` na primeira vez. Um arquivo que não dá para ler é guardado ao lado, para não ser perdido.
+/// `None` the first time. A file that can't be read is kept aside, so it isn't lost.
 pub fn read(file: &Path) -> Option<Config> {
     let text = std::fs::read(file).ok()?;
     match serde_json::from_slice(&text).and_then(|v| serde_json::from_value(refresh(v))) {
@@ -33,8 +33,8 @@ pub fn read(file: &Path) -> Option<Config> {
     }
 }
 
-/// Até a 0.6.0 as duas barras se recolhiam juntas, e até a 0.6.1 subiam juntas. Até a 0.11.1, desligar os copiados
-/// era não olhar nada do que se copia: a captura começa desligada para quem fez isso.
+/// Up to 0.6.0 the two bars hid together, and up to 0.6.1 they came up together. Up to 0.11.1, turning clips off meant
+/// not looking at anything copied: capture starts off for whoever did that.
 fn refresh(mut v: serde_json::Value) -> serde_json::Value {
     if let Some(o) = v.get_mut("opcoes").and_then(|o| o.as_object_mut()) {
         if let Some(l) = o.get("linha").cloned().filter(|_| !o.contains_key("relogio_linha")) {
@@ -62,14 +62,14 @@ pub fn save(file: &Path, c: &Config) -> std::io::Result<()> {
     std::fs::rename(fresh, file)
 }
 
-/// Na primeira vez: o Explorador e o que já estava fixado na barra do Windows.
+/// The first time: Explorer and what was already pinned on the Windows taskbar.
 pub fn initial_ones(installed: &[App]) -> Vec<App> {
     let folder = std::env::var_os("APPDATA").map(|p| PathBuf::from(p).join(r"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar"));
     let shortcuts = folder.and_then(|p| std::fs::read_dir(p).ok()).into_iter().flatten().flatten().filter_map(|f| doca_apps::shortcut(&f.path())).collect();
     choose(installed, shortcuts)
 }
 
-/// O app instalado vale mais que o atalho para ele, porque o id dele casa com mais janelas.
+/// The installed app beats the shortcut to it, because its id matches more windows.
 fn choose(installed: &[App], shortcuts: Vec<App>) -> Vec<App> {
     let mut v: Vec<App> = installed.iter().filter(|a| a.id == "Microsoft.Windows.Explorer").cloned().collect();
     for t in shortcuts {
@@ -122,13 +122,13 @@ mod tests {
         save(&file, &c).unwrap();
         assert_eq!(read(&file), Some(c));
         std::fs::write(&file, r#"{"fixados":[]}"#).unwrap();
-        assert_eq!(read(&file), Some(Config::default()), "um arquivo de antes das opções");
+        assert_eq!(read(&file), Some(Config::default()), "a file from before the options");
         std::fs::write(&file, r#"{"opcoes":{"guardar_copiados":false}}"#).unwrap();
-        assert!(!read(&file).unwrap().options.show_capture, "quem desligou os copiados não ganha a captura");
+        assert!(!read(&file).unwrap().options.show_capture, "whoever turned off clips doesn't get the capture");
         std::fs::write(&file, r#"{"opcoes":{"guardar_copiados":true}}"#).unwrap();
-        assert!(read(&file).unwrap().options.show_capture, "ligada para os outros que vêm de uma versão sem ela");
+        assert!(read(&file).unwrap().options.show_capture, "on for others coming from a version without it");
         std::fs::write(&file, r#"{"opcoes":{"guardar_copiados":false,"mostrar_captura":true}}"#).unwrap();
-        assert!(read(&file).unwrap().options.show_capture, "depois disso, uma não muda a outra");
+        assert!(read(&file).unwrap().options.show_capture, "after that, one doesn't change the other");
         for (before, icons) in [("esconder_sozinha", Collapse::Hide), ("so_o_primeiro", Collapse::One)] {
             std::fs::write(&file, format!(r#"{{"opcoes":{{"{before}":true}}}}"#)).unwrap();
             assert_eq!(read(&file).unwrap().options, Options { icons, clock: Collapse::Hide, ..Default::default() });

@@ -1,4 +1,4 @@
-//! O que é desenhado dentro das ilhas. Medidas em pixels lógicos.
+//! What is drawn inside the islands. Measurements in logical pixels.
 use doca_i18n::{t, tf};
 use doca_types::{App, Battery, Image, Mark, Music, Network, Progress, Script, Status, Timer, Usage, Volume, Who};
 use smooth_compose::painter::Shared;
@@ -9,58 +9,58 @@ use smooth_shapes::{rect, Rect};
 pub const STATUS_HEIGHT: f32 = 48.0;
 const GAP: f32 = 6.0;
 const GRIP: f32 = 14.0;
-/// Até onde vão os pontinhos de pegar, que não correm com o resto.
+/// How far the grip dots go, which don't slide with the rest.
 pub const TO_THE_GRIP: f32 = GAP + GRIP;
 const BUTTON: f32 = 36.0;
-/// Do trilho do volume até as pontas do lugar dele.
+/// From the volume track to the ends of its place.
 const TIP: f32 = 12.0;
 const HOUR: (f32, u16) = (14.0, 600);
 const DATE: (f32, u16) = (11.5, 400);
 const LEFT_OVER: (f32, u16) = (13.0, 600);
 
-/// O que a ilha da direita mostra.
+/// What the right island shows.
 #[derive(Clone, Copy)]
 pub struct Corner<'a> {
     pub s: &'a Status,
     pub music: Option<&'a Music>,
     pub timer: Option<&'a Timer>,
-    /// O volume está aberto para ser arrastado.
+    /// The volume is open to be dragged.
     pub level: bool,
-    /// Há uma versão nova da Doca.
+    /// There is a new version of Doca.
     pub new_one: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Piece {
-    /// Os pontinhos por onde se leva a barra.
+    /// The grip dots used to move the bar.
     Grip,
     Cover,
     PlayIt,
     NextOne,
     Timer,
-    /// Só aparece quando há uma versão nova.
+    /// Only shows when there is a new version.
     NewOne,
-    /// Só com algum programa usando um.
+    /// Only with some program using one.
     Mic,
     Camera,
     Usage,
-    /// Só com mais de um instalado.
+    /// Only with more than one installed.
     Keyboard,
     Network,
     Sound,
-    /// Onde se arrasta o volume; enquanto aberto, fica no lugar do que vem depois do som.
+    /// Where the volume is dragged; while open, takes the place of what comes after the sound.
     Level,
     Battery,
     Clock,
-    /// O botão que mostra a área de trabalho.
+    /// The button that shows the desktop.
     TableTop,
 }
 
-/// Cada parte da ilha direita com seu lugar, e a largura da ilha.
-/// `upright`: as partes vão uma embaixo da outra, e a hora é a única letra que cabe.
+/// Each part of the right island with its place, and the island width.
+/// `upright`: the parts go one below the other, and the time is the only text that fits.
 pub fn pieces(Corner { s, music, timer, level, new_one }: Corner, letters: &Shared, upright: bool) -> (Vec<(Piece, Rect)>, f32) {
     let music = music.is_some();
-    // Largura fixa: com a de cada segundo, a ilha tremeria.
+    // Fixed width: with each second's own width, the island would jitter.
     let left_over = timer.map_or(0.0, |t| {
         let model = match t.total {
             36000.. => "00:00:00",
@@ -104,7 +104,7 @@ pub fn pieces(Corner { s, music, timer, level, new_one }: Corner, letters: &Shar
     (v, x + GAP)
 }
 
-/// O volume, de 0 a 1, com a mão em `x` dentro da parte `a`. Em pé, o mais alto é em cima.
+/// The volume, from 0 to 1, with the hand at `x` inside part `a`. Upright, loudest is at the top.
 pub fn level_at(x: f32, a: Rect, upright: bool) -> f32 {
     let t = ((x - a.x - TIP) / (a.w - 2.0 * TIP)).clamp(0.0, 1.0);
     if upright {
@@ -114,7 +114,7 @@ pub fn level_at(x: f32, a: Rect, upright: bool) -> f32 {
     }
 }
 
-/// O que sobra de cada ponta com só a hora à vista: `held_one` nos ícones, ela não tem pontinhos.
+/// What is left at each end with only the time showing: `held_one` on the icons, it has no grip dots.
 pub fn clock_margin(held_one: bool) -> f32 {
     if held_one {
         GAP
@@ -122,7 +122,7 @@ pub fn clock_margin(held_one: bool) -> f32 {
         TO_THE_GRIP
     }
 }
-/// Das `pieces`, só os pontinhos e a hora, com ela no meio da largura que a ilha passa a ter.
+/// Of the `pieces`, only the grip dots and the time, with the time in the middle of the island's new width.
 pub fn hour_only(pieces: Vec<(Piece, Rect)>, held_one: bool) -> (Vec<(Piece, Rect)>, f32) {
     let at_tip = |p| if p == Piece::Clock { clock_margin(held_one) } else { GAP };
     let v: Vec<_> = pieces.into_iter().filter(|p| p.0 == Piece::Clock || p.0 == Piece::Grip && !held_one).map(|(p, r)| (p, rect(at_tip(p), r.y, r.w, r.h))).collect();
@@ -244,7 +244,7 @@ pub fn status(q: &mut Painter, Corner { s, music, timer, .. }: Corner, pieces: &
             Piece::Clock => {
                 let (hour, date, y) = if upright { (12.5, 9.5, 4.0) } else { (HOUR.0, DATE.0, 1.0) };
                 let row = |y, h| rect(a.x - 4.0, a.y + y, a.w + 8.0, h);
-                // "10:32 PM" não cabe em pé no tamanho normal.
+                // "10:32 PM" doesn't fit upright at normal size.
                 let hour = hour * (40.0 / q.measure(&s.hour, hour, HOUR.1)).min(1.0).max(if upright { 0.0 } else { 1.0 });
                 q.text(&s.hour, row(y, 18.0), TextStyle { size: hour, weight: HOUR.1, align: Align::Center, color: p.text, wrap: false });
                 q.text(&if upright { day_and_month(&s.date) } else { s.date.clone() }, row(y + 17.0, 16.0), TextStyle { size: date, weight: DATE.1, align: Align::Center, color: p.dim, wrap: false });
@@ -253,12 +253,12 @@ pub fn status(q: &mut Painter, Corner { s, music, timer, .. }: Corner, pieces: &
     }
 }
 
-/// O teclado em uso.
+/// The keyboard in use.
 fn script(s: &Status) -> Option<&Script> {
     s.keyboard.as_ref().and_then(|t| t.everything.get(t.current))
 }
 
-/// Um ícone com a luzinha de que há alguém usando.
+/// An icon with the little light saying someone is using it.
 fn in_use(q: &Painter, glyph: char, a: Rect, color: Color, light_value: Option<Color>) {
     q.icon(glyph, a, 15.5, color);
     if let Some(l) = light_value {
@@ -266,7 +266,7 @@ fn in_use(q: &Painter, glyph: char, a: Rect, color: Color, light_value: Option<C
     }
 }
 
-/// Os seis pontinhos no meio de `a`; em pé, deitados.
+/// The six grip dots in the middle of `a`; upright, lying flat.
 pub fn grip(q: &Painter, a: Rect, upright: bool, p: &Palette) {
     for i in 0..6 {
         let (x, y) = ((i % 2) as f32 * 5.0 - 2.5, (i / 2) as f32 * 6.0 - 6.0);
@@ -275,23 +275,23 @@ pub fn grip(q: &Painter, a: Rect, upright: bool, p: &Palette) {
     }
 }
 
-/// De "sex., 25 de dez." fica "25 dez": o que cabe na barra em pé.
+/// From "sex., 25 de dez." it keeps "25 dez": what fits in the upright bar.
 fn day_and_month(date: &str) -> String {
     let words: Vec<&str> = date.split(|c: char| !c.is_alphanumeric()).filter(|p| !p.is_empty() && *p != "de").collect();
     let Some(day) = words.iter().position(|p| p.starts_with(|c: char| c.is_ascii_digit())) else { return date.into() };
-    // Em inglês o mês vem antes; em japonês e chinês, grudado no dia.
+    // In English the month comes first; in Japanese and Chinese, attached to the day.
     let de = if day + 1 == words.len() && words[day].chars().all(|c| c.is_ascii_digit()) { day.saturating_sub(1) } else { day };
     words[de..].iter().take(if words[day].ends_with('日') { 1 } else { 2 }).copied().collect::<Vec<_>>().join(" ")
 }
 
-/// Uma tela vazia com a barra dela.
+/// An empty screen with its bar.
 fn table_top(q: &Painter, a: Rect, p: &Palette) {
     let c = rect(a.cx() - 9.0, a.cy() - 7.0, 18.0, 14.0);
     q.stroke(c, 3.6, 1.5, p.text);
     q.fill(rect(c.x + 4.5, c.bottom() - 4.4, 9.0, 1.7), 0.85, p.text);
 }
 
-/// O anel de fora é o processador, o de dentro a memória.
+/// The outer ring is the processor, the inner one the memory.
 fn usage(q: &Painter, u: Usage, a: Rect, p: &Palette) {
     for (radius, v, color) in [(9.3, u.processor, p.text), (5.4, u.memory, p.text.alpha(0.62))] {
         q.ring(a.cx(), a.cy(), radius, 2.2, v, color, p.text.alpha(0.18));
@@ -317,7 +317,7 @@ fn network(q: &Painter, r: Network, a: Rect, p: &Palette) {
     }
 }
 
-/// O cone é feito de colunas de um pixel: a borda de cima e a de baixo saem suavizadas.
+/// The cone is made of one-pixel columns: the top and bottom edges come out smoothed.
 fn sound(q: &Painter, v: Volume, a: Rect, p: &Palette) {
     let px = 1.0 / q.scale;
     let grid = |v: f32| (v * q.scale).round() * px;
@@ -327,7 +327,7 @@ fn sound(q: &Painter, v: Volume, a: Rect, p: &Palette) {
     let n = (cone * q.scale) as i32;
     for i in 0..n {
         let h = 2.7 + 3.8 * (i as f32 + 0.5) / n as f32;
-        // As duas últimas colunas arredondam a boca.
+        // The last two columns round the mouth.
         let h = h - (i + 2 - n).max(0) as f32 * 0.5;
         q.fill(rect(grid(x + box_rect) + i as f32 * px, y - h, px, 2.0 * h), 0.0, p.text);
     }
@@ -354,13 +354,13 @@ fn battery(q: &Painter, b: Battery, a: Rect, p: &Palette) {
     let d = c.inset(2.4, 2.4);
     q.fill(rect(d.x, d.y, (d.w * b.charge.clamp(0.0, 1.0)).max(2.0), d.h), 2.0, color);
     if b.charging {
-        // Um contorno da cor do vidro separa o raio do preenchimento.
+        // An outline in the glass color separates the bolt from the fill.
         radius(q, c.cx(), c.cy(), 1.3, p.solid);
         radius(q, c.cx(), c.cy(), 0.0, p.text);
     }
 }
 
-/// O raio da bateria, em linhas de um pixel como o cone do som. `more` engorda dos dois lados.
+/// The battery bolt, in one-pixel lines like the sound cone. `more` thickens both sides.
 fn radius(q: &Painter, x: f32, y: f32, more: f32, color: Color) {
     let px = 1.0 / q.scale;
     let y = (y * q.scale).round() * px;
@@ -374,7 +374,7 @@ fn radius(q: &Painter, x: f32, y: f32, more: f32, color: Color) {
     }
 }
 
-/// Por cima do ícone, no canto de cima, a contagem ou o selo; embaixo, o progresso.
+/// Over the icon, in the top corner, the count or the badge; at the bottom, the progress.
 pub fn mark(q: &mut Painter, m: &Mark, p: &Palette) {
     let l = q.size.0;
     let side = l * 0.36;
@@ -390,7 +390,7 @@ pub fn mark(q: &mut Painter, m: &Mark, p: &Palette) {
     }
     let Some(progress) = m.progress else { return };
     let (v, color) = match progress {
-        // Sem quanto falta, a barra inteira só diz que há algo andando.
+        // Without how much is left, the full bar only says something is going on.
         Progress::Lacking => (1.0, Color::WHITE.alpha(0.7)),
         Progress::Normal(v) => (v, p.good),
         Progress::Paused(v) => (v, rgb(0xffc531)),
@@ -416,7 +416,7 @@ pub fn launcher(q: &mut Painter, is_dark: bool) {
     }
 }
 
-/// Um ícone desenhado ocupa um pouco menos que o quadro, como os do Windows.
+/// A drawn icon takes a bit less than the frame, like the Windows ones.
 fn plate(l: f32) -> Rect {
     rect(0.0, 0.0, l, l).inset(l * 0.045, l * 0.045)
 }
@@ -429,12 +429,12 @@ pub fn bitmap(i: &Image) -> Option<std::rc::Rc<Bitmap>> {
     correct.then(|| Bitmap::new(i.width, i.height, i.bgra.clone()))
 }
 
-/// Se quase tudo que se vê na figura é branco, ela some no vidro claro.
+/// If almost everything visible in the image is white, it vanishes on light glass.
 fn almost_white(i: &Image) -> bool {
     let (mut seen, mut blanks) = (0u32, 0u32);
     for p in i.bgra.as_chunks::<4>().0.iter().filter(|p| p[3] > 128) {
         seen += 1;
-        // Pré-multiplicado: o branco de uma borda suave vale o alfa dela.
+        // Premultiplied: the white of a soft edge is worth its alpha.
         blanks += (p[..3].iter().all(|c| *c as u32 * 100 >= p[3] as u32 * 88)) as u32;
     }
     seen > 0 && blanks * 100 >= seen * 88
@@ -450,7 +450,7 @@ pub fn icon(q: &mut Painter, app: &App, image: Option<&Image>, is_dark: bool) {
         return q.image_fit(&b, q.area(), 1.0);
     }
     let a = plate(q.size.0);
-    // O nome escolhe a cor, então ela é a mesma todo dia.
+    // The name picks the color, so it is the same every day.
     let h = app.name.bytes().fold(7u32, |h, b| h.wrapping_mul(31).wrapping_add(b as u32)) % 360;
     let color = Color::from_hsl(h as f32, 0.62, 0.52);
     q.fill_gradient(a, corner(a), &[(0.0, color.mix(Color::WHITE, 0.22)), (1.0, color.mix(Color::BLACK, 0.14))], false);
@@ -489,14 +489,14 @@ mod tests {
         assert_eq!(pieces(Corner { new_one: true, ..so(&s) }, &letters, false).0[1].0, Piece::NewOne);
         assert!(v.windows(2).all(|p| p[0].1.right() == p[1].1.x) && v[10].1.right() < w);
         assert_eq!(hint(Piece::Sound, so(&s)).as_deref(), Some("Volume 50%"));
-        // Aberto, o volume não muda a largura nem tira o som do lugar.
+        // Open, the volume doesn't change the width or move the sound from its place.
         let (is_open, wn) = pieces(Corner { music: Some(&music), timer: Some(&timer), level: true, ..so(&s) }, &letters, false);
         let (sound, level) = (is_open[is_open.len() - 2], is_open[is_open.len() - 1]);
         assert!(wn == w && v.contains(&sound) && level.0 == Piece::Level && level.1.right() == v[10].1.right());
         let a = level.1;
         assert_eq!([a.x, a.cx(), a.right()].map(|x| (level_at(x, a, false) * 100.0).round()), [0.0, 50.0, 100.0]);
         assert_eq!(level_at(a.x, a, true), 1.0);
-        // Presa nos ícones, só a hora, no meio.
+        // Stuck to the icons, only the time, in the middle.
         for held_one in [false, true] {
             let (h, w) = hour_only(v.clone(), held_one);
             assert_eq!((h.len(), h.last().unwrap().1.cx()), (if held_one { 1 } else { 2 }, w / 2.0));

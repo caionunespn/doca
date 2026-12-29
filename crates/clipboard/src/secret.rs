@@ -1,8 +1,8 @@
-//! Bytes que são apagados antes de voltar para o Windows.
+//! Bytes that are erased before going back to Windows.
 use std::ops::Deref;
 use std::sync::atomic::{compiler_fence, Ordering};
 
-/// Quem cria já reserva o tamanho todo: crescer deixaria uma cópia para trás.
+/// The creator reserves the full size up front: growing would leave a copy behind.
 pub struct Secret(Vec<u8>);
 
 #[cfg(test)]
@@ -10,7 +10,7 @@ thread_local! {
     pub static ZEROED_ONES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
-/// Escrita volátil: uma comum em memória que ninguém mais lê o compilador pode tirar.
+/// Volatile write: the compiler may remove an ordinary one to memory nobody reads again.
 pub fn zero_out(b: &mut [u8]) {
     for x in b.iter_mut() {
         unsafe { std::ptr::write_volatile(x, 0) };

@@ -1,4 +1,4 @@
-//! O Explorer mostra a barra por conta própria: ao abrir o Iniciar, ou quando um programa pede atenção.
+//! Explorer shows the taskbar on its own: when Start opens, or when a program asks for attention.
 use crate::system::Windows;
 use crate::{pending, TaskbarSystem};
 use doca_types::Window;
@@ -9,7 +9,7 @@ use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Accessibility::{SetWinEventHook, UnhookWinEvent, HWINEVENTHOOK};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
-/// Enquanto existir, a barra que aparece é escondida de novo. Soltar espera o último pedido sair.
+/// While it exists, a taskbar that appears is hidden again. Dropping waits for the last request to go out.
 pub struct Watcher {
     thread: u32,
     end: Option<JoinHandle<()>>,
@@ -20,10 +20,10 @@ pub fn watch() -> Watcher {
     let end = std::thread::spawn(move || unsafe {
         let hook = SetWinEventHook(EVENT_OBJECT_SHOW, EVENT_OBJECT_SHOW, None, Some(appeared), 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
         let mut m = MSG::default();
-        // Cria a fila desta thread antes de alguém poder mandar o WM_QUIT.
+        // Creates this thread's queue before anyone can post the WM_QUIT.
         _ = PeekMessageW(&mut m, None, 0, 0, PM_NOREMOVE);
         _ = says.send(GetCurrentThreadId());
-        // O que apareceu antes de o gancho entrar.
+        // What appeared before the hook was in.
         hide_visible_ones();
         while GetMessageW(&mut m, None, 0, 0).0 > 0 {
             DispatchMessageW(&m);
@@ -51,7 +51,7 @@ unsafe extern "system" fn appeared(_: HWINEVENTHOOK, _: u32, window: HWND, objec
 }
 
 fn hide_visible_ones() {
-    // Sem anotação ninguém a devolveria.
+    // Without the note no one would give it back.
     if pending() {
         for b in Windows.bars() {
             if Windows.visible(b) {

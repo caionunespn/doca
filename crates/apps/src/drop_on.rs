@@ -1,4 +1,4 @@
-//! O que acontece com arquivos soltos em cima de um ícone da dock.
+//! What happens to files dropped onto a dock icon.
 use crate::recents::{executable, explorer_app};
 use crate::{extension, ignore_cancel, item, launch, open, text, Com};
 use doca_i18n::{t, tf};
@@ -16,14 +16,14 @@ use windows::Win32::UI::Shell::{
 use windows::Win32::UI::WindowsAndMessaging::{AllowSetForegroundWindow, ASFW_ANY};
 use windows_core::{Interface, HSTRING, PCWSTR};
 
-/// Num programa, abre com ele; numa pasta, move para lá (copia, se vier de outro disco); na Lixeira, joga fora.
-/// Só volta quando o Windows termina, com as janelas dele no meio.
+/// On a program, opens them with it; on a folder, moves them there (copies, if they come from another drive); on the
+/// Recycle Bin, throws them away. Only returns when Windows is done, with its dialogs along the way.
 pub fn drop_on(app: &App, files: &[PathBuf]) -> Result<(), String> {
     drop_as(app, files, FILEOPERATION_FLAGS(0))
 }
 
 fn drop_as(app: &App, files: &[PathBuf], extra: FILEOPERATION_FLAGS) -> Result<(), String> {
-    // Um nome relativo seria procurado pelo shell na Área de Trabalho.
+    // A relative name would be looked up by the shell on the Desktop.
     if let Some(a) = files.iter().find(|a| !a.is_absolute()) {
         return Err(format!("caminho recusado: {}", a.display()));
     }
@@ -45,7 +45,7 @@ fn drop_as(app: &App, files: &[PathBuf], extra: FILEOPERATION_FLAGS) -> Result<(
     open_with(app, &files.iter().map(|a| a.to_string_lossy()).collect::<Vec<_>>())
 }
 
-/// Abre os caminhos com o programa, todos num pedido só. Um endereço da web também serve, fora os apps da loja.
+/// Opens the paths with the program, all in one request. A web address also works, except for Store apps.
 pub(crate) fn open_with(app: &App, targets: &[impl AsRef<str>]) -> Result<(), String> {
     let _com = Com::fresh();
     let failure = |e: windows_core::Error| tf("{} não abriu: {}", &[&app.name, &e.message()]);
@@ -55,15 +55,15 @@ pub(crate) fn open_with(app: &App, targets: &[impl AsRef<str>]) -> Result<(), St
         }
         return with_store_app(app, targets);
     };
-    // Os do próprio atalho vêm antes, como quando se solta em cima dele: há quem seja um script de outro programa.
+    // The shortcut's own come first, as when you drop onto it: some are another program's script.
     let from_shortcut = item(&app.id).and_then(|i| i.cast::<IShellItem2>()).ok().and_then(|i| text(unsafe { i.GetString(&PKEY_Link_Arguments) }));
     let arguments = arguments(from_shortcut.as_deref().unwrap_or_default(), targets)?;
     let (file, arguments, directory) = (HSTRING::from(exe.as_path()), HSTRING::from(arguments), exe.parent().map(HSTRING::from).unwrap_or_default());
     launch(SHELLEXECUTEINFOW { lpFile: PCWSTR(file.as_ptr()), lpParameters: PCWSTR(arguments.as_ptr()), lpDirectory: PCWSTR(directory.as_ptr()), ..Default::default() }).map_err(failure)
 }
 
-/// Pelo mesmo caminho do "Abrir com" do Windows, que só tem o app nos tipos que ele aceita. O pedido direto,
-/// `ActivateForFile`, é recusado pelos que são programas comuns empacotados, como o Paint.
+/// Through the same path as Windows' "Open with", which only lists the app for the types it accepts. The direct request,
+/// `ActivateForFile`, is refused by the ones that are ordinary packaged programs, like Paint.
 fn with_store_app(app: &App, targets: &[impl AsRef<str>]) -> Result<(), String> {
     let mut opener = None;
     let mut seen_ones = vec![];
@@ -105,10 +105,10 @@ fn arguments(from_shortcut: &str, targets: &[impl AsRef<str>]) -> Result<String,
         if !s.is_empty() {
             s.push(' ');
         }
-        // Barras antes da aspa a anulariam, como em "C:\": cada uma vai em dobro.
+        // Backslashes before the quote would cancel it, as in "C:\": each one is doubled.
         s += &format!("\"{a}{}\"", &a[a.trim_end_matches('\\').len()..]);
     }
-    // O limite do Windows é 32767, com o executável junto.
+    // Windows' limit is 32767, executable included.
     (s.encode_utf16().count() < 32000).then_some(s).ok_or_else(|| t("Arquivos demais de uma vez").into())
 }
 
@@ -140,7 +140,7 @@ fn operation(options: FILEOPERATION_FLAGS) -> windows_core::Result<IFileOperatio
 fn move_by(files: &[PathBuf], destination: &Path, extra: FILEOPERATION_FLAGS) -> windows_core::Result<()> {
     let _com = Com::fresh();
     let same_as = |a: &Path| a.as_os_str().eq_ignore_ascii_case(destination.as_os_str());
-    // O que já está lá fica como está.
+    // What is already there stays as it is.
     let (here, outsider): (Vec<_>, Vec<_>) = files.iter().filter(|a| !same_as(a) && !a.parent().is_some_and(same_as)).partition(|a| same_volume(a, destination));
     if here.is_empty() && outsider.is_empty() {
         return Ok(());
@@ -158,7 +158,7 @@ fn move_by(files: &[PathBuf], destination: &Path, extra: FILEOPERATION_FLAGS) ->
     }
 }
 
-/// O que não cabe na Lixeira, ou vem de um disco sem uma, o Windows pergunta antes de apagar.
+/// What doesn't fit in the Recycle Bin, or comes from a drive without one, Windows asks about before deleting.
 fn throw_away(files: &[PathBuf], extra: FILEOPERATION_FLAGS) -> windows_core::Result<()> {
     let _com = Com::fresh();
     unsafe {
@@ -168,14 +168,14 @@ fn throw_away(files: &[PathBuf], extra: FILEOPERATION_FLAGS) -> windows_core::Re
     }
 }
 
-/// Na dúvida, `false`: copiar não tira nada do lugar.
+/// When in doubt, `false`: copying takes nothing out of place.
 fn same_volume(a: &Path, b: &Path) -> bool {
     let volume = |p: &Path| {
         let mut v = vec![0u16; 1024];
         unsafe { GetVolumePathNameW(&HSTRING::from(p), &mut v) }.ok()?;
         Some(String::from_utf16_lossy(&v).trim_end_matches('\0').to_lowercase())
     };
-    // O volume de uma pasta que é ela mesma um ponto de montagem é o de dentro; quem se move é a entrada na de fora.
+    // The volume of a folder that is itself a mount point is the inner one; what moves is the entry in the outer one.
     volume(a.parent().unwrap_or(a)).is_some_and(|v| Some(v) == volume(b))
 }
 
@@ -207,7 +207,7 @@ mod tests {
         assert!(drop_on(&app(r"pasta:C:\nao\existe"), &[std::env::temp_dir()]).is_err());
     }
 
-    /// Um tipo que nenhum app da loja declara, e uma pasta: recusa antes de abrir.
+    /// A type no Store app declares, and a folder: refused before opening.
     #[test]
     fn a_store_app_only_with_what_it_opens() {
         let store_app = app("Microsoft.WindowsCalculator_8wekyb3d8bbwe!App");
@@ -233,7 +233,7 @@ mod tests {
         drop_as(&folder, &files, FOF_NO_UI).unwrap();
         let moved_ones = ["um.txt", "dois.txt"].map(|n| destination.join(n));
         assert!(files.iter().all(|a| !a.exists()) && moved_ones.iter().all(|a| a.exists()));
-        // Soltar o que já está lá, ou a pasta nela mesma, não faz nada.
+        // Dropping what is already there, or a folder onto itself, does nothing.
         drop_as(&folder, &[moved_ones[0].clone(), destination.clone()], FOF_NO_UI).unwrap();
         assert!(moved_ones[0].exists());
 

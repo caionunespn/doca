@@ -1,4 +1,4 @@
-//! O timer da dock e o pomodoro. A hora vem de quem chama.
+//! The dock's timer and pomodoro. The time comes from the caller.
 use doca_types::Timer;
 use std::time::{Duration, Instant};
 
@@ -7,7 +7,7 @@ const REST_TIME: Duration = Duration::from_secs(5 * 60);
 
 pub struct Countdown {
     total: Duration,
-    /// Quanto falta, e desde quando está contando; `None` parada.
+    /// How much is left, and since when it's been counting; `None` when stopped.
     left_over: Duration,
     since: Option<Instant>,
     pomodoro: bool,
@@ -29,7 +29,7 @@ impl Countdown {
         self.left_over = self.missing(now);
         self.since = if self.since.is_some() { None } else { Some(now) };
     }
-    /// Devolve se uma contagem chegou ao fim agora. O pomodoro emenda a próxima.
+    /// Returns whether a count just reached the end. Pomodoro chains into the next.
     pub fn step(&mut self, now: Instant) -> bool {
         if self.since.is_none() || !self.missing(now).is_zero() {
             return false;
@@ -49,7 +49,7 @@ impl Countdown {
     pub fn see(&self, now: Instant) -> Timer {
         let missing = self.missing(now);
         let ended = missing.is_zero() && self.since.is_none();
-        // Para cima: começa no número cheio e só mostra zero no fim.
+        // Rounds up: starts at the full number and only shows zero at the end.
         Timer { left_over: missing.as_millis().div_ceil(1000) as u32, total: self.total.as_secs() as u32, paused: self.since.is_none() && !ended, ended, rest_time: self.rest_time }
     }
 }

@@ -1,4 +1,4 @@
-//! O processo que fica de fora esperando este acabar, de qualquer jeito, para devolver a barra.
+//! The process that stays outside waiting for this one to end, however it ends, to give the taskbar back.
 use std::os::windows::process::CommandExt;
 use std::process::{Child, Command, Stdio};
 use std::sync::{Mutex, PoisonError};
@@ -12,7 +12,7 @@ static GUARD: Mutex<Option<Child>> = Mutex::new(None);
 
 pub fn start_up() -> Result<(), String> {
     let mut current = GUARD.lock().unwrap_or_else(PoisonError::into_inner);
-    // Um guarda que morreu não protege ninguém: aí começa outro.
+    // A guard that died protects no one: then start another.
     if current.as_mut().is_some_and(|g| matches!(g.try_wait(), Ok(None))) {
         return Ok(());
     }
@@ -29,7 +29,7 @@ pub fn start_up() -> Result<(), String> {
             .spawn()
     };
     let guard = match launch(CREATE_BREAKAWAY_FROM_JOB.0) {
-        // O job deste processo não deixa sair dele: um guarda dentro do job é melhor que nenhum.
+        // This process's job doesn't allow breaking away: a guard inside the job is better than none.
         Err(e) if e.raw_os_error() == Some(ERROR_ACCESS_DENIED.0 as i32) => launch(0),
         r => r,
     };
@@ -37,13 +37,13 @@ pub fn start_up() -> Result<(), String> {
     Ok(())
 }
 
-/// O argumento depois do pid em `--guarda <pid> <criação>`.
+/// The argument after the pid in `--guarda <pid> <criação>`.
 pub fn creation_in_arguments(arguments: impl Iterator<Item = String>) -> Option<u64> {
     arguments.skip_while(|a| a != "--guarda").nth(2)?.parse().ok()
 }
 
-/// Espera o processo acabar e chama `give_back` até dar certo ou cansar. Se o pid não abre, ou já é de
-/// outro processo (a hora de criação não bate), o original já acabou.
+/// Waits for the process to end and calls `give_back` until it succeeds or gives up. If the pid won't open, or already
+/// belongs to another process (the creation time doesn't match), the original has already ended.
 pub fn wait_and_restore(pid: u32, created_at: Option<u64>, give_back: impl Fn() -> bool) {
     if let Ok(h) = unsafe { OpenProcess(PROCESS_SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, false, pid) } {
         if created_at.is_none() || creation(h) == created_at {

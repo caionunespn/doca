@@ -1,4 +1,4 @@
-//! A língua vale para o processo inteiro, então este teste mora sozinho.
+//! The language applies to the whole process, so this test lives alone.
 use doca_types::{HitKind, Language};
 
 #[test]

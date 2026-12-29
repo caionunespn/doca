@@ -1,25 +1,25 @@
-//! Abre as imagens copiadas com o decodificador do Windows, que confere os tamanhos: elas vêm de qualquer lugar.
+//! Opens copied images with the Windows decoder, which checks the sizes: they come from anywhere.
 use crate::history::Thumbnail;
 use crate::secret::Secret;
 use windows::core::*;
 use windows::Win32::Graphics::Imaging::*;
 use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_INPROC_SERVER, STREAM_SEEK_CUR};
 
-/// O BITMAPFILEHEADER, que falta num DIB copiado para ele ser um arquivo BMP.
+/// The BITMAPFILEHEADER, which a copied DIB lacks to be a BMP file.
 pub const HEADER: usize = 14;
-/// O dobro do que aparece, para escalas até 200%.
+/// Twice what shows, for scales up to 200%.
 const LARGER: (f32, f32) = (224.0, 136.0);
-/// Mais que isto é uma imagem feita para esgotar a memória.
+/// More than this is an image made to exhaust memory.
 const PIXELS: u64 = 100_000_000;
 
-/// Preenche os 14 primeiros bytes de `b`; o resto é o DIB.
+/// Fills the first 14 bytes of `b`; the rest is the DIB.
 pub fn header(b: &mut [u8]) -> Option<()> {
     let n32 = |i: usize| b.get(HEADER + i..HEADER + i + 4).map(|p| u32::from_le_bytes([p[0], p[1], p[2], p[3]]));
     let (size, bits, kind, palette_colors) = (n32(0)?, n32(12)? >> 16, n32(16)?, n32(32)?);
     if size < 40 {
         return None;
     }
-    // Só no cabeçalho antigo as máscaras vêm fora dele.
+    // Only with the old header do the masks come outside it.
     let masks = match (size, kind) {
         (40, 3) => 12,
         (40, 6) => 16,
@@ -37,10 +37,10 @@ pub fn header(b: &mut [u8]) -> Option<()> {
     Some(())
 }
 
-/// O primeiro quadro e a medida dele.
+/// The first frame and its size.
 fn quad(f: &IWICImagingFactory, b: &[u8]) -> Result<(IWICBitmapFrameDecode, u32, u32)> {
     unsafe {
-        // Só estes dois: outro formato disfarçado não chega a um decodificador qualquer.
+        // Only these two: another format in disguise doesn't reach just any decoder.
         let which = if b.starts_with(b"BM") { &CLSID_WICBmpDecoder } else { &CLSID_WICPngDecoder };
         let flow = f.CreateStream()?;
         flow.InitializeFromMemory(b)?;
@@ -56,7 +56,7 @@ fn quad(f: &IWICImagingFactory, b: &[u8]) -> Result<(IWICBitmapFrameDecode, u32,
     }
 }
 
-/// O primeiro quadro, em BGRA pré-multiplicado, menor se não couber em `box_rect`, e a medida original.
+/// The first frame, in premultiplied BGRA, smaller if it doesn't fit in `box_rect`, and the original size.
 pub fn open(b: &[u8], box_rect: Option<(f32, f32)>) -> Result<((u32, u32), u32, u32, Secret)> {
     unsafe {
         let f: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;
@@ -82,12 +82,12 @@ pub fn thumbnail(b: &[u8]) -> Option<((u32, u32), Thumbnail)> {
     Some((measurement, Thumbnail { width, height, bgra }))
 }
 
-/// Só os buffers de dentro do codificador do Windows ficam sem ser apagados.
+/// Only the buffers inside the Windows encoder are left unerased.
 pub fn to_png(b: &[u8]) -> Result<Secret> {
     unsafe {
         let f: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;
         let (quad, w, h) = quad(&f, b)?;
-        // Um PNG de três bytes por pixel não passa disto nem quando nada se comprime.
+        // A PNG with three bytes per pixel doesn't exceed this even when nothing compresses.
         let mut png = Secret::fresh(vec![0; w as usize * h as usize * 4 + (64 << 10)]);
         let flow = f.CreateStream()?;
         flow.InitializeFromMemory(png.stir())?;
@@ -108,14 +108,14 @@ pub fn to_png(b: &[u8]) -> Result<Secret> {
     }
 }
 
-/// O CF_DIB para os programas que não leem PNG, sobre branco: eles ignoram a transparência.
+/// The CF_DIB for programs that don't read PNG, over white: they ignore transparency.
 pub fn to_dib(png: &[u8]) -> Option<Secret> {
     let (_, w, h, px) = open(png, None).ok()?;
     let mut d = Vec::with_capacity(40 + px.len());
     for n in [40, w, h, 1 | 32 << 16, 0, px.len() as u32, 0, 0, 0, 0] {
         d.extend(n.to_le_bytes());
     }
-    // De baixo para cima.
+    // Bottom to top.
     for row in px.chunks_exact(w as usize * 4).rev() {
         for p in row.as_chunks::<4>().0 {
             let missing = 255 - p[3];

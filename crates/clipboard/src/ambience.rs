@@ -1,4 +1,4 @@
-//! O que se lê do Windows: monitor, escala, tema, cor e gosto por animação.
+//! What is read from Windows: monitor, scale, theme, color and animation preference.
 use smooth_motion::Motion;
 use smooth_shapes::color::{rgb, vivid, Color};
 use windows::core::*;
@@ -20,7 +20,7 @@ pub struct Ambience {
     pub movement: Motion,
 }
 
-/// Roda `f` vendo pixels de verdade, seja qual for o processo.
+/// Runs `f` seeing real pixels, whatever the process.
 pub fn in_pixels<T>(f: impl FnOnce() -> T) -> T {
     unsafe {
         let before = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
@@ -38,7 +38,8 @@ fn number(key_id: PCWSTR, name: PCWSTR) -> Option<u32> {
 }
 
 impl Ambience {
-    /// O monitor do ponteiro, se a linha `background` passa por ele: é onde se clicou para abrir. Senão, o principal.
+    /// The pointer's monitor, if the `background` line passes through it: that is where the click to open happened.
+    /// Otherwise, the primary one.
     pub fn read(background: i32, theme: Option<bool>) -> Ambience {
         let (r, dpi) = in_pixels(|| unsafe {
             let read = |p: POINT| {
@@ -64,7 +65,7 @@ impl Ambience {
         unsafe {
             let _ = SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, Some(&mut animate as *mut BOOL as _), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0));
         }
-        // Vem como ABGR.
+        // Comes as ABGR.
         let color = number(w!(r"Software\Microsoft\Windows\DWM"), w!("AccentColor")).map_or(0x4c9ffe, |c| (c & 0xff) << 16 | c & 0xff00 | c >> 16 & 0xff);
         Ambience {
             x: r.left,

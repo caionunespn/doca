@@ -1,4 +1,4 @@
-//! A roda no ícone de um programa muda só o som dele, e a etiqueta diz quanto ficou.
+//! The wheel over a program's icon changes only its sound, and the label says where it ended up.
 use crate::{Dock, Internal, Target, OPEN_PREVIEW, VOLUME_VANISHES};
 use doca_i18n::tf;
 use doca_types::{DockAction, Volume};
@@ -8,7 +8,7 @@ pub fn text(name: &str, v: Volume) -> String {
 }
 
 impl Dock {
-    /// O volume deste app acabou de mudar pela roda.
+    /// This app's volume just changed via the wheel.
     pub fn app_volume(&self, id: &str, v: Volume) {
         let d = &self.d;
         {
@@ -17,7 +17,8 @@ impl Dock {
                 return;
             }
             e.volume_app = Some((id.into(), v));
-            // O cartão das janelas cobre a etiqueta; como num clique, ele só volta quando o ponteiro sair e voltar.
+            // The window card covers the label; as with a click, it only comes back when the pointer leaves and
+            // returns.
             e.dismissed = true;
             let _ = e.close_preview().and_then(|_| e.label_it());
         }
@@ -28,7 +29,7 @@ impl Dock {
 }
 
 impl Internal {
-    /// `false` se o ponteiro não está no ícone de um programa.
+    /// `false` if the pointer isn't on a program's icon.
     pub(crate) fn wheel_on_app(&self, x: f32, y: f32, steps: f32) -> bool {
         let id = {
             let e = self.st.borrow();

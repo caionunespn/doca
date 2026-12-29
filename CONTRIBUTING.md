@@ -15,7 +15,7 @@ Security problems go [here, in private](https://github.com/caionunespn/doca/secu
 - **Small fix:** just open a pull request.
 - **New feature or visual change:** open an issue first, so nobody spends a weekend on something that will not be merged.
 
-[Architecture](docs/ARCHITECTURE.md) explains how the parts fit together and what the Portuguese names mean.
+[Architecture](docs/ARCHITECTURE.md) explains how the parts fit together.
 
 ## Set up
 
@@ -54,14 +54,14 @@ cargo run -p doca -- --ao-lado --segundos 60
 
 - **The taskbar always comes back**, whatever fails.
 - **Private things stay private.** What people copy, type or receive as a notification never goes to disk, logs or the network. That includes test output.
-- **Only `atualizacao` uses the internet**, and only to talk to GitHub.
+- **Only `update` uses the internet**, and only to talk to GitHub.
 - **No admin rights and no code injected** into other programs.
 - **No GPL code**, not even adapted. Doca is MIT. Say in the pull request where any borrowed code came from.
 - **Never block the interface thread.** Anything slow, such as disk, COM calls to other programs or decoding, runs on another thread.
 
 ## Style
 
-- The code and its comments are in Portuguese. If you do not speak it, write in English and we will sort out the names in the review.
+- The code and its comments are in English. The names saved in `config.json` stay in Portuguese through `#[serde(rename)]`: changing one would lose settings people already have.
 - A comment says why, in one line, when the code cannot show it.
 - Do the smallest thing that fully works. No options or layers for later.
 - Logic with a decision in it gets a small test. What can only be seen gets an example.
@@ -75,7 +75,7 @@ Texts live in the code in Portuguese, inside `t("…")` or `tf("… {}", …)`. 
 - Keep every `{}`; it becomes a name or a number. If your language needs another order, number them all, as in `{2} {1}`. `\n` is a line break.
 - For a new text, add it to all the files. `cargo test -p doca-i18n` lists what is missing.
 - To see it, run an example with `DOCA_LINGUA` set. In PowerShell: `$env:DOCA_LINGUA = "de-DE"; cargo run -p doca-dock --example dock -- 10 ajustes`.
-- For a new language, also add it to `LINGUAS` and `da_lingua` in `crates/i18n/src/lib.rs`, `Idioma` in `crates/types` and `instalador/doca.iss`.
+- For a new language, also add it to `LANGUAGES` and `of_language` in `crates/i18n/src/lib.rs`, `Language` in `crates/types` and `instalador/doca.iss`.
 
 Most of these translations have not been reviewed by a native speaker yet, so corrections are very welcome.
 

@@ -1,6 +1,6 @@
-//! `dock [segundos] [cena] [claro|escuro] [fundo]`. As cenas mandam mensagens só para a própria janela; sem
-//! cena, a dock responde ao mouse de verdade. Fica logo acima da barra real;
-//! com `background`, sobre uma faixa colorida própria que mostra o vidro e conta os cliques que passam por ele.
+//! `dock [segundos] [cena] [claro|escuro] [fundo]`. The scenes send messages only to their own window; without
+//! a scene, the dock responds to the real mouse. It sits just above the real bar;
+//! with `background`, over its own colored strip that shows the glass and counts the clicks that go through it.
 use doca_dock::{Dock, Floater};
 use doca_types::*;
 use smooth_compose::Gfx;
@@ -19,7 +19,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 const COMMAND: u32 = WM_APP + 1;
 const TALL: i32 = 560;
 
-/// Uma figura qualquer: um quadro arredondado em degradê com um anel, sem depender de arquivo.
+/// Any figure: a rounded gradient square with a ring, without depending on a file.
 fn figure(color: [f32; 3], n: usize) -> Arc<Image> {
     let l = 128usize;
     let mut bgra = Vec::with_capacity(l * l * 4);
@@ -43,7 +43,7 @@ fn figure(color: [f32; 3], n: usize) -> Arc<Image> {
     Arc::new(Image { width: l as u32, height: l as u32, bgra })
 }
 
-/// Uma "tela" de 1600x900 em degradê com umas janelas.
+/// A 1600x900 gradient "screen" with some windows.
 fn landscape() -> Image {
     let (l, a) = (1600u32, 900u32);
     let bgra = (0..l * a)
@@ -61,7 +61,7 @@ fn landscape() -> Image {
     Image { width: l, height: a, bgra }
 }
 
-/// Só um anel branco, sem fundo, como os ícones feitos para a barra escura.
+/// Just a white ring, no background, like icons made for a dark taskbar.
 fn white_figure() -> Arc<Image> {
     let bgra = (0..128 * 128)
         .flat_map(|i| {
@@ -72,7 +72,7 @@ fn white_figure() -> Arc<Image> {
     Arc::new(Image { width: 128, height: 128, bgra })
 }
 
-/// Janelas deste exemplo, atrás de todas as outras, para a prévia ter o que mostrar. A última fica minimizada.
+/// Windows of this example, behind all others, so the preview has something to show. The last one stays minimized.
 fn windows() -> Result<Vec<Window>> {
     unsafe extern "system" fn proc(w: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
         if m == WM_PAINT {
@@ -139,7 +139,7 @@ fn items(j: &[Window]) -> Vec<ItemDock> {
         .collect()
 }
 
-/// Uma janela só deste exemplo, logo abaixo da dock.
+/// A window of this example's own, right below the dock.
 fn strip(area: RECT) -> Result<HWND> {
     unsafe extern "system" fn proc(w: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
         match m {
@@ -175,7 +175,7 @@ fn main() -> Result<()> {
     let scene = arg(2).unwrap_or_default();
     unsafe {
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-        // Tem de viver tanto quanto a thread.
+        // Must live as long as the thread.
         let _queue = CreateDispatcherQueueController(DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA })?;
         let gfx = Gfx::new()?;
         gfx.shared.set_locale(doca_i18n::for_example());
@@ -194,14 +194,14 @@ fn main() -> Result<()> {
             }
         });
         let dock = if scene == "monitor" { Dock::on_monitor(&gfx, doca_dock::monitors()[0], action)? } else { Dock::new_one(&gfx, action)? };
-        println!("nova em {:?}", start.elapsed());
+        println!("new one in {:?}", start.elapsed());
         if let Some(t) = arg(3).filter(|t| t != "auto") {
             dock.force_theme(t == "escuro");
         }
         let mut m = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
         GetMonitorInfoW(MonitorFromPoint(POINT::default(), MONITOR_DEFAULTTOPRIMARY), &mut m).ok()?;
         let strip = arg(4).map(|_| strip(m.rcWork)).transpose()?;
-        // Reposicionar põe a dock de volta por cima da faixa.
+        // Repositioning puts the dock back on top of the strip.
         dock.gap(0);
         dock.gap(m.rcMonitor.bottom - m.rcWork.bottom);
         let fake_ones = windows()?;
@@ -213,7 +213,7 @@ fn main() -> Result<()> {
             battery: Some(Battery { charge: 0.72, charging: false }),
             volume: Some(Volume { level: 0.5, muted: false }),
             usage: Usage { processor: 0.27, memory: 0.62 },
-            // `em-uso`: com alguém no microfone e na câmera.
+            // `em-uso`: with someone on the microphone and camera.
             mic: (scene == "em-uso").then(|| Mic { who: who(), muted: false }),
             camera: if scene == "em-uso" { who() } else { vec![] },
             keyboard: Some(Keyboard { current: 0, everything: ["PT", "EN", "日"].map(|s| Script { id: 1, abbreviation: s.into(), name: s.into() }).into() }),
@@ -222,30 +222,30 @@ fn main() -> Result<()> {
         dock.titles(&["Notícias & mapas", "Um título comprido demais para caber na miniatura", "Conversa", "Minimizada"].iter().zip(&fake_ones).map(|(t, j)| (*j, t.to_string())).collect::<Vec<_>>());
         if let Some(w) = strip {
             let at_place = |x| WindowFromPoint(POINT { x, y: m.rcWork.bottom - 40 });
-            println!("clique no vao passa: {}; na ilha fica: {}", at_place(m.rcWork.left + 200) == w, at_place((m.rcWork.left + m.rcWork.right) / 2) == HWND(dock.window() as _));
+            println!("click in the gap passes through: {}; on the island it stays: {}", at_place(m.rcWork.left + 200) == w, at_place((m.rcWork.left + m.rcWork.right) / 2) == HWND(dock.window() as _));
         }
-        println!("monitores {}; canto {:?} em {:?}", doca_dock::monitors().len(), dock.corner(), m.rcMonitor);
+        println!("monitors {}; corner {:?} at {:?}", doca_dock::monitors().len(), dock.corner(), m.rcMonitor);
         if scene.starts_with("esconde") || scene == "fundo" {
             dock.options(&Options { replace_taskbar: false, icons: Collapse::Hide, clock: Collapse::Hide, windows_key: true, start_with_windows: false, keep_clips: true, ..Default::default() });
         }
-        // `separa-icones-relogio`, cada um 0, 1 ou 2: à vista, só um ícone, escondida.
+        // `separa-icones-relogio`, each 0, 1 or 2: in view, a single icon only, hidden.
         if let Some((a, b)) = scene.strip_prefix("separa-").and_then(|n| n.split_once('-')) {
             let mode = |n: &str| [Collapse::Never, Collapse::One, Collapse::Hide][n.parse::<usize>().unwrap_or(0).min(2)];
             dock.options(&Options { icons: mode(a), clock: mode(b), row: 1, clock_row: 1, ..Default::default() });
             dock.rebuild();
         }
-        // `junta-0` a `junta-3`: o relógio grudado de cada lado, com o ponteiro num ícone.
+        // `junta-0` to `junta-3`: the clock stuck on each side, with the pointer on an icon.
         if let Some(n) = scene.strip_prefix("junta-").and_then(|n| n.parse::<usize>().ok()) {
             dock.options(&Options { row: 1, joint: [Joint::Above, Joint::Below, Joint::Left, Joint::Right][n], ..Default::default() });
             dock.rebuild();
         }
-        // Recolhidas juntas, uma de cada jeito.
+        // Hidden together, one of each way.
         if let Some(n) = scene.strip_prefix("junta-um-").and_then(|n| n.parse::<usize>().ok()) {
             dock.options(&Options { row: 1, icons: Collapse::One, joint: [Joint::Above, Joint::Below, Joint::Left, Joint::Right][n], ..Default::default() });
             dock.rebuild();
         }
-        // `modos-LIR`: juntas do lado L, com o modo dos ícones e o do relógio. `modos-LIR-hora` aponta a hora, e
-        // `modos-LIR-som` abre o volume e o arrasta.
+        // `modos-LIR`: joined on side L, with the icons' mode and the clock's. `modos-LIR-hora` points at the time, and
+        // `modos-LIR-som` opens the volume and drags it.
         if let Some(n) = scene.strip_prefix("modos-") {
             let d: Vec<usize> = n.chars().take(3).filter_map(|c| c.to_digit(10)).map(|d| d as usize).collect();
             let mode = |i: usize| [Collapse::Never, Collapse::One, Collapse::Hide][d[i]];
@@ -253,7 +253,7 @@ fn main() -> Result<()> {
             dock.options(&Options { side: if n.ends_with("pe") { Side::Right } else { Side::Bottom }, row: 1, icons: mode(1), clock: mode(2), joint, ..Default::default() });
             dock.rebuild();
         }
-        // `pe-0` a `pe-3`: em pé de cada lado, separadas e grudadas; `pe-um-0`, recolhidas.
+        // `pe-0` to `pe-3`: upright on each side, separate and stuck together; `pe-um-0`, hidden.
         if let Some(n) = scene.strip_prefix("pe-") {
             let one = n.starts_with("um-");
             let n = n.trim_start_matches("um-").parse::<usize>().unwrap_or(0);
@@ -268,7 +268,7 @@ fn main() -> Result<()> {
                 .collect();
             dock.switch(open_ones, 1);
         }
-        // `estica-0` a `estica-3`: grudadas de cada lado, puxadas pela ponta esquerda até soltar.
+        // `estica-0` to `estica-3`: stuck on each side, pulled by the left end until it lets go.
         if let Some(n) = scene.strip_prefix("estica-").and_then(|n| n.parse::<usize>().ok()) {
             dock.options(&Options { row: 1, size: 80, joint: [Joint::Above, Joint::Below, Joint::Left, Joint::Right][n], ..Default::default() });
             dock.rebuild();
@@ -277,7 +277,7 @@ fn main() -> Result<()> {
             dock.options(&Options { row: 1, clock_row: 1, icons: Collapse::One, clock: Collapse::One, ..Default::default() });
             dock.rebuild();
         }
-        // Em cada borda; `leva-borda` arrasta da esquerda para a direita.
+        // On each edge; `leva-borda` drags from left to right.
         if let Some(n) = scene.strip_prefix("borda-").and_then(|n| n.parse::<usize>().ok()) {
             dock.options(&Options { side: [Side::Top, Side::Right, Side::Left][n], clock_row: if n == 2 { 4 } else { 0 }, ..Default::default() });
             dock.rebuild();
@@ -286,7 +286,7 @@ fn main() -> Result<()> {
             dock.options(&Options { side: Side::Left, icons: Collapse::One, ..Default::default() });
             dock.rebuild();
         }
-        // Muitos ícones, em pé e deitada: o tamanho pedido não cabe e cede.
+        // Many icons, upright and lying down: the requested size doesn't fit and gives way.
         if scene.starts_with("cheia") {
             let more: Vec<_> = (0..12)
                 .map(|i| ItemDock { app: App { id: format!("m{i}"), name: format!("M{i}"), exe: None }, pinned: false, windows: vec![1], is_active: false, icon: None, mark: Default::default() })
@@ -308,7 +308,7 @@ fn main() -> Result<()> {
             dock.options(&Options { row: 1, clock_row: 1, ..Default::default() });
             dock.rebuild();
         }
-        // Acima da dock de verdade, se ela estiver aberta.
+        // Above the real dock, if it's open.
         if ["leva", "compacta", "tamanho", "fixa", "lente", "leva-compacta", "marcas", "solta", "espia"].contains(&scene.as_str()) {
             dock.options(&Options {
                 icons: if scene.ends_with("compacta") { Collapse::One } else { Collapse::Never },
@@ -342,7 +342,7 @@ fn main() -> Result<()> {
                 can_advance: true,
             }));
         }
-        // `vidro-0` a `vidro-3`: jeitos diferentes, com o timer à mostra e o ponteiro num ícone.
+        // `vidro-0` to `vidro-3`: different looks, with the timer showing and the pointer on an icon.
         if let Some(n) = scene.strip_prefix("vidro-").and_then(|n| n.parse::<usize>().ok()) {
             let n0 = Appearance::default();
             let manner = [
@@ -361,12 +361,12 @@ fn main() -> Result<()> {
             ));
             dock.options(&Options { appearance: manner, column: -1, row: 1, clock_row: 1, ..Default::default() });
         }
-        // Só o ícone apontado cresce: `so-60`, `so-90`.
+        // Only the pointed icon grows: `so-60`, `so-90`.
         if let Some(n) = scene.strip_prefix("so-") {
             dock.options(&Options { row: 1, clock_row: 1, appearance: Appearance { zoom: Zoom::Icon, magnifier: n.parse().unwrap_or(60), ..Default::default() }, ..Default::default() });
             dock.rebuild();
         }
-        // Aplica o que muda na janela, como a Doca faz. Mande cliques para a janela `DocaAjustes`.
+        // Applies what changes to the window, like Doca does. Send clicks to the `DocaAjustes` window.
         let adjusts = scene == "ajustes" || scene == "sobre";
         if adjusts {
             let one = if arg(4).is_some() { Collapse::One } else { Collapse::Never };
@@ -379,16 +379,16 @@ fn main() -> Result<()> {
         if scene == "solta" {
             lets_go(&dock)?;
         }
-        // `captura-0` a `captura-7`: em cada borda (embaixo, em cima, à esquerda, à direita); de 4 em diante, com a dock
-        // escondida.
+        // `captura-0` to `captura-7`: on each edge (bottom, top, left, right); from 4 on, with the dock
+        // hidden.
         if let Some(n) = scene.strip_prefix("captura-").and_then(|n| n.parse::<usize>().ok()) {
             let mode = if n > 3 { Collapse::Hide } else { Collapse::Never };
             dock.options(&Options { side: [Side::Bottom, Side::Top, Side::Left, Side::Right][n % 4], icons: mode, clock: mode, ..Default::default() });
             dock.rebuild();
-            dock.capture(doca_clipboard::Capture::fictitious_one(landscape()).expect("a imagem inventada não abriu"));
+            dock.capture(doca_clipboard::Capture::fictitious_one(landscape()).expect("the made-up image did not open"));
             println!("captura {:?}", dock.capture_windows());
         }
-        // `floating`: duas janelas ao vivo no canto, e uma minimizada; ou só a janela com o número do argumento 4.
+        // `floating`: two live windows in the corner, and one minimized; or just the window with the number from argument 4.
         let mut floaters: Vec<Floater> = vec![];
         if scene == "flutua" {
             let which_ones = arg(4).and_then(|a| a.parse().ok()).map_or(vec![fake_ones[0], fake_ones[2], fake_ones[3]], |j| vec![j]);
@@ -410,7 +410,7 @@ fn main() -> Result<()> {
                 load(4, "Calendário", 0.0, 45),
             ]);
         }
-        println!("altura {} folga {}", dock.height(), m.rcMonitor.bottom - m.rcWork.bottom);
+        println!("height {} gap {}", dock.height(), m.rcMonitor.bottom - m.rcWork.bottom);
 
         let (window, thread) = (dock.window(), GetCurrentThreadId());
         let middle = |id: &str| dock.middle(id).unwrap_or_default();
@@ -433,13 +433,13 @@ fn main() -> Result<()> {
 
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, None, 0, 0).0 > 0 {
-            // O ponteiro de verdade está longe, então o Windows avisa a saída logo depois de cada movimento simulado.
+            // The real pointer is far away, so Windows reports the leave right after each simulated move.
             if simulates && msg.message == WM_MOUSELEAVE && msg.wParam.0 == 0 {
                 continue;
             }
             if msg.hwnd.is_invalid() && msg.message == COMMAND {
                 match msg.wParam.0 {
-                    // Um lugar do cartão da prévia, em milésimos: passa, clica ou clica com o do meio.
+                    // A spot on the preview card, in thousandths: hovers, clicks or middle-clicks.
                     n @ 20..=22 => {
                         let (a, b) = ((msg.lParam.0 & 0xffff) as f32 / 1000.0, (msg.lParam.0 >> 16) as f32 / 1000.0);
                         let (x, y) = dock.middle(&format!("%{a}x{b}")).unwrap_or_default();
@@ -447,14 +447,14 @@ fn main() -> Result<()> {
                             let _ = PostMessageW(Some(HWND(window as _)), *m, WPARAM(0), LPARAM((x as u16 as isize) | (y as isize) << 16));
                         }
                     }
-                    // Aperta uma miniatura e a puxa para fora.
+                    // Presses a thumbnail and drags it out.
                     23 => {
                         let (x, y) = dock.middle("%0.25x0.5").unwrap_or_default();
                         for (m, dy) in [(WM_MOUSEMOVE, 0), (WM_LBUTTONDOWN, 0), (WM_MOUSEMOVE, 20), (WM_MOUSEMOVE, 40)] {
                             let _ = PostMessageW(Some(HWND(window as _)), m, WPARAM(0), LPARAM((x as u16 as isize) | ((y - dy) as isize) << 16));
                         }
                     }
-                    // Uma janela da prévia aberta foi fechada.
+                    // A window of the open preview was closed.
                     10 => {
                         list[6].windows.remove(1);
                         dock.items(&list);
@@ -483,23 +483,23 @@ fn main() -> Result<()> {
                         })));
                         dock.items(&list);
                     }
-                    // Aponta para os pontinhos da barra dos ícones (30) ou da do relógio (31), onde quer que estejam.
+                    // Points at the little dots of the icon bar (30) or the clock bar (31), wherever they are.
                     n @ 30..=31 => {
                         let (x, y) = if n == 30 { dock.middle("").map(|(x, y)| (x - 38, y)) } else { dock.middle("#pega") }.unwrap_or_default();
                         let _ = PostMessageW(Some(HWND(window as _)), WM_MOUSEMOVE, WPARAM(0), LPARAM((x as u16 as isize) | (y as isize) << 16));
                     }
-                    // O que estiver à vista da barra do relógio (32) ou dos ícones (33).
+                    // Whatever is in view of the clock bar (32) or the icon bar (33).
                     n @ 32..=33 => {
                         let (x, y) = dock.middle(if n == 32 { "#0" } else { "" }).unwrap_or_default();
                         let _ = PostMessageW(Some(HWND(window as _)), WM_MOUSEMOVE, WPARAM(0), LPARAM((x as u16 as isize) | (y as isize) << 16));
                     }
                     n @ 4..=5 => {
                         dock.show(n == 5);
-                        println!("entrada visivel: {}", IsWindowVisible(HWND(window as _)).as_bool());
+                        println!("input visible: {}", IsWindowVisible(HWND(window as _)).as_bool());
                     }
                     40 => dock.app_volume("app0", Volume { level: 0.42, muted: false }),
                     6 => {
-                        // A mesma lista muitas vezes: nada pode mudar na tela.
+                        // The same list many times: nothing may change on screen.
                         (0..200).for_each(|_| dock.items(&list));
                     }
                     7 => dock.items(
@@ -549,14 +549,14 @@ fn main() -> Result<()> {
     Ok(())
 }
 
-/// Entrega um arquivo e uma pasta ao alvo que o Windows chamaria, sem tocar no mouse.
+/// Delivers a file and a folder to the target Windows would call, without touching the mouse.
 unsafe fn lets_go(dock: &Dock) -> Result<()> {
     use windows::core::{w, Interface, HSTRING};
     use windows::Win32::System::{Com::IDataObject, Ole::*, SystemServices::MODIFIERKEYS_FLAGS};
     use windows::Win32::UI::Shell::{BHID_DataObject, IShellItem, SHCreateItemFromParsingName};
     let window = HWND(dock.window() as _);
     let raw = GetPropW(window, w!("OleDropTargetInterface")).0;
-    let target = IDropTarget::from_raw_borrowed(&raw).expect("a dock não se registrou").clone();
+    let target = IDropTarget::from_raw_borrowed(&raw).expect("the dock did not register").clone();
     let exe = std::env::current_exe().unwrap();
     for (path, id) in [(exe.as_path(), "app0"), (exe.as_path(), ""), (exe.parent().unwrap(), "")] {
         let item: IShellItem = SHCreateItemFromParsingName(&HSTRING::from(path), None)?;
@@ -570,7 +570,7 @@ unsafe fn lets_go(dock: &Dock) -> Result<()> {
         let came_in = effect_fn;
         effect_fn = DROPEFFECT_COPY | DROPEFFECT_MOVE;
         target.Drop(&info_data, MODIFIERKEYS_FLAGS(0), p, &mut effect_fn)?;
-        println!("{id:?}: ao passar {came_in:?}, ao soltar {effect_fn:?}");
+        println!("{id:?}: on hover {came_in:?}, on drop {effect_fn:?}");
     }
     Ok(())
 }
@@ -621,12 +621,12 @@ fn steps_script(scene: &str, window: HWND, middle: impl Fn(&str) -> (i32, i32)) 
             v.push((600, WM_NULL, 0, 0, 0));
             v.extend(goes((middle("app1").0, middle("").1 + 15), (middle("app3").0, middle("").1 + 15), 30));
         }
-        // No ícone de um programa com a prévia aberta, a roda fecha a prévia e a etiqueta mostra o volume dele.
+        // On a program icon with the preview open, the wheel closes the preview and the label shows its volume.
         "volume" | "volume-app" => {
             let target = middle(if scene == "volume" { "#2" } else { "app0" });
             let mut p = POINT { x: target.0, y: target.1 };
             v.push((0, WM_MOUSEMOVE, 0, p.x, p.y));
-            // A roda fala em coordenadas da tela, não da janela.
+            // The wheel speaks in screen coordinates, not window ones.
             unsafe {
                 let _ = ClientToScreen(window, &mut p);
             }
@@ -636,13 +636,13 @@ fn steps_script(scene: &str, window: HWND, middle: impl Fn(&str) -> (i32, i32)) 
                 v.push(command(100, 40));
             }
         }
-        // Pára num app, entra na primeira miniatura e fica; depois sai do cartão.
+        // Stops on an app, enters the first thumbnail and stays; then leaves the card.
         "espia" => {
             v.extend(goes(middle(""), middle("app0"), 20));
             v.push((700, COMMAND, 20, 250, 600));
             v.push((1500, WM_MOUSEMOVE, 0, 900, 0));
         }
-        // Pára num app de duas janelas; vai a um de quatro; entra no cartão; aponta o X.
+        // Stops on a two-window app; goes to a four-window one; enters the card; points at the X.
         "previa" => v.extend(goes(middle(""), middle("app0"), 20)),
         "previas" | "xis" | "fecha" => {
             v.extend(goes(middle(""), middle("app0"), 20));
@@ -653,7 +653,7 @@ fn steps_script(scene: &str, window: HWND, middle: impl Fn(&str) -> (i32, i32)) 
                 v.push(no(700, 20, (200, 600)));
             }
             if scene == "fecha" {
-                // Fecha pelo X e pelo meio, a lista muda, e por fim vai à primeira.
+                // Closes with the X and with the middle button, the list changes, and finally goes to the first.
                 v.extend([no(700, 20, (307, 115)), no(700, 21, (307, 115)), no(300, 22, (400, 600)), command(300, 10), no(1200, 21, (150, 600))]);
             }
         }
@@ -666,16 +666,16 @@ fn steps_script(scene: &str, window: HWND, middle: impl Fn(&str) -> (i32, i32)) 
             v.extend(goes(middle(""), middle("app0"), 20));
             v.push((800, WM_MOUSELEAVE, 1, 0, 0));
         }
-        // Some sozinha, volta pela borda, e some de novo quando o ponteiro sai.
+        // Goes away on its own, comes back from the edge, and goes away again when the pointer leaves.
         "esconde" => v.extend([(1200, WM_MOUSEMOVE, 0, 300, middle("").1 * 2), (1200, WM_MOUSELEAVE, 1, 0, 0)]),
         "fundo" => {
             v.extend(on_click((middle("").0 - 38, middle("").1), WM_RBUTTONDOWN));
-            // Desce até "Aparência" e abre o submenu.
+            // Goes down to "Aparência" and opens the submenu.
             v.extend([(700, WM_KEYDOWN, 0x28, 1, 0), (50, WM_KEYDOWN, 0x27, 1, 0)]);
         }
-        // Recolhida, com um programa em tela cheia nem a faixa fica; depois ela volta.
+        // Hidden, with a full-screen program not even the strip remains; then it comes back.
         "esconde-cheia" => v.extend([command(1200, 4), command(800, 5)]),
-        // Leva o relógio por cima até os ícones, onde ele gruda.
+        // Takes the clock over the top to the icons, where it sticks.
         "gruda" => {
             let p = (middle("#0").0 - 28, middle("#0").1);
             v.extend([(900, WM_MOUSEMOVE, 0, p.0, p.1), (100, WM_LBUTTONDOWN, 0, p.0, p.1)]);
@@ -684,7 +684,7 @@ fn steps_script(scene: &str, window: HWND, middle: impl Fn(&str) -> (i32, i32)) 
             v.extend([(1200, WM_LBUTTONUP, 0, p.0 - 700, p.1 - 40), (100, WM_MOUSELEAVE, 1, 0, 0)]);
         }
         "pega-um" => v.extend([command(1500, 30), (2000, WM_MOUSELEAVE, 1, 0, 0), command(0, 31)]),
-        // Passa pelo ícone a caminho dos pontinhos e fica neles; depois volta ao ícone e fica.
+        // Passes over the icon on the way to the little dots and stays on them; then goes back to the icon and stays.
         "caminho" => v.extend([command(1500, 33), command(150, 30), command(1500, 33)]),
         "leva-borda" => {
             let p = (middle("").0, middle("").1 - 38);
@@ -707,7 +707,7 @@ fn steps_script(scene: &str, window: HWND, middle: impl Fn(&str) -> (i32, i32)) 
                 v.push((0, COMMAND, if c.ends_with("hora") { 32 } else { 33 }, 0, 0));
             }
         }
-        // A lupa parada em cima do separador.
+        // The magnification stopped on top of the separator.
         "separador" => {
             let (a, b) = (middle("app5"), middle("app6"));
             v.extend(goes(a, ((a.0 + b.0) / 2, a.1), 20));
@@ -726,7 +726,7 @@ fn steps_script(scene: &str, window: HWND, middle: impl Fn(&str) -> (i32, i32)) 
             v.push((1500, WM_NULL, 0, 0, 0));
             v.extend(goes((middle("app1").0, middle("app1").1), middle("app3"), 20));
         }
-        // O mesmo com a do relógio: para o meio da tela, e depois para a ponta esquerda da linha dos ícones.
+        // The same with the clock's: to the middle of the screen, and then to the left end of the icon row.
         "leva-relogio" => {
             let p = (middle("#0").0 - 28, middle("#0").1);
             for (de, until) in [(p, (p.0 - 720, p.1 - 380)), ((p.0 - 750, p.1 - 453), (20, p.1))] {
@@ -737,7 +737,7 @@ fn steps_script(scene: &str, window: HWND, middle: impl Fn(&str) -> (i32, i32)) 
                 v.push((800, WM_MOUSELEAVE, 1, 0, 0));
             }
         }
-        // Pega pelos pontinhos: desce para a esquerda, sobe até passar do limite e solta à direita.
+        // Grabs by the little dots: goes down to the left, up past the limit and lets go on the right.
         "leva" | "leva-compacta" => {
             let p = (middle("").0 - 40, middle("").1);
             v.extend(goes(middle(""), p, 5));
@@ -746,7 +746,7 @@ fn steps_script(scene: &str, window: HWND, middle: impl Fn(&str) -> (i32, i32)) 
             v.push((300, WM_LBUTTONUP, 0, p.0 + 200, p.1 - 200));
         }
         c if c.starts_with("estica") => {
-            // A ponta do conjunto: a do relógio, se ele está à esquerda.
+            // The end of the set: the clock's, if it's on the left.
             let p = if c.ends_with('2') { (middle("#0").0 - 36, middle("").1) } else { (middle("").0 - 42, middle("").1) };
             v.push((900, WM_MOUSEMOVE, 0, p.0, p.1));
             v.push((100, WM_LBUTTONDOWN, 0, p.0, p.1));
@@ -754,7 +754,7 @@ fn steps_script(scene: &str, window: HWND, middle: impl Fn(&str) -> (i32, i32)) 
             v.push((1500, WM_LBUTTONUP, 0, p.0 - 170, p.1));
             v.push((100, WM_MOUSELEAVE, 1, 0, 0));
         }
-        // Puxa a ponta esquerda para fora e solta.
+        // Pulls the left end out and lets go.
         "tamanho" => {
             let p = (middle("").0 - 54, middle("").1);
             v.extend(goes(middle(""), p, 5));
@@ -762,7 +762,7 @@ fn steps_script(scene: &str, window: HWND, middle: impl Fn(&str) -> (i32, i32)) 
             v.extend(goes(p, (p.0 - 90, p.1), 80));
             v.push((300, WM_LBUTTONUP, 0, p.0 - 90, p.1));
         }
-        // Um que só está aberto vai para o meio dos fixados.
+        // One that is only open goes into the middle of the pinned ones.
         "fixa" => {
             let (a, b) = (middle("app7"), middle("app1"));
             v.extend(goes(middle("app6"), a, 10));
@@ -770,17 +770,17 @@ fn steps_script(scene: &str, window: HWND, middle: impl Fn(&str) -> (i32, i32)) 
             v.extend(goes(a, b, 80));
             v.push((700, WM_LBUTTONUP, 0, b.0, b.1));
         }
-        // Encolhe sozinha, abre com o ponteiro e encolhe quando ele sai.
+        // Shrinks on its own, opens with the pointer and shrinks when it leaves.
         "compacta" => v.extend([(1500, WM_MOUSEMOVE, 0, middle("").0, middle("").1), (1500, WM_MOUSELEAVE, 1, 0, 0)]),
-        // Recolhem; o ponteiro chama a dos ícones, depois a do relógio, e sai.
+        // They hide; the pointer calls the icon one, then the clock one, and leaves.
         c if c.starts_with("separa") => {
             let (a, b) = (middle("app1"), middle("#0"));
             v.extend([(2500, WM_MOUSEMOVE, 0, a.0, a.1), (2000, WM_MOUSELEAVE, 1, 0, 0), (100, WM_MOUSEMOVE, 0, b.0 + 150, b.1), (3000, WM_MOUSELEAVE, 1, 0, 0)]);
         }
-        // O ponteiro atravessa a ilha depressa.
+        // The pointer crosses the island quickly.
         c if c.starts_with("vidro") => v.extend(goes(middle(""), middle("app2"), 20)),
         "marcas" => v.extend(goes(middle(""), middle("#0"), 1)),
-        // De ponta a ponta, depressa: sem prévia e, com ela aberta, `rapido-previa`.
+        // From end to end, quickly: no preview and, with it open, `rapido-previa`.
         "rapido" | "rapido-previa" => {
             v.extend(goes(middle(""), middle("app0"), 10));
             v.push((if scene == "rapido" { 0 } else { 900 }, WM_NULL, 0, 0, 0));
@@ -792,7 +792,7 @@ fn steps_script(scene: &str, window: HWND, middle: impl Fn(&str) -> (i32, i32)) 
         c if c.starts_with("so-") => v.extend(goes(middle(""), middle("app3"), 30)),
         "lente" => v.extend(goes(middle(""), middle("app7"), 60)),
         "some" => v.extend([command(0, 4), command(1500, 5)]),
-        // Fica com a miniatura na mão: aqui ela segue o ponteiro de verdade.
+        // Keeps the thumbnail in hand: here it follows the real pointer.
         "leva-previa" => {
             v.extend(goes(middle(""), middle("app0"), 20));
             v.push((1200, COMMAND, 23, 0, 0));

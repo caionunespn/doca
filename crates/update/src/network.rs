@@ -1,4 +1,4 @@
-//! Um GET ao GitHub, por HTTPS, sem cookies e sem nada que identifique a pessoa ou o computador.
+//! A GET to GitHub, over HTTPS, without cookies and with nothing that identifies the user or the computer.
 use doca_i18n::{t, tf};
 use std::ffi::c_void;
 use std::io::Write;
@@ -20,7 +20,7 @@ impl Drop for Handle {
     }
 }
 
-/// Escreve em `dest` o que há em `path`, e falha se passar de `maximum` bytes.
+/// Writes to `dest` what is at `path`, and fails if it goes over `maximum` bytes.
 pub fn download(path: &str, maximum: u64, dest: &mut impl Write) -> Result<(), String> {
     let failure = |e: windows_core::Error| {
         eprintln!("doca: {}", e.message());
@@ -30,7 +30,7 @@ pub fn download(path: &str, maximum: u64, dest: &mut impl Write) -> Result<(), S
         let session = Handle::new_one(WinHttpOpen(w!("Doca"), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, PCWSTR::null(), PCWSTR::null(), 0)).map_err(failure)?;
         WinHttpSetTimeouts(session.0, 15_000, 15_000, 15_000, 30_000).map_err(failure)?;
         let connection = Handle::new_one(WinHttpConnect(session.0, w!("github.com"), 443, 0)).map_err(failure)?;
-        // De um HTTPS o Windows não segue um desvio para HTTP.
+        // From HTTPS, Windows doesn't follow a redirect to HTTP.
         let request = Handle::new_one(WinHttpOpenRequest(connection.0, w!("GET"), &HSTRING::from(path), PCWSTR::null(), PCWSTR::null(), std::ptr::null(), WINHTTP_FLAG_SECURE)).map_err(failure)?;
         WinHttpSetOption(Some(request.0), WINHTTP_OPTION_DISABLE_FEATURE, Some(&(WINHTTP_DISABLE_COOKIES | WINHTTP_DISABLE_AUTHENTICATION).to_ne_bytes())).map_err(failure)?;
         WinHttpSendRequest(request.0, None, None, 0, 0, 0).map_err(failure)?;

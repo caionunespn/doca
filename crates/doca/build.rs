@@ -1,5 +1,5 @@
-//! Põe o ícone, o nome e a versão do produto no `doca.exe`: quem assina o programa os confere. O recurso é
-//! escrito aqui, já no formato final, para não depender do compilador de recursos de cada ferramenta.
+//! Puts the icon, name and version of the product in `doca.exe`: whoever signs the program checks them. The resource
+//! is written here, already in the final format, so it doesn't depend on each toolchain's resource compiler.
 use std::path::Path;
 
 fn text(s: &str) -> Vec<u8> {
@@ -10,7 +10,7 @@ fn align_to(b: &mut Vec<u8>) {
     b.resize(b.len().next_multiple_of(4), 0);
 }
 
-/// Um nó do VERSIONINFO: tamanho, tamanho do valor, tipo, chave, valor e filhos, cada parte alinhada em 4.
+/// A VERSIONINFO node: size, value size, type, key, value and children, each part aligned to 4.
 fn no(key_id: &str, letters: bool, value: &[u8], children: &[Vec<u8>]) -> Vec<u8> {
     let calc = if letters { value.len() / 2 } else { value.len() };
     let mut b = vec![0, 0];
@@ -29,9 +29,9 @@ fn no(key_id: &str, letters: bool, value: &[u8], children: &[Vec<u8>]) -> Vec<u8
 }
 
 fn version(v: &str) -> Vec<u8> {
-    let n: Vec<u32> = v.split('.').map(|p| p.parse().expect("versão só com números")).collect();
+    let n: Vec<u32> = v.split('.').map(|p| p.parse().expect("version with digits only")).collect();
     let (high, low) = (n[0] << 16 | n[1], n[2] << 16);
-    // VS_FIXEDFILEINFO: assinatura, formato, versão do arquivo e do produto, máscara, marcas, Windows, aplicativo.
+    // VS_FIXEDFILEINFO: signature, format, file and product version, mask, flags, Windows, application.
     let fixed: Vec<u8> = [0xfeef04bd, 0x10000, high, low, high, low, 0x3f, 0, 0x40004, 1, 0, 0, 0].iter().flat_map(|d: &u32| d.to_le_bytes()).collect();
     let pair = |k: &str, v: &str| no(k, true, &text(v), &[]);
     let pairs = [
@@ -44,13 +44,13 @@ fn version(v: &str) -> Vec<u8> {
         pair("ProductName", "Doca"),
         pair("ProductVersion", v),
     ];
-    // Português do Brasil, Unicode.
+    // Brazilian Portuguese, Unicode.
     let texts = no("StringFileInfo", true, &[], &[no("041604b0", true, &[], &pairs)]);
     let tongue = no("VarFileInfo", true, &[], &[no("Translation", false, &[0x16, 0x04, 0xb0, 0x04], &[])]);
     no("VS_VERSION_INFO", false, &fixed, &[texts, tongue])
 }
 
-/// Um item de arquivo `.res`, com tipo e nome por número.
+/// A `.res` file item, with type and name by number.
 fn resource(kind: u16, name: u16, tongue: u16, info_data: &[u8]) -> Vec<u8> {
     let mut b: Vec<u8> = [info_data.len() as u32, 32].iter().flat_map(|n| n.to_le_bytes()).collect();
     b.extend([0xffff, kind, 0xffff, name, 0, 0, 0x30, tongue, 0, 0, 0, 0].iter().flat_map(|n| n.to_le_bytes()));
@@ -59,10 +59,10 @@ fn resource(kind: u16, name: u16, tongue: u16, info_data: &[u8]) -> Vec<u8> {
     b
 }
 
-/// O `.ico` vira um recurso por imagem (3 é RT_ICON) e a lista delas (14 é RT_GROUP_ICON), que troca o lugar no
-/// arquivo pelo número do recurso.
+/// The `.ico` becomes one resource per image (3 is RT_ICON) plus the list of them (14 is RT_GROUP_ICON), which swaps
+/// the file offset for the resource number.
 fn icon(ico: &[u8]) -> Vec<u8> {
-    let number = |i: usize| u32::from_le_bytes(ico[i..i + 4].try_into().expect("quatro bytes")) as usize;
+    let number = |i: usize| u32::from_le_bytes(ico[i..i + 4].try_into().expect("four bytes")) as usize;
     let mut list = ico[..6].to_vec();
     let mut b = Vec::new();
     for (n, item) in (1..=u16::from_le_bytes([ico[4], ico[5]])).zip((6..).step_by(16)) {
@@ -78,11 +78,11 @@ fn icon(ico: &[u8]) -> Vec<u8> {
 fn main() {
     println!("cargo::rerun-if-changed=build.rs");
     println!("cargo::rerun-if-changed=../../instalador/doca.ico");
-    let output = std::env::var("OUT_DIR").expect("o cargo define OUT_DIR");
+    let output = std::env::var("OUT_DIR").expect("cargo sets OUT_DIR");
     let file = Path::new(&output).join("doca.res");
-    // Todo `.res` começa com um item vazio; 16 é RT_VERSION.
-    let ico = std::fs::read("../../instalador/doca.ico").expect("falta instalador/doca.ico");
+    // Every `.res` starts with an empty item; 16 is RT_VERSION.
+    let ico = std::fs::read("../../instalador/doca.ico").expect("instalador/doca.ico is missing");
     let contents = [resource(0, 0, 0, &[]), icon(&ico), resource(16, 1, 0x416, &version(env!("CARGO_PKG_VERSION")))].concat();
-    std::fs::write(&file, contents).expect("não deu para escrever os recursos");
+    std::fs::write(&file, contents).expect("could not write the resources");
     println!("cargo::rustc-link-arg-bins={}", file.display());
 }

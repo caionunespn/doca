@@ -1,5 +1,5 @@
-//! Tudo o que se vê: as ilhas, os ícones e a etiqueta. Medidas em pixels físicos, com origem no canto
-//! das janelas. Aqui só se dá destino às coisas; quem move é o compositor.
+//! Everything that is seen: the islands, the icons and the label. Measurements in physical pixels, with origin at the
+//! windows' corner. Here things only get their targets; the compositor does the moving.
 use crate::calc;
 use crate::painting::{self, Corner, Piece};
 use crate::pane::Pane;
@@ -23,7 +23,7 @@ use windows_numerics::{Vector2, Vector3};
 pub const LAUNCHER: &str = "\u{1}lancador";
 const DASH: &str = "\u{1}traco";
 
-/// `None` quando não há cor, ou quando ela depende da capa da música.
+/// `None` when there is no color, or when it depends on the music cover.
 pub fn tone(c: ColorChoice) -> Option<Color> {
     Some(match c {
         ColorChoice::Absent | ColorChoice::Cover => return None,
@@ -36,10 +36,10 @@ pub fn tone(c: ColorChoice) -> Option<Color> {
     })
 }
 
-/// O que muda quando muda o monitor ou o tema.
+/// What changes when the monitor or theme changes.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Ambience {
-    /// Do monitor, em coordenadas da tela.
+    /// Of the monitor, in screen coordinates.
     pub x: i32,
     pub background: i32,
     pub width: i32,
@@ -49,12 +49,12 @@ pub struct Ambience {
     pub transparent: bool,
     pub highlight_text: Color,
     pub is_calm: bool,
-    /// Quanto a dock está acima do lugar normal, em pixels.
+    /// How far the dock is above its normal place, in pixels.
     pub rises: i32,
     pub manner: Appearance,
-    /// Em pé, o monitor acima é visto virado: `width` é o comprimento do lado.
+    /// Upright, the monitor above is seen turned: `width` is the length of the side.
     pub side: Side,
-    /// O monitor de verdade, na tela: x, y, largura e altura.
+    /// The real monitor, on screen: x, y, width and height.
     pub screen: (i32, i32, i32, i32),
 }
 
@@ -62,20 +62,20 @@ impl Ambience {
     pub fn upright(&self) -> bool {
         self.side.upright()
     }
-    /// O mesmo monitor para uma janelinha, que nunca fica virada.
+    /// The same monitor for a small window, which is never turned.
     pub fn lying(self) -> Ambience {
         let (x, y, width, height) = self.screen;
         Ambience { x, background: y + height, width, height, side: Side::Bottom, ..self }
     }
-    /// Em pé, a prévia e a etiqueta pedem mais espaço para longe da borda.
+    /// Upright, the preview and the label ask for more space away from the edge.
     fn metrics(&self) -> Metrics {
         Metrics::new_ones(self.width, self.scale, self.grows(), self.upright())
     }
-    /// O topo das janelas da dock, com `gap` pixels livres embaixo delas.
+    /// The top of the dock windows, with `gap` free pixels below them.
     pub fn top_y(&self, gap: i32, m: &Metrics) -> i32 {
         self.background - self.rises - gap - m.height as i32
     }
-    /// Quanto a onda abre os ícones.
+    /// How much the wave spreads the icons.
     fn magnifier(&self) -> f32 {
         if self.manner.zoom == Zoom::Wave {
             self.grows()
@@ -83,7 +83,7 @@ impl Ambience {
             0.0
         }
     }
-    /// Quanto cresce o ícone apontado. Sozinho, só até o vão entre ele e os vizinhos.
+    /// How much the pointed icon grows. Alone, only up to the gap between it and its neighbors.
     fn grows(&self) -> f32 {
         let entire = f32::from(self.manner.magnifier.min(90)) / 100.0;
         if self.manner.zoom == Zoom::Wave {
@@ -92,7 +92,7 @@ impl Ambience {
             entire * 0.4
         }
     }
-    /// O raio de um canto de `r` pixels lógicos numa placa com `tall` de altura.
+    /// The radius of an `r` logical pixel corner on a pane `tall` high.
     pub fn corner(&self, r: f32, tall: f32) -> f32 {
         let k = match self.manner.corners {
             Corners::Square => 0.3,
@@ -101,7 +101,7 @@ impl Ambience {
         };
         ((r * k).min(tall / 2.0) * self.scale).round()
     }
-    /// As cores, com `more` de corpo no vidro além do escolhido.
+    /// The colors, with `more` body in the glass beyond the chosen one.
     pub(crate) fn palette_colors(&self, more: f32, cover: Option<Color>) -> Palette {
         let strength = match self.manner.pane {
             Manner::Transparent => 0.3,
@@ -111,17 +111,17 @@ impl Ambience {
         let mut p = Palette::new(self.is_dark, self.highlight_text, strength + more);
         let which = if self.manner.color == ColorChoice::Cover { cover } else { tone(self.manner.color) };
         let Some(color) = which else { return p };
-        // Pouco no claro e só até o meio no escuro, para o texto continuar legível.
+        // Little in light and only up to halfway in dark, so text stays readable.
         let tints = |c: Color| c.mix(color.alpha(c.a), if self.is_dark { 0.42 } else { 0.28 });
         p.tint = (tints(p.tint.0), tints(p.tint.1));
         p
     }
-    /// Quanto a barra dos ícones sobe até encostar na borda oposta, com a mesma folga.
+    /// How far the icon bar goes up to dock at the opposite edge, with the same margin.
     pub fn filled(&self) -> i32 {
         let m = self.metrics();
         (self.height - (2.0 * m.gap + m.island) as i32).max(0)
     }
-    /// O mesmo para a do relógio, mais fina. Em pé, ela segue o eixo dos ícones, e a conta é a deles.
+    /// Same for the clock bar, which is thinner. Upright, it follows the icons' axis, and the math is theirs.
     pub fn clock_filled(&self) -> i32 {
         let m = self.metrics();
         if self.upright() {
@@ -130,13 +130,13 @@ impl Ambience {
             self.filled() + (m.island - painting::STATUS_HEIGHT * self.scale) as i32
         }
     }
-    /// A altura da barra do relógio: na linha dos ícones, a deles.
+    /// The clock bar height: in line with the icons, theirs.
     pub fn clock_rise(&self, o: &Options) -> i32 {
         calc::row(o.clock_row, if o.row == o.clock_row { self.filled() } else { self.clock_filled() })
     }
 }
 
-/// Medidas em pixels físicos, inteiros para as bordas saírem nítidas.
+/// Measurements in physical pixels, integers so edges come out sharp.
 #[derive(Clone, Copy)]
 pub struct Metrics {
     pub width: f32,
@@ -147,21 +147,21 @@ pub struct Metrics {
     cell_size: f32,
     dash: f32,
     pub indent: f32,
-    /// O espaço de pegar a dock, antes do primeiro ícone.
+    /// The dock's grab area, before the first icon.
     grip: f32,
-    /// Lado em que os ícones são pintados: o do ícone mais crescido.
+    /// Side at which icons are painted: that of the most magnified icon.
     larger: f32,
-    /// Onde os ícones pisam.
+    /// Where the icons stand.
     ground: f32,
-    /// Fundo das ilhas.
+    /// Bottom of the islands.
     pub background: f32,
 }
 
 impl Metrics {
-    /// `magnifier` é quanto o ícone sob o ponteiro cresce.
+    /// `magnifier` is how much the icon under the pointer grows.
     pub fn new_ones(width: i32, k: f32, magnifier: f32, upright: bool) -> Metrics {
         let q = |v: f32| (v * k).round();
-        // Cabe a prévia das janelas, com a sombra.
+        // Fits the window preview, with its shadow.
         let height = q(if upright { 420.0 } else { 330.0 });
         let gap = q(11.0);
         let background = height - gap;
@@ -176,12 +176,13 @@ impl Metrics {
             indent: q(6.0),
             grip: q(12.0),
             larger: q(48.0 * (1.0 + magnifier)),
-            // Em pé não há chão: os ícones ficam no meio do vidro.
+            // Upright there is no floor: the icons sit in the middle of the glass.
             ground: background - q(if upright { 11.0 } else { 13.0 }),
             background,
         }
     }
-    /// Quanto falta para um ícone, no chão, ficar no meio do vidro: sem os pontinhos de aberto, o chão não precisa ser alto.
+    /// How far an icon on the floor is from the middle of the glass: without the open dots, the floor doesn't need to
+    /// be tall.
     fn lift_to_middle(&self, fits: f32) -> f32 {
         (self.background - self.island / 2.0 - (self.ground - (self.icon * fits).round() / 2.0)).round()
     }
@@ -206,15 +207,15 @@ pub struct Elem {
     props: CompositionPropertySet,
     home: ContainerVisual,
     inside: ContainerVisual,
-    /// Dentro dele, o que tem de ficar de pé com a dock virada.
+    /// Inside it, what has to stay upright with the dock turned.
     foot: ContainerVisual,
     layer_view: Option<Layer>,
-    /// A contagem, o selo e o progresso, só enquanto há algum.
+    /// The count, the badge and the progress, only while there is one.
     mark: Option<Layer>,
     point: Option<SpriteVisual>,
-    /// A silhueta em preto, que escurece o ícone apertado.
+    /// The black silhouette, which darkens the pressed icon.
     is_dark: Option<SpriteVisual>,
-    /// Para onde vão, em repouso.
+    /// Where they are heading, at rest.
     c: f32,
     w: f32,
     leaving: Option<Instant>,
@@ -226,20 +227,20 @@ pub struct Scene {
     pub amb: Ambience,
     pub motion: Motion,
     p: Palette,
-    /// Cor predominante da capa da música que está tocando.
+    /// Dominant color of the cover of the music playing.
     cover_color: Option<Color>,
-    /// Vira tudo quando a dock fica em pé.
+    /// Turns everything when the dock stands upright.
     pub screen: ContainerVisual,
-    /// Onde a barra na mão vai parar se for solta.
+    /// Where the bar in hand will end up if dropped.
     ghost: Frame,
-    /// Desliza para fora da tela com tudo dentro.
+    /// Slides off screen with everything inside.
     pub stage: ContainerVisual,
-    /// O que as fórmulas chamam de `l`: a lente (x, k, r), a ilha (a, b), quanto ela está para o lado (dx),
-    /// o topo da dock no monitor (t), o da barra do relógio (u) e a escala enquanto muda de tamanho (s).
+    /// What the expressions call `l`: the lens (x, k, r), the island (a, b), how far it is shifted sideways (dx), the
+    /// dock's top on the monitor (t), the clock bar's (u) and the scale while resizing (s).
     lens: CompositionPropertySet,
-    /// O papel de parede borrado, que não muda quando só a dock muda.
+    /// The blurred wallpaper, which doesn't change when only the dock changes.
     pub wallpaper: Option<CompositionBrush>,
-    /// A dos ícones e a do relógio, que saem da tela cada uma por si.
+    /// The icon bar and the clock bar, which leave the screen each on its own.
     bars: [ContainerVisual; 2],
     icons: ContainerVisual,
     dots: ContainerVisual,
@@ -250,93 +251,94 @@ pub struct Scene {
     status_sheet: Layer,
     highlighter: Frame,
     _grip: [Layer; 2],
-    /// Os pontinhos da do relógio, que somem quando ela está recolhida e grudada: aí se leva pelos dos ícones.
+    /// The clock bar's grip dots, which disappear when it is collapsed and snapped: then it is moved by the icons'
+    /// ones.
     clock_grip: ContainerVisual,
     margin: f32,
-    /// O traço entre as duas quando estão juntas.
+    /// The line between the two when they are joined.
     boundary: SpriteVisual,
     tag: Pane,
     tag_sheet: Layer,
     tag_foot: ContainerVisual,
-    /// Do texto dela, em pixels.
+    /// Of its text, in pixels.
     hint_width: f32,
-    /// Quanto o conteúdo da barra do relógio está para o lado: recolhida, só a hora fica na janelinha dela.
+    /// How far the clock bar content is shifted sideways: collapsed, only the time stays in its small window.
     runs: f32,
     spare: f32,
     pub preview: Preview,
     _styles: [GlassStyle; 2],
     pub elems: Vec<Elem>,
-    /// Bordas da ilha central em repouso.
+    /// Edges of the center island at rest.
     a: f32,
     b: f32,
-    /// Quanto os ícones encolheram para caber; 1 é o normal.
+    /// How much the icons shrank to fit; 1 is normal.
     fits: f32,
-    /// Só o primeiro ícone à vista.
+    /// Only the first icon in view.
     pub compact: bool,
-    /// Quanto os ícones descem para ficar no meio do vidro.
+    /// How far the icons move down to sit in the middle of the glass.
     goes_down: f32,
     pub pieces: Vec<(Piece, Rect)>,
     pub status_rect: Rect,
-    /// Da ilha da direita só a hora está à vista.
+    /// Only the time of the right island is in view.
     pub hour_only: bool,
-    /// A largura dela aberta, em pixels lógicos, sem arredondar.
+    /// Its open width, in logical pixels, unrounded.
     logical_clock: f32,
-    /// O lugar dela quando está aberta.
+    /// Its place when open.
     pub whole: Rect,
-    /// O ponto da barra do relógio, e quanto ela está acima do lugar normal.
+    /// The clock bar's point, and how far it is above its normal place.
     pub clock_where: WhereTo,
     pub raise_clock: i32,
-    /// As duas barras estão na mesma linha, e a dos ícones desvia.
+    /// The two bars are on the same line, and the icon one moves aside.
     pub joined: bool,
-    /// O que a dos ícones deixa livre à esquerda e à direita.
+    /// What the icon bar leaves free on the left and right.
     reservation: (f32, f32),
     clock_top: f32,
-    /// As duas são uma só, com o relógio deste lado.
+    /// The two are one, with the clock on this side.
     pub joint: Joint,
-    /// Onde ele grudaria se fosse solto agora.
+    /// Where it would snap if dropped now.
     pub near: Option<Joint>,
-    /// O `x`, o `m` e o `n` da placa do relógio, e os números da placa dos ícones, para só animar o que muda.
+    /// The clock pane's `x`, `m` and `n`, and the icon pane's numbers, to animate only what changes.
     held: (f32, f32, f32),
     plate: [f32; 6],
-    /// O meio da tela para a ilha dos ícones, contando o que o relógio toma de um dos lados.
+    /// The middle of the screen for the icon island, counting what the clock takes from one side.
     pub normal: f32,
-    /// O ponto em que a ilha fica, ou o meio dela enquanto está na mão ou a caminho de um.
+    /// The point where the island sits, or its middle while it is in hand or on its way to one.
     pub where_to: WhereTo,
-    /// O meio da ilha: agora, e o menor e o maior que cabem na tela.
+    /// The middle of the island: now, and the smallest and largest that fit on screen.
     pub island_center: f32,
     pub limits: (f32, f32),
-    /// Metade da largura da ilha: a de agora, e a dela recolhida ao primeiro ícone.
+    /// Half the island width: the current one, and when collapsed to the first icon.
     half: f32,
     half_collapsed: f32,
-    /// A ilha vive recolhida, então os pontos da tela são os do primeiro ícone.
+    /// The island lives collapsed, so the screen points are those of the first icon.
     pub only_the_first: bool,
     pub over: bool,
-    /// O ponteiro acabou de sair, e a lente ainda está encolhendo onde ele estava.
+    /// The pointer just left, and the lens is still shrinking where it was.
     left_already: Option<Instant>,
-    /// Onde o ponteiro pôs a lente.
+    /// Where the pointer put the lens.
     eye: f32,
-    /// O ícone que cresceu sozinho.
+    /// The icon that grew alone.
     focused: Option<String>,
-    /// Quando os ícones começaram a sair de trás do primeiro.
+    /// When the icons started coming out from behind the first.
     did_open: Option<Instant>,
-    /// O ícone na mão, que `arrange` não leva para o lugar.
+    /// The icon in hand, which `arrange` doesn't move into place.
     pub loose: Option<String>,
-    /// Quanto a ilha está à direita do meio do monitor.
+    /// How far the island is to the right of the monitor's middle.
     dx: f32,
-    /// As duas partes de `dx`: o ponto para onde ela vai com mola, e o que a mão andou desde lá.
+    /// The two parts of `dx`: the point it is heading to with a spring, and what the hand moved since then.
     point: f32,
     hand: f32,
     top_y: f32,
-    /// Quanto a cena está esticada.
+    /// How stretched the scene is.
     s: f32,
     hint: Option<(String, f32)>,
 }
 
-/// Preenche os quadros entre um aviso do mouse e outro, sem atraso que se note.
+/// Fills the frames between one mouse message and the next, with no noticeable lag.
 pub const FOLLOWS: Spring = Spring::new(110.0, 1.0);
-/// Quanto a lente leva para sumir depois que o ponteiro sai.
+/// How long the lens takes to fade after the pointer leaves.
 const SHRINKS: Duration = Duration::from_millis(350);
-/// O que os ícones levam para quase chegar ao lugar quando a barra se abre.
+/// What the icons take to almost reach their place when the bar opens.
 const OPENS: Duration = Duration::from_millis(150);
 const CLEANUP: Duration = Duration::from_millis(500);
 
@@ -345,7 +347,7 @@ fn v3(x: f32, y: f32) -> Vector3 {
 }
 
 impl Scene {
-    /// `wallpaper` é o da cena anterior, se o papel de parede e o monitor são os mesmos.
+    /// `wallpaper` is the previous scene's, if the wallpaper and monitor are the same.
     pub fn new_one(gfx: &Rc<Gfx>, amb: Ambience, wallpaper: Option<CompositionBrush>) -> Result<Scene> {
         let c = &gfx.compositor;
         let k = amb.scale;
@@ -390,7 +392,8 @@ impl Scene {
             e.SetReferenceParameter(h!("l"), &lens)?;
             lens.StartAnimation(n, &e)?;
         }
-        // shortcut: em pé sem as transparências do Windows o vidro é liso; o papel de parede teria de ser virado também.
+        // shortcut: upright without Windows transparency effects the glass is flat; the wallpaper would have to be
+        // turned too.
         let wallpaper = if amb.transparent || amb.side != Side::Bottom { None } else { wallpaper.or_else(|| wallpaper::blurred(gfx, m.width, amb.height as f32).and_then(|l| l.brush().cast()).ok()) };
         let background = || match &wallpaper {
             _ if amb.transparent => Backdrop::Live,
@@ -398,11 +401,11 @@ impl Scene {
             None => Backdrop::Solid,
         };
         let strength = if amb.is_dark { 0.85 } else { 0.5 };
-        // A sombra da etiqueta é menor: ela tem a altura de uma linha.
+        // The label shadow is smaller: it is one line tall.
         let styles = [GlassStyle::new(gfx, background(), k, strength)?, GlassStyle::new(gfx, background(), k * 0.4, strength)?];
         let screen = amb.height as f32;
-        // Com o relógio grudado, a placa dos ícones é a das duas: `e` e `d` são o que ele toma dos lados, e `p`, a
-        // largura dele quando está acima ou abaixo. Acima (`v`), ele sobe com o ícone que cresce.
+        // With the clock snapped, the icon pane is the pane of both: `e` and `d` are what it takes from the sides, and
+        // `p`, its width when it is above or below. Above (`v`), it rises with the growing icon.
         let plate = ["((l.i + l.j - Max(l.j - l.i, g.p)) / 2 - g.e)", "(g.y - l.v * l.k * l.z)", "(Max(l.j - l.i, g.p) + g.e + g.d)", "(g.h + l.v * l.k * l.z)"];
         let island = Pane::fresh(gfx, area, screen, "l.dx", "l.t", plate, &lens, &styles[0], &p)?;
         let right_side = Pane::fresh(gfx, area, screen, "0", "(l.u - l.v * l.k * l.z)", ["(g.x + g.m * (l.dx + l.i * (1 - g.n) + l.j * g.n))", "g.y", "g.w", "g.h"], &lens, &styles[0], &p)?;
@@ -439,12 +442,12 @@ impl Scene {
 
         let highlighter = Frame::new(gfx, (m.width, m.island), 0.0, p.text.alpha(0.10))?;
         let (status_sheet, tag_sheet) = (gfx.layer()?, gfx.layer()?);
-        // Pintada sempre inteira: recolher e abrir só a corre atrás da placa, sem repintar nem piscar.
+        // Always painted whole: collapsing and opening just slides it behind the pane, with no repaint or flicker.
         let (run_on, status_foot, tag_foot) = (c.CreateContainerVisual()?, c.CreateContainerVisual()?, c.CreateContainerVisual()?);
         status_foot.SetTransformMatrix(side::unflip(amb.side, (painting::STATUS_HEIGHT * k).round()))?;
         status_foot.Children()?.InsertAtTop(&status_sheet.visual)?;
         run_on.Children()?.InsertAtTop(&status_foot)?;
-        // Os pontinhos ficam parados na ponta, e o que corre some antes de chegar neles.
+        // The grip dots stay still at the end, and what slides fades before reaching them.
         let (h, grip_w) = ((painting::STATUS_HEIGHT * k).round(), (painting::TO_THE_GRIP * k).round());
         let (crop, grip_foot, clock_grip) = (c.CreateContainerVisual()?, c.CreateContainerVisual()?, gfx.layer()?);
         crop.SetClip(&c.CreateInsetClip()?)?;
@@ -477,20 +480,20 @@ impl Scene {
         let ghost = Frame::new(gfx, (m.width, amb.height as f32), 0.0, p.accent.alpha(0.28))?;
         stage.Children()?.InsertAtBottom(&ghost.visual)?;
         let (icons, dots) = (c.CreateContainerVisual()?, c.CreateContainerVisual()?);
-        // A prévia vai por baixo para a sombra dela não escurecer os ícones.
+        // The preview goes underneath so its shadow doesn't darken the icons.
         let (middle_point, corner) = (c.CreateContainerVisual()?, c.CreateContainerVisual()?);
         for v in [&island.root.cast::<Visual>()?, &grip.visual.cast()?, &dots.cast()?, &icons.cast()?] {
             middle_point.Children()?.InsertAtTop(v)?;
         }
         corner.Children()?.InsertAtTop(&right_side.root)?;
-        // O palco desliza para fora da tela; este leva tudo à altura escolhida.
+        // The stage slides off screen; this one takes everything to the chosen height.
         let height = c.CreateContainerVisual()?;
         stage.Children()?.InsertAtTop(&height)?;
         let bars = [c.CreateContainerVisual()?, c.CreateContainerVisual()?];
         bars[0].Children()?.InsertAtTop(&middle_point)?;
         bars[1].Children()?.InsertAtTop(&corner)?;
         let clock_height = c.CreateContainerVisual()?;
-        // Entre a placa dos ícones, que pode ser a dela também, e a etiqueta.
+        // Between the icon pane, which may be its own too, and the label.
         let tag_height = c.CreateContainerVisual()?;
         stage.Children()?.InsertAtTop(&clock_height)?;
         stage.Children()?.InsertAtTop(&tag_height)?;
@@ -499,9 +502,9 @@ impl Scene {
         for v in [preview.root(), &bars[0]] {
             height.Children()?.InsertAtTop(v)?;
         }
-        // Mudando de tamanho, cada ilha cresce a partir da borda em que está; refeita, fica no mesmo lugar.
+        // While resizing, each island grows from the edge it is on; rebuilt, it stays in the same place.
         middle_point.SetCenterPoint(v3(m.width / 2.0, m.height))?;
-        // Presa, a barra do relógio cresce em torno do mesmo ponto que a dos ícones, também enquanto ele anda.
+        // Stuck, the clock bar grows around the same point as the icon bar, also while it moves.
         let corner_point = format!("Vector3(l.cm * ({} + l.dx) + l.cx, l.cy, 0)", m.width / 2.0);
         for (v, n, f) in [
             (&corner, h!("CenterPoint"), corner_point.as_str()),
@@ -672,7 +675,7 @@ impl Scene {
         Ok(made)
     }
 
-    /// Leva a ilha à lista nova. `before` é a lista que está na tela.
+    /// Takes the island to the new list. `before` is the list on screen.
     pub fn items(&mut self, before: &[ItemDock], items: &[ItemDock], animate: bool) -> Result<()> {
         let mut wants: Vec<(&str, Kind, Option<&ItemDock>)> = vec![(LAUNCHER, Kind::Launcher, None)];
         for (i, it) in items.iter().enumerate() {
@@ -727,7 +730,7 @@ impl Scene {
             };
             fresh_ones.push(e);
         }
-        // Quem saiu fica no lugar, encolhendo, até a faxina.
+        // Whoever left stays in place, shrinking, until cleanup.
         for mut e in stale {
             let i = order.iter().position(|c| *c == e.key_id).unwrap_or(0);
             let after = order[..i].iter().rev().find_map(|c| fresh_ones.iter().position(|n| n.key_id == *c)).map_or(0, |n| n + 1);
@@ -768,7 +771,7 @@ impl Scene {
         scale(v, None, [0.2, 0.8, 1.0][state as usize], if animate { self.motion.follow() } else { None }, Duration::ZERO)
     }
 
-    /// Dá a cada um o seu lugar em repouso; só anima quem muda.
+    /// Gives each one its place at rest; only animates what changes.
     pub fn arrange(&mut self, spring: Option<Spring>) -> Result<()> {
         let m = self.m;
         let stays = |e: &&Elem| e.leaving.is_none();
@@ -777,7 +780,7 @@ impl Scene {
         let takes = match self.joint {
             Joint::Absent => self.reservation.0 + self.reservation.1,
             Joint::Above | Joint::Below => 2.0 * m.gap,
-            // Conta com ele aberto, ou os ícones mudariam de tamanho ao recolher.
+            // Counts it as open, or the icons would change size on collapse.
             _ => 2.0 * m.gap + self.whole.w,
         };
         let free = m.width - takes - 2.0 * (m.indent + m.grip) - dashes - self.amb.magnifier() * calc::REACH * m.cell_size;
@@ -795,7 +798,7 @@ impl Scene {
             widths.iter_mut().zip(&self.elems).filter(|(_, e)| e.kind != Kind::Launcher).for_each(|(w, _)| *w = 0.0);
         }
         self.half_collapsed = (cell_size + 2.0 * (m.indent + m.grip)) / 2.0;
-        // Recolhida ou aberta, é o que está à vista que fica centrado no ponto escolhido.
+        // Collapsed or open, what is in view is what stays centered on the chosen point.
         self.half = (widths.iter().sum::<f32>() + 2.0 * (m.indent + m.grip)) / 2.0;
         let (centers, a, b) = calc::placements(&widths, m.width / 2.0, m.indent, m.grip);
         for ((e, c), w) in self.elems.iter_mut().zip(centers).zip(widths) {
@@ -827,20 +830,20 @@ impl Scene {
         self.situate(spring)
     }
 
-    /// Leva a ilha para `where_to`. Só um número muda, então pode ser chamada a cada movimento da mão.
+    /// Takes the island to `where_to`. Only one number changes, so it can be called on every hand move.
     pub fn situate(&mut self, spring: Option<Spring>) -> Result<()> {
         self.situate_with(1.0, spring)
     }
     fn situate_with(&mut self, s: f32, spring: Option<Spring>) -> Result<()> {
         let m = self.m;
-        // Do lado do relógio sobra também o que a lupa alarga, para os ícones não passarem por cima dele.
+        // On the clock side there is also room for what the magnification widens, so the icons don't go over it.
         let magnifier = self.amb.magnifier() * calc::REACH * m.cell_size / 2.0;
         let with_lens = |r: f32| if self.joint == Joint::Absent && r > m.gap { r + magnifier } else { r };
         let (left_side, right_side) = (with_lens(self.reservation.0), with_lens(self.reservation.1));
         let side_by_side = matches!(self.joint, Joint::Left | Joint::Right);
-        // Do lado, é o conjunto que fica no meio.
+        // Side by side, the group is what stays in the middle.
         let normal = m.width / 2.0 + if side_by_side { (left_side - right_side) * s / 2.0 } else { 0.0 };
-        // Acima ou abaixo, o relógio pode ser o mais largo.
+        // Above or below, the clock may be the wider one.
         let minimum_size = if matches!(self.joint, Joint::Above | Joint::Below) { self.whole.w / 2.0 } else { 0.0 };
         let limits = |half: f32| {
             let half = half.max(minimum_size);
@@ -852,10 +855,10 @@ impl Scene {
             }
         };
         self.limits = limits(self.half);
-        // Sem lugar no meio, fica o mais perto dele que dá, com os ícones do mesmo tamanho.
+        // With no room in the middle, stays as close to it as possible, with the icons the same size.
         let normal = normal.clamp(self.limits.0, self.limits.1);
         self.normal = normal;
-        // Aberta, ela fica no meio do mesmo ponto em que estava recolhida, até onde a tela deixa.
+        // Open, it centers on the same point it was on when collapsed, as far as the screen allows.
         let dots = limits(if self.only_the_first { self.half_collapsed } else { self.half });
         self.island_center = match self.where_to {
             WhereTo::Column(i) => calc::column(i, dots.0.min(normal), normal, dots.1.max(normal)).clamp(self.limits.0, self.limits.1),
@@ -872,36 +875,36 @@ impl Scene {
         }
         self.situate_clock(spring)
     }
-    /// Onde fica o meio da ilha recolhida com o lugar de pegar em `x`.
+    /// Where the middle of the collapsed island is with the grab area at `x`.
     pub fn middle_in_hand(&self, x: f32) -> f32 {
         x + self.half_collapsed - self.m.indent - self.m.grip / 2.0
     }
-    /// Encolhe até o primeiro ícone sem que o lugar de pegar, em `x`, saia da mão.
+    /// Shrinks to the first icon without the grab area, at `x`, leaving the hand.
     pub fn collapse_by_hand(&mut self, x: f32) -> Result<()> {
         let middle = self.middle_in_hand(x);
         self.where_to = WhereTo::LetsGo(middle);
-        // Com a mesma mola da largura, a borda que está na mão fica parada enquanto a outra vem.
+        // With the same spring as the width, the edge in hand stays put while the other comes.
         self.point = middle - self.m.width / 2.0;
         go(&self.lens, h!("dp"), None, self.point, self.motion.panel(), Duration::ZERO)?;
         self.compact(true, true)
     }
-    /// O topo da dock dentro do monitor.
+    /// The top of the dock within the monitor.
     pub fn at_top(&mut self, y: f32, spring: Option<Spring>) -> Result<()> {
         if std::mem::replace(&mut self.top_y, y) != y {
             go(&self.lens, h!("t"), None, y, spring, Duration::ZERO)?;
         }
         Ok(())
     }
-    /// Mostra a dock `s` vezes maior sem repintar nada, até a cena ser refeita nesse tamanho.
+    /// Shows the dock `s` times larger without repainting anything, until the scene is rebuilt at that size.
     pub fn stretches(&mut self, s: f32, spring: Option<Spring>) -> Result<()> {
-        // Pedir de novo o mesmo tamanho faria a mola parar no meio e recomeçar.
+        // Asking for the same size again would make the spring stop midway and restart.
         if std::mem::replace(&mut self.s, s) != s {
             go(&self.lens, h!("s"), None, s, spring, Duration::ZERO)?;
         }
         self.situate_with(s, spring)
     }
 
-    /// Tira da árvore quem acabou de sair. Devolve se ainda falta alguém.
+    /// Removes from the tree whoever just left. Returns whether anyone is still pending.
     pub fn cleanup(&mut self) -> Result<bool> {
         let now = Instant::now();
         let mut missing = false;
@@ -920,13 +923,13 @@ impl Scene {
         self.elems.iter().any(|e| e.leaving.is_some())
     }
 
-    /// Encolhe a dock até o primeiro ícone, ou a abre de novo. Com largura zero os outros somem.
+    /// Shrinks the dock to the first icon, or opens it again. At zero width the others vanish.
     pub fn compact(&mut self, sim: bool, animate: bool) -> Result<()> {
         self.did_open = (!sim && animate && self.compact).then(Instant::now);
         self.compact = sim;
         let t = if animate { self.motion.content_in() } else { Duration::ZERO };
         fade(&self.dots, None, f32::from(!sim), t, Duration::ZERO)?;
-        // Ao encolher não passa do ponto: na volta, um balanço parece defeito.
+        // Doesn't overshoot when shrinking: on the way back, a wobble looks like a bug.
         self.arrange(if !animate {
             None
         } else if sim {
@@ -940,7 +943,7 @@ impl Scene {
         self.amb.palette_colors(0.2, self.cover_color)
     }
 
-    /// Com `spring`, a ilha estica ou encolhe até a largura nova.
+    /// With `spring`, the island stretches or shrinks to the new width.
     pub fn status(&mut self, s: Corner, spring: Option<Spring>) -> Result<()> {
         let cover_color = s.music.and_then(|m| m.cover.as_deref()).and_then(|i| accent_bgra(&i.bgra));
         if self.cover_color != cover_color {
@@ -964,7 +967,7 @@ impl Scene {
         let seen_ones: Vec<_> = pieces.iter().filter(|p| p.0 != Piece::Grip).map(|(p, r)| (*p, side::to_screen(side, h / k, *r))).collect();
         let (lw, lh) = if upright { (h / k, self.whole.w / k) } else { (self.whole.w / k, h / k) };
         self.status_sheet.paint(lw, lh, k, |q| painting::status(q, s, &seen_ones, upright, &self.p, cover_color))?;
-        // Com só a hora, a sobra à direita iguala a dos pontinhos e não mostra o vizinho.
+        // With only the time, the slack on the right matches the grip dots' and doesn't show the neighbor.
         let (mut runs, mut spare, mut margin) = (0.0, 0.0, (painting::TO_THE_GRIP * k).round());
         let held_one = self.joint != Joint::Absent;
         if self.hour_only {
@@ -988,7 +991,7 @@ impl Scene {
         self.detour(spring)
     }
 
-    /// Os pontos escolhidos para as duas barras.
+    /// The chosen points for the two bars.
     pub fn placements(&mut self, o: &Options) -> Result<()> {
         self.where_to = WhereTo::Column(o.column);
         self.only_the_first = o.mode(false) == Collapse::One;
@@ -998,7 +1001,7 @@ impl Scene {
         self.clock_where = WhereTo::Column(calc::column_of_clock(o.clock_column, self.joined));
         self.detour(None)
     }
-    /// Gruda as duas barras, ou as separa. O vidro do relógio dá lugar ao dos ícones, que cresce até ele.
+    /// Snaps the two bars together, or separates them. The clock glass gives way to the icons', which grows up to it.
     pub fn joins(&mut self, how_to: Joint) -> Result<()> {
         if how_to != Joint::Absent && how_to != self.joint {
             let k = self.amb.scale;
@@ -1021,7 +1024,7 @@ impl Scene {
         fade(&self.boundary, None, f32::from(how_to != Joint::Absent), self.motion.content_in(), Duration::ZERO)?;
         self.right_side.vanish(f32::from(how_to == Joint::Absent), self.motion.content_in())
     }
-    /// Vê de que lado as duas grudariam, com uma delas na mão. O vidro do relógio esmaece para avisar.
+    /// Sees which side the two would snap on, with one of them in hand. The clock glass fades to signal it.
     pub fn dock_edges(&mut self) -> Result<()> {
         let icons = rect(self.a + self.dx, self.island_top(), self.b - self.a, self.m.background - self.island_top());
         let side = calc::side(icons, self.status_rect, 16.0 * self.amb.scale, self.near);
@@ -1030,11 +1033,11 @@ impl Scene {
         }
         Ok(())
     }
-    /// Quanto o relógio acrescenta à altura da dos ícones.
+    /// How much the clock adds to the icon bar's height.
     fn floor_level(&self) -> f32 {
         self.status_rect.h - (4.0 * self.amb.scale).round()
     }
-    /// O menor `rises` da dos ícones, para o relógio caber embaixo dela, e o que ele toma em cima.
+    /// The smallest `rises` of the icon bar, so the clock fits below it, and what it takes on top.
     pub fn stacks(&self) -> (i32, i32) {
         match self.joint {
             Joint::Below => (self.floor_level() as i32, 0),
@@ -1042,7 +1045,7 @@ impl Scene {
             _ => (0, 0),
         }
     }
-    /// O vidro à vista em volta dos ícones, com o relógio quando estão juntos.
+    /// The visible glass around the icons, with the clock when they are joined.
     pub fn plate_rect(&self) -> Rect {
         let [y, h, e, d, p, _] = self.plate;
         let w = (self.b - self.a).max(p);
@@ -1067,7 +1070,7 @@ impl Scene {
         }
         Ok(())
     }
-    /// Na mão, uma barra passa por qualquer lugar; ao ser solta é que a dos ícones desvia.
+    /// In hand, a bar passes anywhere; it's on release that the icon bar moves aside.
     pub fn release_both(&mut self) -> Result<()> {
         self.joined = false;
         self.detour(None)
@@ -1075,7 +1078,7 @@ impl Scene {
     fn detour(&mut self, spring: Option<Spring>) -> Result<()> {
         let f = self.m.gap;
         let reservation = match self.joint {
-            // O que está à vista é que fica no meio, também com as duas recolhidas.
+            // What is in view is what stays in the middle, also with both collapsed.
             Joint::Left => (f + self.status_rect.w, f),
             Joint::Right => (f, f + self.status_rect.w),
             Joint::Absent if self.joined => {
@@ -1094,12 +1097,12 @@ impl Scene {
         Ok(())
     }
 
-    /// O menor, o normal e o maior meio que a barra do relógio pode ter.
+    /// The smallest, normal and largest middle the clock bar can have.
     pub fn clock_limits(&self) -> (f32, f32, f32) {
         let tip = self.m.gap + self.whole.w / 2.0;
         (tip, self.m.width / 2.0, self.m.width - tip)
     }
-    /// Em pé, a do relógio, mais fina, anda isto para ficar no mesmo eixo da dos ícones.
+    /// Upright, the clock bar, being thinner, moves this much to stay on the same axis as the icon bar.
     fn to_axis(&self) -> f32 {
         if self.amb.upright() {
             ((self.m.island - self.status_rect.h) / 2.0).round()
@@ -1107,17 +1110,17 @@ impl Scene {
             0.0
         }
     }
-    /// Quanto a do relógio está acima do lugar normal, vista onde está, junta ou não.
+    /// How far the clock bar is above its normal place, seen where it is, joined or not.
     pub fn clock_seen(&self) -> i32 {
         self.amb.rises + (self.m.background - self.status_rect.bottom() - self.to_axis()) as i32
     }
-    /// Onde ficaria a do relógio nesta coluna, do jeito que ela está agora, aberta ou recolhida.
+    /// Where the clock bar would be in this column, as it is now, open or collapsed.
     pub fn clock_at_column(&self, i: i8) -> Rect {
         let l = self.clock_limits();
         let (w, visible) = (self.whole.w, self.status_rect.w);
         Rect { x: calc::column(i, l.0, l.1, l.2) - w / 2.0 + (w - visible) * support(i), ..self.status_rect }
     }
-    /// O maior tamanho, em por cento, em que todos os ícones ainda cabem inteiros num lado com `width` pixels.
+    /// The largest size, in percent, at which all icons still fit whole on a side with `width` pixels.
     pub fn largest_size(&self, width: i32, scale: f32) -> u8 {
         let calc_of = |t: fn(&Kind) -> bool| self.elems.iter().filter(|e| e.leaving.is_none() && t(&e.kind)).count() as f32;
         let icons = 56.0 * calc_of(|t| *t != Kind::Dash) + 18.0 * calc_of(|t| *t == Kind::Dash) + 36.0 + self.amb.magnifier() * calc::REACH * 56.0;
@@ -1129,20 +1132,21 @@ impl Scene {
         };
         (width as f32 / (scale * needs) * 99.0).clamp(0.0, 255.0) as u8
     }
-    /// Leva a barra do relógio para `clock_where`, à altura de `raise_clock`.
+    /// Takes the clock bar to `clock_where`, at the height of `raise_clock`.
     pub fn situate_clock(&mut self, spring: Option<Spring>) -> Result<()> {
         let (m, w) = (self.m, self.whole.w);
         let l = self.clock_limits();
-        // `support`: a borda que fica parada quando ela encolhe até a hora.
+        // `support`: the edge that stays put when it shrinks to the time.
         let (middle, support) = match self.clock_where {
             WhereTo::Column(i) => (calc::column(i, l.0, l.1, l.2), support(i)),
-            // Na mão pode estar recolhida, e vai até onde o que se vê alcança.
+            // In hand it may be collapsed, and goes as far as what is visible reaches.
             WhereTo::LetsGo(x) => (x.clamp(m.gap + self.status_rect.w / 2.0, m.width - m.gap - self.status_rect.w / 2.0), 0.5),
         };
         let (h, visible) = (self.status_rect.h, self.status_rect.w);
-        // Preso, o lugar é contado a partir de uma borda da ilha (`n`: 0 a esquerda, 1 a direita), que se mexe com a lente.
+        // Stuck, the position is counted from one edge of the island (`n`: 0 left, 1 right), which moves with the
+        // lens.
         let (x, y, gx, held, n, support) = match self.joint {
-            // As contas partem do topo da dos ícones.
+            // The math starts at the top of the icon bar.
             Joint::Absent => {
                 let x = (middle - w / 2.0).round();
                 (x, m.background - h - self.to_axis() + (self.amb.rises - self.raise_clock) as f32, (x + (w - visible) * support).round(), 0.0, 0.0, support)
@@ -1161,7 +1165,7 @@ impl Scene {
             0.5 => middle,
             _ => m.width * support,
         };
-        // O pé do conjunto fica parado; com o relógio embaixo, o pé é o dele.
+        // The bottom of the group stays put; with the clock below, the bottom is its.
         let foot = m.height + self.stacks().0 as f32;
         self.middle_point.SetCenterPoint(v3(m.width / 2.0, foot))?;
         let top_y = self.top_y + y - (m.background - h);
@@ -1179,13 +1183,13 @@ impl Scene {
             }
         }
         self.clock_at_top(top_y, spring)?;
-        // Com o ponteiro nos ícones, o que está acima deles sobe.
+        // With the pointer on the icons, what is above them rises.
         let y = if self.over && self.joint == Joint::Above { y - self.amb.magnifier() * m.icon * self.fits } else { y };
         self.whole = rect(x, y, w, h);
         (self.status_rect.x, self.status_rect.y) = (x + (w - visible) * support, y);
         self.dress_island(spring)
     }
-    /// O lugar da barra do relógio, aberta, grudada deste lado dos ícones.
+    /// The place of the clock bar, open, snapped to this side of the icons.
     pub fn stuck(&self, how_to: Joint) -> Rect {
         let (a, b, top_y) = (self.a + self.dx, self.b + self.dx, self.island_top());
         let (w, h, background) = (self.whole.w, self.status_rect.h, self.m.background);
@@ -1198,26 +1202,26 @@ impl Scene {
         };
         rect(x, y, w, h)
     }
-    /// Mostra onde a barra na mão vai parar, em pixels do monitor, ou deixa de mostrar.
+    /// Shows where the bar in hand will end up, in monitor pixels, or stops showing.
     pub fn destination(&self, r: Option<Rect>) -> Result<()> {
         match r {
             Some(r) => self.ghost.go(r, self.amb.corner(20.0, r.h / self.amb.scale), self.motion.follow(), self.motion.content_in()),
             None => self.ghost.hide(self.motion.content_in()),
         }
     }
-    /// O topo da barra do relógio dentro do monitor.
+    /// The top of the clock bar within the monitor.
     fn clock_at_top(&mut self, y: f32, spring: Option<Spring>) -> Result<()> {
         if std::mem::replace(&mut self.clock_top, y) != y {
             go(&self.lens, h!("u"), None, y, spring, Duration::ZERO)?;
         }
         Ok(())
     }
-    /// O trecho da borda de baixo da tela que chama a barra do relógio.
+    /// The stretch of the screen's bottom edge that calls the clock bar.
     pub fn stretch_span(&self) -> (f32, f32) {
         let (r, f) = (self.whole, self.m.gap + 1.0);
         (if r.x <= f { 0.0 } else { r.x }, if r.right() >= self.m.width - f { self.m.width } else { r.right() })
     }
-    /// Quais barras este ponto chama, a dos ícones e a do relógio.
+    /// Which bars this point calls, the icon one and the clock one.
     pub fn bars_at(&self, x: f32, y: f32, strip: f32) -> [bool; 2] {
         let r = self.status_rect;
         let on_clock = match self.joint {
@@ -1237,23 +1241,23 @@ impl Scene {
         let (de, until) = self.stretch_span();
         let in_span = x >= de && x < until;
         if y >= self.m.height + self.amb.rises as f32 - strip {
-            // Uma acima da outra, o mesmo pedaço da borda é das duas.
+            // One above the other, the same piece of edge belongs to both.
             return [!in_span || !self.joined, in_span];
         }
         let in_her = in_span && y >= self.whole.y && (self.raise_clock == 0 || y < self.whole.bottom());
         [!in_her, in_her]
     }
 
-    /// A ilha central que recebe o ponteiro. Com o ponteiro nela, sobe até o topo do ícone crescido.
+    /// The center island that takes the pointer. With the pointer on it, goes up to the top of the magnified icon.
     pub fn target(&self) -> Rect {
         let y = if self.over { self.grown_top() } else { self.island_top() };
         rect(self.a + self.dx, y, self.b - self.a, self.m.background - y)
     }
-    /// O meio da ilha central.
+    /// The middle of the center island.
     pub fn middle(&self) -> f32 {
         (self.a + self.b) / 2.0 + self.dx
     }
-    /// O ponto está no espaço de pegar a dock.
+    /// The point is on the dock's grab area.
     pub fn on_grip(&self, x: f32) -> bool {
         (self.a + self.m.indent..self.a + self.m.indent + self.m.grip).contains(&(x - self.dx))
     }
@@ -1270,12 +1274,12 @@ impl Scene {
         let x = x - self.status_rect.x;
         self.pieces.iter().find(|(_, r)| x >= r.x && x < r.right()).map(|p| p.0)
     }
-    /// Meio e topo do ícone crescido, para o menu.
+    /// Middle and top of the magnified icon, for the menu.
     pub fn top_y(&self, i: usize) -> (f32, f32) {
         (self.elems[i].c + self.dx, self.grown_top() - 10.0 * self.amb.scale)
     }
 
-    /// O ponteiro anda sobre a ilha central. Devolve se acabou de entrar.
+    /// The pointer moves over the center island. Returns whether it just entered.
     pub fn lens(&mut self, x: f32) -> Result<bool> {
         let came_in = !std::mem::replace(&mut self.over, true);
         if self.amb.manner.zoom == Zoom::Icon {
@@ -1286,8 +1290,8 @@ impl Scene {
         let x = x - self.dx;
         let before = std::mem::replace(&mut self.eye, x);
         let near = !came_in || self.left_already.take().is_some_and(|t| t.elapsed() <= SHRINKS);
-        // Uma animação até o ponteiro recomeçaria a cada aviso do mouse, antes do primeiro quadro, e a lente só
-        // andaria com ele parado. Ela vai direto; só um salto, com ela ainda à vista, é que desliza.
+        // An animation toward the pointer would restart on every mouse message, before the first frame, and the lens
+        // would only move when it stopped. It goes directly; only a jump, with the lens still in view, slides.
         if near && (came_in || (x - before).abs() > self.m.cell_size) && !self.motion.reduced {
             go(&self.lens, h!("q"), Some(before - x), 0.0, Some(FOLLOWS), Duration::ZERO)?;
         } else if came_in {
@@ -1295,15 +1299,14 @@ impl Scene {
         }
         self.lens.InsertScalar(h!("o"), x)?;
         if came_in {
-            // Saindo de trás do primeiro, os ícones chegam ao lugar antes de crescer: as duas coisas de uma vez embolam.
+            // Coming out from behind the first, the icons reach their place before growing: both at once gets muddled.
             let delay = if self.did_open.take().is_some_and(|t| t.elapsed() < OPENS) { OPENS } else { Duration::ZERO };
             go(&self.lens, h!("k"), None, self.amb.magnifier(), lens_spring(&self.motion), delay)?;
             self.situate_clock(None)?;
         }
         Ok(came_in)
     }
-    /// O ponteiro saiu, ou começou a arrastar. Devolve se estava lá.
-    /// Cresce só este ícone.
+    /// The pointer left, or started dragging. Returns whether it was there. Only this icon grows.
     fn focus(&mut self, who: Option<String>) -> Result<()> {
         if self.focused == who {
             return Ok(());
@@ -1328,7 +1331,7 @@ impl Scene {
     }
 
     pub fn highlight(&self, p: Option<Piece>) -> Result<()> {
-        // Onde se arrasta o volume não é um botão.
+        // Where the volume is dragged is not a button.
         match p.filter(|p| *p != Piece::Level).and_then(|p| self.pieces.iter().find(|x| x.0 == p)) {
             Some((_, r)) => self.highlighter.go(*r, 11.0 * self.amb.scale, self.motion.follow(), self.motion.content_in()),
             None => self.highlighter.hide(self.motion.content_in()),
@@ -1338,7 +1341,7 @@ impl Scene {
         self.highlighter.squeeze(if sim { 2.5 * self.amb.scale } else { 0.0 }, self.motion.feedback())
     }
 
-    /// Mostra um nome sobre o ponto `c` em repouso, ou esconde a etiqueta.
+    /// Shows a name over point `c` at rest, or hides the label.
     pub fn hint(&mut self, new_one: Option<(String, f32, bool)>) -> Result<()> {
         let k = self.amb.scale;
         let Some((text, c, on_icon)) = new_one else {
@@ -1364,11 +1367,11 @@ impl Scene {
             self.tag_foot.SetTransformMatrix(side::unflip(self.amb.side, ph))?;
         }
         let tall = if self.amb.upright() { self.hint_width } else { 28.0 * k };
-        // Encostada na borda oposta, a do relógio não tem espaço acima.
+        // Docked at the opposite edge, the clock bar has no room above.
         let without_space = !on_icon && self.top_y + self.status_rect.y < tall + 10.0 * k;
         let base = if on_icon { self.grown_top() - self.stacks().1 as f32 } else { self.status_rect.y };
         self.tag.props.InsertScalar(h!("x"), f32::from(on_icon))?;
-        // Nos ícones a fórmula já soma o quanto a ilha está para o lado.
+        // On the icons the expression already adds how far the island is shifted sideways.
         let c = if on_icon { c - self.dx } else { c };
         self.tag.props.InsertScalar(h!("y"), (if without_space { self.status_rect.bottom() + 7.0 * k } else { base - 7.0 * k - tall }).round())?;
         go(&self.tag.props, h!("c"), None, c, (was.is_some() && !self.motion.reduced).then_some(FOLLOWS), Duration::ZERO)?;
@@ -1389,11 +1392,11 @@ impl Scene {
     }
     pub fn jumps(&self, key_id: &str) -> Result<()> {
         let Some(e) = self.elems.iter().find(|e| e.key_id == key_id) else { return Ok(()) };
-        // `inside` é medido no tamanho grande.
+        // `inside` is measured at the large size.
         hop(&e.inside.cast()?, 22.0 * self.amb.scale * self.m.larger / self.m.icon, self.motion.hop())
     }
 
-    /// Ergue o ícone que vai ser arrastado.
+    /// Lifts the icon that is about to be dragged.
     pub fn raises(&self, key_id: &str, sim: bool) -> Result<()> {
         let Some(e) = self.elems.iter().find(|e| e.key_id == key_id) else { return Ok(()) };
         if sim {
@@ -1409,7 +1412,7 @@ impl Scene {
         let Some(e) = self.elems.iter().find(|e| e.key_id == key_id) else { return Ok(()) };
         go(&e.props, h!("c"), None, (x - self.dx).clamp(self.a, self.b), None, Duration::ZERO)
     }
-    /// Solta o arrastado de volta no lugar que é dele agora.
+    /// Drops the dragged one back into the place that is now its own.
     pub fn settles(&mut self, key_id: &str) -> Result<()> {
         self.loose = None;
         let Some(e) = self.elems.iter().find(|e| e.key_id == key_id) else { return Ok(()) };
@@ -1419,7 +1422,7 @@ impl Scene {
     pub fn middle_point(&self, key_id: &str) -> Option<f32> {
         self.elems.iter().find(|e| e.key_id == key_id).map(|e| e.c + self.dx)
     }
-    /// Início e largura das células dos fixados, que vêm logo depois do lançador.
+    /// Start and width of the pinned cells, which come right after the launcher.
     pub fn cells(&self) -> (f32, f32) {
         self.elems.first().map_or((0.0, 1.0), |e| (e.c + self.dx + e.w / 2.0, e.w))
     }
@@ -1427,7 +1430,7 @@ impl Scene {
     pub fn slide(&self, visible: bool) -> Result<()> {
         self.carries(&self.stage, visible, self.amb.rises.max(self.raise_clock))
     }
-    /// Quanto cada barra está acima do lugar normal.
+    /// How far each bar is above its normal place.
     pub fn rises(&self, which: usize) -> i32 {
         if which == 0 || self.joint != Joint::Absent {
             self.amb.rises - self.stacks().0
@@ -1437,7 +1440,7 @@ impl Scene {
     }
     fn carries(&self, v: &ContainerVisual, visible: bool, rises: i32) -> Result<()> {
         let y = if visible { 0.0 } else { self.depth() };
-        // Longe da borda da tela não há para onde sair: some no lugar.
+        // Far from the screen edge there is nowhere to exit to: it vanishes in place.
         let vanish = !visible && rises > 0;
         fade(v, None, f32::from(!vanish), self.motion.content_in(), Duration::ZERO)?;
         go(v, h!("Offset.Y"), None, y, if visible { self.motion.panel() } else { self.motion.retreat() }, Duration::ZERO)
@@ -1445,33 +1448,33 @@ impl Scene {
     pub fn outside(&self) -> Result<()> {
         glide(&self.stage, 0.0, self.depth(), None)
     }
-    /// O mesmo só com uma das barras.
+    /// The same with only one of the bars.
     pub fn slide_bar(&self, which: usize, visible: bool) -> Result<()> {
         self.carries(&self.bars[which], visible, self.rises(which))
     }
     pub fn bar_out(&self, which: usize) -> Result<()> {
-        // Longe da borda da tela, descer não basta para ela sumir.
+        // Far from the screen edge, moving down isn't enough to make it disappear.
         fade(&self.bars[which], None, f32::from(self.rises(which) == 0), Duration::ZERO, Duration::ZERO)?;
         glide(&self.bars[which], 0.0, self.depth(), None)
     }
-    /// Quanto descer para sair da tela, com a sombra.
+    /// How far to move down to leave the screen, with the shadow.
     fn depth(&self) -> f32 {
         let (below, above) = self.stacks();
         self.m.island + self.m.gap + 40.0 * self.amb.scale + (below + above) as f32
     }
 }
 
-/// A borda da barra do relógio que fica parada quando ela se recolhe na coluna `i`: 0 a esquerda, 1 a direita.
+/// The edge of the clock bar that stays put when it collapses in column `i`: 0 left, 1 right.
 fn support(i: i8) -> f32 {
     f32::from(i.clamp(-2, 2) / 2) / 2.0 + 0.5
 }
 
-/// Sem passar do ponto: um crescimento que balança faz os vizinhos tremerem.
+/// No overshoot: a wobbly growth makes the neighbors shake.
 fn lens_spring(m: &Motion) -> Option<Spring> {
     (!m.reduced).then_some(Spring::new(24.0, 1.0))
 }
 
-/// 0 fechado, 1 aberto, 2 ativo.
+/// 0 closed, 1 open, 2 active.
 fn lit(i: &ItemDock) -> u8 {
     match (i.is_active, i.windows.is_empty()) {
         (true, _) => 2,
@@ -1564,7 +1567,7 @@ mod tests {
                 screen: (0, 0, 0, 0),
             };
             let m = amb.metrics();
-            // O alto e o pé do vidro dos ícones, no monitor.
+            // The top and bottom of the icon glass, on the monitor.
             let pane = |a: &Ambience| (a.top_y(0, &m) as f32 + m.background - m.island, a.top_y(0, &m) as f32 + m.background);
             assert_eq!(1080.0 - pane(&amb).1, m.gap);
             amb.rises = calc::row(4, amb.filled());
@@ -1581,7 +1584,7 @@ mod tests {
                 let m = Metrics::new_ones(1920, k, 0.6, upright);
                 let foot = m.ground + m.lift_to_middle(1.0);
                 let (above, below) = (foot - m.icon - (m.background - m.island), m.background - foot);
-                assert!((above - below).abs() <= 1.0, "{k} {upright}: {above} e {below}");
+                assert!((above - below).abs() <= 1.0, "{k} {upright}: {above} and {below}");
             }
         }
     }

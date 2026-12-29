@@ -1,4 +1,4 @@
-//! A janela de configurações: cada mudança vale na hora, para ver a dock mudar ao lado.
+//! The settings window: every change applies right away, so you can watch the dock change beside it.
 use crate::calc;
 use crate::menu;
 use crate::scene::{tone, Ambience};
@@ -33,47 +33,47 @@ const WIDTH: f32 = 640.0;
 const HEIGHT: f32 = 408.0;
 const MARGIN: f32 = 36.0;
 const M: f32 = 18.0;
-/// A coluna dos grupos.
+/// The column of groups.
 const LATERAL: f32 = 176.0;
 const X: Rect = rect(WIDTH - 46.0, 14.0, 32.0, 32.0);
 const QUERY: Rect = rect(LATERAL + M, 14.0, WIDTH - LATERAL - 2.0 * M - 40.0, 34.0);
-/// Onde fica o texto da busca.
+/// Where the search text goes.
 const FIELD: Rect = rect(QUERY.x + 32.0, QUERY.y, QUERY.w - 42.0, QUERY.h);
 const TOP_Y: f32 = 62.0;
 const ROW: f32 = 46.0;
-/// Quantas linhas aparecem de uma vez.
+/// How many rows show at once.
 const FIT_IN: usize = ((HEIGHT - TOP_Y - 14.0) / ROW) as usize;
-/// Letras na busca.
+/// Letters in the search.
 const MAXIMUM: usize = 40;
 const JA: Duration = Duration::ZERO;
 
 enum Kind {
-    /// Um nome vazio é um ponto no meio do caminho.
+    /// An empty name is a dot in the middle of the path.
     Choice(&'static [&'static str]),
     PaletteColors,
-    /// O menor, o maior, o passo e o valor de agora, em por cento.
+    /// The minimum, the maximum, the step and the current value, in percent.
     Slide(u8, u8, u8, fn(&Options) -> u8),
     TurnsOn,
-    /// Uma miniatura da tela com as barras, para arrastar.
+    /// A thumbnail of the screen with the bars, for dragging.
     Map,
-    /// Cinco desenhos: separadas, e o relógio de cada lado.
+    /// Five drawings: apart, and the clock on each side.
     JoinUp,
-    /// Um botão que volta tudo ao começo, com um segundo clique para confirmar.
+    /// A button that resets everything, with a second click to confirm.
     Restores,
-    /// Um botão com a língua de agora, que abre o menu das outras.
+    /// A button with the current language, which opens the menu of the others.
     Tongue,
-    /// O nome, a versão, quem fez e a licença, só para ler.
+    /// The name, the version, the author and the license, read only.
     Over,
-    /// Como está a atualização, e o botão que procura ou instala.
+    /// The update status, and the button that checks or installs.
     Refreshes,
-    /// Um botão que abre a página no navegador, e o que ele diz.
+    /// A button that opens the page in the browser, and what it says.
     Opens(&'static str, Page),
 }
 
-/// Cada opção vira um número: a posição da escolha, o passo do deslizante, ou zero e um.
+/// Each option becomes a number: the index of the choice, the slider step, or zero and one.
 struct Row {
     name: &'static str,
-    /// Outras palavras pelas quais a busca a acha.
+    /// Other words the search finds it by.
     words: &'static str,
     kind: Kind,
     read: fn(&Options) -> usize,
@@ -98,7 +98,7 @@ const COLLAPSE: [Collapse; 3] = [Collapse::Never, Collapse::One, Collapse::Hide]
 const MAGNIFIER: u8 = 10;
 const SIZE: u8 = 5;
 
-/// O lugar da língua no menu.
+/// The language's slot in the menu.
 fn of_language(o: &Options) -> usize {
     doca_i18n::everything().iter().position(|l| l.0 == o.language).unwrap_or(0)
 }
@@ -106,7 +106,7 @@ fn placement<T: PartialEq>(v: &[T], x: &T) -> usize {
     v.iter().position(|y| y == x).unwrap_or(0)
 }
 
-/// Onde a barra está na tela: da esquerda para a direita e de cima para baixo, de 0 a 4.
+/// Where the bar is on screen: left to right and top to bottom, 0 to 4.
 fn point(o: &Options, clock: bool) -> (usize, usize) {
     let row = usize::from(if clock { o.clock_row } else { o.row }.min(4));
     let far = if matches!(o.side, Side::Top | Side::Left) { row } else { 4 - row };
@@ -117,7 +117,7 @@ fn point(o: &Options, clock: bool) -> (usize, usize) {
         (along, far)
     }
 }
-/// Leva a barra para lá. Mexer no relógio o separa dos ícones.
+/// Moves the bar there. Moving the clock separates it from the icons.
 fn put_at_point(o: &mut Options, clock: bool, (x, y): (usize, usize)) {
     let (along, far) = if o.side.upright() { (y, x) } else { (x, y) };
     let column = along.min(4) as i8 - 2;
@@ -129,12 +129,12 @@ fn put_at_point(o: &mut Options, clock: bool, (x, y): (usize, usize)) {
         o.touch_edge();
     }
 }
-/// O ponto ao longo da borda, como a dock o usa de verdade.
+/// The point along the edge, as the dock really uses it.
 fn column(o: &Options, clock: bool) -> i8 {
     let c = if clock { calc::column_of_clock(o.clock_column, o.joint == Joint::Absent && o.row == o.clock_row) } else { o.column };
     c.clamp(-2, 2)
 }
-/// De que lado dos ícones se vê o relógio, na ordem Não, Acima, Abaixo, Esquerda e Direita.
+/// Which side of the icons the clock shows on, in the order None, Above, Below, Left and Right.
 const JOINTS: [Joint; 5] = [Joint::Absent, Joint::Above, Joint::Below, Joint::Left, Joint::Right];
 fn joint_on_screen(side: Side, j: Joint) -> usize {
     let view = match (side, j) {
@@ -154,7 +154,8 @@ fn screen_joint(side: Side, view: usize) -> Joint {
     JOINTS.into_iter().find(|j| joint_on_screen(side, *j) == view).unwrap_or(Joint::Absent)
 }
 
-/// As duas barras numa miniatura da tela em `screen`. As proporções são de desenho; os pontos, os de verdade.
+/// The two bars in a thumbnail of the screen at `screen`. The proportions are just for drawing; the points are the
+/// real ones.
 fn mini(o: &Options, screen: Rect) -> [Rect; 2] {
     let (l, tall) = if o.side.upright() { (screen.h, screen.w) } else { (screen.w, screen.h) };
     const BORDER: f32 = 5.0;
@@ -170,7 +171,7 @@ fn mini(o: &Options, screen: Rect) -> [Rect; 2] {
             let joined = o.row == o.clock_row;
             let c = column(o, true);
             let x = at_place(c, lr, BORDER, l - BORDER);
-            // Na mesma linha, os ícones desviam.
+            // On the same line, the icons move aside.
             let (de, until) = if !joined {
                 (BORDER, l - BORDER)
             } else if c < 0 {
@@ -199,7 +200,8 @@ fn mini(o: &Options, screen: Rect) -> [Rect; 2] {
     };
     [icons, clock].map(|r| side::to_screen(o.side, tall, r).offset(screen.x, screen.y))
 }
-/// As opções com a barra solta com o meio em `p` da miniatura: no ponto mais perto, ou grudada na outra.
+/// The options with the bar dropped with its center at `p` of the thumbnail: at the nearest point, or stuck to the
+/// other one.
 fn drop_on_mini(o: &Options, screen: Rect, clock: bool, p: (f32, f32)) -> Options {
     let far = |r: Rect| (r.cx() - p.0).hypot(r.cy() - p.1);
     let near = |clock: bool| {
@@ -221,7 +223,7 @@ fn drop_on_mini(o: &Options, screen: Rect, clock: bool, p: (f32, f32)) -> Option
     n
 }
 
-/// O nome, o ícone e as linhas de cada grupo.
+/// The name, the icon and the rows of each group.
 const GROUPS: [(&str, char, &[Row]); 5] = [
     (
         "Aparência",
@@ -333,7 +335,7 @@ const GROUPS: [(&str, char, &[Row]); 5] = [
         &[
             Row {
                 name: "Idioma",
-                // Em todas, para quem caiu numa que não lê.
+                // In all languages, for someone who landed on one they can't read.
                 words: "língua tradução language idioma langue sprache 言語 语言 언어",
                 kind: Kind::Tongue,
                 read: of_language,
@@ -375,13 +377,14 @@ const GROUPS: [(&str, char, &[Row]); 5] = [
 const OVER: usize = GROUPS.len() - 1;
 const CREATOR: &str = "Caio Nunes";
 
-/// Uma linha: o grupo e o lugar nele.
+/// A row: the group and its place in it.
 type Which = (usize, usize);
 
 fn row(q: Which) -> &'static Row {
     &GROUPS[q.0].2[q.1]
 }
-/// As de um grupo ou, com algo na busca, as de todos que o têm no nome, nas opções ou nas outras palavras.
+/// The rows of one group or, with something in the search, those of all groups that have it in the name, the options
+/// or the other words.
 fn seen_ones(group: usize, query: &str) -> Vec<Which> {
     let all_of = GROUPS.iter().enumerate().flat_map(|(g, (_, _, l))| (0..l.len()).map(move |i| (g, i)));
     if query.trim().is_empty() {
@@ -414,44 +417,44 @@ impl Row {
             _ => ROW,
         }
     }
-    /// Onde se mexe nela, na linha em `a`.
+    /// Where you operate it, in the row at `a`.
     fn control(&self, a: Rect) -> Rect {
         match self.kind {
             Kind::TurnsOn => rect(a.right() - 40.0, a.cy() - 11.0, 40.0, 22.0),
-            // O nome fica embaixo, com a dica.
+            // The name stays at the bottom, with the hint.
             Kind::Map => {
                 let h = a.h - 32.0;
                 a.center((h * 16.0 / 9.0).round(), h).offset(0.0, -10.0)
             }
             Kind::Over => a,
             Kind::Tongue | Kind::Restores | Kind::Refreshes | Kind::Opens(..) => rect(a.right() - 140.0, a.cy() - 15.0, 140.0, 30.0),
-            // À direita fica o valor.
+            // The value goes on the right.
             Kind::Slide(..) => rect(a.right() - 272.0, a.cy() - 15.0, 226.0, 30.0),
             _ => rect(a.right() - 272.0, a.cy() - 15.0, 272.0, 30.0),
         }
     }
-    /// O valor do deslizante com o ponteiro em `x`, mesmo fora dele.
+    /// The slider value with the pointer at `x`, even outside it.
     fn on_track(&self, x: f32) -> usize {
         let (c, n) = (self.control(area(0)), self.how_many_of() - 1);
-        // O botão não passa das pontas.
+        // The knob doesn't go past the ends.
         ((x - c.x - 9.0) / (c.w - 18.0) * n as f32).round().clamp(0.0, n as f32) as usize
     }
 }
 
-/// A linha que aparece na posição `i`.
+/// The row that shows at position `i`.
 fn area(i: usize) -> Rect {
     rect(LATERAL + M, TOP_Y + i as f32 * ROW, WIDTH - LATERAL - 2.0 * M, ROW)
 }
-/// O botão de restaurar, sempre à vista no pé da lateral.
+/// The restore button, always visible at the foot of the sidebar.
 const RESTORES: Rect = rect(10.0, HEIGHT - 50.0, LATERAL - 20.0, 36.0);
 fn group_area(i: usize) -> Rect {
     rect(10.0, TOP_Y + i as f32 * 40.0, LATERAL - 20.0, 36.0)
 }
 
-/// O que há sob o ponteiro.
+/// What is under the pointer.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Target {
-    /// A linha e o valor que ela passaria a ter.
+    /// The row and the value it would get.
     Value(Which, usize),
     Group(usize),
     Map(Which),
@@ -471,10 +474,10 @@ pub struct Internal {
     root: ContainerVisual,
     _target: DesktopWindowTarget,
     is_open: Cell<bool>,
-    /// Só para o exemplo: aparece sem tomar o teclado de quem está usando o computador.
+    /// For the example only: shows up without taking the keyboard from whoever is using the computer.
     pub discreet: Cell<bool>,
     before: Cell<HWND>,
-    /// Nunca emprestado enquanto se chama o Windows ou `action`.
+    /// Never borrowed while calling Windows or `action`.
     st: RefCell<State>,
 }
 
@@ -482,7 +485,7 @@ struct State {
     scale: f32,
     o: Options,
     update: Update,
-    /// O que está vestido, para só refazer o vidro quando ele muda.
+    /// What it's wearing, to redo the glass only when that changes.
     amb: Option<Ambience>,
     p: Palette,
     layer_view: Option<Layer>,
@@ -490,23 +493,23 @@ struct State {
     _pane: Option<Glass>,
     under_pointer: Option<Target>,
     pressed: Option<Target>,
-    /// O maior tamanho que cabe na tela agora.
+    /// The largest size that fits on screen now.
     maximum: u8,
-    /// Na miniatura, se é a do relógio que está escolhida, e o meio dela enquanto está na mão.
+    /// In the thumbnail, whether the clock's bar is the selected one, and its center while held.
     of_clock: bool,
     in_hand: Option<(f32, f32)>,
-    /// Do meio da barra ao ponteiro que a pegou.
+    /// From the bar's center to the pointer that picked it up.
     grip: (f32, f32),
-    /// O primeiro clique em restaurar já foi.
+    /// The first click on restore already happened.
     certainty: bool,
     group: usize,
     query: TextEdit,
-    /// Quanto do começo da busca ficou para fora do campo.
+    /// How much of the start of the search scrolled out of the field.
     spare: Cell<f32>,
     cursor: Option<Caret>,
-    /// Quantas linhas já passaram para cima.
+    /// How many rows have scrolled past the top.
     scrolled: usize,
-    /// A linha em que o teclado mexe; sem nenhuma, ele escreve na busca.
+    /// The row the keyboard acts on; with none, it types in the search.
     focused: Option<Which>,
 }
 
@@ -590,11 +593,11 @@ impl Settings {
         self.d.is_open.get()
     }
 
-    /// Abre no meio do monitor, acima de `top_y`, o alto da dock em pixels físicos.
+    /// Opens in the middle of the monitor, above `top_y`, the top of the dock in physical pixels.
     pub fn open(&self, amb: Ambience, top_y: i32, p: Palette, o: Options, maximum: u8, over: bool) -> Result<()> {
         let d = &self.d;
         let ceiling = amb.background - amb.height;
-        // Numa tela baixa ela encolhe inteira.
+        // On a short screen the whole thing shrinks.
         let k = amb.scale.min((top_y - ceiling) as f32 / (HEIGHT + 24.0));
         {
             let e = &mut *d.st.borrow_mut();
@@ -638,7 +641,7 @@ impl Settings {
         let _ = e.paint();
     }
 
-    /// As opções que passaram a valer, venham daqui ou não.
+    /// The options now in effect, whether they came from here or not.
     pub fn refresh(&self, amb: Ambience, p: Palette, o: Options, maximum: u8) {
         if !self.is_open() {
             return;
@@ -660,7 +663,7 @@ impl Drop for Settings {
 }
 
 impl State {
-    /// O vidro e a pintura de novo, no lugar dos que estavam.
+    /// New glass and painting, in place of the old ones.
     fn dress(&mut self, d: &Internal, amb: Ambience, p: Palette) -> Result<()> {
         let k = self.scale;
         let (w, h) = d.size(k);
@@ -685,7 +688,7 @@ impl State {
         self.paint()
     }
 
-    /// As opções com o tamanho que a dock tem de verdade.
+    /// The options with the size the dock actually has.
     fn in_effect(&self) -> Options {
         Options { size: self.o.size.min(self.maximum), ..self.o }
     }
@@ -719,7 +722,7 @@ impl State {
         };
         Some(Target::Value(q, v))
     }
-    /// As linhas que aparecem com `scrolled` delas para cima, e onde.
+    /// The rows that show with `scrolled` of them above, and where.
     fn placements(&self, scrolled: usize) -> Vec<(Which, Rect)> {
         let (mut y, end) = (TOP_Y, TOP_Y + FIT_IN as f32 * ROW + 0.5);
         let mut v = vec![];
@@ -736,7 +739,7 @@ impl State {
     fn map(&self, q: Which) -> Option<Rect> {
         self.placements(self.scrolled).into_iter().find(|l| l.0 == q).map(|(q, a)| row(q).control(a))
     }
-    /// Mexe na busca; se o texto mudou, a lista recomeça.
+    /// Edits the search; if the text changed, the list starts over.
     fn edit(&mut self, f: impl FnOnce(&mut TextEdit) -> bool) {
         let before = self.query.clone();
         self.query.in_a_search(f);
@@ -748,7 +751,7 @@ impl State {
     }
     fn scroll_by(&mut self, put: isize) {
         let n = self.seen_ones().len();
-        // Só até a última aparecer.
+        // Only until the last one shows.
         let end = (0..n).find(|&r| self.placements(r).len() == n - r).unwrap_or(0);
         self.scrolled = self.scrolled.saturating_add_signed(put).min(end);
         self.under_pointer = None;
@@ -924,7 +927,7 @@ impl State {
                         q.fill(r, 7.0, p.track);
                     }
                     let color = if v == now { p.on_accent } else { p.text };
-                    // A dos ícones cheia, e a do relógio, menor e mais clara, do lado dela.
+                    // The icons' bar full size, and the clock's, smaller and lighter, beside it.
                     let (bw, bh, rw, rh) = if upright { (5.0, 12.5, 4.0, 6.0) } else { (20.0, 6.0, 9.0, 4.5) };
                     let spacing = if v == 0 { 3.0 } else { 1.0 };
                     let (dx, dy) = match v {
@@ -994,11 +997,11 @@ impl State {
         }
         let bar = |r: Rect, clock: bool, strength: f32| {
             let rounded = r.w.min(r.h) / 2.6;
-            // A que se esconde fica apagada; a recolhida, com um ícone ou só a hora.
+            // A hidden one is dimmed; a collapsed one, with a single icon or just the time.
             let mode = self.o.mode(clock);
             let strength = if mode == Collapse::Hide { 0.4 * strength } else { strength };
             q.fill(r, rounded, Color::WHITE.alpha(if clock { 0.62 } else { 0.92 } * strength));
-            // Os ícones, para se saber qual é qual.
+            // The icons, to tell which is which.
             let n = match (clock, mode) {
                 (true, _) => 0,
                 (_, Collapse::One) => 1,
@@ -1029,7 +1032,7 @@ impl State {
         q.text(t("Arraste uma barra, ou clique num ponto. Encoste uma na outra para juntar."), rect(a.x, c.bottom() + 3.0, a.w, 20.0), letter(11.0, 400, Align::Center, p.dim));
     }
 
-    /// As opções com a linha `which` neste valor, se isso muda algo.
+    /// The options with row `which` at this value, if that changes anything.
     fn put(&mut self, which: Which, v: usize) -> Option<Options> {
         let l = row(which);
         if (l.read)(&self.in_effect()) == v {
@@ -1053,7 +1056,7 @@ fn letter(size: f32, weight: u16, align: Align, color: Color) -> TextStyle {
 }
 
 impl Internal {
-    /// Da janela, com o lugar da sombra.
+    /// Of the window, including room for the shadow.
     fn size(&self, k: f32) -> (i32, i32) {
         (((WIDTH + 2.0 * MARGIN) * k).round() as i32, ((HEIGHT + 2.0 * MARGIN) * k).round() as i32)
     }
@@ -1071,7 +1074,7 @@ impl Internal {
         }
     }
 
-    /// Tudo como veio, menos os fixados e as pastas, que não são configuração. O primeiro clique só pergunta.
+    /// Everything as shipped, except pins and folders, which aren't settings. The first click only asks.
     fn restore(&self) {
         let o = {
             let e = &mut *self.st.borrow_mut();
@@ -1086,7 +1089,7 @@ impl Internal {
             (self.action)(DockAction::Options(o));
         }
     }
-    /// Vale o que a miniatura diz.
+    /// What the thumbnail says wins.
     fn changes_to(&self, o: Options) {
         let changed = {
             let e = &mut *self.st.borrow_mut();
@@ -1120,7 +1123,7 @@ impl Internal {
             (self.action)(DockAction::Options(o));
         }
     }
-    /// O menu das línguas, embaixo do botão da linha `q`.
+    /// The language menu, below the button of row `q`.
     fn choose_language(&self, q: Which) {
         let (o, k, is_dark, button) = {
             let e = self.st.borrow();
@@ -1137,7 +1140,7 @@ impl Internal {
             self.change(q, i);
         }
     }
-    /// O lugar no texto da busca mais perto de `x`.
+    /// The position in the search text nearest to `x`.
     fn cursor_at(&self, x: f32, mark_it: bool) {
         let e = &mut *self.st.borrow_mut();
         let n = self.gfx.shared.char_at(&e.query.text, 13.0, 400, x - FIELD.x + e.spare.get());
@@ -1153,7 +1156,7 @@ impl Internal {
             Some(Target::Map(q)) => {
                 let e = &mut *self.st.borrow_mut();
                 let Some(c) = e.map(q) else { return };
-                // Só o clique não a tira do lugar.
+                // A click alone doesn't move it.
                 let (px, py) = (x - e.grip.0, y - e.grip.1);
                 let r = mini(&e.o, c)[usize::from(e.of_clock)];
                 if e.in_hand.is_some() || (px - r.cx()).hypot(py - r.cy()) > 3.0 {
@@ -1205,7 +1208,7 @@ impl Internal {
                         e.of_clock = i == 1;
                         e.grip = (x - bars[i].cx(), y - bars[i].cy());
                     }
-                    // Num ponto vazio, a escolhida vai para lá.
+                    // On an empty point, the selected one goes there.
                     None => (e.grip, e.in_hand) = ((0.0, 0.0), Some((x, y))),
                 }
                 let _ = e.paint();
@@ -1239,7 +1242,7 @@ impl Internal {
             Some(Target::Close) if was == target => return self.close(),
             _ => {}
         }
-        // Depois de mudar, sob o ponteiro há outro valor.
+        // After a change, there's a different value under the pointer.
         self.move_by(x, y);
     }
     fn opens_group(&self, g: usize) {
@@ -1268,12 +1271,12 @@ impl Internal {
                     self.st.borrow_mut().edit(|b| b.select_all() | b.erase(false, false));
                 }
             }
-            // Ctrl+Tab passa de grupo; Tab e as setas, de linha, e da primeira voltam para a busca.
+            // Ctrl+Tab switches group; Tab and the arrows, row, and from the first one they go back to the search.
             (VK_TAB, _) if ctrl => {
                 let g = self.st.borrow().group;
                 self.opens_group((g + if shift { GROUPS.len() - 1 } else { 1 }) % GROUPS.len());
             }
-            // Na miniatura, as setas levam a barra escolhida, e o espaço escolhe a outra.
+            // In the thumbnail, the arrows move the selected bar, and space selects the other one.
             (VK_LEFT | VK_RIGHT | VK_UP | VK_DOWN, Some(q)) if matches!(row(q).kind, Kind::Map) => {
                 let (mut o, clock) = {
                     let e = self.st.borrow();
@@ -1299,7 +1302,7 @@ impl Internal {
                 let rises = vk == VK_UP || vk == VK_TAB && shift;
                 let e = &mut *self.st.borrow_mut();
                 let v = e.seen_ones();
-                // A busca conta como a posição antes da primeira.
+                // The search counts as the position before the first.
                 let n = v.len() + 1;
                 let i = focused.and_then(|f| v.iter().position(|q| *q == f)).map_or(0, |i| i + 1);
                 match (i + if rises { n - 1 } else { 1 }) % n {
@@ -1332,7 +1335,7 @@ impl Internal {
         true
     }
     fn write_out(&self, unit: u16) {
-        // O Windows já traduz Ctrl+letra.
+        // Windows already translates Ctrl+letter.
         const CTRL_A: u16 = 1;
         const CTRL_C: u16 = 3;
         const ERASE: u16 = 8;
@@ -1342,7 +1345,7 @@ impl Internal {
         const ERASE_WORD: u16 = 127;
         let focused = self.st.borrow().focused.is_some();
         match unit {
-            // O espaço já mexeu na linha escolhida.
+            // Space already acted on the selected row.
             32 if focused => {}
             CTRL_A => self.st.borrow_mut().edit(TextEdit::select_all),
             CTRL_Z => self.st.borrow_mut().edit(TextEdit::undo),
@@ -1359,7 +1362,7 @@ impl Internal {
             }
             ERASE | ERASE_WORD => self.st.borrow_mut().edit(|b| b.erase(false, unit == ERASE_WORD)),
             _ => {
-                // shortcut: letras fora do plano básico (emoji) não entram; nenhuma configuração tem uma no nome.
+                // shortcut: letters outside the basic plane (emoji) don't go in; no setting has one in its name.
                 if let Some(c) = char::from_u32(unit.into()).filter(|c| !c.is_control()) {
                     self.st.borrow_mut().edit(|b| b.insert(c.encode_utf8(&mut [0; 4]), MAXIMUM));
                 }
@@ -1460,7 +1463,7 @@ mod tests {
             for q in all_of() {
                 let l = row(q);
                 for v in 0..l.how_many_of() {
-                    // Em linhas diferentes: na mesma, o relógio só fica nas pontas.
+                    // On different lines: on the same one, the clock only stays at the ends.
                     let mut o = Options { side, clock_row: 1, ..Default::default() };
                     (l.put)(&mut o, v);
                     assert_eq!((l.read)(&o), v, "{} {side:?}", l.name);
@@ -1476,7 +1479,7 @@ mod tests {
         o.orient(true);
         assert_eq!((o.side, o.column, o.row, o.joint), (Side::Left, 0, 0, Joint::Absent));
         put_at_point(&mut o, false, (4, 2));
-        assert_eq!((o.side, o.row, point(&o, true)), (Side::Right, 0, (0, 4)), "a do relógio não sai da esquerda");
+        assert_eq!((o.side, o.row, point(&o, true)), (Side::Right, 0, (0, 4)), "the clock's one doesn't leave the left");
         o.orient(false);
         assert_eq!(o.placement(), before);
         o.orient(true);
@@ -1491,7 +1494,7 @@ mod tests {
                 for i in 0..25 {
                     let mut o = Options { icons: mode, clock: mode, ..Default::default() };
                     o.orient(upright);
-                    // A outra num canto em que não atrapalha este ponto.
+                    // The other one in a corner where it doesn't get in this point's way.
                     let wants = (i % 5, i / 5);
                     let far = if upright { ((wants.0 + 2) % 5, 2) } else { (2, (wants.1 + 2) % 5) };
                     put_at_point(&mut o, !clock, far);
@@ -1500,7 +1503,7 @@ mod tests {
                     assert_eq!(point(&n, clock), wants, "{upright} {clock}");
                     let bars = mini(&n, screen);
                     assert!(bars.iter().all(|r| r.x >= screen.x && r.right() <= screen.right() && r.y >= screen.y && r.bottom() <= screen.bottom()), "{bars:?}");
-                    // Solta no meio de onde ela está, fica nela.
+                    // Dropped in the middle of where it is, it stays there.
                     let back_again = drop_on_mini(&n, screen, clock, bars[clock as usize].center_point());
                     assert_eq!(point(&back_again, clock), wants, "{upright} {clock}");
                     assert_eq!(back_again.joint, Joint::Absent);
@@ -1562,7 +1565,7 @@ mod tests {
         };
         for g in 0..GROUPS.len() {
             e.group = g;
-            assert_eq!(e.placements(0).len(), e.seen_ones().len(), "um grupo não precisa rolar");
+            assert_eq!(e.placements(0).len(), e.seen_ones().len(), "one group doesn't need to scroll");
             for (q, a) in e.placements(0) {
                 if let Kind::Over = row(q).kind {
                     continue;

@@ -1,4 +1,4 @@
-//! Mostra o estado e testa o vigia. `status 65` vigia por 65 s, o bastante para ver o minuto virar.
+//! Shows the state and tests the watcher. `status 65` watches for 65 s, enough to see the minute turn.
 use doca_status::{read, set_volume, toggle_mute, watch};
 use doca_types::{Status, Volume};
 use std::sync::mpsc::{channel, Receiver};
@@ -6,7 +6,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use windows::Win32::Foundation::FILETIME;
 use windows::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes};
 
-/// Devolve o volume e o mudo originais, também em pânico.
+/// Restores the original volume and mute, also on panic.
 struct GivesBack(Volume);
 impl Drop for GivesBack {
     fn drop(&mut self) {
@@ -32,11 +32,11 @@ fn measure(name: &str, notices: &Receiver<(Instant, Status)>, arrived: impl Fn(V
     let call = start.elapsed();
     while let Ok((when, s)) = notices.recv_timeout(Duration::from_secs(1)) {
         if s.volume.is_some_and(&arrived) {
-            println!("{name}: aviso {:?} depois do pedido (a chamada levou {call:?}), {:?}", when - start, s.volume);
+            println!("{name}: notice {:?} after the request (the call took {call:?}), {:?}", when - start, s.volume);
             return;
         }
     }
-    panic!("{name}: sem aviso");
+    panic!("{name}: no notice");
 }
 
 fn main() {
@@ -51,12 +51,12 @@ fn main() {
         let _ = sender.send((Instant::now(), s));
     });
 
-    // O vigia ainda está se registrando: a primeira medida seria da partida, não do aviso.
+    // The watcher is still registering: the first measurement would be of startup, not of the notice.
     std::thread::sleep(Duration::from_millis(500));
     match read().volume {
-        // Tirar do mudo faria barulho para quem está usando o computador.
-        Some(v) if v.muted => println!("no mudo: teste de volume pulado"),
-        None => println!("sem saída de som"),
+        // Unmuting would make noise for whoever is using the computer.
+        Some(v) if v.muted => println!("muted: volume test skipped"),
+        None => println!("no sound output"),
         Some(v) => {
             {
                 let _gives_back = GivesBack(v);
@@ -65,22 +65,22 @@ fn main() {
                 measure("mudo", &notices, |n| n.muted, toggle_mute);
                 measure("volume tira do mudo", &notices, |n| !n.muted, || set_volume(target));
             }
-            println!("antes {v:?}, devolvido {:?}", read().volume);
+            println!("before {v:?}, restored {:?}", read().volume);
         }
     }
     std::thread::sleep(Duration::from_millis(300));
     while notices.try_recv().is_ok() {}
 
-    println!("vigiando por {seconds} s");
+    println!("watching for {seconds} s");
     let (start, before) = (Instant::now(), cpu());
     while let Some(left_over) = Duration::from_secs(seconds).checked_sub(start.elapsed()) {
         if let Ok((_, s)) = notices.recv_timeout(left_over) {
             let on_the_minute = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() % 60_000);
-            println!("{on_the_minute} ms depois da virada: {s:?}");
+            println!("{on_the_minute} ms after the minute turned: {s:?}");
         }
     }
-    println!("CPU parado: {:?} em {:?}", cpu() - before, start.elapsed());
+    println!("idle CPU: {:?} in {:?}", cpu() - before, start.elapsed());
     let t = Instant::now();
     drop(watcher);
-    println!("vigia encerrado em {:?}, canal fechado: {}", t.elapsed(), notices.recv().is_err());
+    println!("watcher shut down in {:?}, channel closed: {}", t.elapsed(), notices.recv().is_err());
 }

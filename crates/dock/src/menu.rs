@@ -1,4 +1,4 @@
-//! O menu nativo dos ícones.
+//! The native menu of the icons.
 use doca_types::Side;
 use windows::core::*;
 use windows::Win32::Foundation::*;
@@ -7,9 +7,9 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 pub enum Row<T> {
     MenuOption(String, T),
-    /// Com ou sem o sinal de ligada.
+    /// With or without the on mark.
     Mark(String, bool, T),
-    /// Só para ler.
+    /// Read only.
     Title(String),
     Sub(String, Vec<Row<T>>),
     Dash,
@@ -27,7 +27,7 @@ impl<T> Row<T> {
     }
 }
 
-/// Sem isto o menu sai branco ao lado de uma dock escura. Não documentado: se sumir, só volta a ser branco.
+/// Without this the menu comes out white next to a dark dock. Undocumented: if it goes away, it's just white again.
 fn theme(is_dark: bool) {
     unsafe {
         let Ok(m) = LoadLibraryExW(w!("uxtheme.dll"), None, LOAD_LIBRARY_SEARCH_SYSTEM32) else { return };
@@ -40,7 +40,7 @@ fn theme(is_dark: bool) {
     }
 }
 
-/// O `&` viraria sublinhado, e um título enorme, um menu enorme.
+/// The `&` would turn into an underline, and a huge title into a huge menu.
 fn caption(s: &str) -> HSTRING {
     let mut t: String = s.chars().take(60).collect();
     if t.len() < s.len() {
@@ -49,7 +49,7 @@ fn caption(s: &str) -> HSTRING {
     t.replace('&', "&&").replace('\t', " ").into()
 }
 
-/// O número de cada opção é a posição dela em `values_of`, contando de 1; os submenus entram na mesma conta.
+/// Each option's number is its position in `values_of`, counting from 1; submenus are part of the same count.
 unsafe fn assembles<T>(rows: Vec<Row<T>>, values_of: &mut Vec<T>) -> Result<HMENU> {
     let m = CreatePopupMenu()?;
     for l in rows {
@@ -68,13 +68,13 @@ unsafe fn assembles<T>(rows: Vec<Row<T>>, values_of: &mut Vec<T>) -> Result<HMEN
     Ok(m)
 }
 
-/// Bloqueia até a escolha, com o menu encostado em `x`, `y` da tela, do lado de dentro da dock em `side`.
+/// Blocks until a choice, with the menu docked at screen `x`, `y`, on the inner side of the dock in `side`.
 pub fn open<T>(owner: HWND, rows: Vec<Row<T>>, (x, y): (i32, i32), side: Side, is_dark: bool) -> Option<T> {
     unsafe {
         let mut values_of = vec![];
         let m = assembles(rows, &mut values_of).ok()?;
         theme(is_dark);
-        // Um menu só fecha com clique fora se o dono estiver na frente; depois o foco volta a quem o tinha.
+        // A menu only closes on an outside click if the owner is in front; then focus goes back to whoever had it.
         let dock_edges = match side {
             Side::Bottom => TPM_CENTERALIGN | TPM_BOTTOMALIGN,
             Side::Top => TPM_CENTERALIGN | TPM_TOPALIGN,

@@ -1,4 +1,4 @@
-//! Quem está com o microfone ou a câmera abertos, pelo registro que o Windows mostra em Privacidade.
+//! Who has the microphone or camera open, from the record Windows shows under Privacy.
 use doca_types::{Mic, Who};
 use std::path::Path;
 use windows::Win32::Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0};
@@ -11,10 +11,10 @@ use windows::Win32::System::Threading::{CreateEventW, WaitForSingleObject};
 use windows_core::{w, Result, HSTRING, PCWSTR, PWSTR};
 
 const ROOT: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore");
-/// Onde ficam os programas que não vieram da Loja, com `#` no lugar de cada `\` do caminho.
+/// Where programs that didn't come from the Store are, with `#` in place of each `\` in the path.
 const OUTSIDER: &str = "NonPackaged";
 
-/// Só relê o registro depois que ele muda.
+/// Only rereads the registry after it changes.
 pub struct Usage {
     root: HKEY,
     changed: HANDLE,
@@ -41,7 +41,7 @@ impl Usage {
         if unsafe { WaitForSingleObject(self.changed, 0) } == WAIT_OBJECT_0 {
             self.read_again();
         }
-        // Quem cai sem fechar o microfone fica marcado como se ainda o usasse.
+        // Whatever crashes without closing the microphone stays marked as still using it.
         let running = if self.mic.is_empty() && self.camera.is_empty() { vec![] } else { running() };
         let alive = |v: &[Who]| v.iter().filter(|q| lives(&q.id, &running)).cloned().collect::<Vec<_>>();
         let who = alive(&self.mic);
@@ -51,7 +51,7 @@ impl Usage {
 
     fn read_again(&mut self) {
         unsafe {
-            // Antes de ler, para não perder o que mudar no meio.
+            // Before reading, so we don't miss what changes in the middle.
             let _ = RegNotifyChangeKeyValue(self.root, true, REG_NOTIFY_CHANGE_NAME | REG_NOTIFY_CHANGE_LAST_SET | REG_NOTIFY_THREAD_AGNOSTIC, Some(self.changed), true);
             self.mic = open_items(self.root, "microphone");
             self.camera = open_items(self.root, "webcam");
@@ -95,7 +95,7 @@ unsafe fn open_items(root: HKEY, resource: &str) -> Vec<Who> {
     v
 }
 
-/// O caminho do executável ou, da Loja, a família do pacote.
+/// The executable path or, for Store apps, the package family.
 fn who(key_id: &str) -> Who {
     if !key_id.contains('#') {
         return Who { id: key_id.into(), name: key_id.split(['_', '.']).filter(|p| !p.is_empty()).nth(1).unwrap_or(key_id).into() };
@@ -105,7 +105,7 @@ fn who(key_id: &str) -> Who {
     Who { id, name }
 }
 
-/// shortcut: de um pacote da Loja só se tem a família, e ele conta como vivo.
+/// shortcut: for a Store package we only have the family, and it counts as alive.
 fn lives(id: &str, running: &[String]) -> bool {
     let Some((_, exe)) = id.rsplit_once('\\') else { return true };
     running.iter().any(|r| r.eq_ignore_ascii_case(exe))

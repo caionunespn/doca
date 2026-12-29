@@ -1,5 +1,5 @@
-//! `spaces` guarda, espalha, fecha e remonta três janelas só dele e diz o que deu certo. `espacos dock [segundos]`
-//! mostra uma dock com um espaço dessas janelas, que responde ao mouse; nada é gravado.
+//! `spaces` saves, scatters, closes and rebuilds three windows of its own and says what worked. `espacos dock [segundos]`
+//! shows a dock with a space of these windows, which responds to the mouse; nothing is saved.
 #![allow(dead_code, clippy::zombie_processes)]
 #[path = "../src/spaces.rs"]
 mod spaces;
@@ -39,7 +39,7 @@ fn myself() -> App {
     App { id: exe.to_string_lossy().into_owned(), name: "Exemplo".into(), exe: Some(exe) }
 }
 
-/// Outro processo deste mesmo programa, com uma janela que se fecha sozinha.
+/// Another process of this same program, with a window that closes itself.
 fn open(app: &App) -> std::result::Result<(), String> {
     Command::new(&app.id).args(["filho", "30"]).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
@@ -143,7 +143,7 @@ fn child(seconds: u64) -> Result<()> {
 
 fn dock(seconds: u64) -> Result<()> {
     unsafe {
-        // Tem de viver tanto quanto a thread.
+        // Must live as long as the thread.
         let _queue = CreateDispatcherQueueController(DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA })?;
         let gfx = smooth_compose::Gfx::new()?;
         let requests = Rc::new(RefCell::new(VecDeque::new()));
@@ -151,7 +151,7 @@ fn dock(seconds: u64) -> Result<()> {
         let dock = doca_dock::Dock::new_one(&gfx, Rc::new(move |a| p.borrow_mut().push_back(a)))?;
         dock.options(&Options { row: 1, clock_row: 1, ..Default::default() });
         let mut state = State::default();
-        // Só para os desenhos: o clique abre as janelas do exemplo.
+        // Only for the drawings: the click opens the example's windows.
         let names = ["Microsoft.Windows.Explorer", r"C:\Windows\System32\notepad.exe", r"C:\Windows\System32\cmd.exe"];
         let [a, _, _] = arrangement();
         let placements = [(0.0, 0.0, 0.6, 1.0), (0.6, 0.0, 0.4, 0.5), (0.6, 0.5, 0.4, 0.5)];
@@ -174,8 +174,8 @@ fn dock(seconds: u64) -> Result<()> {
         dock.rebuild();
         let mut corner = POINT { x: dock.middle("espaco:1").unwrap_or_default().0, y: dock.middle("espaco:1").unwrap_or_default().1 };
         _ = ClientToScreen(HWND(dock.window() as _), &mut corner);
-        println!("ícone em {},{}", corner.x, corner.y);
-        // `espacos dock 10 nome`: já com a caixinha aberta.
+        println!("icon at {},{}", corner.x, corner.y);
+        // `espacos dock 10 nome`: with the little box already open.
         if std::env::args().nth(3).is_some() {
             dock.show_name(state.spaces[0].app(), (corner.x, corner.y - 60));
         }
@@ -187,7 +187,7 @@ fn dock(seconds: u64) -> Result<()> {
             _ = TranslateMessage(&m);
             DispatchMessageW(&m);
             while let Some(a) = next_item() {
-                // O nome que a pessoa digitou não vai para a saída.
+                // The name the person typed doesn't go to the output.
                 if !matches!(a, DockAction::Space(SpaceRequest::Rename(..))) {
                     println!("{a:?}");
                 }

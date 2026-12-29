@@ -1,22 +1,22 @@
-//! Onde cada coisa fica, em pixels lógicos. Sem nada de Windows.
+//! Where each thing goes, in logical pixels. Nothing Windows-specific.
 use doca_types::HitKind;
 use smooth_shapes::{rect, Rect};
 
 pub const ICON: f32 = 72.0;
-/// O que realça e aceita clique em volta de um ícone com nome.
+/// What highlights and accepts clicks around an icon with a name.
 const BOX_RECT: (f32, f32) = (146.0, 126.0);
 const TOP_Y: f32 = 112.0;
 const FOOT: f32 = 64.0;
-/// O alto do cartão de uma pasta, com o nome.
+/// The top of a folder's card, with the name.
 const TITLE: f32 = 72.0;
 const POINT: f32 = 20.0;
-/// Com achados na tela, os apps cedem o resto dela.
+/// With results on screen, the apps give up the rest of it.
 const ROWS_WITH_HITS: usize = 2;
 const CARD_VIEW: (f32, f32) = (300.0, 58.0);
 const CALC: f32 = 96.0;
 const SPACING: f32 = 10.0;
 
-/// Quanto aumentar tudo para a grade ocupar qualquer monitor como ocupa um de 1536x864.
+/// How much to scale everything up so the grid fills any monitor the way it fills a 1536x864 one.
 pub fn zoom(w: f32, h: f32) -> f32 {
     (w / 1536.0).min(h / 864.0).clamp(0.75, 1.6)
 }
@@ -26,14 +26,14 @@ pub struct Grid {
     pub w: f32,
     pub h: f32,
     pub column_count: usize,
-    /// As que valem agora.
+    /// The ones in effect now.
     pub rows: usize,
     all_of: usize,
     cell_size: (f32, f32),
     origin: (f32, f32),
-    /// O que há acima de tudo, de uma dock no alto da tela.
+    /// What's above everything, from a dock at the top of the screen.
     high: f32,
-    /// Altura dos pontinhos quando a grade está inteira.
+    /// Height of the dots when the grid is full.
     dots: f32,
 }
 
@@ -46,12 +46,12 @@ impl Grid {
         let origin = ((w - cell_size.0 * column_count as f32) / 2.0, TOP_Y + (useful_h - cell_size.1 * rows as f32) / 2.0);
         Grid { w, h, column_count, rows, all_of: rows, cell_size, origin, high: 0.0, dots: h - 48.0 }
     }
-    /// A mesma tela com `high` tomado em cima.
+    /// The same screen with `high` taken at the top.
     pub fn below_of(high: f32, w: f32, h: f32) -> Grid {
         let g = Grid::new_one(w, h - high);
         Grid { h, high, origin: (g.origin.0, g.origin.1 + high), dots: g.dots + high, ..g }
     }
-    /// O cartão de uma pasta com tantos apps, no centro da tela, e a grade de dentro, contada a partir do canto dele.
+    /// The card of a folder with this many apps, centered on screen, and the grid inside, counted from its corner.
     pub fn folder(&self, apps: usize) -> (Rect, Grid) {
         let cell_size = (154.0, 132.0);
         let column_count = apps.clamp(2, 5).min(self.column_count);
@@ -61,12 +61,12 @@ impl Grid {
         let (w, h) = (cell_size.0 * column_count as f32 + 44.0, TITLE + cell_size.1 * rows as f32 + foot);
         (rect(0.0, 0.0, self.w, self.h).center(w, h), Grid { w, h, column_count, rows, all_of: rows, cell_size, origin: (22.0, TITLE), high: 0.0, dots: h - 38.0 })
     }
-    /// Onde fica o nome num cartão desta largura, a partir do canto dele.
+    /// Where the name goes on a card of this width, from its corner.
     pub fn title(width: f32) -> Rect {
         let w = (width - 44.0).min(340.0);
         rect((width - w) / 2.0, 20.0, w, 40.0)
     }
-    /// A mesma grade, com ou sem lugar para os achados. Os ícones das primeiras linhas não saem de onde estão.
+    /// The same grid, with or without room for results. Icons in the first rows don't move.
     pub fn with_hits(self, sim: bool) -> Grid {
         Grid { rows: if sim { self.all_of.min(ROWS_WITH_HITS) } else { self.all_of }, ..self }
     }
@@ -76,7 +76,7 @@ impl Grid {
     pub fn pages(&self, items: usize) -> usize {
         items.div_ceil(self.per_page()).max(1)
     }
-    /// A caixa de um lugar da página.
+    /// The box of a slot on the page.
     pub fn box_rect(&self, placement: usize) -> Rect {
         let (c, l) = ((placement % self.column_count) as f32, (placement / self.column_count) as f32);
         rect(self.origin.0 + c * self.cell_size.0, self.origin.1 + l * self.cell_size.1, self.cell_size.0, self.cell_size.1).center(BOX_RECT.0, BOX_RECT.1)
@@ -87,9 +87,9 @@ impl Grid {
     pub fn query(&self) -> Rect {
         rect((self.w - 300.0) / 2.0, self.high + 44.0, 300.0, 38.0)
     }
-    /// A área do pontinho de uma página.
+    /// The area of a page's dot.
     pub fn point(&self, i: usize, pages: usize) -> Rect {
-        // Com menos linhas, os pontinhos ficam logo abaixo delas, antes dos achados.
+        // With fewer rows, the dots sit right below them, before the results.
         let y = if self.rows < self.all_of { self.origin.1 + self.rows as f32 * self.cell_size.1 } else { self.dots };
         rect((self.w - pages as f32 * POINT) / 2.0 + i as f32 * POINT, y, POINT, POINT)
     }
@@ -99,8 +99,8 @@ impl Grid {
 }
 
 impl Grid {
-    /// Um cartão para cada achado, embaixo de `apps` aplicativos: a conta na largura toda, o resto em colunas.
-    /// Para no primeiro que não cabe na tela.
+    /// A card for each result, below `apps` apps: the calculation at full width, the rest in columns. Stops at the
+    /// first one that doesn't fit on screen.
     pub fn cards(&self, kinds: impl IntoIterator<Item = HitKind>, apps: usize) -> Vec<Rect> {
         let x0 = self.box_rect(0).x;
         let width = self.box_rect(self.column_count - 1).right() - x0;

@@ -1,4 +1,4 @@
-//! A barra de tarefas do Windows: esconder, e sempre conseguir devolver.
+//! The Windows taskbar: hide it, and always be able to give it back.
 mod guard;
 mod system;
 mod watcher;
@@ -9,52 +9,52 @@ use std::path::{Path, PathBuf};
 use system::{Latch, Windows};
 use windows::Win32::UI::Shell::{ABS_ALWAYSONTOP, ABS_AUTOHIDE};
 
-/// O que `hide` e `restore` pedem ao Windows; nos testes, um sistema falso.
+/// What `hide` and `restore` ask of Windows; in tests, a fake system.
 trait TaskbarSystem {
-    /// A barra principal e as dos outros monitores. Vazio se o Explorer não está rodando.
+    /// The main taskbar and the ones on other monitors. Empty if Explorer isn't running.
     fn bars(&self) -> Vec<Window>;
-    /// Os bits `ABS_*`, ou `None` se o Explorer não responde.
+    /// The `ABS_*` bits, or `None` if Explorer doesn't answer.
     fn state(&self) -> Option<u32>;
     fn set_state(&self, state: u32);
-    /// Só pede, sem esperar o Explorer. Falso se o pedido nem foi aceito.
+    /// Only asks, without waiting for Explorer. False if the request wasn't even accepted.
     fn show(&self, bar: Window, sim: bool) -> bool;
     fn visible(&self, bar: Window) -> bool;
     fn wait_until(&self);
 }
 
-/// Barra visível e sem auto-ocultar, para quando a anotação não diz nada que preste.
+/// Taskbar visible and without auto-hide, for when the note says nothing usable.
 const DEFAULT_ONE: u32 = 0;
 
-/// Anota o estado atual em disco e só então esconde a barra em todos os monitores.
-/// Com erro, a barra ficou como estava ou foi devolvida.
+/// Notes the current state on disk and only then hides the taskbar on all monitors. On error, the taskbar stayed as it
+/// was or was given back.
 pub fn hide() -> Result<(), String> {
     let file = file().ok_or("sem LOCALAPPDATA para anotar o estado da barra")?;
     let _latch = Latch::take_hold().ok_or("a barra está sendo mexida por outro processo da Doca")?;
     hide_with(&Windows, &file)
 }
 
-/// Devolve o que a anotação diz e a apaga. Sem anotação, não faz nada. Pode ser chamada de novo.
+/// Gives back what the note says and deletes it. With no note, does nothing. Can be called again.
 pub fn restore() {
     let Some(file) = file() else { return };
     if !pending_in(&file) {
         return;
     }
     let Some(_latch) = Latch::take_hold() else { return };
-    // Falhou: a anotação continua lá, `pending` diz isso e o guarda ou a próxima execução tentam de novo.
+    // Failed: the note is still there, `pending` says so and the guard or the next run tries again.
     let _ = restore_with(&Windows, &file);
 }
 
-/// Existe uma anotação: a barra é nossa para devolver.
+/// A note exists: the taskbar is ours to give back.
 pub fn pending() -> bool {
     file().is_some_and(|a| pending_in(&a))
 }
 
-/// Inicia o processo guarda (`exe --guarda <pid>`), fora da árvore deste processo.
+/// Starts the guard process (`exe --guarda <pid>`), outside this process's tree.
 pub fn start_guard() -> Result<(), String> {
     guard::start_up()
 }
 
-/// O que o processo guarda faz: espera `pid` acabar e devolve a barra.
+/// What the guard process does: waits for `pid` to end and gives the taskbar back.
 pub fn keep(pid: u32) {
     guard::wait_and_restore(pid, guard::creation_in_arguments(std::env::args()), || {
         restore();
@@ -62,7 +62,7 @@ pub fn keep(pid: u32) {
     });
 }
 
-/// Reserva `thickness` pixels físicos nesse lado do monitor da janela, para as janelas maximizadas.
+/// Reserves `thickness` physical pixels on that side of the window's monitor, for maximized windows.
 pub fn reserve(window: Window, side: Side, thickness: i32) {
     system::reserve(window, side, thickness);
 }
@@ -84,7 +84,7 @@ fn pending_in(file: &Path) -> bool {
 
 fn hide_with(s: &impl TaskbarSystem, file: &Path) -> Result<(), String> {
     let noted = read(file)?;
-    // Logo depois de o Explorer reiniciar, a barra pode levar um instante para responder.
+    // Right after Explorer restarts, the taskbar may take a moment to respond.
     let state = (0..5)
         .find_map(|_| {
             s.state().or_else(|| {
@@ -112,7 +112,7 @@ fn restore_with(s: &impl TaskbarSystem, file: &Path) -> Result<(), String> {
     }
     let target = read_result.as_ref().ok().copied().flatten().unwrap_or(DEFAULT_ONE);
     for _ in 0..20 {
-        // Pede sempre, mesmo que já pareça visível: um "esconder" assíncrono pode ainda estar na fila.
+        // Always asks, even if it already looks visible: an async "hide" may still be queued.
         let bars = s.bars();
         for &b in &bars {
             s.show(b, true);
@@ -121,10 +121,10 @@ fn restore_with(s: &impl TaskbarSystem, file: &Path) -> Result<(), String> {
             s.set_state(target);
         }
         s.wait_until();
-        // As mesmas barras de antes: se o Explorer reiniciou no meio, o pedido foi para as antigas.
+        // The same taskbars as before: if Explorer restarted midway, the request went to the old ones.
         let given_back = !bars.is_empty() && s.bars() == bars && bars.iter().all(|&b| s.visible(b)) && s.state().is_some_and(|e| (e ^ target) & ABS_AUTOHIDE == 0);
         if given_back {
-            // Se a leitura falhou, a barra voltou, mas a preferência ainda está no arquivo.
+            // If the read failed, the taskbar is back, but the preference is still in the file.
             read_result?;
             return std::fs::remove_file(file).map_err(|e| format!("não deu para apagar a anotação: {e}"));
         }
@@ -132,7 +132,7 @@ fn restore_with(s: &impl TaskbarSystem, file: &Path) -> Result<(), String> {
     Err("a barra ainda não voltou; a anotação foi mantida".into())
 }
 
-/// `None` sem anotação; o padrão se ela está corrompida; erro se existe e não deu para ler.
+/// `None` with no note; the default if it is corrupted; error if it exists and couldn't be read.
 fn read(file: &Path) -> Result<Option<u32>, String> {
     let bytes = match std::fs::read(file) {
         Ok(b) => b,

@@ -1,4 +1,4 @@
-//! As chamadas de verdade ao Windows.
+//! The real Windows calls.
 use crate::TaskbarSystem;
 use doca_types::{Side, Window};
 use std::time::Duration;
@@ -17,7 +17,7 @@ impl TaskbarSystem for Windows {
         let mut bars = vec![main_one.0 as Window];
         let mut previous = None;
         while let Some(b) = next_one(w!("Shell_SecondaryTrayWnd"), previous) {
-            // As janelas podem trocar de ordem durante a busca; sem isto ela poderia não acabar.
+            // Windows may change order during the search; without this it might never end.
             if bars.contains(&(b.0 as Window)) {
                 break;
             }
@@ -29,7 +29,7 @@ impl TaskbarSystem for Windows {
     fn state(&self) -> Option<u32> {
         let before = answers()?;
         let state = appbar(ABM_GETSTATE, &mut info_data(before)) as u32;
-        // Sem Explorer a resposta também é 0; só vale se ele continuou lá.
+        // Without Explorer the answer is also 0; it only counts if it stayed there.
         (answers()? == before).then_some(state)
     }
     fn set_state(&self, state: u32) {
@@ -48,7 +48,7 @@ impl TaskbarSystem for Windows {
     }
 }
 
-/// A próxima com esta classe, pulando a janela que a bandeja da Doca cria com o mesmo nome.
+/// The next one with this class, skipping the window Doca's tray creates with the same name.
 fn next_one(class_name: PCWSTR, mut previous: Option<HWND>) -> Option<HWND> {
     loop {
         let found_one = unsafe { FindWindowExW(None, previous, class_name, PCWSTR::null()) }.ok().filter(|b| !b.is_invalid())?;
@@ -59,14 +59,14 @@ fn next_one(class_name: PCWSTR, mut previous: Option<HWND>) -> Option<HWND> {
     }
 }
 
-/// Pelo título, porque o guarda, que é outro processo, também procura a barra.
+/// By title, because the guard, which is another process, also looks for the taskbar.
 fn ours_one(window: HWND) -> bool {
     let mut title = [0u16; 32];
     let n = unsafe { InternalGetWindowText(window, &mut title) };
     String::from_utf16_lossy(&title[..n.max(0) as usize]) == "DocaBandeja"
 }
 
-/// A barra principal, se o Explorer está atendendo: `SHAppBarMessage` travaria junto com ele.
+/// The main taskbar, if Explorer is responding: `SHAppBarMessage` would hang along with it.
 fn answers() -> Option<HWND> {
     let bar = next_one(w!("Shell_TrayWnd"), None)?;
     let r = unsafe { SendMessageTimeoutW(bar, WM_NULL, WPARAM(0), LPARAM(0), SMTO_ABORTIFHUNG, 500, None) };
@@ -93,7 +93,7 @@ pub fn reserve(window: Window, side: Side, thickness: i32) {
         return;
     }
     let mut d = info_data(HWND(window as _));
-    // Já registrada, o Explorer só recusa; depois de ele reiniciar, é preciso registrar de novo.
+    // If already registered, Explorer just refuses; after it restarts, you have to register again.
     appbar(ABM_NEW, &mut d);
     d.rc = monitor.rcMonitor;
     let dock_edges = |d: &mut APPBARDATA| match side {
@@ -104,7 +104,7 @@ pub fn reserve(window: Window, side: Side, thickness: i32) {
     };
     dock_edges(&mut d);
     appbar(ABM_QUERYPOS, &mut d);
-    // O Explorer pode afastar da borda, se já houver outra barra ali.
+    // Explorer may move it away from the edge, if there is already another bar there.
     dock_edges(&mut d);
     appbar(ABM_SETPOS, &mut d);
 }
@@ -115,14 +115,14 @@ pub fn release(window: Window) {
     }
 }
 
-/// Um processo por vez mexe na barra: sem isto, o guarda de uma execução que caiu poderia apagar a
-/// anotação entre o "já está anotado" e o "esconder" da execução seguinte.
+/// One process at a time touches the taskbar: without this, the guard of a crashed run could delete the note between
+/// the next run's "already noted" and its "hide".
 pub struct Latch(Option<HANDLE>);
 
 impl Latch {
-    /// `None` se outro processo não a soltou a tempo.
+    /// `None` if another process didn't release it in time.
     pub fn take_hold() -> Option<Latch> {
-        // Sem o mutex, seguir é melhor que deixar a pessoa sem barra.
+        // Without the mutex, going ahead is better than leaving the person without a taskbar.
         let Ok(h) = (unsafe { CreateMutexW(None, false, w!(r"Local\Doca-barra")) }) else { return Some(Latch(None)) };
         let r = unsafe { WaitForSingleObject(h, 15_000) };
         if r == WAIT_OBJECT_0 || r == WAIT_ABANDONED {

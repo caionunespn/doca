@@ -1,4 +1,4 @@
-//! Volume por programa, saídas de som, brilho, a música tocando, Wi-Fi e Bluetooth.
+//! Per-program volume, sound outputs, brightness, the music playing, Wi-Fi and Bluetooth.
 mod brightness;
 mod music;
 mod signal;
@@ -12,7 +12,7 @@ use std::thread::JoinHandle;
 use std::time::Instant;
 use windows::Win32::System::Com::CoIncrementMTAUsage;
 
-/// Pode demorar: chamar fora da thread da interface.
+/// May take a while: call off the UI thread.
 pub fn read() -> ControlState {
     com();
     let l = sound::read();
@@ -29,10 +29,10 @@ pub fn read() -> ControlState {
     }
 }
 
-/// Pode demorar: chamar fora da thread da interface.
+/// May take a while: call off the UI thread.
 pub fn act(c: ControlCommand) {
     com();
-    // Sem dispositivo, tela ou música não há o que mudar: o vigia conta o estado real.
+    // With no device, screen or music there is nothing to change: the watcher reports the real state.
     match c {
         ControlCommand::Volume(n) => doca_status::set_volume(n),
         ControlCommand::ToggleMute => doca_status::toggle_mute(),
@@ -48,22 +48,22 @@ pub fn act(c: ControlCommand) {
         ControlCommand::ConnectWifi(profile) => wireless::connect_wifi(&profile),
         ControlCommand::DisconnectWifi => wireless::disconnect_wifi(),
         ControlCommand::TurnOnBluetooth(sim) => wireless::turn_on_bluetooth(sim),
-        // Um fone desligado leva segundos para não responder, e o volume não pode esperar por ele.
+        // A powered-off headset takes seconds to not answer, and the volume can't wait for it.
         ControlCommand::ConnectBluetooth(id, sim) => drop(std::thread::spawn(move || wireless::connect_bluetooth(&id, sim))),
         ControlCommand::PlayPause | ControlCommand::Previous | ControlCommand::NextOne | ControlCommand::SwitchTo(_) => drop(music::act(&c)),
     }
 }
 
-/// Gira o volume do programa que tem um destes nomes (AUMID ou caminho do executável), em passos de 2%. Devolve como
-/// ficou, ou `None` se ele não está com o som aberto. Pode demorar: chamar fora da thread da interface.
+/// Turns the volume of the program that has one of these names (AUMID or executable path), in 2% steps. Returns how it
+/// ended up, or `None` if it doesn't have sound open. May take a while: call off the UI thread.
 pub fn run_program(names: &[String], steps: f32) -> Option<Volume> {
     com();
     sound::run_program(names, steps).ok().flatten()
 }
 
-/// Enquanto existir, `notice` é chamado (de outra thread) com o estado novo, só quando ele muda.
-/// O estado inicial também vem por `notice`, em partes, conforme cada uma é lida.
-/// Soltar espera o aviso em curso acabar, então `notice` não pode esperar pela thread que solta.
+/// While it exists, `notice` is called (from another thread) with the new state, only when it changes. The initial
+/// state also comes through `notice`, in parts, as each one is read. Dropping waits for the notification in progress
+/// to finish, so `notice` must not wait on the dropping thread.
 pub struct Watcher {
     pieces: Vec<(Arc<Signal>, JoinHandle<()>)>,
 }
@@ -71,7 +71,7 @@ pub struct Watcher {
 pub fn watch(notice: impl Fn(ControlState) + Send + 'static) -> Watcher {
     com();
     let quad = Arc::new(Quad(Mutex::new((ControlState::default(), Instant::now(), Box::new(notice)))));
-    // Cada parte tem a sua thread: um monitor ou um tocador lento não segura o volume.
+    // Each part has its own thread: a slow monitor or player doesn't hold up the volume.
     let pieces: [(&str, fn(&Arc<Signal>, &Quad)); 5] = [
         ("doca-som", sound::watch),
         ("doca-musica", |s, q| music::watch(s, true, |m| q.music(m))),
@@ -93,13 +93,13 @@ fn piece(name: &str, run_loop: impl FnOnce(&Arc<Signal>) + Send + 'static) -> Op
     Some((signal, thread))
 }
 
-/// Como o `Watcher`, só da música: soltar espera o aviso em curso acabar.
+/// Like `Watcher`, only for music: dropping waits for the notification in progress to finish.
 pub struct MusicWatcher {
     _watcher: Watcher,
 }
 
-/// `notice` é chamado (de outra thread) uma vez no começo e quando muda a música, a capa ou se está tocando.
-/// `None` se nada diz o que toca. A posição é a do instante do aviso: mudança só nela não avisa.
+/// `notice` is called (from another thread) once at the start and when the music, the cover or the playing state changes.
+/// `None` if nothing says what is playing. The position is the one at the time of the notification: a change in it alone doesn't notify.
 pub fn watch_music(notice: impl Fn(Option<Music>) + Send + 'static) -> MusicWatcher {
     com();
     let pieces = piece("doca-so-musica", |signal| music::watch(signal, false, music::only_on_change(notice)));
@@ -109,7 +109,7 @@ pub fn watch_music(notice: impl Fn(Option<Music>) + Send + 'static) -> MusicWatc
 impl Drop for Watcher {
     fn drop(&mut self) {
         self.pieces.iter().for_each(|(s, _)| s.warn(END));
-        // Solto de dentro do aviso, as outras threads podem estar esperando por ele: acabam sozinhas.
+        // Dropped from inside the notification, the other threads may be waiting on it: they finish on their own.
         let here = std::thread::current().id();
         if self.pieces.iter().all(|(_, t)| t.thread().id() != here) {
             for (_, t) in self.pieces.drain(..) {
@@ -119,7 +119,7 @@ impl Drop for Watcher {
     }
 }
 
-/// O último estado avisado, quando a música dele foi medida, e quem recebe.
+/// The last state reported, when its music was measured, and who receives it.
 struct Quad(Mutex<(ControlState, Instant, Box<dyn Fn(ControlState) + Send>)>);
 
 impl Quad {
@@ -155,7 +155,7 @@ impl Quad {
             changed
         });
     }
-    /// O aviso sai com a trava presa: um de cada vez, e quem espera avisa só o estado mais novo.
+    /// The notification goes out with the lock held: one at a time, and whoever waits reports only the newest state.
     fn switch(&self, change: impl FnOnce(&mut ControlState, &mut Instant) -> bool) {
         let mut q = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         let (state, measurement, notice) = &mut *q;
@@ -169,11 +169,11 @@ impl Quad {
     }
 }
 
-/// Deixa o COM pronto para qualquer thread do processo, sem mudar o modo da thread de quem chama.
+/// Gets COM ready for any thread in the process, without changing the caller thread's mode.
 fn com() {
     static ONCE_ONLY: std::sync::Once = std::sync::Once::new();
     ONCE_ONLY.call_once(|| {
-        // Se falhar, as chamadas seguintes devolvem erro e o campo fica vazio.
+        // If it fails, the following calls return an error and the field stays empty.
         let _ = unsafe { CoIncrementMTAUsage() };
     });
 }

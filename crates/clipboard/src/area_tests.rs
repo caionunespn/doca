@@ -1,5 +1,5 @@
-//! As regras com uma área de mentira, e o caminho inteiro com uma de verdade que não é a da pessoa: cada estação
-//! de janelas do Windows tem a sua, e o teste cria uma só para ele.
+//! The rules with a fake clipboard, and the whole path with a real one that isn't the user's: each Windows window
+//! station has its own, and the test creates one just for itself.
 use super::*;
 use crate::history::{tests::file_listing, Model};
 use std::collections::HashMap;
@@ -10,13 +10,13 @@ const PNG: [u8; 70] = [
     137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0, 31, 21, 196, 137, 0, 0, 0, 13, 73, 68, 65, 84, 120, 218, 99, 100, 96, 248, 95, 15, 0, 2, 135,
     1, 128, 235, 71, 186, 146, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130,
 ];
-/// Um filtro que não achasse o teste também sairia com zero.
+/// A filter that didn't find the test would also exit with zero.
 const REACHED_END: i32 = 77;
 const N: Names = Names { exclude: 101, ignore_it: 102, history: 103, cloud: 104, png: 105 };
 
 #[derive(Default)]
 struct FakeOne {
-    /// `None` é um formato que está lá mas não se deixa ler.
+    /// `None` is a format that is there but can't be read.
     has: HashMap<u32, Option<Vec<u8>>>,
     broken: bool,
 }
@@ -52,15 +52,15 @@ fn does_not_keep_what_came_marked_nor_when_in_doubt() {
     let t = utf16("senha inventada");
     let com = |f: u32, v: Option<&[u8]>| harvest(&fake_one(&[(CF_UNICODETEXT, Some(&t)), (f, v)]), &N).is_some();
     assert!(com(999, None));
-    // A presença basta, tenha ou não conteúdo.
+    // Presence is enough, with or without content.
     assert!(!com(N.exclude, None) && !com(N.exclude, Some(&[1])));
     assert!(!com(N.ignore_it, None) && !com(N.ignore_it, Some(&[1])));
     assert!(!com(N.history, Some(&[0; 4])) && !com(N.history, Some(&[0; 8])));
     assert!(com(N.history, Some(&[1, 0, 0, 0])));
-    // Não deu para ler a marca, ou ela veio torta.
+    // The mark couldn't be read, or it came out wrong.
     assert!(!com(N.history, None) && !com(N.history, Some(&[1])) && !com(N.history, Some(&[])));
     assert!(harvest(&FakeOne { broken: true, ..fake_one(&[(CF_UNICODETEXT, Some(&t))]) }, &N).is_none());
-    // O Windows não deu número a uma das marcas: não dá para saber se ela está lá.
+    // Windows gave no number to one of the marks: there is no way to know if it is there.
     for n in [Names { exclude: 0, ..N }, Names { ignore_it: 0, ..N }, Names { history: 0, ..N }] {
         assert!(harvest(&fake_one(&[(CF_UNICODETEXT, Some(&t))]), &n).is_none());
     }
@@ -90,7 +90,7 @@ fn images() {
     let n = prepare(Kind::Bmp, Secret::fresh(b.clone())).unwrap();
     assert_eq!(n.measurement, (3, 2));
     assert_eq!(n.thumbnail.unwrap().bgra[..4], [200, 200, 200, 255]);
-    // Diz ter mais pixels do que trouxe, ou um tamanho absurdo.
+    // Claims more pixels than it brought, or an absurd size.
     (b[18], b[22]) = (255, 255);
     assert!(prepare(Kind::Bmp, Secret::fresh(b.clone())).is_none());
     b[18..26].fill(127);
@@ -100,7 +100,7 @@ fn images() {
     assert_eq!((d.len(), d[0], d[4], d[8], d[43]), (44, 40, 1, 1, 255));
 }
 
-// Pedir o recurso do crate `windows` que tem isto faria todas as outras partes recompilarem.
+// Asking for the `windows` crate feature that has this would make all the other parts recompile.
 #[link(name = "user32.dll", kind = "raw-dylib", modifiers = "+verbatim")]
 extern "system" {
     fn CreateWindowStationW(name: *const u16, flags: u32, access: u32, seg: *const core::ffi::c_void) -> isize;
@@ -115,13 +115,13 @@ fn station_name(h: isize) -> String {
     String::from_utf16_lossy(&b[..n as usize / 2 - 1])
 }
 
-/// Roda o teste abaixo num processo que já nasce na outra estação.
+/// Runs the test below in a process that starts out in the other station.
 #[test]
 fn the_whole_path_in_an_isolated_station() {
     isolated(&std::env::current_exe().unwrap(), "inside_the_isolated_station");
 }
 
-/// O mesmo teste com o nome do recorte do Windows: para a vigia, o que ele copia é captura.
+/// The same test under the name of the Windows snipping tool: to the watcher, what it copies is a capture.
 #[test]
 fn capture_in_an_isolated_station() {
     let folder = std::env::temp_dir().join(format!("doca-captura-{}", std::process::id()));
@@ -134,7 +134,7 @@ fn capture_in_an_isolated_station() {
 }
 
 fn isolated(exe: &std::path::Path, sample: &str) {
-    // Sem nome, a estação é a mesma para os dois testes: um por vez, ou disputam a área.
+    // Without a name, the station is the same for both tests: one at a time, or they fight over the clipboard.
     static TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _turn_no = TURN.lock().unwrap_or_else(|e| e.into_inner());
     unsafe {
@@ -177,14 +177,14 @@ fn copy_out(owner: HWND, v: &[(u32, &[u8])]) {
 #[test]
 #[ignore = "só dentro de uma estação de janelas própria; quem chama é o teste acima"]
 fn inside_the_isolated_station() {
-    // Antes de qualquer coisa: esta não é a área de transferência da pessoa.
+    // Before anything else: this is not the user's clipboard.
     assert!(!station_name(unsafe { GetProcessWindowStation() }).eq_ignore_ascii_case("WinSta0"));
     let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
     let (ours_one, other, n) = (window(), window(), Names::fresh_ones());
     let wants = Arc::new(Wants::default());
     wants.keep.store(true, Ordering::Relaxed);
     let watcher = Watcher::fresh(ours_one, WM_APP, wants).unwrap();
-    let comes = || watcher.arrive.recv_timeout(Duration::from_secs(3)).expect("devia ter chegado");
+    let comes = || watcher.arrive.recv_timeout(Duration::from_secs(3)).expect("should have arrived");
     let nothing = || assert!(watcher.arrive.recv_timeout(Duration::from_millis(250)).is_err());
     let (a, b) = (utf16("primeiro"), utf16("segundo"));
 
@@ -208,7 +208,7 @@ fn inside_the_isolated_station() {
     copy_out(other, &[(CF_HDROP, &h)]);
     let files = comes();
 
-    // O que a própria janela põe sai igual ao que entrou, marcado, e não volta como item.
+    // What the window itself puts comes out as it went in, marked, and doesn't come back as an item.
     let mut m = Model::default();
     for (fresh, format_id, same_as) in [(text, CF_UNICODETEXT, Some(&a)), (image, CF_DIB, Some(&dib())), (files, CF_HDROP, Some(&h)), (png, CF_DIB, None)] {
         assert!(m.keep(fresh, Instant::now()));
@@ -216,13 +216,13 @@ fn inside_the_isolated_station() {
         nothing();
         let opened = Opened::open(other).unwrap();
         let read_result = opened.read(format_id, 0, MAX_ITEM).unwrap();
-        // O Windows pode arredondar o tamanho para cima.
+        // Windows may round the size up.
         assert!(same_as.is_none_or(|v| read_result.starts_with(v)));
         assert_eq!(opened.read(n.history, 0, 64).unwrap()[..4], [0; 4]);
         assert_eq!(opened.read(n.cloud, 0, 64).unwrap()[..4], [0; 4]);
     }
 
-    // Desligado, ninguém mais lê.
+    // Off, nobody reads anymore.
     let its_window = HWND(watcher.window as _);
     drop(watcher);
     for _ in 0..100 {
@@ -231,7 +231,7 @@ fn inside_the_isolated_station() {
         }
         std::thread::sleep(Duration::from_millis(20));
     }
-    panic!("a vigia continuou depois de desligada");
+    panic!("the watcher kept going after being turned off");
 }
 
 #[test]
@@ -242,14 +242,14 @@ fn capture_inside_the_isolated_station() {
     let (ours_one, other, n) = (window(), window(), Names::fresh_ones());
     let wants = Arc::new(Wants::default());
     let watcher = Watcher::fresh(ours_one, WM_APP, wants.clone()).unwrap();
-    let comes = || watcher.captures.recv_timeout(Duration::from_secs(3)).expect("devia ter chegado").name;
+    let comes = || watcher.captures.recv_timeout(Duration::from_secs(3)).expect("should have arrived").name;
     let nothing = || assert!(watcher.captures.recv_timeout(Duration::from_millis(250)).is_err() && watcher.arrive.try_recv().is_err());
     let image = |color: u8| [&dib()[..40], &[color; 24]].concat();
 
-    // Ninguém pediu.
+    // Nobody asked.
     copy_out(other, &[(CF_DIB, &image(1))]);
     nothing();
-    // Só as capturas: um texto não é nem lido, e a imagem não vai para o histórico.
+    // Captures only: text isn't even read, and the image doesn't go to the history.
     wants.take_capture.store(true, Ordering::Relaxed);
     copy_out(other, &[(CF_DIB, &image(2))]);
     assert!(comes().starts_with("Captura "));
@@ -258,7 +258,7 @@ fn capture_inside_the_isolated_station() {
     nothing();
     copy_out(other, &[(n.png, &PNG), (CF_HDROP, &file_listing(&[r"C:\inventado\a.png"]))]);
     comes();
-    // Marcada, repetida em seguida, ou posta pela própria Doca.
+    // Marked, repeated right after, or put by Doca itself.
     copy_out(other, &[(CF_DIB, &image(3)), (n.exclude, &[1])]);
     nothing();
     copy_out(other, &[(CF_DIB, &image(4))]);
@@ -267,13 +267,13 @@ fn capture_inside_the_isolated_station() {
     nothing();
     copy_out(ours_one, &[(CF_DIB, &image(5))]);
     nothing();
-    // O texto lido de uma captura volta como texto comum, e não como outra captura.
+    // The text read from a capture comes back as ordinary text, not as another capture.
     assert!(by_text(other, &utf16("lido")[..8]));
     nothing();
     assert!(Opened::open(other).unwrap().read(CF_UNICODETEXT, 0, 64).unwrap().starts_with(&utf16("lido")));
-    assert_eq!(Opened::open(other).unwrap().read(n.cloud, 0, 64).unwrap()[..4], [0; 4], "não vai para a nuvem");
-    assert!(allowed(&Opened::open(other).unwrap(), &n).is_some(), "e fica no histórico");
-    // As duas coisas ligadas: chega nos dois lados.
+    assert_eq!(Opened::open(other).unwrap().read(n.cloud, 0, 64).unwrap()[..4], [0; 4], "doesn't go to the cloud");
+    assert!(allowed(&Opened::open(other).unwrap(), &n).is_some(), "and stays in the history");
+    // Both on: it arrives on both sides.
     wants.keep.store(true, Ordering::Relaxed);
     copy_out(other, &[(CF_DIB, &image(6))]);
     comes();

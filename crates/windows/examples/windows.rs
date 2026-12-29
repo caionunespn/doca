@@ -1,4 +1,4 @@
-//! Lista as janelas e exercita as ações só em janelas de um processo filho criado aqui.
+//! Lists the windows and exercises the actions only on windows of a child process created here.
 use doca_windows::*;
 use std::io::{BufRead, BufReader};
 use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
@@ -41,11 +41,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut says = |name: &str, ok: bool| {
         std::thread::sleep(Duration::from_millis(200));
         let n = notices.load(SeqCst);
-        println!("{} {name} (+{} avisos)", if ok { "ok   " } else { "FALHA" }, n - last_item);
+        println!("{} {name} (+{} notices)", if ok { "ok   " } else { "FALHA" }, n - last_item);
         last_item = n;
     };
     says("as novas aparecem na lista", delay(|| finds(a).is_some() && finds(b).is_some()));
-    // Primeiro a travada, enquanto o teclado ainda está com o usuário.
+    // The hung one first, while the keyboard is still with the user.
     unsafe { PostMessageW(Some(h(latched)), LOCK_UP, WPARAM(0), LPARAM(0))? };
     std::thread::sleep(Duration::from_millis(300));
     let t = Instant::now();
@@ -57,7 +57,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     close(latched);
     says(&format!("ações na travada voltam em {:?}", t.elapsed()), t.elapsed() < Duration::from_millis(500));
     std::thread::sleep(Duration::from_secs(6));
-    println!("      travada há 6 s: hung={}", unsafe { IsHungAppWindow(h(latched)) }.as_bool());
+    println!("      hung for 6 s: hung={}", unsafe { IsHungAppWindow(h(latched)) }.as_bool());
     for i in enumerate_all().iter().filter(|i| i.title.contains("Doca teste")) {
         println!("      {:x} {:?} {:?}", i.id, i.title, i.exe.as_ref().and_then(|e| e.file_name()));
     }
@@ -73,7 +73,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     says("ativar outra", delay(|| front(b)));
     says("a ordem não mudou", order() == before);
 
-    // Quase transparente e só por um instante, para não atrapalhar quem usa a máquina.
+    // Almost transparent and only for a moment, so as not to disturb whoever uses the machine.
     pretend_it_was_clicked();
     activate(fullscreen);
     says("janela pequena não é tela cheia", delay(|| front(fullscreen)) && !is_fullscreen());
@@ -90,10 +90,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let (n, cpu, t) = (notices.load(SeqCst), cpu(), Instant::now());
     std::thread::sleep(Duration::from_secs(5));
-    println!("parado {:?}: {} avisos, {} ms de CPU no processo", t.elapsed(), notices.load(SeqCst) - n, (self::cpu() - cpu) / 10_000);
+    println!("idle {:?}: {} notices, {} ms of CPU in the process", t.elapsed(), notices.load(SeqCst) - n, (self::cpu() - cpu) / 10_000);
     let t = Instant::now();
     drop(watcher);
-    println!("vigia encerrado em {:?}", t.elapsed());
+    println!("watcher shut down in {:?}", t.elapsed());
     Ok(())
 }
 
@@ -108,11 +108,11 @@ fn delay(ready: impl Fn() -> bool) -> bool {
     false
 }
 
-/// Na dock, o clique dá o direito de trocar a janela da frente. Aqui, um atalho nosso faz esse papel.
+/// In the dock, the click grants the right to change the foreground window. Here, a hotkey of ours plays that role.
 fn pretend_it_was_clicked() {
     unsafe {
         if RegisterHotKey(None, 1, MOD_NOREPEAT, VK_F24.0 as u32).is_err() {
-            return println!("      F24 já é atalho de alguém");
+            return println!("      F24 is already someone's hotkey");
         }
         let key = |mark| INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VK_F24, dwFlags: mark, ..Default::default() } } };
         SendInput(&[key(KEYBD_EVENT_FLAGS(0)), key(KEYEVENTF_KEYUP)], size_of::<INPUT>() as i32);
@@ -121,7 +121,7 @@ fn pretend_it_was_clicked() {
     }
 }
 
-/// CPU gasta por este processo, em unidades de 100 ns.
+/// CPU used by this process, in units of 100 ns.
 fn cpu() -> u64 {
     let [mut c, mut s, mut k, mut u] = [FILETIME::default(); 4];
     let _ = unsafe { GetProcessTimes(GetCurrentProcess(), &mut c, &mut s, &mut k, &mut u) };
@@ -143,7 +143,7 @@ fn child() -> Result<(), Box<dyn std::error::Error>> {
             let _ = ShowWindow(h, SW_SHOWNOACTIVATE);
             println!("{}", h.0 as isize);
         }
-        // Se o pai falhar no meio, o filho não fica para trás.
+        // If the parent fails midway, the child isn't left behind.
         std::thread::spawn(|| {
             std::thread::sleep(Duration::from_secs(40));
             std::process::exit(1);

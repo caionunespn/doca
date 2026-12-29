@@ -1,5 +1,5 @@
-//! O que está na tela. Recebe planos em pixels lógicos e só mexe no que mudou desde o último; quem anima
-//! é o compositor. A origem é o canto da janela que mostra, que tem a altura do monitor.
+//! What is on screen. Takes plans in logical pixels and only touches what changed since the last one; the compositor
+//! does the animating. The origin is the corner of the showing window, which is as tall as the monitor.
 use crate::ambience::Ambience;
 use crate::painting;
 use crate::plan::*;
@@ -17,12 +17,12 @@ use windows::core::*;
 use windows::UI::Composition::*;
 use windows_numerics::{Vector2, Vector3};
 
-/// Espaço para a sombra em volta do painel.
+/// Room for the shadow around the panel.
 const MARGIN: f32 = 44.0;
 const JA: Duration = Duration::ZERO;
 
 struct SmallZone {
-    /// Corta o que rola para fora.
+    /// Clips what scrolls out.
     base: ContainerVisual,
     runs: ContainerVisual,
     scrolled: Animated,
@@ -30,11 +30,11 @@ struct SmallZone {
     parts_list: ContainerVisual,
     ring_shape: Frame,
     bar: Frame,
-    /// Vista, total e escala ligados à fórmula da barra.
+    /// View, total and scale bound to the bar's expression.
     measured_bar: Option<(f32, f32, f32)>,
 }
 
-/// Sem passar do ponto: uma lista que quica no fim ou a cada dente parece solta.
+/// No overshoot: a list that bounces at the end or on every notch feels loose.
 pub fn scroll_spring(m: &Motion) -> Option<Spring> {
     (!m.reduced).then_some(Spring::new(24.0, 1.0))
 }
@@ -65,14 +65,14 @@ fn scroll_visual(v: &Visual, a: &mut Animated, target: f32, spring: Option<Sprin
 struct IsAlive {
     chunk: Chunk,
     layer_view: Layer,
-    /// Lugar na lista, vista e total de quando as bordas foram suavizadas.
+    /// Place in the list, view and total as of when the edges were faded.
     soft_one: Option<(f32, f32, f32)>,
 }
 
 struct Leaf {
     tab: Tab,
     root: ContainerVisual,
-    /// Na ordem de `Zone`.
+    /// In `Zone` order.
     zones: [SmallZone; 3],
     alive_ones: Vec<IsAlive>,
 }
@@ -94,9 +94,10 @@ pub struct Scene {
     wallpaper: Option<Layer>,
     _styles: [GlassStyle; 2],
     leaf: Option<Leaf>,
-    /// O que está sumindo e de onde tirar depois.
+    /// What is fading out and where to remove it from afterwards.
     remains: Vec<(ContainerVisual, Visual)>,
-    /// A borda parada do painel, a partir do topo do monitor: o fundo dele, ou o topo se ele `goes_down` de uma barra no alto.
+    /// The panel's still edge, from the top of the monitor: its bottom, or its top if it `goes_down` from a bar at the
+    /// top.
     border: f32,
     goes_down: bool,
     pub paintings: u32,
@@ -110,7 +111,7 @@ impl Scene {
     pub fn new_one(gfx: &Rc<Gfx>, amb: Ambience) -> Result<Scene> {
         let (c, k) = (&gfx.compositor, amb.scale);
         let motion = Motion { reduced: amb.is_calm, ..Default::default() };
-        // Mais encorpado que a dock: aqui há texto pequeno.
+        // Denser than the dock: there is small text here.
         let mut p = Palette::new(amb.is_dark, amb.highlight_text, if amb.is_dark { 0.60 } else { 0.52 });
         p.rim = p.rim.alpha(if amb.is_dark { 0.30 } else { 0.95 });
         let wallpaper = if amb.transparent { None } else { wallpaper::blurred(gfx, amb.width as f32, amb.height as f32).ok() };
@@ -130,7 +131,7 @@ impl Scene {
         stage.SetOpacity(0.0)?;
         let pane = Glass::new(gfx, area)?;
         pane.style(&styles[0], &p)?;
-        // Presa pelo topo e pela direita: a mesma mola move o topo e a altura, então o fundo não sai do lugar.
+        // Pinned by the top and the right: the same spring moves top and height, so the bottom stays put.
         pane.set_anchor(1.0, 0.0)?;
         pane.show()?;
         let inside = c.CreateContainerVisual()?;
@@ -185,7 +186,8 @@ impl Scene {
         })
     }
 
-    /// Encosta o painel no canto pedido, sem sair do monitor. Devolve o retângulo da janela que mostra.
+    /// Docks the panel at the requested corner, without leaving the monitor. Returns the rectangle of the showing
+    /// window.
     pub fn dock_edges(&mut self, (right_side, border, goes_down): (i32, i32, bool)) -> Result<(i32, i32, i32, i32)> {
         let (a, k) = (self.amb, self.amb.scale);
         let (l, m) = ((WIDTH * k).round() as i32, (MARGIN * k).round() as i32);
@@ -197,7 +199,7 @@ impl Scene {
         }
         Ok((x, a.y, l + 2 * m, a.height))
     }
-    /// A altura que o painel pode ter.
+    /// The height the panel may have.
     pub fn maximum(&self) -> f32 {
         self.space() / self.amb.scale - 10.0
     }
@@ -208,7 +210,7 @@ impl Scene {
             self.border
         }
     }
-    /// O painel dentro da janela que mostra, parado, para uma altura lógica.
+    /// The panel inside the showing window, at rest, for a logical height.
     pub fn ret(&self, height: f32) -> Rect {
         let k = self.amb.scale;
         let h = (height * k).round().min(self.space());
@@ -237,7 +239,7 @@ impl Scene {
         Ok(z)
     }
 
-    /// Põe a folha da aba pedida no lugar da que está. Devolve se trocou.
+    /// Puts the requested tab's sheet in place of the current one. Returns whether it swapped.
     fn flip_page(&mut self, tab: Tab, animate: bool) -> Result<bool> {
         if self.leaf.as_ref().is_some_and(|f| f.tab == tab) {
             return Ok(false);
@@ -262,7 +264,7 @@ impl Scene {
         Ok(true)
     }
 
-    /// Leva a tela ao plano.
+    /// Brings the screen to the plan.
     pub fn apply(&mut self, tab: Tab, notices: usize, plan: &Plan, scrolled: Scroll, animate: bool) -> Result<()> {
         let k = self.amb.scale;
         let spring = if animate { self.motion.panel() } else { None };
@@ -277,7 +279,7 @@ impl Scene {
                 self.pill.go(p.area.scale(k), 9.0 * k, if animate { self.motion.follow() } else { None }, JA)?;
             }
         }
-        // Numa folha nova tudo já nasce no lugar; quem entra é ela inteira.
+        // On a new sheet everything is born in place; it is the sheet as a whole that enters.
         let (spring, animate) = if flipped { (None, false) } else { (spring, animate) };
         let width = (WIDTH * k).round();
         let Some(f) = &self.leaf else { return Ok(()) };
@@ -293,7 +295,7 @@ impl Scene {
         self.parts_list(plan, scrolled, spring, animate)
     }
 
-    /// Só a rolagem mudou.
+    /// Only the scroll changed.
     pub fn scroll_by(&mut self, plan: &Plan, scrolled: Scroll, spring: Option<Spring>) -> Result<()> {
         let k = self.amb.scale;
         let now = Instant::now();
@@ -306,7 +308,7 @@ impl Scene {
                     z.bar.go(rect(WIDTH - 8.5, 4.0, 3.0, t).scale(k), 1.5 * k, None, self.motion.content_in())?;
                     let measurement = Some((j.h, j.total, k));
                     if z.measured_bar != measurement {
-                        // A barra segue o mesmo movimento da lista, quadro a quadro, sem mola própria.
+                        // The bar follows the same motion as the list, frame by frame, with no spring of its own.
                         let spare = (j.spare() * k).max(1.0);
                         let course = (j.h - 8.0 - t).max(0.0) * k;
                         let e = self.gfx.compositor.CreateExpressionAnimationWithExpression(&HSTRING::from(format!("Clamp(-s.Offset.Y / {spare}, 0, 1) * {course}")))?;
@@ -324,7 +326,7 @@ impl Scene {
         Ok(())
     }
 
-    /// Cria, move, repinta ou tira peças. Da lista, só existem as que estão perto da vista.
+    /// Creates, moves, repaints or removes pieces. From the list, only those near the view exist.
     pub fn parts_list(&mut self, plan: &Plan, scrolled: Scroll, spring: Option<Spring>, animate: bool) -> Result<()> {
         let k = self.amb.scale;
         let Some(f) = &mut self.leaf else { return Ok(()) };
@@ -356,7 +358,7 @@ impl Scene {
                     self.paintings += 1;
                     glide(&layer_view.visual, x, y, None)?;
                     let children = f.zones[p.zone as usize].parts_list.Children()?;
-                    // Um cartão que chega depois não cobre o que já está lá.
+                    // A card that arrives later doesn't cover what is already there.
                     if matches!(p.drawing, Drawing::CardView | Drawing::ColorCard(_)) {
                         children.InsertAtBottom(&layer_view.visual)?;
                     } else {
@@ -387,7 +389,7 @@ impl Scene {
         Ok(())
     }
 
-    /// Tira da árvore o que já sumiu.
+    /// Removes from the tree what has already faded out.
     pub fn cleanup(&mut self) {
         for (parent, v) in self.remains.drain(..) {
             let _ = parent.Children().and_then(|c| c.Remove(&v));
@@ -396,7 +398,7 @@ impl Scene {
     pub fn has_remains(&self) -> bool {
         !self.remains.is_empty()
     }
-    /// Solta tudo o que foi pintado: fechado, o painel guarda só o vidro.
+    /// Releases everything painted: closed, the panel keeps only the glass.
     pub fn empty_out(&mut self) {
         self.cleanup();
         if let Some(f) = self.leaf.take() {
@@ -414,11 +416,11 @@ impl Scene {
         }
         Ok(())
     }
-    /// O que está sob o ponteiro. Um controle deslizante já responde com o botão.
+    /// What is under the pointer. A slider already responds with its knob.
     pub fn highlight(&self, p: Option<&Chunk>) -> Result<()> {
         self.quad(p.filter(|p| !matches!(p.id, Id::Ctl(_))), |z| &z.highlighter)
     }
-    /// O que tem o teclado.
+    /// What has the keyboard.
     pub fn ring_it(&self, p: Option<&Chunk>) -> Result<()> {
         self.quad(p, |z| &z.ring_shape)
     }
@@ -427,7 +429,7 @@ impl Scene {
         f.zones.iter().try_for_each(|z| z.highlighter.squeeze(if sim { 2.0 * self.amb.scale } else { 0.0 }, self.motion.feedback()))
     }
 
-    /// Mostra um nome acima de `a`, na janela que mostra, ou esconde a etiqueta.
+    /// Shows a name above `a`, in the showing window, or hides the tooltip.
     pub fn hint(&mut self, new_one: Option<(String, Rect)>) -> Result<()> {
         let k = self.amb.scale;
         if self.hint == new_one {
@@ -445,7 +447,7 @@ impl Scene {
         }
         let width = (WIDTH + 2.0 * MARGIN) * k;
         let x = (a.cx() - w / 2.0).clamp(8.0 * k, (width - 8.0 * k - w).max(8.0 * k)).round();
-        // Sem mola: deslizar com a largura mudando deixaria o texto fora do lugar.
+        // No spring: sliding while the width changes would leave the text out of place.
         self.tag.move_to(Shape { rect: rect(x, (a.y - h - 5.0 * k).round(), w, h), radius: (8.0 * k).round() }, None)?;
         if self.hint.is_none() {
             fade(&self.tag.root, None, 1.0, self.motion.content_in(), JA)?;
@@ -454,8 +456,8 @@ impl Scene {
         Ok(())
     }
 
-    /// Sobe da ilha. Se ainda estava saindo, só dá meia-volta.
-    /// Para que lado fica a barra de onde ele sai: 1 embaixo, -1 no alto.
+    /// Rises from the island. If it was still leaving, it just turns around. Which side the bar it comes out of is on:
+    /// 1 bottom, -1 top.
     fn outward(&self) -> f32 {
         if self.goes_down {
             -1.0
@@ -471,7 +473,7 @@ impl Scene {
         scale(&self.stage, de(0.92), 1.0, spring, JA)?;
         fade(&self.stage, de(0.0), 1.0, self.motion.popover(), JA)
     }
-    /// Devolve quanto leva.
+    /// Returns how long it takes.
     pub fn quit(&self) -> Result<Duration> {
         let (k, t) = (self.amb.scale, self.motion.popover());
         go(&self.stage, h!("Offset.Y"), None, self.outward() * 22.0 * k, self.motion.retreat(), JA)?;

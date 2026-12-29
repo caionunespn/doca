@@ -1,4 +1,4 @@
-//! O que se lê do Windows: monitor, escala, cores e gosto por animação.
+//! What is read from Windows: monitor, scale, colors and animation preference.
 use smooth_shapes::color::{rgb, vivid, Color};
 use windows::core::*;
 use windows::Win32::Foundation::POINT;
@@ -9,7 +9,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Ambience {
-    /// Do monitor, em coordenadas da tela.
+    /// Of the monitor, in screen coordinates.
     pub x: i32,
     pub y: i32,
     pub width: i32,
@@ -19,11 +19,11 @@ pub struct Ambience {
     pub transparent: bool,
     pub highlight_text: Color,
     pub is_calm: bool,
-    /// Muda quando a placa é trocada e tudo precisa ser pintado de novo.
+    /// Changes when the graphics card is swapped and everything has to be repainted.
     pub generation: u64,
 }
 
-/// As contas são em pixels de verdade, seja qual for o manifesto do programa.
+/// The math is in real pixels, whatever the program manifest says.
 pub struct Dpi(DPI_AWARENESS_CONTEXT);
 impl Dpi {
     pub fn fresh() -> Dpi {
@@ -44,7 +44,7 @@ fn number(key_id: &HSTRING, name: &HSTRING) -> Option<u32> {
 }
 
 impl Ambience {
-    /// Do monitor onde está `point`.
+    /// Of the monitor where `point` is.
     pub fn read(point: (i32, i32), theme: Option<bool>, generation: u64) -> Result<Ambience> {
         let _dpi = Dpi::fresh();
         let palette_colors = h!(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");

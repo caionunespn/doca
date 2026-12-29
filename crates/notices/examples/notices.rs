@@ -1,5 +1,5 @@
-//! Cria uma notificação de teste, vê se ela aparece, tira só ela e mede o vigia parado.
-//! Das notificações da pessoa sai só a quantidade.
+//! Creates a test notification, checks that it shows up, removes only that one and measures the idle watcher. Only the
+//! count of the person's notifications is printed.
 use doca_notices::Notices;
 use doca_types::Notice;
 use std::sync::mpsc::{channel, Receiver};
@@ -14,10 +14,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let (sender, listings) = channel();
     let t = Instant::now();
     let notices = Notices::fresh(move |l| drop(sender.send(l)))?;
-    println!("aberto em {:?}", t.elapsed());
+    println!("opened in {:?}", t.elapsed());
     let first_one = listings.recv_timeout(Duration::from_secs(5))?;
     println!(
-        "primeira lista em {:?}: {} notificações, {} sem app, {} sem nome, {} sem título",
+        "first list in {:?}: {} notifications, {} without app, {} without name, {} without title",
         t.elapsed(),
         first_one.len(),
         calc(&first_one, |a| a.app.is_empty()),
@@ -36,7 +36,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Err("a de teste não apareceu".into());
     };
     println!(
-        "a de teste apareceu em {:?}; na frente: {}; texto certo: {}; app certo: {}; nome: {}; hora: {}",
+        "the test one showed up in {:?}; in front: {}; right text: {}; right app: {}; name: {}; time: {}",
         t.elapsed(),
         list[0].id == a.id,
         a.text == "linha 1\nlinha 2",
@@ -48,14 +48,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let t = Instant::now();
     notices.remove(a.id);
     let left_already = delay(&listings, |l| l.iter().all(|x| x.id != a.id).then_some(()));
-    println!("tirada: {} em {:?}; restam {}", left_already.is_some(), t.elapsed(), left_already.map_or(0, |s| s.0.len()));
+    println!("removed: {} in {:?}; {} left", left_already.is_some(), t.elapsed(), left_already.map_or(0, |s| s.0.len()));
 
     let (c, t) = (cpu(), Instant::now());
     std::thread::sleep(Duration::from_secs(35));
-    println!("parado {:?}: {} ms de CPU, {} listas novas", t.elapsed(), (cpu() - c) / 10_000, listings.try_iter().count());
+    println!("idle {:?}: {} ms of CPU, {} new lists", t.elapsed(), (cpu() - c) / 10_000, listings.try_iter().count());
     let t = Instant::now();
     drop(notices);
-    println!("encerrado em {:?}; thread viva: {}", t.elapsed(), listings.try_recv() != Err(std::sync::mpsc::TryRecvError::Disconnected));
+    println!("shut down in {:?}; thread alive: {}", t.elapsed(), listings.try_recv() != Err(std::sync::mpsc::TryRecvError::Disconnected));
     Ok(())
 }
 

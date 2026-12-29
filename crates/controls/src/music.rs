@@ -23,7 +23,7 @@ pub fn read() -> Option<Music> {
     playing(&session, chip).ok()
 }
 
-/// Falha se não há música ou se quem toca não aceita o pedido; nada a fazer nos dois casos.
+/// Fails if there is no music or if the player doesn't accept the request; nothing to do in either case.
 pub fn act(c: &ControlCommand) -> Option<()> {
     let signal = Arc::default();
     let s = manager(&signal)?.GetCurrentSession().ok()?;
@@ -44,7 +44,7 @@ pub fn act(c: &ControlCommand) -> Option<()> {
 
 fn destination(seconds: f32, start: i64, min: i64, max: i64) -> i64 {
     let target = start.saturating_add((f64::from(seconds.max(0.0)) * SECOND) as i64);
-    // Quem não diz até onde dá para ir manda zero nos dois.
+    // Those that don't say how far you can seek send zero for both.
     if max > min {
         target.clamp(min, max)
     } else {
@@ -52,7 +52,8 @@ fn destination(seconds: f32, start: i64, min: i64, max: i64) -> i64 {
     }
 }
 
-/// Chama `on_read` no começo e a cada evento, mude ou não a música. Sem `position`, os eventos dela nem são pedidos.
+/// Calls `on_read` at the start and on every event, whether the music changed or not. Without `position`, its events
+/// aren't even requested.
 pub fn watch(signal: &Arc<Signal>, position: bool, mut on_read: impl FnMut(Option<Music>)) {
     let manager = loop {
         if let Some(g) = ListenerIface::from_manager(signal) {
@@ -75,7 +76,7 @@ pub fn watch(signal: &Arc<Signal>, position: bool, mut on_read: impl FnMut(Optio
         if bits & (SESSION | MEDIA_KIND) != 0 {
             turn_of = current.as_ref().and_then(|s| chip(signal, &s.0));
         }
-        // Solto no meio da leitura, ela vem vazia sem a música ter parado.
+        // Dropped in the middle of a read, it comes back empty without the music having stopped.
         if signal.ended() {
             return;
         }
@@ -84,7 +85,7 @@ pub fn watch(signal: &Arc<Signal>, position: bool, mut on_read: impl FnMut(Optio
     }
 }
 
-/// Os registros nos eventos do gerente ou de uma sessão, desfeitos ao soltar.
+/// The registrations on the events of the manager or of a session, undone on drop.
 struct ListenerIface<T>(T, Vec<Undo<T>>);
 type Undo<T> = (fn(&T, i64) -> Result<()>, i64);
 
@@ -135,7 +136,7 @@ fn manager(signal: &Arc<Signal>) -> Option<Manager> {
     result_text!(signal, request)
 }
 
-/// Título, artista e capa. `None` se o programa não diz o que toca.
+/// Title, artist and cover. `None` if the program doesn't say what is playing.
 type Chip = (String, String, Option<Arc<Image>>);
 
 fn chip(signal: &Arc<Signal>, s: &Session) -> Option<Chip> {
@@ -150,7 +151,7 @@ fn chip(signal: &Arc<Signal>, s: &Session) -> Option<Chip> {
     Some((title, artist, cover.map(Arc::new)))
 }
 
-/// Tudo para a memória antes de decodificar: se o outro programa travar, dá para desistir.
+/// All into memory before decoding: if the other program hangs, we can give up.
 fn download(signal: &Arc<Signal>, cover: &IRandomAccessStreamReference) -> Option<Vec<u8>> {
     const MAXIMUM: u64 = 32 << 20;
     let open = cover.OpenReadAsync().ok()?;
@@ -169,7 +170,7 @@ fn shrink_to(bytes: &[u8]) -> Result<Image> {
         let flow = maker.CreateStream()?;
         flow.InitializeFromMemory(bytes)?;
         let quad = maker.CreateDecoderFromStream(&flow, std::ptr::null(), WICDecodeMetadataCacheOnDemand)?.GetFrame(0)?;
-        // Converte antes de reduzir: a média só sai certa com o alfa já multiplicado.
+        // Convert before downscaling: the average only comes out right with alpha already multiplied.
         let mut image: IWICBitmapSource = WICConvertBitmapSource(&GUID_WICPixelFormat32bppPBGRA, &quad)?;
         let (mut l, mut a) = (0, 0);
         image.GetSize(&mut l, &mut a)?;
@@ -188,7 +189,7 @@ fn shrink_to(bytes: &[u8]) -> Result<Image> {
     }
 }
 
-/// O tamanho com o lado maior em até `side`, na mesma proporção.
+/// The size with the longer side at most `side`, in the same proportion.
 fn to_fit(l: u32, a: u32, side: u32) -> (u32, u32) {
     let larger = l.max(a);
     if larger <= side {
@@ -210,18 +211,18 @@ fn playing(s: &Session, (title, artist, cover): Chip) -> Result<Music> {
     Ok(Music { title, artist, cover, playing, position, duration, can_go_back: can.IsPreviousEnabled()?, can_advance: can.IsNextEnabled()? })
 }
 
-/// Posição e duração em segundos. O Windows guarda a posição de quando o programa falou, e não a de agora.
+/// Position and duration in seconds. Windows keeps the position from when the program spoke, not the current one.
 fn time(position: i64, duration: i64, measurement: i64, unix_now: f64, speed: f64) -> (f32, f32) {
     const FROM_1601_TO_1970: f64 = 11_644_473_600.0;
     let duration = (duration as f64 / SECOND).max(0.0);
-    // Sem hora da medida, ou com o relógio acertado no meio, vale a posição crua.
+    // Without a measurement time, or with the clock adjusted in between, the raw position is used.
     let passed = if measurement > 0 { (unix_now + FROM_1601_TO_1970 - measurement as f64 / SECOND).max(0.0) } else { 0.0 };
     let position = (position as f64 / SECOND + passed * speed).max(0.0);
-    // Sem duração (rádio, transmissão ao vivo) não há onde parar.
+    // Without a duration (radio, live stream) there is nowhere to stop.
     (if duration > 0.0 { position.min(duration) } else { position } as f32, duration as f32)
 }
 
-/// Onde a música está `passed` segundos depois de medida: a mesma conta de quem mostra.
+/// Where the music is `passed` seconds after being measured: the same math as whoever displays it.
 pub fn early(m: &Music, passed: f32) -> f32 {
     let position = if m.playing { m.position + passed } else { m.position };
     if m.duration > 0.0 {
@@ -231,7 +232,7 @@ pub fn early(m: &Music, passed: f32) -> f32 {
     }
 }
 
-/// A posição só conta quando foge da que quem mostra já calcula sozinho.
+/// The position only counts when it strays from what the display already computes on its own.
 pub fn changed(before: Option<&Music>, now: Option<&Music>, passed: f32) -> bool {
     const GAP: f32 = 1.0;
     match (before, now) {
@@ -240,7 +241,7 @@ pub fn changed(before: Option<&Music>, now: Option<&Music>, passed: f32) -> bool
     }
 }
 
-/// Deixa passar a primeira leitura e as que mudam a música, a capa ou se está tocando.
+/// Lets through the first read and the ones that change the music, the cover or the playing state.
 pub fn only_on_change(notice: impl Fn(Option<Music>)) -> impl FnMut(Option<Music>) {
     let mut before: Option<Option<Music>> = None;
     move |now| {

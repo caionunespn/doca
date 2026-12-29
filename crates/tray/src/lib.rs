@@ -1,12 +1,12 @@
-//! Os ícones de programas em segundo plano.
+//! The icons of background programs.
 //!
-//! Uma janela `Shell_TrayWnd` nossa, invisível, fica à frente da do Explorer na busca do shell32, lê os
-//! pedidos de Shell_NotifyIcon e repassa tudo à verdadeira. Quando ela morre, o Explorer volta a ser achado
-//! sozinho. A técnica é a do ManagedShell (Apache-2.0, github.com/cairoshell/ManagedShell).
+//! An invisible `Shell_TrayWnd` window of ours sits ahead of Explorer's in shell32's search, reads the
+//! Shell_NotifyIcon requests and forwards everything to the real one. When it dies, Explorer is found again
+//! by itself. The technique is ManagedShell's (Apache-2.0, github.com/cairoshell/ManagedShell).
 //!
-//! O mesmo vale para ITaskbarList3: o explorerframe, dentro de cada programa, manda as mensagens à janela
-//! guardada na propriedade `TaskbandHWND` da primeira `Shell_TrayWnd`. A nossa aponta para uma filha dela, que
-//! lê e repassa à do Explorer. O programa guarda a janela que achou e só procura outra quando ela morre.
+//! The same goes for ITaskbarList3: explorerframe, inside each program, sends the messages to the window
+//! stored in the `TaskbandHWND` property of the first `Shell_TrayWnd`. Ours points to a child of it, which
+//! reads and forwards to Explorer's. The program keeps the window it found and only looks for another when it dies.
 mod icon;
 mod marks;
 mod model;
@@ -34,23 +34,23 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 const TITLE: PCWSTR = w!("DocaBandeja");
 const TASKS_CLASS: PCWSTR = w!("DocaTarefas");
 const TASKBAND: PCWSTR = w!("TaskbandHWND");
-/// Menos que os 4 s que Shell_NotifyIcon espera por nós.
+/// Less than the 4 s that Shell_NotifyIcon waits for us.
 const LIMIT_MS: u32 = 3500;
 const WATCHER_MS: u32 = 200;
-/// Quanto o Explorer fica em paz depois de voltar, em voltas do vigia.
+/// How long Explorer is left alone after coming back, in watcher rounds.
 const DELAY: u32 = 15;
-/// Mensagens de thread, que não passam pela janela e por isso não são repassadas.
+/// Thread messages, which don't go through the window and so are not forwarded.
 const WARN: u32 = WM_APP;
 const QUIT: u32 = WM_APP + 1;
-/// Só acorda o laço, que depois de cada mensagem vê se há marcas a avisar.
+/// Only wakes the loop, which after each message checks for marks to report.
 const WAKE: u32 = WM_APP + 2;
 const BETWEEN_MARKS: Duration = Duration::from_millis(100);
-/// O ManagedShell só posta esta; mandada, ela prende quem espera.
+/// ManagedShell only posts this one; if sent, it hangs whoever is waiting.
 const POST_ONLY: u32 = WM_USER + 372;
 
 thread_local! {
     static MODEL: OnceCell<Arc<Mutex<Model>>> = const { OnceCell::new() };
-    /// A barra do Explorer.
+    /// Explorer's taskbar.
     static REAL_ONE: Cell<HWND> = const { Cell::new(HWND(std::ptr::null_mut())) };
     static TASKBAR_CREATED: Cell<u32> = const { Cell::new(0) };
     static NOTICE_REQUESTED: Cell<bool> = const { Cell::new(false) };
@@ -58,8 +58,8 @@ thread_local! {
     static MARKS_CHANGED: Cell<bool> = const { Cell::new(false) };
 }
 
-/// Enquanto existir, `notice` é chamado (de outra thread) com a lista nova, só quando ela muda, e `marks` com
-/// o mapa inteiro das janelas que têm progresso ou selo, também só quando muda.
+/// While it exists, `notice` is called (from another thread) with the new list, only when it changes, and `marks` with
+/// the whole map of windows that have progress or a badge, also only when it changes.
 pub struct Tray {
     model: Arc<Mutex<Model>>,
     thread: Option<JoinHandle<()>>,
@@ -71,7 +71,7 @@ impl Tray {
         Self::in_class(w!("Shell_TrayWnd"), true, notice, marks)
     }
 
-    /// Os testes usam outra classe, para não tocar no Explorer nem nos programas abertos.
+    /// Tests use another class, so they don't touch Explorer or the open programs.
     fn in_class(class_name: PCWSTR, ask_for: bool, notice: impl Fn(Vec<TrayIcon>) + Send + 'static, marks: impl Fn(HashMap<Window, Mark>) + Send + 'static) -> Result<Tray, String> {
         let model = Arc::new(Mutex::new(Model::default()));
         let (sender, receives) = sync_channel(1);
@@ -84,12 +84,12 @@ impl Tray {
         Ok(Tray { model, thread: Some(thread), id })
     }
 
-    /// Repassa o clique ao programa; `x` e `y` em pixels físicos da tela.
+    /// Forwards the click to the program; `x` and `y` in physical screen pixels.
     pub fn click(&self, id: &str, b: Button, x: i32, y: i32) {
         let Some((window, messages)) = lock_it(&self.model).on_click(id, b, x, y) else { return };
         let window = HWND(window as _);
         unsafe {
-            // Sem isto o menu do programa abre atrás e não fecha com um clique fora.
+            // Without this the program's menu opens behind and doesn't close on an outside click.
             _ = AllowSetForegroundWindow(process_of(window));
             for (msg, w, l) in messages {
                 _ = SendNotifyMessageW(window, msg, WPARAM(w), LPARAM(l));
@@ -102,7 +102,7 @@ impl Drop for Tray {
     fn drop(&mut self) {
         _ = unsafe { PostThreadMessageW(self.id, QUIT, WPARAM(0), LPARAM(0)) };
         if let Some(t) = self.thread.take() {
-            // Solta de dentro do próprio `notice`, esperar por si mesma travaria.
+            // Dropped from inside `notice` itself, waiting for itself would deadlock.
             if t.thread().id() != std::thread::current().id() {
                 _ = t.join();
             }
@@ -131,7 +131,7 @@ fn run(class_name: PCWSTR, ask_for: bool, model: Arc<Mutex<Model>>, notice: impl
     let mut message = MSG::default();
     unsafe {
         TASKBAR_CREATED.set(RegisterWindowMessageW(w!("TaskbarCreated")));
-        // Garante a fila antes de alguém mandar SAIR.
+        // Makes sure the queue exists before anyone sends SAIR.
         _ = PeekMessageW(&mut message, None, 0, 0, PM_NOREMOVE);
         let start = register(class_name, handle_msg).and_then(|()| register(TASKS_CLASS, handle_tasks)).and_then(|()| {
             if SetTimer(None, 0, WATCHER_MS, None) == 0 {
@@ -158,7 +158,7 @@ fn run(class_name: PCWSTR, ask_for: bool, model: Arc<Mutex<Model>>, notice: impl
                     }
                 }
                 (true, WM_TIMER) => {
-                    // Falhou em criar: a volta seguinte tenta de novo.
+                    // Creation failed: the next round tries again.
                     _ = watch(class_name, ask_for, &mut ours_one, &mut delay);
                     if lock_it(&model).remove_dead_ones(is_alive) {
                         request_notice();
@@ -167,7 +167,7 @@ fn run(class_name: PCWSTR, ask_for: bool, model: Arc<Mutex<Model>>, notice: impl
                 }
                 _ => _ = DispatchMessageW(&message),
             }
-            // Cedo demais: fica para uma mensagem seguinte, no pior caso a do vigia.
+            // Too early: left for a later message, at worst the watcher's.
             if MARKS_CHANGED.get() && marks_when.is_none_or(|q| q.elapsed() >= BETWEEN_MARKS) {
                 MARKS_CHANGED.set(false);
                 let map = MARKS.with_borrow(Marks::map);
@@ -190,7 +190,7 @@ fn request_notice() {
     }
 }
 
-/// `f` diz se mudou algo.
+/// `f` says whether anything changed.
 fn change_marks(f: impl FnOnce(&mut Marks) -> bool) {
     if MARKS.with_borrow_mut(f) && !MARKS_CHANGED.replace(true) {
         _ = unsafe { PostThreadMessageW(GetCurrentThreadId(), WAKE, WPARAM(0), LPARAM(0)) };
@@ -209,16 +209,16 @@ fn register(class_name: PCWSTR, proc: Procedure) -> windows::core::Result<()> {
     Ok(())
 }
 
-/// Mantém a nossa janela à frente da verdadeira, e só enquanto a verdadeira existe: um Explorer que está
-/// começando e acha uma `Shell_TrayWnd` pronta poderia concluir que já há outra barra.
+/// Keeps our window ahead of the real one, and only while the real one exists: a starting Explorer that finds a ready
+/// `Shell_TrayWnd` could conclude there is already another taskbar.
 fn watch(class_name: PCWSTR, ask_for: bool, ours_one: &mut Option<HWND>, delay: &mut u32) -> windows::core::Result<()> {
     unsafe {
         let real_one = Some(REAL_ONE.get()).filter(|v| IsWindow(Some(*v)).as_bool()).or_else(|| {
-            // Trocou de janela, mesmo que tão depressa que não vimos a falta.
+            // The window changed, even if so fast that we didn't see it missing.
             if let Some(j) = ours_one.take() {
                 _ = DestroyWindow(j);
                 *delay = DELAY;
-                // Até voltarmos, os programas falam direto com o Explorer: o que temos ficaria velho.
+                // Until we come back, programs talk directly to Explorer: what we have would go stale.
                 change_marks(|m| m.remove_dead(|_| false));
             }
             find_all(class_name)
@@ -236,18 +236,18 @@ fn watch(class_name: PCWSTR, ask_for: bool, ours_one: &mut Option<HWND>, delay: 
         let (window, new_one) = match *ours_one {
             Some(j) => (j, false),
             None => {
-                // Em camadas e sem atributos definidos, nunca aparece, nem se alguém mandar mostrar a barra.
+                // Layered and with no attributes set, it never shows, not even if someone tells the bar to show.
                 let ex = WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED | WS_EX_TRANSPARENT;
                 let j = CreateWindowExW(ex, class_name, TITLE, WS_POPUP, 0, 0, 0, 0, None, None, Some(GetModuleHandleW(None)?.into()), None)?;
                 *ours_one = Some(j);
-                // Morre com a mãe, e com ela a propriedade. Se falhar, só ficam faltando as marcas.
+                // Dies with its parent, and the property with it. If it fails, only the marks are missing.
                 if let Ok(t) = CreateWindowExW(WINDOW_EX_STYLE(0), TASKS_CLASS, None, WS_CHILD, 0, 0, 0, 0, Some(j), None, Some(GetModuleHandleW(None)?.into()), None) {
                     _ = SetPropW(j, TASKBAND, Some(HANDLE(t.0)));
                 }
                 (j, true)
             }
         };
-        // Há programas que acham a barra pela classe e medem a janela.
+        // Some programs find the bar by class and measure the window.
         let (mut hers, mut my_own) = (RECT::default(), RECT::default());
         if GetWindowRect(real_one, &mut hers).is_ok() && GetWindowRect(window, &mut my_own).is_ok() && hers != my_own {
             _ = SetWindowPos(window, None, hers.left, hers.top, hers.right - hers.left, hers.bottom - hers.top, SWP_NOACTIVATE | SWP_NOZORDER);
@@ -275,7 +275,7 @@ fn find_all(class_name: PCWSTR) -> Option<HWND> {
     }
 }
 
-/// Pede que os programas registrem os ícones de novo. Em vez de difundir, pula a Doca e o Explorer.
+/// Asks programs to register their icons again. Instead of broadcasting, skips Doca and Explorer.
 fn request_registrations(real_one: HWND) {
     unsafe extern "system" fn each(window: HWND, l: LPARAM) -> BOOL {
         let (explorer, msg) = unsafe { *(l.0 as *const (u32, u32)) };
@@ -291,8 +291,8 @@ fn request_registrations(real_one: HWND) {
     }
 }
 
-/// Entrega à `bar` do Explorer do mesmo jeito que chegou e devolve a resposta dela, ou 0 se ela não atender.
-/// Enquanto espera, outros pedidos entram por `handle_msg`: nada pode ficar trancado aqui.
+/// Delivers to Explorer's `bar` the same way it arrived and returns its reply, or 0 if it doesn't answer. While
+/// waiting, other requests come in through `handle_msg`: nothing can stay locked here.
 fn relay(bar: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     if bar.is_invalid() {
         return LRESULT(0);
@@ -313,8 +313,8 @@ fn relay(bar: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     }
 }
 
-/// Chama `f` com uma cópia dos `size` bytes de `ours_one` em memória dividida com o Explorer e traz de volta o
-/// que ele escreveu. `None` se não houver memória.
+/// Calls `f` with a copy of the `size` bytes of `ours_one` in memory shared with Explorer and brings back what it
+/// wrote. `None` if there is no memory.
 unsafe fn with_copy(ours_one: *mut c_void, size: usize, explorer: u32, f: impl FnOnce(HANDLE) -> LRESULT) -> Option<LRESULT> {
     unsafe {
         let its_own = SHAllocShared(Some(ours_one), u32::try_from(size).ok()?, explorer);
@@ -332,13 +332,13 @@ unsafe fn with_copy(ours_one: *mut c_void, size: usize, explorer: u32, f: impl F
     }
 }
 
-/// O programa criou a memória dividida para o dono da janela que achou, que somos nós: o Explorer precisa de
-/// uma dele. O tamanho não vem junto, então vai tudo até o fim do trecho mapeado.
+/// The program created the shared memory for the owner of the window it found, which is us: Explorer needs one of its
+/// own. The size doesn't come along, so everything up to the end of the mapped region goes.
 fn relay_memory(bar: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     let memory = HANDLE(l.0 as _);
     unsafe {
-        // Entre processos o shcore de hoje manda um átomo; qualquer outro número ele seguiria como ponteiro.
-        // shortcut: num Windows que mande um identificador, dica e botões da miniatura não chegam ao Explorer.
+        // Between processes today's shcore sends an atom; any other number it would follow as a pointer. shortcut: on
+        // a Windows that sends a handle, the thumbnail tooltip and buttons don't reach Explorer.
         if bar.is_invalid() || !(0xc000..=0xffff).contains(&l.0) {
             return LRESULT(0);
         }
@@ -356,10 +356,10 @@ fn relay_memory(bar: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     }
 }
 
-/// As mensagens de ITaskbarList3 e das irmãs dela.
+/// The ITaskbarList3 messages and those of its siblings.
 unsafe extern "system" fn handle_tasks(window: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     if msg < WM_USER {
-        // Qualquer um pode mandar fechar; aí o progresso pararia até a Doca reabrir.
+        // Anyone can send a close; then progress would stop until Doca reopens.
         return if msg == WM_CLOSE { LRESULT(0) } else { unsafe { DefWindowProcW(window, msg, w, l) } };
     }
     let owner_window = w.0 as Window;
@@ -368,7 +368,7 @@ unsafe extern "system" fn handle_tasks(window: HWND, msg: u32, w: WPARAM, l: LPA
             marks::PROGRESS => change_marks(|m| (m.progress(owner_window, l.0), true).1),
             marks::STATE => change_marks(|m| (m.state(owner_window, l.0), true).1),
             marks::BADGE => {
-                // Antes de repassar: quem mandou destrói o ícone quando deixa de esperar.
+                // Before forwarding: the sender destroys the icon when it stops waiting.
                 let badge = (l.0 != 0).then(|| icon::copy_out(l.0)).flatten().map(Arc::new);
                 change_marks(|m| (m.badge(owner_window, badge), true).1);
             }
@@ -383,11 +383,11 @@ unsafe extern "system" fn handle_tasks(window: HWND, msg: u32, w: WPARAM, l: LPA
     }
 }
 
-/// SHAppBarMessage chamada pela própria Doca: como a barra achada é do mesmo processo, o shlwapi manda um
-/// ponteiro no lugar da memória dividida, e o Explorer não o abre. Troca por memória dele e traz a resposta.
-/// `None` para todo o resto, que segue sem alteração.
+/// SHAppBarMessage called by Doca itself: since the bar found belongs to the same process, shlwapi sends a
+/// pointer instead of shared memory, and Explorer can't open it. Swaps it for memory of its own and brings back the reply.
+/// `None` for everything else, which goes on unchanged.
 fn relay_from_doca(w: WPARAM, copy_of: &COPYDATASTRUCT) -> Option<LRESULT> {
-    /// APPBARDATA de 32 bits, mensagem, memória e o processo dela, com os enchimentos.
+    /// 32-bit APPBARDATA, message, memory and its process, with the padding.
     const REQUEST: usize = 64;
     const INFO_DATA: usize = 40;
     const HEADER: usize = 16;
@@ -402,7 +402,7 @@ fn relay_from_doca(w: WPARAM, copy_of: &COPYDATASTRUCT) -> Option<LRESULT> {
         if memory.is_invalid() || owner != GetCurrentProcessId() || GetHandleInformation(memory, &mut 0).is_ok() {
             return None;
         }
-        // O número veio de fora: confere que é memória nossa antes de alguém seguir o ponteiro.
+        // The number came from outside: checks that it is our memory before anyone follows the pointer.
         let mut sample = [0u8; HEADER + INFO_DATA];
         ReadProcessMemory(GetCurrentProcess(), memory.0, sample.as_mut_ptr() as _, sample.len(), None).ok()?;
         let ours_one = SHLockShared(memory, owner);
@@ -425,9 +425,9 @@ unsafe extern "system" fn handle_msg(window: HWND, msg: u32, w: WPARAM, l: LPARA
     match msg {
         WM_COPYDATA => {
             let copy_of = unsafe { (l.0 as *const COPYDATASTRUCT).as_ref() };
-            // 1 é Shell_NotifyIcon; os outros (barras de aplicativo, posição de ícone) só passam.
+            // 1 is Shell_NotifyIcon; the others (app bars, icon position) just pass through.
             let request = copy_of.filter(|c| c.dwData == 1 && !c.lpData.is_null()).and_then(|c| model::decode(unsafe { std::slice::from_raw_parts(c.lpData as *const u8, c.cbData as usize) }));
-            // Antes de repassar, porque o ícone só vale com certeza enquanto o dono espera.
+            // Before forwarding, because the icon is only surely valid while the owner waits.
             let image = request.as_ref().and_then(|p| p.hicon).and_then(icon::copy_out).map(Arc::new);
             let answer = copy_of.and_then(|c| relay_from_doca(w, c)).unwrap_or_else(|| relay(REAL_ONE.get(), msg, w, l));
             if let Some(p) = request {
@@ -436,10 +436,10 @@ unsafe extern "system" fn handle_msg(window: HWND, msg: u32, w: WPARAM, l: LPARA
             }
             answer
         }
-        // Repassado, fechar a Doca pelo Windows abriria o "Desligar o Windows" do Explorer.
+        // If forwarded, closing Doca through Windows would open Explorer's "Shut Down Windows".
         WM_CLOSE => LRESULT(0),
         WM_SYSCOMMAND if w.0 as u32 & 0xfff0 == SC_CLOSE => LRESULT(0),
-        // Difundida pelo Explorer, já chega à barra dele.
+        // Broadcast by Explorer, it already reaches its bar.
         _ if msg == TASKBAR_CREATED.get() => LRESULT(0),
         WM_COMMAND | WM_SYSCOMMAND | WM_HOTKEY | WM_APPCOMMAND | WM_USER.. => relay(REAL_ONE.get(), msg, w, l),
         _ => unsafe { DefWindowProcW(window, msg, w, l) },
@@ -451,7 +451,7 @@ mod tests {
     use super::*;
     use std::sync::mpsc::{channel, Receiver};
 
-    /// Uma barra de mentira em outra thread: responde 7 a tudo que não é básico, até receber WM_CLOSE.
+    /// A fake bar on another thread: answers 7 to everything that isn't basic, until it gets WM_CLOSE.
     fn bar(class_name: PCWSTR) -> (HWND, JoinHandle<()>, Receiver<u32>) {
         unsafe extern "system" fn proc(j: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
             match msg {
@@ -472,7 +472,7 @@ mod tests {
         let class_name = class_name.0 as usize;
         let t = std::thread::spawn(move || unsafe {
             SEEN_ONES.with(|v| _ = v.set(seen_ones));
-            // A classe precisa ter o mesmo nome, mas outro procedimento: troca depois de criada.
+            // The class needs the same name but another procedure: swapped after creation.
             register(PCWSTR(class_name as _), handle_msg).unwrap();
             let j = CreateWindowExW(WS_EX_TOOLWINDOW, PCWSTR(class_name as _), w!(""), WS_POPUP, 3, 4, 50, 60, None, None, None, None).unwrap();
             SetWindowLongPtrW(j, GWLP_WNDPROC, proc as *const () as isize);
@@ -498,13 +498,13 @@ mod tests {
         let (one, t1, seen_ones) = bar(class_name);
         let b = Tray::in_class(class_name, false, |_| {}, |_| {}).unwrap();
         let ours_one = first_one(class_name).unwrap();
-        assert!(ours_one != one, "ficou à frente");
+        assert!(ours_one != one, "ended up in front");
         assert_eq!(find_all(class_name), Some(one));
         let (mut r, mut s) = (RECT::default(), RECT::default());
         unsafe {
             GetWindowRect(one, &mut r).unwrap();
             GetWindowRect(ours_one, &mut s).unwrap();
-            assert_eq!(r, s, "mesmas medidas");
+            assert_eq!(r, s, "same measurements");
             let registered = RegisterWindowMessageW(w!("DocaTesteMensagem"));
             let copy_of = COPYDATASTRUCT { dwData: 1, cbData: 0, lpData: std::ptr::null_mut() };
             for m in [WM_COPYDATA, WM_COMMAND, WM_USER + 5, registered] {
@@ -521,13 +521,13 @@ mod tests {
             _ = PostMessageW(Some(one), WM_CLOSE, WPARAM(0), LPARAM(0));
         }
         t1.join().unwrap();
-        assert!(until(2000, || first_one(class_name).is_none()), "saiu da frente junto com a barra");
+        assert!(until(2000, || first_one(class_name).is_none()), "left the front along with the bar");
         let (two, t2, _v) = bar(class_name);
         std::thread::sleep(Duration::from_millis(1000));
-        assert_eq!(first_one(class_name), Some(two), "espera a barra se arrumar");
-        assert!(until(5000, || first_one(class_name) != Some(two)), "voltou à frente");
+        assert_eq!(first_one(class_name), Some(two), "wait for the bar to settle");
+        assert!(until(5000, || first_one(class_name) != Some(two)), "back in front");
         drop(b);
-        assert_eq!(first_one(class_name), Some(two), "sem nós, a verdadeira é a achada");
+        assert_eq!(first_one(class_name), Some(two), "without us, the real one is found");
         _ = unsafe { PostMessageW(Some(two), WM_CLOSE, WPARAM(0), LPARAM(0)) };
         t2.join().unwrap();
     }
@@ -535,7 +535,7 @@ mod tests {
     #[test]
     fn marks_read_relayed_and_throttled() {
         let class_name = w!("DocaTesteTarefas");
-        // A mesma janela de mentira serve de barra e de lista de tarefas.
+        // The same fake window serves as bar and as task list.
         let (explorer, t, seen_ones) = bar(class_name);
         unsafe { SetPropW(explorer, TASKBAND, Some(HANDLE(explorer.0))).unwrap() };
         let (sender, maps) = channel();
@@ -550,28 +550,28 @@ mod tests {
                 PostMessageW(Some(tasks), marks::PROGRESS, w, LPARAM(0xfffe * i / 200)).unwrap();
                 std::thread::sleep(Duration::from_millis(2));
             }
-            assert!((0..200).all(|_| seen_ones.recv_timeout(deadline) == Ok(marks::PROGRESS)), "tudo segue ao Explorer");
+            assert!((0..200).all(|_| seen_ones.recv_timeout(deadline) == Ok(marks::PROGRESS)), "everything goes on to Explorer");
             let mut everything = vec![maps.recv_timeout(deadline).unwrap()];
             while everything.last().unwrap().1[&id].progress != Some(doca_types::Progress::Normal(1.0)) {
-                everything.push(maps.recv_timeout(deadline).expect("o último sempre chega"));
+                everything.push(maps.recv_timeout(deadline).expect("the last one always arrives"));
             }
-            assert!(everything.len() > 2 && everything.windows(2).all(|p| p[1].0 - p[0].0 >= BETWEEN_MARKS - Duration::from_millis(5)), "{} avisos", everything.len());
+            assert!(everything.len() > 2 && everything.windows(2).all(|p| p[1].0 - p[0].0 >= BETWEEN_MARKS - Duration::from_millis(5)), "{} notices", everything.len());
 
             let icon = LoadIconW(None, IDI_WARNING).unwrap();
             assert_eq!(SendMessageW(tasks, marks::BADGE, Some(w), Some(LPARAM(icon.0 as isize))).0, 7);
             assert_eq!(seen_ones.recv_timeout(deadline), Ok(marks::BADGE));
             assert!(maps.recv_timeout(deadline).unwrap().1[&id].badge.is_some());
-            // Número inventado, átomo ou não: nem seguimos, nem entregamos ao Explorer.
+            // Made-up number, atom or not: we neither follow it nor hand it to Explorer.
             for fake in [0x1234_5670, 0x2c4, -1, 0xffff] {
                 assert_eq!(SendMessageW(tasks, WM_USER + 85, Some(w), Some(LPARAM(fake))).0, 0);
             }
             assert_eq!(SendMessageW(tasks, WM_CLOSE, None, None).0, 0);
             assert!(seen_ones.try_recv().is_err() && is_alive(tasks.0 as Window));
             DestroyWindow(owner_window).unwrap();
-            assert!(maps.recv_timeout(deadline).unwrap().1.is_empty(), "janela morta sai");
+            assert!(maps.recv_timeout(deadline).unwrap().1.is_empty(), "dead window goes away");
             drop(b);
-            assert!(!is_alive(tasks.0 as Window), "sem nós, os programas procuram de novo");
-            assert_eq!(GetPropW(explorer, TASKBAND).0, explorer.0, "a do Explorer não foi tocada");
+            assert!(!is_alive(tasks.0 as Window), "without us, programs search again");
+            assert_eq!(GetPropW(explorer, TASKBAND).0, explorer.0, "Explorer's one was not touched");
             _ = PostMessageW(Some(explorer), WM_CLOSE, WPARAM(0), LPARAM(0));
         }
         t.join().unwrap();

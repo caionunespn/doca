@@ -1,4 +1,4 @@
-//! Junta as partes: um laço de mensagens, e tudo que acontece vira um `Event` numa fila só.
+//! Puts the parts together: one message loop, and everything that happens becomes an `Event` in a single queue.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod config;
 mod icons;
@@ -44,25 +44,25 @@ use windows::Win32::UI::HiDpi::*;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
-/// Cobre o ícone ampliado da dock e o do launchpad até uma escala de 150%.
+/// Covers the magnified dock icon and the launchpad one up to 150% scale.
 const SIDE: u32 = 128;
-/// A classe da janela que recebe os avisos do sistema.
+/// The class of the window that receives system notifications.
 const CENTRAL_PROC: PCWSTR = w!("DocaCentral");
 const WAKES: u32 = WM_APP;
 
-/// Os atalhos: abrir o launchpad, o mesmo pela tecla Windows (veja `doca_hotkeys`) e os copiados.
+/// The hotkeys: open the launchpad, the same through the Windows key (see `doca_hotkeys`) and the clips.
 const LAUNCHPAD: i32 = 1;
 const WINDOWS_KEY: i32 = 2;
 const CLIPS: i32 = 3;
 
 enum Event {
-    /// A pessoa confirmou, para este espaço como ele estava na pergunta.
+    /// The person confirmed, for this space as it was in the question.
     DeleteSpace(Space),
     OpenWindows(Vec<WindowInfo>, bool),
     Status(Status),
     Apps(Vec<App>),
     Icon(String, Option<Image>),
-    /// Com a posição da dock de onde veio.
+    /// With the dock position it came from.
     Dock(usize, DockAction),
     Launchpad(LaunchpadAction),
     Panel(PanelAction),
@@ -72,16 +72,16 @@ enum Event {
     Notices(Vec<Notice>),
     NoticeReader(std::result::Result<Notices, String>),
     Shortcut(i32),
-    /// Win+número e o Alt+Tab.
+    /// Win+number and Alt+Tab.
     Key(StrokeKey),
-    /// Mais um segundo do timer.
+    /// One more second of the timer.
     Second,
     Marks(HashMap<Window, Mark>),
     Music(Option<Music>),
-    /// O id do app e como ficou o volume dele.
+    /// The app id and how its volume ended up.
     AppVolume(String, Volume),
     Loads(Vec<Load>),
-    /// Se está vazia.
+    /// Whether it's empty.
     Trash(bool),
     Capture(Capture),
     ScreenChanged,
@@ -91,7 +91,7 @@ enum Event {
     Quit,
 }
 
-/// Põe na fila e acorda o laço. Serve em qualquer thread.
+/// Queues it and wakes the loop. Works on any thread.
 #[derive(Clone)]
 struct Queue {
     sender: Sender<Event>,
@@ -115,10 +115,10 @@ unsafe extern "system" fn central_proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) ->
         match m {
             WM_HOTKEY => queue.put(Event::Shortcut(w.0 as i32)),
             WM_DISPLAYCHANGE | WM_DPICHANGED | WM_DWMCOLORIZATIONCOLORCHANGED => queue.put(Event::ScreenChanged),
-            // A mudança de área útil, que a própria dock causa, também chega aqui e não interessa.
+            // The work area change, which the dock itself causes, also lands here and doesn't matter.
             WM_SETTINGCHANGE if w.0 as u32 == SPI_SETDESKWALLPAPER.0 || (l.0 != 0 && unsafe { PCWSTR(l.0 as _).as_wide() } == w!("ImmersiveColorSet").as_wide()) => queue.put(Event::ScreenChanged),
             WM_CLOSE => queue.put(Event::Quit),
-            // A sessão acaba sem voltar ao laço.
+            // The session ends without returning to the loop.
             WM_ENDSESSION if w.0 != 0 => doca_taskbar::restore(),
             _ if m == *returned_msg => queue.put(Event::ScreenChanged),
             _ => {}
@@ -133,29 +133,29 @@ unsafe extern "system" fn central_proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) ->
 struct Doca {
     queue: Queue,
     state: State,
-    /// Uma por monitor, a do principal primeiro.
+    /// One per monitor, the primary's first.
     docks: Vec<Dock>,
     monitors: Vec<isize>,
     floaters: Vec<Floater>,
-    /// Só com o cartão deles aberto.
+    /// Only with their card open.
     loads: Option<loads::Watcher>,
     launchpad: Launchpad,
     panel: Panel,
     clips: Clips,
     gfx: Rc<Gfx>,
     ask_icon: Sender<App>,
-    /// O que os menus dos grupos mostram, lido pela dock na hora de abrir um.
+    /// What the group menus show, read by the dock when opening one.
     groups: Groups,
     timer: Option<timer::Countdown>,
-    /// Enquanto existir, chega um `Second` por segundo.
+    /// While it exists, one `Second` arrives per second.
     pulse: Option<Arc<()>>,
-    /// Parados em tela cheia, quando ninguém vê a dock.
+    /// Stopped in full screen, when no one sees the dock.
     status_watcher: Option<doca_status::Watcher>,
     music_watcher: Option<doca_controls::MusicWatcher>,
     music: Option<Music>,
     trash_is_empty: Option<bool>,
     saw_trash: Option<Instant>,
-    /// Para uma thread só, na ordem: com o som parado o Windows leva até um terço de segundo para acordá-lo.
+    /// To a single thread, in order: with sound idle Windows takes up to a third of a second to wake it.
     age: Sender<ControlCommand>,
     spins: Sender<volume::Turn>,
     file: Option<std::path::PathBuf>,
@@ -165,23 +165,23 @@ struct Doca {
     status: Status,
     titles: Vec<(Window, String)>,
     fullscreen: bool,
-    /// A tela mudou durante uma tela cheia.
+    /// The screen changed during full screen.
     postponed_screen: bool,
-    /// Cresce a cada letra: uma busca com número velho para.
+    /// Grows with each letter: a search with an old number stops.
     query: Arc<AtomicU64>,
-    /// O clique que abre o painel é o mesmo que acabou de fechá-lo, por ter sido fora dele.
+    /// The click that opens the panel is the same one that just closed it, for being outside it.
     panel_closed: Option<Instant>,
     key: Option<doca_hotkeys::Watcher>,
     tray: Option<Tray>,
     relief: Option<relief::Relief>,
-    /// Esconde de novo a barra que o Explorer mostra por conta própria.
+    /// Hides again the bar that Explorer shows on its own.
     bar_watcher: Option<doca_taskbar::Watcher>,
-    /// Só com o painel aberto: fechado, ninguém fica olhando som, música e avisos.
+    /// Only with the panel open: closed, nobody watches sound, music and notifications.
     controls: Option<doca_controls::Watcher>,
     notices: Option<Notices>,
     update: Update,
     new_one: Option<NewOne>,
-    /// Um espaço está sendo remontado; só um por vez.
+    /// A space is being rebuilt; only one at a time.
     reassembling: Arc<AtomicBool>,
 }
 
@@ -192,7 +192,8 @@ impl Doca {
         let (mut dock, mut launchpad, mut screen) = (false, false, false);
         for e in events {
             match e {
-                // O título de uma janela de dentro ou uma que nem aparece também avisam. Na primeira vez ainda não há vigia.
+                // The title of an inner window or one that doesn't even show also notifies. The first time there's no
+                // watcher yet.
                 Event::OpenWindows(js, fullscreen) if js == self.state.windows && fullscreen == self.fullscreen && self.status_watcher.is_some() => self.see_trash(),
                 Event::OpenWindows(js, fullscreen) => {
                     self.titles = js.iter().map(|j| (j.id, j.title.clone())).collect();
@@ -276,7 +277,7 @@ impl Doca {
                         _ = self.ask_icon.send(state::trash());
                     }
                 }
-                // O id de um apagado volta a ser usado, e pode haver duas perguntas abertas.
+                // The id of a deleted one gets used again, and there may be two questions open.
                 Event::DeleteSpace(e) if self.state.spaces.contains(&e) => {
                     self.state.delete_space(&e.app().id);
                     self.save();
@@ -284,21 +285,21 @@ impl Doca {
                 }
                 Event::DeleteSpace(_) => {}
                 Event::Capture(c) if self.options.show_capture && !doca_windows::is_fullscreen() => self.show_capture(c),
-                // Desligada, ou coberta por uma tela cheia, enquanto esta vinha.
+                // Turned off, or covered by full screen, while this one was coming.
                 Event::Capture(_) => {}
                 Event::Shortcut(CLIPS) => self.open_clips(0),
                 Event::Shortcut(_) => self.toggle_launchpad(),
                 Event::ScreenChanged => screen = true,
                 Event::TimeToCheck if self.options.check_update => self.check_update(false),
                 Event::TimeToCheck => {}
-                // Já há uma a caminho.
+                // One is already on the way.
                 Event::DidCheck(_) if self.update == Update::Installing => {}
                 Event::DidCheck(Ok(new_one)) => {
                     self.say_update(new_one.as_ref().map_or(Update::UpToDate, |n| Update::HasSome(n.version.to_string())));
                     self.new_one = new_one;
                 }
                 Event::DidCheck(Err(e)) => {
-                    // Sozinha e sem internet, ela só tenta de novo amanhã.
+                    // Alone and without internet, it only tries again tomorrow.
                     if self.update == Update::Checking {
                         self.say_update(Update::Failed(e));
                     }
@@ -307,8 +308,8 @@ impl Doca {
                 Event::Quit => return false,
             }
         }
-        // Um jogo troca a resolução ao entrar: refazer as barras e a área útil nessa hora tira a frente dele.
-        // Sair da tela cheia também é um evento, e aí se refaz.
+        // A game changes the resolution on entering: redoing the bars and work area then takes the foreground from it.
+        // Leaving full screen is also an event, and then they're redone.
         screen |= self.postponed_screen;
         self.postponed_screen = screen && doca_windows::is_fullscreen();
         if screen && !self.postponed_screen {
@@ -338,8 +339,8 @@ impl Doca {
         if !matches!(a, DockAction::Clicked(_) | DockAction::NewWindow(_) | DockAction::SwitchTo(_)) {
             return self.act_on_dock(i, a);
         }
-        // Primeiro o app: ao fechar, as nossas janelas devolvem a frente a quem a tinha, e com ela iria o direito
-        // de chamar outro.
+        // The app first: on closing, our windows give the foreground back to whoever had it, and the right to call
+        // another would go with it.
         unsafe { _ = AllowSetForegroundWindow(ASFW_ANY) }
         let stays = self.act_on_dock(i, a);
         self.panel.close();
@@ -350,7 +351,7 @@ impl Doca {
     }
 
     fn act_on_dock(&mut self, i: usize, a: DockAction) -> bool {
-        // A dock não tira o foco do painel, então ele não percebe o clique.
+        // The dock doesn't take focus from the panel, so the panel doesn't notice the click.
         if !matches!(
             a,
             DockAction::OpenPanel
@@ -369,7 +370,7 @@ impl Doca {
         ) {
             self.panel.close();
         }
-        // Um grupo não tem janela própria: abre o que está fechado e traz o resto.
+        // A group has no window of its own: opens what's closed and brings up the rest.
         if let DockAction::Clicked(id) | DockAction::NewWindow(id) = &a {
             if let Some(name) = id.strip_prefix(GROUP) {
                 self.docks.iter().for_each(|d| d.opening(id));
@@ -490,7 +491,7 @@ impl Doca {
     }
 
     fn show_status(&mut self, mut s: Status) {
-        // O nome que a pessoa conhece é o do Launchpad.
+        // The name the person knows is the Launchpad one.
         for q in s.camera.iter_mut().chain(s.mic.iter_mut().flat_map(|m| m.who.iter_mut())) {
             if let Some(a) = self.state.installed.iter().find(|a| belongs_to(a, &q.id)) {
                 q.name = a.name.clone();
@@ -522,7 +523,7 @@ impl Doca {
                 }
                 in_other_thread(move || {
                     let name = doca_apps::name(exe.as_ref());
-                    // Os processos de agora: depois da pergunta os números poderiam ser de outros.
+                    // The processes as of now: after the question the numbers could belong to others.
                     let targets = loads::processes_of(&exe);
                     if !confirm(&tf("{} não tem janela aberta. Encerrar mesmo assim?\nO que não foi salvo se perde.", &[&name])) {
                         return Ok(());
@@ -577,7 +578,7 @@ impl Doca {
             PanelAction::OpenSetting(uri) => address(uri),
             PanelAction::DidClose => {
                 self.panel_closed = Some(Instant::now());
-                // Cada um espera a própria thread acabar; a interface não.
+                // Each one waits for its own thread to finish; the UI doesn't.
                 let (c, a) = (self.controls.take(), self.notices.take());
                 std::thread::spawn(move || drop((c, a)));
             }
@@ -598,7 +599,7 @@ impl Doca {
             self.controls = Some(doca_controls::watch(move |c| f.put(Event::ControlState(c))));
             let f = self.queue.clone();
             std::thread::spawn(move || f.put(Event::ControlState(doca_controls::read())));
-            // A primeira vez pode esperar a pessoa responder ao pedido do Windows.
+            // The first time may wait for the person to answer the Windows prompt.
             let f = self.queue.clone();
             std::thread::spawn(move || {
                 let g = f.clone();
@@ -616,7 +617,7 @@ impl Doca {
         }
     }
 
-    /// Na dock do monitor em que a pessoa está.
+    /// On the dock of the monitor the person is on.
     fn show_capture(&self, c: Capture) {
         let mut p = POINT::default();
         let monitor = unsafe {
@@ -636,7 +637,7 @@ impl Doca {
         let (query, queue) = (self.query.clone(), self.queue.clone());
         std::thread::spawn(move || {
             let still = || query.load(Ordering::Relaxed) == turn;
-            // Quem digita rápido não paga uma busca por letra.
+            // Fast typists don't pay for one search per letter.
             std::thread::sleep(Duration::from_millis(60));
             if still() {
                 let hits = doca_search::search(&text, &still);
@@ -653,14 +654,14 @@ impl Doca {
         in_other_thread(move || doca_apps::open(&app));
     }
 
-    /// Alguma das barras está sempre à vista na borda da tela.
+    /// One of the bars is always in view at the screen edge.
     fn stays_at_edge(&self) -> bool {
         let o = &self.options;
         let of_clock = if o.joint == Joint::Absent { o.clock_row } else { o.row };
         [(o.mode(false), o.row), (o.mode(true), of_clock)].iter().any(|(r, l)| *r != Collapse::Hide && *l == 0)
     }
 
-    /// Uma tecla do Alt+Tab: a primeira o abre.
+    /// An Alt+Tab key press: the first one opens it.
     fn switch(&mut self, vk: u16, shift: bool) {
         let Some(d) = self.docks.first() else { return };
         if d.switching() {
@@ -678,7 +679,7 @@ impl Doca {
             return self.launchpad.close();
         }
         self.launchpad.items(&self.state.launchpad());
-        // Levada para cima, a dock ficaria no meio da grade.
+        // Moved to the top, the dock would sit in the middle of the grid.
         let tall = self.docks.first().filter(|_| self.stays_at_edge()).map_or(0, Dock::height);
         self.launchpad.open(match self.options.side {
             Side::Bottom => (tall, 0),
@@ -726,15 +727,15 @@ impl Doca {
         }
     }
 
-    /// Num jogo ou vídeo em tela cheia a dock some, e o que ela mostra não precisa ser lido. Com outro monitor,
-    /// a de lá continua à vista.
+    /// In a full-screen game or video the dock goes away, and what it shows doesn't need to be read. With another
+    /// monitor, the one there stays in view.
     fn watch_or_not(&mut self) {
         let needs = !self.fullscreen || self.docks.len() > 1;
         if needs == self.status_watcher.is_some() {
             return;
         }
         if !needs {
-            // Cada um espera a própria thread acabar; a interface não.
+            // Each one waits for its own thread to finish; the UI doesn't.
             let v = (self.status_watcher.take(), self.music_watcher.take());
             std::thread::spawn(move || drop(v));
             return;
@@ -743,13 +744,13 @@ impl Doca {
         self.status_watcher = Some(doca_status::watch(move |s| f.put(Event::Status(with_names(s)))));
         let f = self.queue.clone();
         self.music_watcher = Some(doca_controls::watch_music(move |m| f.put(Event::Music(m))));
-        // O vigia só fala quando algo muda, e o que está à mostra pode ser de antes do jogo.
+        // The watcher only speaks when something changes, and what's on display may be from before the game.
         let f = self.queue.clone();
         std::thread::spawn(move || f.put(Event::Status(with_names(doca_status::read()))));
     }
 
-    /// Só importa com ela na dock. shortcut: o ícone só se atualiza quando alguma janela muda; ouvir as mudanças
-    /// do shell se isso incomodar.
+    /// Only matters with it on the dock. shortcut: the icon only updates when some window changes; listen for shell
+    /// changes if that bothers anyone.
     fn see_trash(&mut self) {
         if !self.state.pinned(TRASH) || self.saw_trash.is_some_and(|t| t.elapsed() < Duration::from_secs(3)) {
             return;
@@ -771,9 +772,9 @@ impl Doca {
             doca_i18n::set_value(new_ones.language);
             self.gfx.shared.set_locale(doca_i18n::tag());
         }
-        // O nome vem gravado, da língua em que ela foi fixada.
+        // The name comes saved, in the language it was pinned in.
         self.state.pinned_apps.iter_mut().filter(|a| a.trash()).for_each(|a| *a = state::trash());
-        // Também na primeira vez, e se alguém tirou da lista por fora sem desligar aqui.
+        // Also the first time, and if someone removed it from the list from outside without turning it off here.
         if new_ones.start_with_windows != before.start_with_windows || (new_ones.start_with_windows && start::installed_copy()) {
             report_error(start::turn_on(new_ones.start_with_windows));
         }
@@ -784,7 +785,7 @@ impl Doca {
         if which_ones(&new_ones) == (false, false) {
             self.key = None;
         } else if self.key.is_none() || which_ones(&new_ones) != which_ones(&before) {
-            // O gancho velho sai antes, ou os dois tratariam a mesma tecla.
+            // The old hook goes first, or both would handle the same key.
             self.key = None;
             let f = self.queue.clone();
             self.key = doca_hotkeys::watch(new_ones.windows_key, new_ones.alt_tab, move |t| f.put(Event::Key(t))).map_err(|e| eprintln!("doca: {e}")).ok();
@@ -795,14 +796,14 @@ impl Doca {
         self.docks.iter().for_each(|d| d.options(&self.options));
         self.settle_in(other_language);
         if other_language {
-            // A data também muda.
+            // The date also changes.
             self.show_status(with_names(doca_status::read()));
         }
     }
 
     fn take_over(&mut self, sim: bool) {
         if sim {
-            // Sem guarda não se esconde nada.
+            // Without a guard nothing gets hidden.
             match doca_taskbar::start_guard().and_then(|()| doca_taskbar::hide()) {
                 Ok(()) => {
                     self.hiding = true;
@@ -821,7 +822,7 @@ impl Doca {
         self.tray = None;
         self.state.marks.clear();
         self.relief = None;
-        // Antes de devolver, ou ela seria escondida outra vez.
+        // Before giving it back, or it would be hidden again.
         self.bar_watcher = None;
         self.panel.tray(&[]);
         self.docks.iter().for_each(|d| doca_taskbar::release(d.window()));
@@ -844,7 +845,7 @@ impl Doca {
         std::thread::spawn(move || f.put(Event::DidCheck(doca_update::find_all(env!("CARGO_PKG_VERSION")))));
     }
 
-    /// Só a pedido da pessoa.
+    /// Only at the person's request.
     fn refresh(&mut self) {
         let Some(new_one) = self.new_one.take() else { return };
         self.say_update(Update::Installing);
@@ -859,7 +860,8 @@ impl Doca {
 
     fn create_docks(&mut self) -> Result<()> {
         let monitors = doca_dock::monitors();
-        // Entre um monitor sair e outro entrar pode não haver nenhum; o próximo aviso chega em seguida.
+        // Between one monitor leaving and another coming in there may be none; the next notification follows right
+        // away.
         if monitors.is_empty() {
             return Ok(());
         }
@@ -889,10 +891,11 @@ impl Doca {
         Ok(())
     }
 
-    /// O lugar de cada dock; com `redo`, também as medidas e a pintura, depois de criar ou de a tela mudar.
+    /// The position of each dock; with `redo`, also the sizes and painting, after creating or after the screen
+    /// changes.
     fn settle_in(&self, redo: bool) {
         if redo && self.hiding {
-            // De novo: o Explorer cria barras visíveis quando reinicia ou ganha um monitor.
+            // Again: Explorer creates visible bars when it restarts or gains a monitor.
             report_error(doca_taskbar::hide());
         }
         for (d, &m) in self.docks.iter().zip(&self.monitors) {
@@ -933,8 +936,8 @@ impl Doca {
     }
 }
 
-/// Só entrega a captura quando não há tela cheia. O recorte do Windows também cobre a tela e ainda pode estar saindo
-/// dela; um jogo ou um vídeo continua, e aí a imagem é apagada.
+/// Only hands over the capture when there's no full screen. The Windows snip also covers the screen and may still be
+/// leaving it; a game or a video stays, and then the image is discarded.
 fn away_from_fullscreen(f: Queue, c: Capture) {
     std::thread::spawn(move || {
         for _ in 0..15 {
@@ -946,7 +949,7 @@ fn away_from_fullscreen(f: Queue, c: Capture) {
     });
 }
 
-/// Quem arrasta um controle manda valores mais rápido do que o Windows os aplica: só o mais novo interessa.
+/// Dragging a slider sends values faster than Windows applies them: only the newest matters.
 fn only_the_latest(cs: Vec<ControlCommand>) -> Vec<ControlCommand> {
     let the_same = |a: &ControlCommand, b: &ControlCommand| match (a, b) {
         (ControlCommand::Volume(_), ControlCommand::Volume(_))
@@ -966,7 +969,7 @@ fn only_the_latest(cs: Vec<ControlCommand>) -> Vec<ControlCommand> {
     v
 }
 
-/// Entre a ilha e o que abre acima dela, em pixels físicos.
+/// Between the island and what opens above it, in physical pixels.
 const GAP: i32 = 10;
 
 fn update_folder() -> std::path::PathBuf {
@@ -978,7 +981,7 @@ fn task_manager() -> App {
     App { id: exe.to_string_lossy().into_owned(), name: t("Gerenciador de Tarefas").into(), exe: Some(exe) }
 }
 
-/// Um programa lento para abrir seguraria a dock.
+/// A program slow to open would hold up the dock.
 fn in_other_thread(f: impl FnOnce() -> std::result::Result<(), String> + Send + 'static) {
     std::thread::spawn(move || report_error(f()));
 }
@@ -988,13 +991,13 @@ fn report_error(r: std::result::Result<(), String>) {
         eprintln!("doca: {e}");
     }
 }
-/// Diz à pessoa o que não deu certo num pedido dela.
+/// Tells the person what didn't work in a request of theirs.
 fn failed(text: &str) -> String {
     unsafe { MessageBoxW(None, &HSTRING::from(text), w!("Doca"), MB_ICONWARNING | MB_TOPMOST | MB_SETFOREGROUND) };
     text.into()
 }
 
-/// Para o menu, que espera por isto: o que demorar fica de fora.
+/// For the menu, which waits for this: whatever takes too long is left out.
 fn of_app(app: &App) -> OfApp {
     let until = Instant::now() + Duration::from_millis(200);
     let (sender, tasks) = channel();
@@ -1007,12 +1010,12 @@ fn of_app(app: &App) -> OfApp {
     OfApp { recents: recents.recv_timeout(left_over()).unwrap_or_default(), tasks: tasks.recv_timeout(left_over()).unwrap_or_default() }
 }
 
-/// O id de quem usa o microfone é o executável ou, da Loja, a família do pacote.
+/// The id of who uses the microphone is the executable or, for Store apps, the package family.
 fn belongs_to(a: &App, id: &str) -> bool {
     a.exe.as_ref().is_some_and(|e| e.as_os_str().eq_ignore_ascii_case(id)) || a.id.split_once('!').is_some_and(|(family, _)| family.eq_ignore_ascii_case(id))
 }
 
-/// Lê o nome no arquivo do programa: chamar fora da thread da interface.
+/// Reads the name from the program file: call off the UI thread.
 fn with_names(mut s: Status) -> Status {
     for q in s.camera.iter_mut().chain(s.mic.iter_mut().flat_map(|m| m.who.iter_mut())) {
         if q.id.contains('\\') {
@@ -1022,13 +1025,13 @@ fn with_names(mut s: Status) -> Status {
     s
 }
 
-/// `false` se a pessoa desistiu. O botão marcado é o Não.
+/// `false` if the person gave up. The preselected button is No.
 fn confirm(text: &str) -> bool {
     let style_of = MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2 | MB_TOPMOST | MB_SETFOREGROUND;
     unsafe { MessageBoxW(None, &HSTRING::from(text), w!("Doca"), style_of) == IDYES }
 }
 
-/// Abre o desinstalador do próprio programa; sem achar um só que seja dele, a lista do Windows.
+/// Opens the program's own uninstaller; if there isn't exactly one that is its own, the Windows list.
 fn uninstall(app: &App) -> std::result::Result<(), String> {
     match doca_apps::uninstaller(app) {
         Uninstaller::Program { name, command } => {
@@ -1045,7 +1048,7 @@ fn address(uri: &'static str) {
     in_other_thread(move || doca_apps::open_address(uri));
 }
 
-/// Quanto a barra do Windows ocupa embaixo do monitor.
+/// How much the Windows taskbar takes at the bottom of the monitor.
 fn real_taskbar(monitor: isize) -> i32 {
     let mut m = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
     unsafe {
@@ -1061,7 +1064,7 @@ fn create_central() -> Result<HWND> {
         let inst = GetModuleHandleW(None)?;
         let class_name = WNDCLASSW { lpfnWndProc: Some(central_proc), hInstance: inst.into(), lpszClassName: CENTRAL_PROC, ..Default::default() };
         RegisterClassW(&class_name);
-        // De topo e escondida, não de mensagens: só assim recebe os avisos gerais do sistema.
+        // Top-level and hidden, not message-only: that's the only way it gets system broadcasts.
         CreateWindowExW(WS_EX_TOOLWINDOW, CENTRAL_PROC, w!("Doca"), WS_POPUP, 0, 0, 0, 0, None, None, Some(inst.into()), None)
     }
 }
@@ -1076,7 +1079,7 @@ fn run(side_by_side: bool, seconds: Option<u32>, did_not_update: bool) -> Result
         if did_not_update {
             std::thread::spawn(|| failed(t("A atualização não terminou. A Doca continua na versão de antes.")));
         }
-        // Sobrou de uma vez em que nem o guarda conseguiu devolver.
+        // Left over from a time when not even the guard managed to give it back.
         doca_taskbar::restore();
 
         let _dispatcher =
@@ -1106,7 +1109,7 @@ fn run(side_by_side: bool, seconds: Option<u32>, did_not_update: bool) -> Result
                 for c in only_the_latest(std::iter::once(c).chain(controls.try_iter()).collect()) {
                     let silence = matches!(c, ControlCommand::SilenceMics(_));
                     doca_controls::act(c);
-                    // Só depois de lido de volta: a barra não pode dizer que calou sem ter calado.
+                    // Only after being read back: the bar can't say it muted without having muted.
                     if silence {
                         f.put(Event::Status(with_names(doca_status::read())));
                     }
@@ -1148,11 +1151,11 @@ fn run(side_by_side: bool, seconds: Option<u32>, did_not_update: bool) -> Result
             saw_trash: None,
             age,
             spins,
-            // Ao lado é só para experimentar: não muda o que foi escolhido.
+            // Side by side is only for trying out: it doesn't change what was chosen.
             file: file.filter(|_| !side_by_side),
             first_time,
             hiding: false,
-            // `apply` só mexe no registro quando a opção muda, e aqui ela só foi lida.
+            // `apply` only touches the registry when the option changes, and here it was only read.
             options,
             status: doca_status::read(),
             titles: vec![],
@@ -1171,17 +1174,17 @@ fn run(side_by_side: bool, seconds: Option<u32>, did_not_update: bool) -> Result
             reassembling: Arc::default(),
         };
         let shortcut = |id, m: HOT_KEY_MODIFIERS, t: VIRTUAL_KEY| RegisterHotKey(Some(hwnd), id, m | MOD_NOREPEAT, t.0 as u32).is_ok();
-        // O primeiro costuma ser do aplicativo do Claude; vale o que estiver livre.
+        // The first one is usually taken by the Claude app; whichever is free wins.
         if !shortcut(LAUNCHPAD, MOD_CONTROL | MOD_ALT, VK_SPACE) && !shortcut(LAUNCHPAD, MOD_WIN | MOD_ALT, VK_SPACE) {
-            eprintln!("doca: Ctrl+Alt+Espaço e Win+Alt+Espaço já são de outros programas");
+            eprintln!("doca: Ctrl+Alt+Space and Win+Alt+Space already belong to other programs");
         }
-        // Sem este, a tecla Windows não abriria nada: melhor deixá-la com o Windows.
+        // Without this one, the Windows key would open nothing: better to leave it to Windows.
         if !shortcut(WINDOWS_KEY, MOD_WIN, doca_hotkeys::KEY) {
             options.windows_key = false;
-            eprintln!("doca: a tecla Windows ficou com o Windows");
+            eprintln!("doca: the Windows key stayed with Windows");
         }
         if !shortcut(CLIPS, MOD_WIN | MOD_ALT, VK_V) {
-            eprintln!("doca: Win+Alt+V já é de outro programa");
+            eprintln!("doca: Win+Alt+V already belongs to another program");
         }
         doca.create_docks()?;
         doca.launchpad.folders(&doca.state.folders);
@@ -1195,9 +1198,9 @@ fn run(side_by_side: bool, seconds: Option<u32>, did_not_update: bool) -> Result
         if start::installed_copy() {
             let f = queue.clone();
             std::thread::spawn(move || {
-                // O instalador da última vez. Se ele ainda não acabou, fica para a próxima.
+                // The installer from last time. If it hasn't finished yet, it's left for next time.
                 _ = std::fs::remove_dir_all(update_folder());
-                // Logo depois de ligar o computador ainda pode não haver rede.
+                // Right after the computer boots there may still be no network.
                 std::thread::sleep(Duration::from_secs(60));
                 loop {
                     f.put(Event::TimeToCheck);
@@ -1220,8 +1223,8 @@ fn run(side_by_side: bool, seconds: Option<u32>, did_not_update: bool) -> Result
     }
 }
 
-/// A fila é esvaziada depois de cada mensagem, e não ao tratar a que acorda: um menu aberto tem o
-/// próprio laço, que a consumiria.
+/// The queue is drained after each message, not when handling the one that wakes it: an open menu has its own loop,
+/// which would consume it.
 fn run_loop(doca: &mut Doca, receives: &Receiver<Event>) {
     let mut m = MSG::default();
     unsafe {
@@ -1251,7 +1254,7 @@ fn main() {
         let r = perform();
         let code_text = i32::from(r.is_err());
         report_error(r);
-        // O instalador lê o código para saber se pode mexer nos arquivos.
+        // The installer reads the code to know whether it can touch the files.
         std::process::exit(code_text);
     }
     if let Err(e) = run(args.iter().any(|a| a == "--ao-lado"), after("--segundos"), args.iter().any(|a| a == "--nao-atualizou")) {

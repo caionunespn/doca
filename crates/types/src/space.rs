@@ -1,8 +1,8 @@
-//! Os espaços: programas abertos e o lugar das janelas deles, para remontar tudo depois.
+//! Spaces: open programs and where their windows are, to rebuild it all later.
 use crate::App;
 use serde::{Deserialize, Serialize};
 
-/// O que distingue um espaço posto na dock, no começo do `id`.
+/// What tells a space put in the dock apart, at the start of the `id`.
 const SPACE: &str = "espaco:";
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -10,12 +10,12 @@ pub struct Space {
     pub id: u32,
     #[serde(rename = "nome")]
     pub name: String,
-    /// A da frente primeiro.
+    /// The frontmost first.
     #[serde(rename = "janelas")]
     pub windows: Vec<SavedWindow>,
 }
 
-/// De propósito sem título, documento ou linha de comando: isto vai para o disco.
+/// Deliberately no title, document or command line: this goes to disk.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SavedWindow {
     pub app: App,
@@ -23,7 +23,8 @@ pub struct SavedWindow {
     pub placement: WindowPlacement,
 }
 
-/// O que se vê da janela, em partes da área de trabalho do monitor: assim vale em outra resolução ou escala.
+/// What is visible of the window, as fractions of the monitor's work area: that way it holds at another resolution or
+/// scale.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WindowPlacement {
     pub monitor: String,
@@ -37,7 +38,7 @@ pub struct WindowPlacement {
     pub mode: WindowMode,
 }
 
-/// Fora do `Normal`, o lugar é o de quando ela for restaurada.
+/// Outside `Normal`, the place is the one for when it is restored.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum WindowMode {
     Normal,
@@ -47,19 +48,19 @@ pub enum WindowMode {
     Minimized,
 }
 
-/// O texto é o `id` do ícone do espaço.
+/// The text is the `id` of the space's icon.
 #[derive(Clone, Debug, PartialEq)]
 pub enum SpaceRequest {
-    /// Um novo, com o que está aberto.
+    /// A new one, with what is open.
     Save,
-    /// Este, com o que está aberto agora.
+    /// This one, with what is open now.
     Refresh(String),
     Rename(String, String),
     Erase(String),
 }
 
 impl Space {
-    /// O ícone dele na dock.
+    /// Its icon in the dock.
     pub fn app(&self) -> App {
         App { id: format!("{SPACE}{}", self.id), name: self.name.clone(), exe: None }
     }

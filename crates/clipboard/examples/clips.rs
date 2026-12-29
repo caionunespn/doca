@@ -1,8 +1,8 @@
-//! `copiados [segundos=6] [claro|escuro] [cheio|vazio|desligado] [roteiro]`. Mostra itens inventados e encerra
-//! sozinho; não lê nem muda a área de transferência. Passos do roteiro, separados por espaço: um número espera
-//! tantos ms; t=texto digita; k=40 aperta a tecla; h=16 manda o caractere (16 é Ctrl+P); m=200x200, c=200x200 e
-//! d=200x200 movem, clicam e clicam com o direito; r=-120 gira a roda; a abre; f fecha; z refaz; x volta a proteger; p=nome fotografa só o
-//! retângulo da janela em %TEMP%\doca-copiados. Tudo vai só para as janelas daqui.
+//! `copiados [segundos=6] [claro|escuro] [cheio|vazio|desligado] [roteiro]`. Shows made-up items and exits
+//! on its own; neither reads nor changes the clipboard. Script steps, separated by spaces: a number waits
+//! that many ms; t=texto types; k=40 presses the key; h=16 sends the character (16 is Ctrl+P); m=200x200, c=200x200 and
+//! d=200x200 move, click and right-click; r=-120 turns the wheel; a opens; f closes; z redoes; x turns protection back on; p=nome captures only the
+//! window rectangle into %TEMP%\doca-copiados. Everything goes only to the windows here.
 use doca_clipboard::{Clips, Fictitious};
 use doca_types::Image;
 use smooth_compose::Gfx;
@@ -52,11 +52,11 @@ fn items(gfx: &Gfx) -> Result<Vec<(Fictitious, u64, bool)>> {
     Ok(v)
 }
 
-/// O fundo colorido, que também é a janela onde se cola: só conta que o Ctrl+V chegou.
+/// The colorful background, which is also the window pasted into: it only reports that Ctrl+V arrived.
 unsafe extern "system" fn quad(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     match msg {
-        WM_KEYDOWN if w.0 == 0x56 => println!("a outra janela recebeu V, com Ctrl: {}", GetKeyState(VK_CONTROL.0 as i32) < 0),
-        WM_SETFOCUS => println!("a outra janela recebeu o foco"),
+        WM_KEYDOWN if w.0 == 0x56 => println!("the other window got V, with Ctrl: {}", GetKeyState(VK_CONTROL.0 as i32) < 0),
+        WM_SETFOCUS => println!("the other window got the focus"),
         WM_PAINT => {
             let mut p = PAINTSTRUCT::default();
             let dc = BeginPaint(h, &mut p);
@@ -73,7 +73,7 @@ unsafe extern "system" fn quad(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESU
     DefWindowProcW(h, msg, w, l)
 }
 
-/// Um BMP com o que está no retângulo da janela.
+/// A BMP with what is in the window rectangle.
 unsafe fn take_photo(window: HWND, name: &str) -> Result<()> {
     let mut r = RECT::default();
     GetWindowRect(window, &mut r)?;
@@ -95,7 +95,7 @@ unsafe fn take_photo(window: HWND, name: &str) -> Result<()> {
     let _ = (DeleteObject(b.into()), DeleteDC(dc), ReleaseDC(None, screen));
     let folder = std::env::temp_dir().join("doca-copiados");
     if let Err(e) = std::fs::create_dir_all(&folder).and_then(|_| std::fs::write(folder.join(format!("{name}.bmp")), v)) {
-        println!("não gravou: {e}");
+        println!("didn't save: {e}");
     }
     Ok(())
 }
@@ -115,13 +115,13 @@ fn step(p: &str, window: HWND, screen: &Clips, background: i32) -> Result<Durati
         "a" => {
             let t = Instant::now();
             screen.open(background);
-            println!("abrir: {:?}, com o foco: {}", t.elapsed(), unsafe { GetForegroundWindow() } == window);
+            println!("open: {:?}, with focus: {}", t.elapsed(), unsafe { GetForegroundWindow() } == window);
         }
         "f" => screen.close(),
         "z" => screen.rebuild(),
         "x" => unsafe { SetWindowDisplayAffinity(window, WDA_EXCLUDEFROMCAPTURE)? },
         "p" if screen.is_open() => unsafe { take_photo(window, value)? },
-        "p" => println!("{value}: a janela já estava fechada"),
+        "p" => println!("{value}: the window was already closed"),
         _ => return Ok(Duration::from_millis(p.parse().unwrap_or(0))),
     }
     Ok(Duration::ZERO)
@@ -134,7 +134,7 @@ fn main() -> Result<()> {
     let mut steps = arg(3).split_whitespace().peekable();
     unsafe {
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)?;
-        // Precisa durar tanto quanto a thread: sem a fila o compositor para.
+        // Must live as long as the thread: without the queue the compositor stops.
         let _queue = CreateDispatcherQueueController(DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA })?;
         let gfx = Gfx::new()?;
         gfx.shared.set_locale(doca_i18n::for_example());
@@ -142,7 +142,7 @@ fn main() -> Result<()> {
         let window = FindWindowW(w!("DocaCopiados"), None)?;
         let mut protected = 0;
         GetWindowDisplayAffinity(window, &mut protected)?;
-        println!("fora de gravações: {}", protected == WDA_EXCLUDEFROMCAPTURE.0);
+        println!("left out of recordings: {}", protected == WDA_EXCLUDEFROMCAPTURE.0);
         screen.demonstrate(arg(1) != "claro", arg(2) != "desligado", if matches!(arg(2), "" | "cheio") { items(&gfx)? } else { vec![] })?;
 
         let (w, h) = (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
@@ -152,7 +152,7 @@ fn main() -> Result<()> {
         let behind = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST, c.lpszClassName, w!("Fundo de teste"), WS_POPUP | WS_VISIBLE, w / 2 - 360, background - 720, 720, 800, None, None, None, None)?;
         let _ = SetForegroundWindow(behind);
         let _ = UpdateWindow(behind);
-        // Para o fundo chegar à tela antes da foto.
+        // So the background reaches the screen before the shot.
         std::thread::sleep(Duration::from_millis(80));
         step("a", window, &screen, background)?;
 

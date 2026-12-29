@@ -1,4 +1,4 @@
-//! ECDSA P-256 com SHA-256, pela criptografia do próprio Windows.
+//! ECDSA P-256 with SHA-256, via Windows' own cryptography.
 use doca_i18n::tf;
 use windows::Win32::Foundation::NTSTATUS;
 use windows::Win32::Security::Cryptography::*;
@@ -17,7 +17,7 @@ impl Drop for Key {
     }
 }
 impl Key {
-    /// `numbers` são os da chave, de 32 bytes cada: x, y e, na privada, o segredo.
+    /// `numbers` are the key's, 32 bytes each: x, y and, in the private one, the secret.
     fn open(kind: PCWSTR, magic: u32, numbers: &[u8]) -> Result<Key, String> {
         let bytes = [&magic.to_le_bytes(), &(SIDE as u32).to_le_bytes(), numbers].concat();
         let mut k = BCRYPT_KEY_HANDLE::default();
@@ -33,7 +33,7 @@ impl Drop for Calc {
     }
 }
 
-/// O SHA-256 de tudo o que `de` tem.
+/// The SHA-256 of everything `de` has.
 pub fn digest(de: impl std::io::Read) -> Result<[u8; 32], String> {
     let mut h = BCRYPT_HASH_HANDLE::default();
     correct(unsafe { BCryptCreateHash(BCRYPT_SHA256_ALG_HANDLE, &mut h, None, None, 0) })?;
@@ -55,7 +55,7 @@ pub fn check(public_key: &[u8], info_data: &[u8], signed: &[u8]) -> bool {
     ok().is_ok()
 }
 
-/// Só para quem publica.
+/// Only for the publisher.
 pub fn sign(private_key: &[u8], info_data: &[u8]) -> Result<Vec<u8>, String> {
     if private_key.len() != 3 * SIDE {
         return Err("a chave não tem o tamanho certo".into());
@@ -66,7 +66,7 @@ pub fn sign(private_key: &[u8], info_data: &[u8]) -> Result<Vec<u8>, String> {
     Ok(r)
 }
 
-/// Um par novo: a privada e a pública.
+/// A new pair: private and public.
 pub fn generate() -> Result<(Vec<u8>, Vec<u8>), String> {
     let mut k = BCRYPT_KEY_HANDLE::default();
     correct(unsafe { BCryptGenerateKeyPair(BCRYPT_ECDSA_P256_ALG_HANDLE, &mut k, 256, 0) })?;

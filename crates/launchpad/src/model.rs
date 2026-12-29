@@ -1,4 +1,4 @@
-//! O que está na tela: itens, busca, página e seleção. Não desenha nada.
+//! What's on screen: items, search, page and selection. Draws nothing.
 use crate::folders::{interleave, Folders, InputWindow};
 use crate::grid::Grid;
 use doca_types::{Hit, ItemLaunchpad, TextEdit};
@@ -14,22 +14,22 @@ pub enum Arrow {
     Low,
 }
 
-/// A pasta que está aberta.
+/// The open folder.
 pub struct Opened {
     pub id: String,
     pub page: usize,
-    /// Posição entre os apps instalados dela.
+    /// Position among its installed apps.
     pub chosen: Option<usize>,
-    /// O nome da pasta enquanto se escreve.
+    /// The folder name while it's being typed.
     pub text_edit: Option<TextEdit>,
 }
 
-/// O que ocupa um lugar da grade.
+/// What occupies a slot in the grid.
 pub struct Thing<'a> {
     pub id: &'a str,
     pub name: &'a str,
     pub folder: bool,
-    /// O próprio app, ou os primeiros da pasta.
+    /// The app itself, or the folder's first ones.
     pub apps: Vec<&'a ItemLaunchpad>,
 }
 
@@ -42,24 +42,24 @@ impl<'a> Thing<'a> {
 #[derive(Default)]
 pub struct Model {
     pub items: Vec<ItemLaunchpad>,
-    /// Os nomes sem acentos e em minúsculas, na ordem de `items`.
+    /// Names without accents and in lowercase, in the order of `items`.
     names: Vec<String>,
-    /// O que a busca deixou; sem busca, as pastas e os apps soltos.
+    /// What the search left; without a search, the folders and loose apps.
     pub list: Vec<InputWindow>,
     pub folders: Folders,
-    /// Nunca durante a busca.
+    /// Never during a search.
     pub opened: Option<Opened>,
     pub query: TextEdit,
     pub page: usize,
-    /// Posição em `list`. Só um dos dois, `chosen` ou `hit`, existe de cada vez.
+    /// Position in `list`. Only one of the two, `chosen` or `hit`, exists at a time.
     pub chosen: Option<usize>,
-    /// Posição em `hits`.
+    /// Position in `hits`.
     pub hit: Option<usize>,
-    /// Ficam os do texto anterior até chegarem os deste, para a tela não piscar.
+    /// Those of the previous text stay until this one's arrive, so the screen doesn't flicker.
     pub hits: Vec<Hit>,
-    /// `hits` já é a resposta do texto que está na busca.
+    /// `hits` is already the answer for the text in the search.
     pub up_to_date: bool,
-    /// Nem aplicativo nem achado. Também espera a resposta seguinte para mudar.
+    /// Neither app nor result. Also waits for the next answer before changing.
     pub nothing: bool,
 }
 
@@ -71,7 +71,7 @@ pub fn simplify(s: &str) -> String {
     is_open.chars().filter(|c| !matches!(c, '\u{300}'..='\u{36f}' | '\u{3099}' | '\u{309a}')).flat_map(char::to_lowercase).collect()
 }
 
-/// 0 no começo do nome, 1 no começo de uma palavra, 2 no meio. Os dois já passaram por `simplify`.
+/// 0 at the start of the name, 1 at the start of a word, 2 in the middle. Both already went through `simplify`.
 fn rating(name: &str, query: &str) -> Option<u8> {
     name.match_indices(query)
         .map(|(i, _)| match name[..i].chars().next_back() {
@@ -82,7 +82,8 @@ fn rating(name: &str, query: &str) -> Option<u8> {
         .min()
 }
 
-/// Se `query` é o começo de `word` com uma letra trocada, a mais, a menos ou fora do lugar. A primeira tem de estar certa.
+/// Whether `query` is the start of `word` with one letter wrong, extra, missing or out of place. The first one has to
+/// be right.
 fn almost(word: &str, query: &str) -> bool {
     let (p, b): (Vec<char>, Vec<char>) = (word.chars().collect(), query.chars().collect());
     let i = p.iter().zip(&b).take_while(|(x, y)| x == y).count();
@@ -91,7 +92,7 @@ fn almost(word: &str, query: &str) -> bool {
     b.len() >= 4 && i > 0 && (rest(i + 1, i + 1) || rest(i, i + 1) || rest(i + 1, i) || (swapped_ones && rest(i + 2, i + 2)))
 }
 
-/// Entre dois na mesma posição, primeiro o que também tem os acentos: "ガメラ" não é "カメラ".
+/// Between two at the same position, the one that also matches the accents comes first: "ガメラ" is not "カメラ".
 fn filter_by(names: &[String], items: &[ItemLaunchpad], query: &str) -> Vec<usize> {
     let exact = query.trim().to_lowercase();
     let query = simplify(&exact);
@@ -99,7 +100,7 @@ fn filter_by(names: &[String], items: &[ItemLaunchpad], query: &str) -> Vec<usiz
         return (0..names.len()).collect();
     }
     let words: Vec<&str> = query.split_whitespace().collect();
-    // Fora de ordem, a pior das palavras é a que conta, e vem depois de quem tem o texto inteiro.
+    // Out of order, the worst of the words is the one that counts, and it ranks after those with the whole text.
     let loose_ones = |n: &str| words.iter().map(|p| rating(n, p)).collect::<Option<Vec<_>>>()?.into_iter().max().map(|x| x + 3);
     let mut v: Vec<_> = names.iter().enumerate().filter_map(|(i, n)| Some((rating(n, &query).or_else(|| loose_ones(n))?, !items[i].app.name.to_lowercase().contains(&exact), i))).collect();
     if v.is_empty() {
@@ -111,7 +112,7 @@ fn filter_by(names: &[String], items: &[ItemLaunchpad], query: &str) -> Vec<usiz
 }
 
 impl Model {
-    /// `None` se ali há uma pasta.
+    /// `None` if there's a folder there.
     #[cfg(test)]
     pub fn item(&self, position: usize) -> Option<&ItemLaunchpad> {
         match *self.list.get(position)? {
@@ -137,7 +138,7 @@ impl Model {
             }
         })
     }
-    /// Os apps de uma pasta que existem agora, na ordem dela.
+    /// The apps of a folder that exist now, in its order.
     pub fn installed<'a>(&'a self, folder: &str) -> impl Iterator<Item = &'a ItemLaunchpad> + 'a {
         let apps = self.folders.a_single(folder).map_or(&[][..], |p| &p.info_data.apps);
         apps.iter().filter_map(|id| self.items.iter().find(|i| i.app.id == *id))
@@ -153,7 +154,7 @@ impl Model {
     fn chosen_id(&self) -> Option<String> {
         self.chosen.and_then(|e| self.id(e)).map(Into::into)
     }
-    /// Refaz a lista depois de mudar itens ou pastas. A escolha segue `id`.
+    /// Rebuilds the list after items or folders change. The selection follows `id`.
     fn relist(&mut self, id: Option<String>, g: &Grid) {
         self.list = self.enumerate_all();
         self.chosen = id.and_then(|id| self.position(&id));
@@ -166,7 +167,7 @@ impl Model {
             self.opened = Some(a);
         }
     }
-    /// Mexe nas pastas por `f` e, se mudou, arruma o resto.
+    /// Edits the folders through `f` and, if they changed, tidies up the rest.
     pub fn change_folders(&mut self, g: &Grid, f: impl FnOnce(&mut Folders) -> bool) -> bool {
         let id = self.chosen_id();
         let changed = f(&mut self.folders);
@@ -182,7 +183,7 @@ impl Model {
         }
         has
     }
-    /// Leva a escolha e a página até `id`.
+    /// Moves the selection and the page to `id`.
     pub fn show(&mut self, id: &str, g: &Grid) {
         if let Some(p) = self.position(id) {
             (self.chosen, self.page) = (Some(p), p / g.per_page());
@@ -202,7 +203,7 @@ impl Model {
     pub fn searching(&self) -> bool {
         !self.text().is_empty()
     }
-    /// O que se procura: espaços nas pontas não mudam nada.
+    /// What is searched for: spaces at the ends change nothing.
     pub fn text(&self) -> &str {
         self.query.text.trim()
     }
@@ -225,7 +226,7 @@ impl Model {
     pub fn clear(&mut self) {
         self.change(TextEdit::default());
     }
-    /// Falso, sem mudar nada, se a busca já é outra.
+    /// False, changing nothing, if the search is already different.
     pub fn receive(&mut self, text: &str, hits: &[Hit], g: &Grid) -> bool {
         if text.trim() != self.text() || !self.searching() {
             return false;
@@ -233,7 +234,7 @@ impl Model {
         let before = self.hit.and_then(|a| self.hits.get(a)).map(|a| a.id.clone());
         let mut seen = HashSet::new();
         self.hits = hits.iter().filter(|a| seen.insert(a.id.as_str())).cloned().collect();
-        // Só os que cabem mesmo com os apps ocupando tudo o que podem: as setas não vão a um que não se vê.
+        // Only those that fit even with the apps taking all they can: the arrows don't go to one you can't see.
         let fit_in = g.with_hits(true).cards(self.kinds(), usize::MAX).len();
         self.hits.truncate(fit_in);
         self.up_to_date = true;
@@ -249,11 +250,11 @@ impl Model {
     fn kinds(&self) -> impl Iterator<Item = doca_types::HitKind> + '_ {
         self.hits.iter().map(|a| a.kind)
     }
-    /// Onde fica cada um de `hits`.
+    /// Where each of `hits` goes.
     pub fn cards(&self, g: &Grid) -> Vec<Rect> {
         g.cards(self.kinds(), self.list.len())
     }
-    /// Mexe na busca por `f` e, se o texto mudou, procura de novo. Falso se nem o cursor saiu do lugar.
+    /// Changes the search through `f` and, if the text changed, searches again. False if not even the cursor moved.
     pub fn edit(&mut self, f: impl FnOnce(&mut TextEdit) -> bool) -> bool {
         let mut b = self.query.clone();
         let changed = b.in_a_search(f);
@@ -264,7 +265,7 @@ impl Model {
         }
         changed
     }
-    /// Com uma pasta aberta, a página é a dela.
+    /// With a folder open, the page is the folder's.
     pub fn switch_to(&mut self, page: usize, g: &Grid) -> bool {
         match self.opened.take() {
             Some(mut a) => {
@@ -321,7 +322,7 @@ impl Model {
         if fresh.is_some() {
             self.hit = fresh;
         } else if s == Arrow::Top && !self.list.is_empty() {
-            // Volta à última linha de apps da página.
+            // Goes back to the last row of apps on the page.
             let n = g.per_page();
             let end = ((self.page + 1) * n).min(self.list.len());
             let beginning = end - 1 - (end - 1) % n % g.column_count;
@@ -331,7 +332,7 @@ impl Model {
     }
 }
 
-/// Enter nunca abre algo que não se vê: a escolha acompanha a página.
+/// Enter never opens something you can't see: the selection follows the page.
 fn turn_over(page: &mut usize, chosen: &mut Option<usize>, new_one: usize, total: usize, g: &Grid) -> bool {
     let p = new_one.min(g.pages(total) - 1);
     if p == *page {
@@ -343,7 +344,7 @@ fn turn_over(page: &mut usize, chosen: &mut Option<usize>, new_one: usize, total
     true
 }
 
-/// Para onde uma seta leva, entre `total` posições; tem de haver alguma.
+/// Where an arrow leads, among `total` positions; there has to be at least one.
 fn floor_level(de: Option<usize>, page: usize, s: Arrow, total: usize, g: &Grid) -> usize {
     let (n, c, last_item) = (g.per_page(), g.column_count, total - 1);
     let Some(e) = de else { return (page * n).min(last_item) };
@@ -354,7 +355,7 @@ fn floor_level(de: Option<usize>, page: usize, s: Arrow, total: usize, g: &Grid)
         Arrow::Right if column + 1 == c && page < last_item / n => (page + 1) * n + row * c,
         Arrow::Right => e + 1,
         Arrow::Top if row > 0 => e - c,
-        // A linha de baixo pode ser mais curta.
+        // The bottom row may be shorter.
         Arrow::Low if row + 1 < g.rows && (e + c <= last_item || last_item % n / c > row) => e + c,
         _ => e,
     };
@@ -392,7 +393,7 @@ mod tests {
     fn hit(id: &str, kind: HitKind) -> Hit {
         Hit { id: id.into(), title: id.into(), detail: String::new(), kind, icon: None }
     }
-    /// Uma conta, `c` configurações e `a` arquivos.
+    /// One calculation, `c` settings and `a` files.
     fn several(c: usize, a: usize) -> Vec<Hit> {
         let many = |n: usize, p: &'static str, t| (0..n).map(move |i| hit(&format!("{p}{i}"), t));
         std::iter::once(hit("conta", HitKind::Calc)).chain(many(c, "c", HitKind::SettingPage)).chain(many(a, "a", HitKind::File)).collect()
@@ -405,14 +406,14 @@ mod tests {
         assert!(m.list.is_empty() && !m.nothing && !m.up_to_date);
         assert!(!m.receive("so", &several(1, 0), &g) && m.hits.is_empty() && !m.nothing);
         assert!(m.receive("som", &[], &g) && m.nothing && m.up_to_date);
-        // Continua dizendo que não há nada até a próxima resposta, e um espaço não pede outra.
+        // Keeps saying there's nothing until the next answer, and a space doesn't ask for another.
         m.type_text(' ');
         assert!(m.nothing && m.up_to_date);
         m.type_text('x');
         assert!(m.nothing && !m.up_to_date);
         assert!(m.receive("som x", &several(1, 1), &g) && !m.nothing);
         assert_eq!((m.chosen, m.hit), (None, Some(0)));
-        // Os de antes ficam na tela enquanto os novos não chegam.
+        // The old ones stay on screen while the new ones haven't arrived.
         m.erase(false);
         assert!(!m.up_to_date && m.hits.len() == 3);
         m.clear();
@@ -424,7 +425,7 @@ mod tests {
         let (g, mut m) = (grid(), com(40));
         m.type_text('a');
         m.chosen = Some(20);
-        // Com achados cabem duas linhas: o vigésimo primeiro vai para a segunda página.
+        // With results, two rows fit: the twenty-first goes to the second page.
         assert!(m.receive("a", &several(4, 6), &g));
         let g = g.with_hits(true);
         assert_eq!((m.page, m.chosen, m.hit), (1, Some(20), None));
@@ -505,12 +506,12 @@ mod tests {
         m.move_by(Arrow::Right, &g);
         m.move_by(Arrow::Right, &g);
         assert_eq!((m.opened.as_ref().unwrap().chosen, m.chosen), (Some(1), None));
-        // Escrever fecha a pasta e acha o app que está nela.
+        // Typing closes the folder and finds the app that's in it.
         m.type_text('n');
         assert!(m.opened.is_none() && !m.open_folder(&id, false));
         assert_eq!(ids(&m), ["Nota"]);
         m.clear();
-        // O app sumido volta e continua na pasta; sem nenhum instalado ela não aparece.
+        // A missing app comes back and is still in the folder; with none installed, the folder doesn't show.
         m.replace_items(&items(&["App", "Foto", "sumido"]), &g);
         assert_eq!((ids(&m), m.thing(0).unwrap().apps.len()), (vec!["Fé".into(), "Foto".to_string()], 2));
         m.open_folder(&id, false);
@@ -555,7 +556,7 @@ mod tests {
         assert_eq!(hits(&mut m, "visual c"), ["Visual Code"]);
         assert!(hits(&mut m, "xyz").is_empty());
         assert_eq!(m.chosen, None);
-        // O meio aparece antes, mas a palavra adiante vale mais.
+        // The middle match shows up earlier, but the word further on is worth more.
         assert_eq!(rating("barco arco", "arco"), Some(1));
     }
 
@@ -568,7 +569,7 @@ mod tests {
             assert_eq!(hits(&mut m, correct_from).len(), usize::from(correct_from != "psotify"), "{correct_from}");
         }
         assert_eq!(hits(&mut m, "vusual code"), ["Visual Studio Code"]);
-        assert!(hits(&mut m, "spx").is_empty(), "curta demais para adivinhar");
+        assert!(hits(&mut m, "spx").is_empty(), "too short to guess");
         assert!(hits(&mut m, "spatula").is_empty());
     }
 
@@ -600,7 +601,7 @@ mod tests {
         assert_eq!(goes(8, Arrow::Top), (1, 0));
         assert_eq!(goes(1, Arrow::Top), (1, 0));
         assert_eq!(goes(30, Arrow::Low), (30, 0));
-        // Última página: 70 a 79, com três na segunda linha.
+        // Last page: 70 to 79, with three in the second row.
         assert_eq!(goes(75, Arrow::Low), (79, 2));
         assert_eq!(goes(78, Arrow::Low), (78, 2));
         assert_eq!(goes(76, Arrow::Right), (77, 2));

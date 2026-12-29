@@ -1,4 +1,4 @@
-//! Copia numa estação de janelas só deste processo, que tem a própria área de transferência: a da pessoa não muda.
+//! Copies in a window station private to this process, which has its own clipboard: the person's doesn't change.
 use doca_types::{Hit, HitKind};
 use std::ffi::c_void;
 use windows::Win32::Foundation::HGLOBAL;
@@ -16,7 +16,7 @@ fn a_sum_copies_its_result() {
         const WINSTA_ALL_ACCESS: u32 = 0x37f;
         let station = CreateWindowStationW(PCWSTR::null(), 0, WINSTA_ALL_ACCESS, std::ptr::null());
         if station.is_null() || SetProcessWindowStation(station) == 0 {
-            eprintln!("sem uma estação própria, o teste não copia nada");
+            eprintln!("without its own window station, the test copies nothing");
             return;
         }
         doca_search::open(&Hit { id: "conta".into(), title: "1.234,5".into(), detail: String::new(), kind: HitKind::Calc, icon: None }).unwrap();
@@ -26,6 +26,6 @@ fn a_sum_copies_its_result() {
         let _ = GlobalUnlock(m);
         CloseClipboard().unwrap();
         assert_eq!(doca_search::clip_item().as_deref(), Some("1.234,5"));
-        println!("copiou");
+        println!("copied");
     }
 }

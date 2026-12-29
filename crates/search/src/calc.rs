@@ -1,16 +1,16 @@
-//! Uma calculadora de uma linha.
+//! A one-line calculator.
 
 const BACKGROUND: usize = 40;
 
-/// O que separa os milhares e os decimais.
+/// What separates thousands and decimals.
 pub type Signs = (char, char);
 
-/// O resultado já escrito, ou `None` se o texto não é claramente uma conta.
+/// The result already formatted, or `None` if the text isn't clearly a calculation.
 pub fn calculate(text: &str) -> Option<String> {
     calculate_with(text, signs())
 }
 
-/// Os da língua em uso.
+/// Those of the current language.
 pub fn signs() -> Signs {
     match doca_i18n::tag() {
         _ if !doca_i18n::comma() => (',', '.'),
@@ -30,7 +30,7 @@ fn calculate_with(text: &str, signs: Signs) -> Option<String> {
     (c.s.trim_start().is_empty() && c.sums > 0).then(|| write_out(r.0, signs))
 }
 
-/// "2026-12-25" e "25/12/2026" são datas; "10/5/2" é uma conta.
+/// "2026-12-25" and "25/12/2026" are dates; "10/5/2" is a calculation.
 fn date(s: &str) -> bool {
     ['-', '/'].iter().any(|&sep| {
         let p: Vec<&str> = s.split(sep).collect();
@@ -43,15 +43,15 @@ fn date(s: &str) -> bool {
 struct Calc<'a> {
     s: &'a str,
     background: usize,
-    /// Quantas operações entre dois números; sem nenhuma, não é uma conta.
+    /// How many operations between two numbers; with none, it isn't a calculation.
     sums: usize,
-    /// Se os decimais levam vírgula.
+    /// Whether decimals take a comma.
     comma: bool,
-    /// Se os milhares levam espaço.
+    /// Whether thousands take a space.
     space: bool,
 }
 
-/// O valor, e se é uma porcentagem solta: em "200 + 10%" ela é do 200.
+/// The value, and whether it is a bare percentage: in "200 + 10%" it is of the 200.
 type Value = (f64, bool);
 
 impl Calc<'_> {
@@ -72,7 +72,7 @@ impl Calc<'_> {
             let b = self.product()?;
             let b = if b.1 && !a.1 { a.0 * b.0 } else { b.0 };
             let r = if op == '+' { a.0 + b } else { a.0 - b };
-            // 0,1 + 0,2 - 0,3 deixaria um resto minúsculo, que não é zero nem divisor.
+            // 0.1 + 0.2 - 0.3 would leave a tiny remainder, which is neither zero nor a divisor.
             a = (if r.abs() < a.0.abs().max(b.abs()) * 1e-15 { 0.0 } else { r }, false);
             self.sums += 1;
         }
@@ -119,10 +119,10 @@ impl Calc<'_> {
         if self.come(&[('^', '^')]).is_none() {
             return Some(a);
         }
-        // O expoente pode ter sinal e outra potência: 2^3^2 é 2^9.
+        // The exponent may have a sign and another power: 2^3^2 is 2^9.
         let b = self.signal()?.0;
         self.sums += 1;
-        // 0^-1 dá infinito, que é uma divisão por zero.
+        // 0^-1 gives infinity, which is a division by zero.
         Some(a.0.powf(b)).filter(|r| r.is_finite()).map(|r| (r, false))
     }
     fn number(&mut self) -> Option<Value> {
@@ -146,10 +146,10 @@ impl Calc<'_> {
     }
 }
 
-/// O da conta francesa, e os que ele vira ao ser colado.
+/// The one from the French calculation, and the ones it turns into when pasted.
 const SPACES: [char; 3] = ['\u{202f}', '\u{a0}', ' '];
 
-/// Até onde vai um "1 500 000", ou 0 se não for um: em "2 3" são dois números.
+/// How far a "1 500 000" goes, or 0 if it isn't one: "2 3" is two numbers.
 fn with_spaces(s: &str) -> usize {
     let digits = |s: &str| s.bytes().take_while(u8::is_ascii_digit).count();
     let mut end = digits(s);
@@ -166,8 +166,8 @@ fn with_spaces(s: &str) -> usize {
     end
 }
 
-/// Vírgula ou ponto decimal. Onde há dúvida vale o jeito da língua: "1.500" é mil e quinhentos em português e um e
-/// meio em inglês.
+/// Decimal comma or point. When in doubt, the language's way wins: "1.500" is one thousand five hundred in Portuguese
+/// and one and a half in English.
 pub fn read(s: &str, comma: bool) -> Option<f64> {
     let thousands = |s: &str, sep: char| {
         let mut p = s.split(sep);
@@ -188,7 +188,7 @@ pub fn read(s: &str, comma: bool) -> Option<f64> {
         (None, Some(p)) if (!comma || s.find(',') != Some(p)) && thousands(s, ',') => s.replace(',', ""),
         _ => s.replace(',', "."),
     };
-    // Com dois pontos ainda aqui, `parse` recusa.
+    // With two points still here, `parse` refuses.
     cleaned.parse().ok()
 }
 
@@ -199,7 +199,7 @@ pub fn write_out(v: f64, (thousands_sep, decimal): Signs) -> String {
         let (m, e) = s.split_once('e').unwrap_or((&s, "0"));
         return format!("{}e{e}", m.trim_end_matches('0').trim_end_matches('.').replace('.', &decimal.to_string()));
     }
-    // Quinze algarismos é o que um f64 garante.
+    // Fifteen digits is what an f64 guarantees.
     let order = if a > 0.0 { a.log10().floor() as i32 } else { 0 };
     let s = format!("{a:.*}", if order < 0 { 9 - order } else { (14 - order).clamp(0, 10) } as usize);
     let (integer_part, rest) = s.split_once('.').unwrap_or((&s, ""));
@@ -268,7 +268,7 @@ mod tests {
             assert_eq!(calculate_with(t, (',', '.')).as_deref(), Some(r), "{t}");
         }
         let french = |t| calculate_with(t, ('\u{202f}', ','));
-        // O resultado volta a ser lido, também com o espaço comum que fica ao colar.
+        // The result gets read back, also with the regular space left after pasting.
         for (t, r) in [("1000*1,5", "1\u{202f}500"), ("1\u{202f}500+1", "1\u{202f}501"), ("1 000 500,5 + 1", "1\u{202f}000\u{202f}501,5"), ("2 * 3", "6")] {
             assert_eq!(french(t).as_deref(), Some(r), "{t}");
         }

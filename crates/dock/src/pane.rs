@@ -1,5 +1,5 @@
-//! Uma placa de vidro cujas bordas são fórmulas. O `Glass` do compose só aceita números, e a ilha dos
-//! ícones precisa que a borda saia da mesma conta que move os ícones, no mesmo quadro.
+//! A glass pane whose edges are expressions. Compose's `Glass` only takes numbers, and the icon island needs its edge
+//! to come from the same math that moves the icons, in the same frame.
 use smooth_compose::effect::Effect;
 use smooth_compose::glass::{fade, ui_color};
 use smooth_compose::{Backdrop, Gfx, GlassStyle};
@@ -13,11 +13,11 @@ use windows_numerics::Vector2;
 
 pub struct Pane {
     pub root: ContainerVisual,
-    /// Com origem no canto da placa; não é cortado por ela.
+    /// With origin at the pane's corner; not clipped by it.
     pub contents: ContainerVisual,
-    /// No mesmo lugar, mas só aparece o que está dentro da placa.
+    /// In the same place, but only what is inside the pane shows.
     pub window: ContainerVisual,
-    /// Os números dela: x, y, w, h, r e c, que as fórmulas chamam de `g`.
+    /// Its numbers: x, y, w, h, r and c, which the expressions call `g`.
     pub props: CompositionPropertySet,
     ink: SpriteVisual,
     plate: [Visual; 3],
@@ -34,8 +34,9 @@ fn gradient(c: &Compositor, palette_colors: [Color; 2]) -> Result<CompositionLin
 }
 
 impl Pane {
-    /// O lugar da placa são fórmulas sobre `g` (os números da placa) e `l` (a lente). `area` é a da dock e `screen`, a
-    /// altura do monitor; `dx` diz quanto quem contém a placa está para o lado, e `top_y`, para baixo.
+    /// The pane's position is expressions over `g` (the pane's numbers) and `l` (the lens). `area` is the dock's and
+    /// `screen`, the monitor height; `dx` says how far whatever contains the pane is shifted sideways, and `top_y`,
+    /// downward.
     #[allow(clippy::too_many_arguments)]
     pub fn fresh(gfx: &Rc<Gfx>, area: (f32, f32), screen: f32, dx: &str, top_y: &str, [x, y, w, h]: [&str; 4], lens: &CompositionPropertySet, style_of: &GlassStyle, p: &Palette) -> Result<Pane> {
         let c = &gfx.compositor;
@@ -50,7 +51,7 @@ impl Pane {
             o.StartAnimation(name, &e)
         };
         let all_things = Vector2 { X: area.0, Y: area.1 };
-        // Meio pixel para dentro deixa o traço de 1 px inteiro em cima de uma linha.
+        // Half a pixel inward puts the 1 px stroke entirely on one line.
         let outline = |inside: f32| -> Result<CompositionRoundedRectangleGeometry> {
             let g = c.CreateRoundedRectangleGeometry()?;
             let o: CompositionObject = g.cast()?;
@@ -81,7 +82,7 @@ impl Pane {
             Backdrop::Wallpaper(b) => b.clone(),
             Backdrop::Solid => c.CreateColorBrushWithColor(ui_color(p.solid))?.cast()?,
         };
-        // O papel de parede não anda com a placa: ela é que passa por cima dele.
+        // The wallpaper doesn't move with the pane: the pane is what passes over it.
         let stopped = matches!(style_of.backdrop, Backdrop::Wallpaper(_));
         let mut ink = None;
         for (i, (b, stopped)) in [(behind, stopped), (gradient(c, [p.tint.0, p.tint.1])?.cast()?, false)].into_iter().enumerate() {
@@ -99,7 +100,7 @@ impl Pane {
             turns_on(&v.cast()?, h!("Offset"), format!("Vector3({x}, {y}, 0)"))?;
             turns_on(&v.cast()?, h!("Size"), format!("Vector2({w}, {h})"))?;
         }
-        let ink = ink.expect("camada de tinta criada");
+        let ink = ink.expect("tint layer created");
 
         let border = c.CreateShapeVisual()?;
         border.SetSize(all_things)?;
@@ -123,7 +124,7 @@ impl Pane {
         Ok(Pane { root, contents, window, props, ink, plate })
     }
 
-    /// Quanto do vidro se vê; o conteúdo fica.
+    /// How much of the glass is visible; the content stays.
     pub fn vanish(&self, opacity: f32, time: Duration) -> Result<()> {
         self.plate.iter().try_for_each(|v| fade(v, None, opacity, time, Duration::ZERO))
     }

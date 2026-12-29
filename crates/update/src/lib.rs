@@ -1,7 +1,7 @@
-//! Procura, confere e instala uma versão nova. É a única parte da Doca que usa a internet, e só fala com o GitHub.
+//! Looks for, verifies and installs a new version. It is the only part of Doca that uses the internet, and it only talks to GitHub.
 //!
-//! Cada versão publicada tem um `atualizacao.txt` assinado com a chave de quem a publica, que nunca sai do
-//! computador dessa pessoa. Quem tomar a conta do GitHub não consegue fazer a Doca instalar outra coisa.
+//! Each published version has an `atualizacao.txt` signed with the publisher's key, which never leaves that
+//! person's computer. Whoever takes over the GitHub account can't make Doca install something else.
 mod network;
 pub mod signature;
 
@@ -13,13 +13,13 @@ use std::os::windows::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use windows::Win32::Storage::FileSystem::FILE_SHARE_READ;
 
-/// O par desta fica só com quem publica. Trocá-la deixa para trás todas as Docas já instaladas.
+/// The other half of this one stays only with the publisher. Changing it leaves behind every Doca already installed.
 const KEY_ID: &str = include_str!("key.pub");
 const REPOSITORY: &str = "/caionunespn/doca/releases";
-/// Folga grande sobre os poucos megabytes de hoje.
+/// Plenty of room over today's few megabytes.
 const LARGER: u64 = 200 << 20;
 
-/// Só números: o texto dela vira nome de arquivo e endereço.
+/// Digits only: its text becomes a file name and an address.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Version([u32; 3]);
 
@@ -37,7 +37,7 @@ impl fmt::Display for Version {
     }
 }
 
-/// O que a assinatura garante.
+/// What the signature guarantees.
 #[derive(Clone, Debug, PartialEq)]
 pub struct NewOne {
     pub version: Version,
@@ -46,7 +46,7 @@ pub struct NewOne {
 }
 
 impl NewOne {
-    /// O conteúdo do `atualizacao.txt`: a linha assinada e, na outra, a assinatura.
+    /// The content of `atualizacao.txt`: the signed line and, on the next one, the signature.
     pub fn publish(version: Version, installer: &Path, key_id: &[u8]) -> Result<String, String> {
         let file = File::open(installer).map_err(|e| e.to_string())?;
         let size = file.metadata().map_err(|e| e.to_string())?.len();
@@ -57,7 +57,7 @@ impl NewOne {
     fn row(&self) -> String {
         format!("Doca {} {} {}", self.version, self.size, in_hex(&self.digest))
     }
-    /// `None` se não foi assinado por quem publica, ou se não é exatamente o que `publish` escreve.
+    /// `None` if not signed by the publisher, or if not exactly what `publish` writes.
     fn read(text: &str, key_id: &str) -> Option<NewOne> {
         let (row, signed) = text.trim_end().split_once('\n')?;
         let row = row.trim_end();
@@ -70,7 +70,7 @@ impl NewOne {
         (new_one.row() == row && new_one.size <= LARGER).then_some(new_one)
     }
 
-    /// Baixa para `folder` e só devolve o instalador se ele for o assinado.
+    /// Downloads to `folder` and only returns the installer if it is the signed one.
     pub fn download(&self, folder: &Path) -> Result<Installer, String> {
         let name = format!("Doca-Setup-{}.exe", self.version);
         let path = folder.join(&name);
@@ -80,7 +80,7 @@ impl NewOne {
         self.verify(path)
     }
     fn verify(&self, path: PathBuf) -> Result<Installer, String> {
-        // Enquanto este ficar aberto, ninguém escreve no arquivo nem o troca por outro.
+        // While this stays open, nobody writes to the file or swaps it for another.
         let file = File::options().read(true).share_mode(FILE_SHARE_READ.0).open(&path).map_err(|e| tf("Não deu para conferir o instalador: {}", &[&e]))?;
         let correct = file.metadata().is_ok_and(|m| m.len() == self.size) && signature::digest(&file)? == self.digest;
         if !correct {
@@ -92,13 +92,13 @@ impl NewOne {
     }
 }
 
-/// Já conferido.
+/// Already verified.
 pub struct Installer {
     path: PathBuf,
     _file: File,
 }
 impl Installer {
-    /// Dando certo não volta: o instalador fecha esta Doca e abre a nova.
+    /// If it works it doesn't return: the installer closes this Doca and opens the new one.
     pub fn install(self) -> Result<(), String> {
         let r = std::process::Command::new(&self.path).args(["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"]).status();
         match r {
@@ -109,7 +109,7 @@ impl Installer {
     }
 }
 
-/// A versão publicada, se for mais nova que `current`.
+/// The published version, if newer than `current`.
 pub fn find_all(current: &str) -> Result<Option<NewOne>, String> {
     let mut text = vec![];
     network::download(&format!("{REPOSITORY}/latest/download/atualizacao.txt"), 1024, &mut text)?;
@@ -117,8 +117,9 @@ pub fn find_all(current: &str) -> Result<Option<NewOne>, String> {
     newer(new_one, Version::read(current).ok_or(t("Esta versão não tem um número válido"))?)
 }
 
-/// Uma publicada mais velha que a instalada é um `atualizacao.txt` antigo de volta, e não "em dia".
-/// shortcut: o que volta para a mesma versão instalada passa por "em dia"; só uma data assinada e renovada o pegaria.
+/// A published version older than the installed one is an old `atualizacao.txt` served again, not "up to date".
+/// shortcut: one that goes back to the installed version itself passes as "up to date"; only a signed, renewed date
+/// would catch it.
 fn newer(new_one: NewOne, current: Version) -> Result<Option<NewOne>, String> {
     if new_one.version < current {
         return Err(tf("O GitHub oferece a {}, mais antiga que esta", &[&new_one.version]));
@@ -135,7 +136,7 @@ pub fn from_hex(s: &str) -> Option<Vec<u8>> {
     s.len().is_multiple_of(2).then(|| s.chunks(2).map(|p| Some(digit(p[0])? << 4 | digit(p[1])?)).collect())?
 }
 
-/// Lê tudo, aos pedaços.
+/// Reads everything, in chunks.
 fn fragments(mut de: impl Read, mut each: impl FnMut(&[u8]) -> Result<(), String>) -> Result<(), String> {
     let mut b = vec![0; 64 << 10];
     loop {
@@ -183,7 +184,7 @@ mod tests {
         assert_eq!((new_one.version, new_one.size), (Version([1, 2, 3]), 200_000));
         assert_eq!(NewOne::read(&text.replace('\n', "\r\n"), &public_key), Some(new_one.clone()));
 
-        // Outra versão, outro tamanho, outro resumo, outra chave, sem assinatura.
+        // Another version, another size, another digest, another key, no signature.
         let another = in_hex(&signature::generate().unwrap().1);
         assert_eq!(NewOne::read(&text, &another), None);
         assert_eq!(NewOne::read(&text, KEY_ID), None);
@@ -193,7 +194,7 @@ mod tests {
         }
         assert!(["", "\n", "Doca 1.2.3 1 00\n"].iter().all(|t| NewOne::read(t, &public_key).is_none()));
 
-        // Conferido, o arquivo não pode mais ser trocado; mexido antes, é recusado e apagado.
+        // Once verified, the file can no longer be swapped; tampered with before, it is rejected and deleted.
         let ready = new_one.verify(exe.clone()).unwrap();
         assert!(std::fs::write(&exe, "x").is_err() && std::fs::remove_file(&exe).is_err());
         drop(ready);
@@ -215,7 +216,7 @@ mod tests {
         assert!(from_hex("0").is_none() && from_hex("zz").is_none() && from_hex("é").is_none());
     }
 
-    /// Depois de publicar: o que as Docas instaladas vão achar, baixar e aceitar. Não instala.
+    /// After publishing: what installed Docas will find, download and accept. Doesn't install.
     #[test]
     #[ignore]
     fn the_published_one_is_accepted() {
@@ -226,7 +227,7 @@ mod tests {
         std::fs::remove_dir_all(folder).unwrap();
     }
 
-    /// `cargo test -p doca-atualizacao -- --ignored`: fala com o GitHub de verdade.
+    /// `cargo test -p doca-atualizacao -- --ignored`: talks to the real GitHub.
     #[test]
     #[ignore]
     fn downloads_from_github_and_respects_the_limit() {

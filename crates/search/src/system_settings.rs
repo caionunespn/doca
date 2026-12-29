@@ -1,12 +1,12 @@
-//! As páginas das Configurações do Windows. Endereços conferidos em
-//! learn.microsoft.com/windows/apps/develop/launch/launch-settings; os que só existem no Windows 10 ficaram fora.
+//! The Windows Settings pages. Addresses checked at learn.microsoft.com/windows/apps/develop/launch/launch-settings;
+//! the ones that only exist on Windows 10 were left out.
 use crate::simplify;
 use doca_i18n::t;
 use doca_types::{Hit, HitKind};
 
 const MAXIMUM: usize = 4;
 
-/// Endereço depois de `ms-settings:`, título, onde fica e outros nomes, separados por vírgula.
+/// Address after `ms-settings:`, title, where it is and other names, comma separated.
 type Page = (&'static str, &'static str, &'static str, &'static str);
 
 #[rustfmt::skip]
@@ -89,7 +89,7 @@ const PAGES: &[Page] = &[
     ("windowsupdate-history", "Histórico de atualizações", "Windows Update", "desinstalar atualização, atualizações instaladas"),
 ];
 
-/// O título e os outros nomes na língua de agora, já por `simplify`.
+/// The title and other names in the current language, already through `simplify`.
 fn names(p: &Page) -> (String, Vec<String>) {
     (simplify(t(p.1)), t(p.3).split(',').map(simplify).collect())
 }
@@ -102,9 +102,9 @@ pub fn does_exist(id: &str) -> bool {
     PAGES.iter().any(|p| address(p) == id)
 }
 
-/// Menor é melhor. `query` já passou por `simplify` e pode ter mais de uma palavra, em qualquer ordem.
+/// Lower is better. `query` has been through `simplify` and may have more than one word, in any order.
 fn rating((title, names): &(String, Vec<String>), query: &str) -> Option<u8> {
-    // Sem espaços entre as palavras, a do meio só se acha assim.
+    // With no spaces between words, one in the middle can only be found this way.
     let starts = |b: &str| title.split(' ').chain(names.iter().flat_map(|n| n.split(' '))).any(|n| n.starts_with(b) || !b.is_ascii() && n.contains(b));
     match () {
         _ if title == query => Some(0),
@@ -115,7 +115,7 @@ fn rating((title, names): &(String, Vec<String>), query: &str) -> Option<u8> {
     }
 }
 
-/// "mudar a senha" procura "senha". Vazio se só havia palavras assim.
+/// "mudar a senha" searches for "senha". Empty if there were only words like that.
 fn without_fillers(query: &str) -> String {
     let filler_words = t("a o as os de do da configurar configuracao configuracoes mudar");
     query.split(' ').filter(|b| !filler_words.split(' ').any(|e| e == *b)).collect::<Vec<_>>().join(" ")
@@ -123,7 +123,7 @@ fn without_fillers(query: &str) -> String {
 
 pub fn find_all(text: &str) -> Vec<Hit> {
     let query = simplify(text);
-    // Uma letra sozinha casaria com quase tudo; um ideograma, não.
+    // A single letter would match almost anything; an ideograph wouldn't.
     if query.len() < 2 {
         return vec![];
     }

@@ -25,7 +25,7 @@ use windows_core::{implement, interface, IUnknown, IUnknown_Vtbl, Interface, Ref
 
 pub use wheel::run_program;
 
-/// O id dos sons do sistema, que não são de programa nenhum.
+/// The id of system sounds, which belong to no program.
 const SYSTEM: &str = "sistema";
 const ICON_SIDE: u32 = 48;
 
@@ -51,11 +51,11 @@ pub fn watch(signal: &Arc<Signal>, quad: &Quad) {
     let mut sound = Sound::open(signal).ok();
     loop {
         let reading = sound.as_ref().map(|s| s.read(&mut chips)).unwrap_or_default();
-        // Sem saída, ou com o serviço de som reiniciado, que não avisa quando volta.
+        // No output, or the audio service restarted, which doesn't say when it's back.
         let failed = reading.volume.is_none();
         quad.sound(reading);
         let mut bits = signal.wait_until(Some(Duration::ZERO));
-        // Os ícones entram um a um, depois do que já dá para mostrar: a primeira busca no shell é lenta.
+        // Icons come in one by one, after what can already be shown: the first shell lookup is slow.
         if bits == 0 && chips.fetch_an_icon() {
             continue;
         }
@@ -79,7 +79,7 @@ pub fn program_volume(id: &str, level: f32) -> Result<()> {
     for (_, s) in sessions_of(id)? {
         unsafe {
             s.SetMasterVolume(level, std::ptr::null())?;
-            // Como no volume geral: mexer no controle tira do mudo.
+            // Same as master volume: touching the control unmutes.
             if level > 0.0 {
                 s.SetMute(false, std::ptr::null())?;
             }
@@ -90,7 +90,7 @@ pub fn program_volume(id: &str, level: f32) -> Result<()> {
 
 pub fn program_muted(id: &str) -> Result<()> {
     let sessions = sessions_of(id)?;
-    // O contrário do que a pessoa está vendo, igual em todas.
+    // The opposite of what the person is seeing, the same for all.
     let Some(was_seen) = group_up(sessions.iter().map(|(l, _)| l.clone())).pop() else { return Ok(()) };
     sessions.iter().try_for_each(|(_, s)| unsafe { s.SetMute(!was_seen.muted, std::ptr::null()) })
 }
@@ -100,11 +100,12 @@ fn sessions_of(id: &str) -> Result<Vec<(ReadOne, ISimpleAudioVolume)>> {
     Ok(sessions.into_iter().filter(|s| s.id.eq_ignore_ascii_case(id)).filter_map(|s| Some((s.read()?, s.volume))).collect())
 }
 
-/// Não há API pública para trocar a saída padrão; esta é a do painel de som, a mesma do EarTrumpet e do SoundSwitch.
+/// There is no public API to change the default output; this is the sound panel's one, the same EarTrumpet and
+/// SoundSwitch use.
 #[allow(non_snake_case, dead_code)]
 mod policy {
     use super::*;
-    /// Os métodos antes de `SetDefaultEndpoint` estão aqui só para guardar o lugar na tabela.
+    /// The methods before `SetDefaultEndpoint` are here only to hold their slots in the table.
     #[interface("f8679f50-850a-41cf-9c72-430f290290c8")]
     pub unsafe trait IPolicyConfig: IUnknown {
         unsafe fn GetMixFormat(&self) -> HRESULT;
@@ -131,7 +132,7 @@ pub fn use_input(id: &str) -> Result<()> {
 }
 
 fn use_endpoint(flow: EDataFlow, id: &str) -> Result<()> {
-    // Só um dispositivo ligado deste lado chega à interface sem documentação.
+    // Only a connected device on this side reaches the undocumented interface.
     let (list, _) = endpoints(&enumerator()?, flow)?;
     let Some((d, _)) = list.iter().find(|(d, _)| d.id == id) else { return Ok(()) };
     let id = HSTRING::from(&d.id);
@@ -163,7 +164,8 @@ pub fn toggle_mic_mute() {
     }
 }
 
-/// Ao devolver, só os que esta função calou, ou o padrão se foi outro quem calou. O que falha num não impede os outros.
+/// On restore, only the ones this function muted, or the default if someone else muted it. A failure on one doesn't
+/// stop the others.
 pub fn silence_mics(sim: bool) -> Result<()> {
     static SILENCED: Mutex<Vec<String>> = Mutex::new(vec![]);
     let mut silenced = SILENCED.lock().unwrap_or_else(PoisonError::into_inner);
@@ -181,7 +183,7 @@ pub fn silence_mics(sim: bool) -> Result<()> {
                 } else if let Some(n) = silenced.iter().position(|c| !sim && *c == id) {
                     mine = true;
                     v.SetMute(false, std::ptr::null())?;
-                    // Um que está desligado agora continua na lista, para quando voltar.
+                    // One that is disconnected now stays in the list, for when it comes back.
                     silenced.remove(n);
                 }
                 Ok(())
@@ -203,18 +205,18 @@ fn read_volume(g: &IAudioEndpointVolume) -> Option<Volume> {
     unsafe { Some(Volume { level: g.GetMasterVolumeLevelScalar().ok()?, muted: g.GetMute().ok()?.as_bool() }) }
 }
 
-/// O que uma sessão diz agora.
+/// What a session says now.
 #[derive(Clone, Debug, PartialEq)]
 struct ReadOne {
     id: String,
     playing: bool,
-    /// Está na saída padrão.
+    /// It's on the default output.
     default_one: bool,
     level: f32,
     muted: bool,
 }
 
-/// Uma por programa: a que está tocando fala pelas outras, depois a que está na saída padrão.
+/// One per program: the one that's playing speaks for the others, then the one on the default output.
 fn group_up(sessions: impl IntoIterator<Item = ReadOne>) -> Vec<ReadOne> {
     let mut groups: Vec<ReadOne> = vec![];
     for s in sessions.into_iter().filter(|s| s.playing || s.id != SYSTEM) {
@@ -231,7 +233,7 @@ fn enumerator() -> Result<IMMDeviceEnumerator> {
     unsafe { CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL) }
 }
 
-/// Copia e libera um texto que o Windows alocou.
+/// Copies and frees a text that Windows allocated.
 fn text(p: PWSTR) -> String {
     if p.is_null() {
         return String::new();
@@ -243,7 +245,7 @@ fn text(p: PWSTR) -> String {
     }
 }
 
-/// Os dispositivos ligados de um lado (saída ou microfone), e o padrão entre eles.
+/// The connected devices of one side (output or microphone), and the default among them.
 fn endpoints(e: &IMMDeviceEnumerator, flow: EDataFlow) -> Result<(Vec<(Output, IMMDevice)>, Option<IMMDevice>)> {
     const NAME: PROPERTYKEY = PROPERTYKEY { fmtid: GUID::from_u128(0xa45c254e_df1c_4efd_8020_67d146a850e0), pid: 14 };
     unsafe {
@@ -262,12 +264,12 @@ fn endpoints(e: &IMMDeviceEnumerator, flow: EDataFlow) -> Result<(Vec<(Output, I
 
 type Lifted = (Vec<Output>, Option<IMMDevice>, Vec<Session>);
 
-/// As saídas e as sessões vivas de todas elas. `before` recebe o gerente de cada saída antes de listar as sessões.
+/// The outputs and the live sessions of all of them. `before` gets each output's manager before listing the sessions.
 fn lift(e: &IMMDeviceEnumerator, mut before: impl FnMut(IAudioSessionManager2)) -> Result<Lifted> {
     let (with_device, default_one) = endpoints(e, eRender)?;
     let (mut outputs, mut sessions) = (vec![], vec![]);
     for (output, endpoint) in with_device {
-        // Uma saída que sumiu no meio não derruba as outras.
+        // An output that vanished midway doesn't bring down the others.
         let _ = (|| unsafe {
             let manager: IAudioSessionManager2 = endpoint.Activate(CLSCTX_ALL, None)?;
             before(manager.clone());
@@ -288,7 +290,7 @@ struct Session {
 }
 
 impl Session {
-    /// `None` se expirou ou se o processo já acabou.
+    /// `None` if it expired or if the process already ended.
     fn new_one(s: IAudioSessionControl, default_one: bool) -> Option<Self> {
         let control: IAudioSessionControl2 = s.cast().ok()?;
         let volume = s.cast().ok()?;
@@ -314,7 +316,7 @@ impl Session {
     }
 }
 
-/// O AUMID de um programa empacotado, ou o caminho do executável.
+/// The AUMID of a packaged program, or the executable path.
 fn program(process_of: u32) -> Option<String> {
     unsafe {
         let p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process_of).ok()?;
@@ -331,7 +333,7 @@ fn program(process_of: u32) -> Option<String> {
     }
 }
 
-/// Nome e ícone de cada programa já visto; o ícone é `None` por fora enquanto não foi buscado.
+/// Name and icon of each program already seen; the icon is `None` on the outside while it hasn't been fetched.
 #[derive(Default)]
 struct Chips(HashMap<String, (String, Option<Option<Arc<Image>>>)>);
 
@@ -340,17 +342,17 @@ impl Chips {
         let (name, icon) = self.0.entry(id.into()).or_insert_with(|| if id == SYSTEM { (t("Sons do sistema").into(), Some(None)) } else { (name(id), None) });
         (name.clone(), icon.clone().flatten())
     }
-    /// Falso quando não falta nenhum.
+    /// False when none is missing.
     fn fetch_an_icon(&mut self) -> bool {
         let Some((id, (name, icon))) = self.0.iter_mut().find(|(_, f)| f.1.is_none()) else { return false };
         let app = App { id: id.clone(), name: name.clone(), exe: None };
-        // Em outra thread porque o shell muda o modo do COM da thread em que roda.
+        // On another thread because the shell changes the COM mode of the thread it runs on.
         *icon = Some(std::thread::spawn(move || doca_apps::icon(&app, ICON_SIDE)).join().ok().flatten().map(Arc::new));
         true
     }
 }
 
-/// A descrição do executável, ou o nome no menu Iniciar de um programa empacotado.
+/// The executable's description, or the Start menu name of a packaged program.
 fn name(id: &str) -> String {
     let path = Path::new(id);
     let from_shell = || unsafe {
@@ -371,7 +373,7 @@ fn name(id: &str) -> String {
     }
 }
 
-/// Tudo aberto e com os eventos ligados; soltar desliga.
+/// Everything open and with events hooked up; dropping unhooks.
 struct Sound {
     enumerator: IMMDeviceEnumerator,
     on_switch: IMMNotificationClient,
@@ -389,7 +391,7 @@ struct Sound {
 
 impl Sound {
     fn open(signal: &Arc<Signal>) -> Result<Self> {
-        // Montado antes de registrar: se algo falha no meio, o Drop desfaz o que já foi feito.
+        // Built before registering: if something fails midway, Drop undoes what was already done.
         let mut sound = Sound {
             enumerator: enumerator()?,
             on_switch: OnDeviceSwitch(signal.clone()).into(),
@@ -420,7 +422,7 @@ impl Sound {
             if let Some(g) = &sound.master {
                 g.RegisterControlChangeNotify(&sound.on_master_change)?;
             }
-            // Sem microfone conectado não impede o som de funcionar.
+            // Having no microphone connected doesn't stop sound from working.
             if let Ok((inputs, default_mic_id)) = endpoints(&sound.enumerator, eCapture) {
                 sound.inputs = inputs.into_iter().map(|(e, _)| e).collect();
                 sound.mic = default_mic_id.and_then(|d| d.Activate(CLSCTX_ALL, None).ok());
@@ -440,7 +442,7 @@ impl Sound {
             ProgramSound { id: l.id, name, icon, level: l.level, muted: l.muted }
         });
         let mut programs: Vec<_> = programs.collect();
-        // A ordem do Windows muda quando uma sessão nasce; a da tela não deve pular.
+        // The Windows order changes when a session is born; the on-screen one must not jump.
         programs.sort_by_cached_key(|p| (p.name.to_lowercase(), p.id.clone()));
         Reading { outputs: self.outputs.clone(), inputs: self.inputs.clone(), programs, volume, mic }
     }
@@ -466,7 +468,7 @@ impl Drop for Sound {
     }
 }
 
-// Os retornos só acendem um bit: chamar o som de dentro deles trava.
+// The callbacks only set a bit: calling audio from inside them deadlocks.
 
 #[implement(IAudioEndpointVolumeCallback)]
 struct OnMasterChange(Arc<Signal>);
@@ -509,7 +511,7 @@ impl IAudioSessionEvents_Impl for OnSessionChange_Impl {
         Ok(())
     }
     fn OnStateChanged(&self, state: AudioSessionState) -> Result<()> {
-        // Levantar de novo larga a sessão que acabou.
+        // Setting up again drops the session that ended.
         self.0.warn(if state == AudioSessionStateExpired { ENDPOINT } else { LEVEL });
         Ok(())
     }
@@ -573,7 +575,7 @@ mod tests {
         crate::com();
         assert_eq!(name(r"C:\nao-existe\Coisa Boa.exe"), "Coisa Boa");
         assert_eq!(name("Nada_x!App"), "Nada_x!App");
-        // O próprio teste não tem descrição.
+        // The test itself has no description.
         let myself = std::env::current_exe().unwrap();
         assert_eq!(name(&myself.to_string_lossy()), myself.file_stem().unwrap().to_string_lossy());
     }

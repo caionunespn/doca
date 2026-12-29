@@ -1,4 +1,5 @@
-//! O que se vê: fundo, busca, ícones, achados, a pasta aberta e o app que se arrasta. O compositor anima; aqui só se pinta o que mudou.
+//! What you see: background, search, icons, results, the open folder and the app being dragged. The compositor
+//! animates; here we only paint what changed.
 use crate::ambience::Ambience;
 use crate::background::Photo;
 use crate::grid::{Grid, ICON};
@@ -20,12 +21,12 @@ use windows::UI::Composition::Desktop::DesktopWindowTarget;
 use windows::UI::Composition::*;
 use windows_numerics::{Vector2, Vector3};
 
-/// Lado do ícone de um achado.
+/// Side of a result's icon.
 const HIT_ICON: f32 = 34.0;
-/// Uma busca pela metade, como "2+", ainda não acha nada; o aviso espera a pessoa parar.
+/// A half-typed search, like "2+", finds nothing yet; the message waits for the person to stop.
 const BEFORE_NOTHING: Duration = Duration::from_millis(350);
 const CORNER: f32 = 16.0;
-/// O quadro em volta de um app que vai virar pasta.
+/// The frame around an app that is about to become a folder.
 const FRAME: f32 = 92.0;
 const NIGHT: Color = rgb(0x0b0d14);
 
@@ -33,7 +34,7 @@ pub fn v3(x: f32, y: f32) -> Vector3 {
     Vector3 { X: x, Y: y, Z: 0.0 }
 }
 
-/// Um achado: o vidro com os textos, e o ícone por cima, que cresce sob o ponteiro.
+/// A result: the glass with the texts, and the icon on top, which grows under the pointer.
 struct CardView {
     root: ContainerVisual,
     pane: Layer,
@@ -42,7 +43,7 @@ struct CardView {
     painted: Hit,
 }
 
-/// O cartão da pasta aberta. É sempre o mesmo; fechado, só não se vê.
+/// The open folder's card. It's always the same one; closed, it just isn't visible.
 struct Inside {
     root: ContainerVisual,
     pane: Layer,
@@ -54,11 +55,11 @@ struct Inside {
     where_to: Rect,
 }
 
-/// O app que se arrasta, por cima de tudo.
+/// The app being dragged, above everything.
 struct Loose {
     layer_view: Layer,
     app: Option<String>,
-    /// Do ponteiro ao canto do ícone, em pixels.
+    /// From the pointer to the icon's corner, in pixels.
     grabbed: (f32, f32),
 }
 
@@ -67,20 +68,20 @@ pub struct Scene {
     pub amb: Ambience,
     pub grid: Grid,
     background: Layer,
-    /// Guardada para pintar de novo se o monitor ou a placa mudar com ele aberto.
+    /// Kept to repaint if the monitor or graphics card changes while it's open.
     pub photo: Option<Photo>,
     ink: SpriteVisual,
     contents: ContainerVisual,
-    /// Tudo o que some atrás de uma pasta aberta.
+    /// Everything that disappears behind an open folder.
     behind: ContainerVisual,
     strip: Strip,
     inside: Inside,
     loose: Loose,
-    /// O quadro que nasce em volta de um app quando outro vai se juntar a ele.
+    /// The frame that appears around an app when another is about to join it.
     frame: Layer,
     aimed: Option<String>,
     query: Layer,
-    /// Quanto do começo de uma busca comprida ficou para fora do campo.
+    /// How much of the start of a long search is left outside the field.
     spare: Cell<f32>,
     cursor: Caret,
     blank: Layer,
@@ -88,9 +89,9 @@ pub struct Scene {
     list: ContainerVisual,
     cards: HashMap<String, CardView>,
     hit_highlighter: Layer,
-    /// O tamanho com que o realce dos achados está à vista.
+    /// The size at which the results highlight is visible.
     highlighted_hit: Option<(f32, f32)>,
-    /// Sumindo; vão embora na próxima `sweep`.
+    /// Fading out; removed on the next `sweep`.
     leaving: Vec<ContainerVisual>,
     pub below_pointer: Option<String>,
     pressed: Option<String>,
@@ -109,7 +110,7 @@ impl Scene {
             v.SetOpacity(0.0)?;
             root.Children()?.InsertAtTop(v)?;
         }
-        // Escuro o bastante para o nome branco se ler até sobre uma janela branca.
+        // Dark enough for the white name to be readable even over a white window.
         let g = c.CreateLinearGradientBrush()?;
         g.SetStartPoint(Vector2 { X: 0.0, Y: 0.0 })?;
         g.SetEndPoint(Vector2 { X: 0.0, Y: 1.0 })?;
@@ -186,7 +187,7 @@ impl Scene {
         (v * self.amb.scale).round()
     }
 
-    /// Sem foto fica só a cor da noite.
+    /// Without a screenshot, only the night color is left.
     pub fn paint_background(&mut self, photo: Option<Photo>) -> Result<()> {
         self.photo = photo;
         match &self.photo {
@@ -196,31 +197,31 @@ impl Scene {
             }
             None => self.background.paint(1.0, 1.0, 1.0, |p| p.fill(p.area(), 0.0, NIGHT))?,
         }
-        // `paint` deixa o visual do tamanho da pintura; aqui ela é esticada.
+        // `paint` sizes the visual to the painting; here it gets stretched.
         self.background.stretch()?;
         self.background.visual.SetSize(Vector2 { X: self.amb.w as f32, Y: self.amb.h as f32 })
     }
 
-    /// Entra vindo de um pouco mais perto e se assenta.
+    /// Comes in from a little closer and settles.
     pub fn go_in(&self) -> Result<()> {
         let m = self.amb.movement;
         let t = if m.reduced { Duration::ZERO } else { Duration::from_millis(200) };
         self.cursor_at(None)?;
         fade(&self.background.visual, None, 1.0, t, Duration::ZERO)?;
-        // Uma tela já escura precisa de menos sombra, e as cores dela aparecem.
+        // An already dark screen needs less shading, and its colors show through.
         let shade = self.photo.as_ref().map_or(1.0, |f| ((1.0 - 0.46 / f.light.max(0.01)) / 0.56).clamp(0.5, 1.0));
         fade(&self.ink, None, shade, t, Duration::ZERO)?;
         fade(&self.contents, None, 1.0, t, Duration::ZERO)?;
         zoom(&self.contents, (!t.is_zero()).then_some(1.09), 1.0, t * 3 / 2)
     }
-    /// Devolve quando nada mais se vê. O app aberto salta para a frente ao sumir.
+    /// Returns when nothing is visible anymore. The opened app jumps forward as it vanishes.
     pub fn quit(&self, did_open: Option<&str>) -> Result<Duration> {
         let m = self.amb.movement;
         let t = if m.reduced { Duration::ZERO } else { Duration::from_millis(170) };
         for v in [&self.background.visual, &self.ink] {
             fade(v, None, 0.0, t, Duration::ZERO)?;
         }
-        // O conteúdo vai antes do fundo, para os nomes não ficarem sobre a tela nítida.
+        // The content goes before the background, so names don't sit over the sharp screen.
         fade(&self.contents, None, 0.0, t * 3 / 4, Duration::ZERO)?;
         if !t.is_zero() {
             zoom(&self.contents, None, 1.05, t)?;
@@ -230,7 +231,7 @@ impl Scene {
         }
         Ok(t)
     }
-    /// Escondida, nem o cursor pisca.
+    /// Hidden, not even the cursor blinks.
     pub fn stop(&mut self) -> Result<()> {
         self.point_to(None)?;
         self.press(None)?;
@@ -248,7 +249,7 @@ impl Scene {
         let field = self.field();
         let until = |i: usize| self.gfx.shared.measure(&m.query.text[..i], 15.0, 400, None).0;
         let (width, cursor, marked) = (until(m.query.text.len()), until(m.query.cursor), m.query.selection());
-        // Texto comprido só anda quando o cursor sairia do campo.
+        // Long text only moves when the cursor would leave the field.
         let spare = self.spare.get().min(cursor).max(cursor - field.w).clamp(0.0, (width - field.w).max(0.0));
         self.spare.set(spare);
         self.query.paint(a.w, a.h, k, |p| {
@@ -271,18 +272,18 @@ impl Scene {
         self.query.visual.SetOffset(v3(self.px(a.x), self.px(a.y)))?;
         self.cursor_at(Some(a.x + field.x + cursor - spare + 1.0))
     }
-    /// Onde o texto fica dentro da busca.
+    /// Where the text sits inside the search box.
     fn field(&self) -> Rect {
         let a = self.grid.query();
         rect(42.0, 0.0, a.w - 58.0, a.h)
     }
-    /// O lugar no texto da busca mais perto de `x`, em pixels lógicos da tela.
+    /// The position in the search text nearest to `x`, in logical screen pixels.
     pub fn letter_at(&self, m: &Model, x: f32) -> usize {
         let x = x - self.grid.query().x - self.field().x + self.spare.get();
         let n = self.gfx.shared.char_at(&m.query.text, 15.0, 400, x);
         m.query.text.char_indices().nth(n).map_or(m.query.text.len(), |(i, _)| i)
     }
-    /// `None` deixa onde está e só volta a piscar.
+    /// `None` leaves it where it is and just restarts the blink.
     fn cursor_at(&self, x: Option<f32>) -> Result<()> {
         let k = self.amb.scale;
         let a = self.grid.query();
@@ -293,7 +294,7 @@ impl Scene {
         self.cursor.place(rect(x, (a.cy() - 9.0) * k, 1.6 * k, 18.0 * k))
     }
 
-    /// Com achados, a grade cede lugar.
+    /// With results, the grid makes room.
     pub fn measure(&mut self, m: &Model) {
         self.grid = self.grid.with_hits(!m.hits.is_empty());
     }
@@ -301,7 +302,7 @@ impl Scene {
         self.strip.icon(id).or_else(|| self.inside.strip.icon(id)).or_else(|| self.cards.get(id).map(|c| &c.icon))
     }
 
-    /// `new_listing` se mudou o que há para mostrar, e não só a página ou a escolha.
+    /// `new_listing` if what there is to show changed, not just the page or the selection.
     pub fn arrange_all(&mut self, m: &Model, new_listing: bool, animate_it: bool) -> Result<()> {
         self.measure(m);
         let v = View::new_one(self.grid, m.list.len(), m.page, m.chosen, |p| m.thing(p));
@@ -341,7 +342,7 @@ impl Scene {
         if same {
             return if where_to != r { glide(&d.root, x, y, motion.follow().filter(|_| animate_it)) } else { Ok(()) };
         }
-        // Cresce do quadro da pasta até o centro, enquanto a grade recua.
+        // Grows from the folder's frame to the center, while the grid recedes.
         let de = self.folder_quad(&a.id).filter(|_| animate_it);
         let spring = motion.panel().filter(|_| de.is_some());
         let t = if animate_it { motion.content_in() } else { Duration::ZERO };
@@ -353,7 +354,7 @@ impl Scene {
         fade(root, (!t.is_zero()).then_some(0.0), 1.0, t, Duration::ZERO)?;
         self.step_back(true, t)
     }
-    /// Onde pôr o cartão, e em que tamanho, para ele cobrir o ícone da pasta.
+    /// Where to put the card, and at what size, so it covers the folder's icon.
     fn folder_quad(&self, id: &str) -> Option<(f32, f32, f32)> {
         let (x, y) = self.strip.icon_place(id)?;
         let (r, k) = (self.inside.where_to, self.amb.scale);
@@ -368,7 +369,7 @@ impl Scene {
             root.SetIsVisible(false)?;
             return self.step_back(false, Duration::ZERO);
         }
-        // Desfeita, não há para onde voltar: some no lugar.
+        // Dissolved, there's nowhere to return to: it fades in place.
         if let Some((x, y, t)) = self.folder_quad(id) {
             glide(root, x, y, motion.retreat())?;
             scale(root, None, t, motion.retreat(), Duration::ZERO)?;
@@ -381,7 +382,7 @@ impl Scene {
         zoom(&self.behind, None, if sim && !self.amb.movement.reduced { 0.94 } else { 1.0 }, t)
     }
 
-    /// Tira o ícone do app do lugar e o põe sob o ponteiro, sem salto.
+    /// Lifts the app's icon from its place and puts it under the pointer, without a jump.
     pub fn take_hold(&mut self, app: &Thing, pointer: (f32, f32)) -> Result<()> {
         self.point_to(None)?;
         self.press(None)?;
@@ -399,7 +400,7 @@ impl Scene {
         let (dx, dy) = self.loose.grabbed;
         glide(&self.loose.layer_view.visual, pointer.0 + dx, pointer.1 + dy, None)
     }
-    /// Mostra que soltar agora junta o app com `id`.
+    /// Shows that dropping now joins the app with `id`.
     pub fn aim(&mut self, id: Option<&str>) -> Result<()> {
         if self.aimed.as_deref() == id {
             return Ok(());
@@ -423,11 +424,11 @@ impl Scene {
         scale(&icon.visual, None, if folder { 1.18 } else { 0.72 }, spring, Duration::ZERO)?;
         scale(&self.loose.layer_view.visual, None, 0.62, spring, Duration::ZERO)
     }
-    /// Fora do cartão, a pasta mostra que vai perder o app.
+    /// Outside the card, the folder shows it's about to lose the app.
     pub fn leave_card(&self, sim: bool) -> Result<()> {
         fade(&self.inside.root, None, if sim { 0.45 } else { 1.0 }, self.amb.movement.content_in(), Duration::ZERO)
     }
-    /// Leva o app solto até o lugar dele. Falta chamar `land` quando chegar.
+    /// Takes the dropped app to its place. `land` still has to be called when it arrives.
     pub fn give_back(&self) -> Result<()> {
         let v = &self.loose.layer_view.visual;
         let spring = self.amb.movement.follow();
@@ -439,7 +440,7 @@ impl Scene {
             None => fade(v, None, 0.0, self.amb.movement.content_in(), Duration::ZERO),
         }
     }
-    /// O app solto entra na pasta e some.
+    /// The dropped app goes into the folder and disappears.
     pub fn swallow(&mut self, folder: &str) -> Result<()> {
         let motion = self.amb.movement;
         let v = &self.loose.layer_view.visual;
@@ -450,7 +451,7 @@ impl Scene {
         fade(v, None, 0.0, motion.content_in() * 3 / 2, Duration::ZERO)?;
         self.loose.app.take().map_or(Ok(()), |id| self.hide_icon(&id, false))
     }
-    /// O ícone de verdade toma o lugar do que foi arrastado.
+    /// The real icon takes the place of the dragged one.
     pub fn land(&mut self) -> Result<()> {
         let Some(id) = self.loose.app.take() else { return Ok(()) };
         self.hide_icon(&id, false)?;
@@ -460,7 +461,7 @@ impl Scene {
         self.strip.hide_icon(id, sim)?;
         self.inside.strip.hide_icon(id, sim)
     }
-    /// O canto do ícone de um app na tela, em pixels.
+    /// The corner of an app's icon on screen, in pixels.
     fn app_place(&self, id: &str) -> Option<(f32, f32)> {
         if self.inside.opened.is_none() {
             return self.strip.icon_place(id);
@@ -482,7 +483,7 @@ impl Scene {
             }
         }
         let where_to = m.cards(&self.grid);
-        // Deslizam juntos para cima ou para baixo; se a ordem mudou, cruzariam uns por cima dos outros.
+        // They slide together up or down; if the order changed, they would cross over one another.
         let together = m.hits.iter().zip(&where_to).all(|(a, r)| self.cards.get(&a.id).is_none_or(|c| c.where_to.x == r.x));
         for (a, &r) in m.hits.iter().zip(&where_to) {
             let (x, y) = (self.px(r.x), self.px(r.y));
@@ -543,7 +544,7 @@ impl Scene {
         fade(v, Some(0.0), 1.0, self.amb.movement.content_in(), if animate_it { BEFORE_NOTHING } else { Duration::ZERO })
     }
 
-    /// Solta o que já não se vê nem está ao lado.
+    /// Releases what is no longer visible or adjacent.
     pub fn sweep(&mut self) -> Result<()> {
         for v in self.leaving.drain(..) {
             v.Parent()?.Children()?.Remove(&v)?;
@@ -589,7 +590,7 @@ impl Inside {
         let c = &gfx.compositor;
         let (root, pane, name) = (c.CreateContainerVisual()?, gfx.layer()?, gfx.layer()?);
         let strip = Strip::new_one(gfx, amb, grid.folder(1).1)?;
-        // As páginas vizinhas ficam para fora do cartão.
+        // Neighbor pages stay outside the card.
         strip.root.SetClip(&c.CreateInsetClip()?)?;
         let cursor = Caret::new(gfx, amb.highlight_text.mix(Color::WHITE, 0.35))?;
         cursor.visual.SetIsVisible(false)?;
@@ -612,7 +613,7 @@ impl Inside {
         let until = |i: usize| gfx.shared.measure(&written[..i], 22.0, 600, None).0;
         let w = until(written.len());
         let cursor = text_edit.as_ref().map_or(w, |e| until(e.cursor));
-        // Comprido, mostra o fim, a não ser que o cursor esteja antes dele.
+        // If long, shows the end, unless the cursor is before it.
         let x = if w > field.w { (field.right() - w).max(field.x - cursor) } else { field.cx() - w / 2.0 };
         self.name.paint(a.w, a.h, k, |p| {
             let Some(e) = text_edit else {
@@ -657,7 +658,7 @@ impl CardView {
                 let upper = if a.kind == HitKind::Calc { format!("{} =", a.detail) } else { a.detail.clone() };
                 let hint = if a.kind == HitKind::Calc { t("Copiar o resultado") } else { t("Iniciar timer") };
                 p.text(&upper, rect(x, 14.0, w, 20.0), text(14.0, 400, Align::Left, white(0.78)));
-                // Uma data por extenso numa tela estreita diminui em vez de perder o fim.
+                // A spelled-out date on a narrow screen shrinks instead of losing the end.
                 let size = 34.0 * ((w - 120.0) / p.measure(&a.title, 34.0, 600).max(1.0)).clamp(0.5, 1.0);
                 p.text(&a.title, rect(x, 34.0, w - 120.0, 46.0), text(size, 600, Align::Left, Color::WHITE));
                 p.text(hint, rect(r.w - 164.0, 0.0, 140.0, r.h), text(12.0, 400, Align::Right, white(0.60)));
@@ -691,13 +692,13 @@ impl CardView {
     }
 }
 
-/// De um arquivo, só a pasta: o nome já está em cima.
+/// For a file, only the folder: the name is already above.
 fn detail(a: &Hit) -> String {
     let folder = std::path::Path::new(&a.detail).parent().filter(|_| a.kind == HitKind::File);
     folder.map_or_else(|| a.detail.clone(), |p| p.to_string_lossy().into_owned())
 }
 
-/// `None` quando os pixels não batem com o tamanho.
+/// `None` when the pixels don't match the size.
 pub fn bitmap(i: &Image) -> Option<Rc<Bitmap>> {
     let correct = i.width > 0 && i.height > 0 && i.bgra.len() as u64 == i.width as u64 * i.height as u64 * 4;
     correct.then(|| Bitmap::new(i.width, i.height, i.bgra.clone()))

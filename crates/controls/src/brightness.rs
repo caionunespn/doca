@@ -1,4 +1,4 @@
-//! Tela do notebook por WMI; sem ela, monitores externos por DDC/CI.
+//! Laptop screen through WMI; without it, external monitors through DDC/CI.
 use crate::signal::{Signal, BRIGHTNESS, END};
 use crate::Quad;
 use std::ffi::c_void;
@@ -19,18 +19,18 @@ use windows::Win32::System::Wmi::{
 use windows::Win32::UI::WindowsAndMessaging::DEVICE_NOTIFY_CALLBACK;
 use windows_core::{w, IUnknown, Param, Result, BOOL, BSTR, PCWSTR};
 
-/// Uma conversa por vez com a tela, que o DDC/CI se perde com duas, e o último pedido que ela aceitou.
+/// One conversation at a time with the screen, since DDC/CI gets lost with two, and the last request it accepted.
 static SCREEN: Mutex<Option<(f32, Instant)>> = Mutex::new(None);
-/// Com pedidos seguidos, o Windows ainda volta a um valor antigo por uns 600 ms antes de se acertar.
+/// With back-to-back requests, Windows still reverts to an old value for about 600 ms before settling.
 const SETTLE: Duration = Duration::from_secs(1);
-/// Quem reler quando o brilho mudar, por aqui ou pelas teclas.
+/// Who rereads when the brightness changes, from here or from the keys.
 static LISTENERS: Mutex<Vec<Weak<Signal>>> = Mutex::new(vec![]);
 
 pub fn read() -> Option<f32> {
     look_every().0
 }
 
-/// O brilho e, se ainda é só o pedido, em quanto tempo conferir o que a tela fez de verdade.
+/// The brightness and, if it is still just the request, how soon to check what the screen actually did.
 fn look_every() -> (Option<f32>, Option<Duration>) {
     let screen = SCREEN.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some((level, missing)) = screen.and_then(|(level, when)| Some((level, SETTLE.checked_sub(when.elapsed())?))) {
@@ -56,7 +56,7 @@ pub fn set_value(level: f32) {
     if !did_accept {
         external_nodes(|monitor, _, maximum| {
             did_accept |= unsafe { SetVCPFeature(monitor, LUMINANCE, in_dots(level, maximum)) } != 0;
-            // O padrão pede 50 ms antes da próxima conversa com o monitor.
+            // The standard asks for 50 ms before the next conversation with the monitor.
             std::thread::sleep(Duration::from_millis(50));
         });
     }
@@ -67,8 +67,8 @@ pub fn set_value(level: f32) {
     changed();
 }
 
-/// Sem trabalho parado: as teclas de brilho avisam pela energia, e `set_value` avisa daqui.
-// shortcut: o brilho mudado nos botões de um monitor externo só aparece em `read()`; o DDC/CI não avisa.
+/// No idle work: the brightness keys notify through power events, and `set_value` notifies from here.
+// shortcut: brightness changed with an external monitor's buttons only shows up in `read()`; DDC/CI doesn't notify.
 pub fn watch(signal: &Arc<Signal>, quad: &Quad) {
     LISTENERS.lock().unwrap_or_else(PoisonError::into_inner).push(Arc::downgrade(signal));
     let _power = PowerAction::new_one();
@@ -124,7 +124,7 @@ fn wmi() -> Result<IWbemServices> {
     }
 }
 
-/// O WMI recusa o nível padrão do processo, que só identifica quem chama.
+/// WMI refuses the process default level, which only identifies the caller.
 fn on_behalf_of_the_person(who: impl Param<IUnknown>) -> Result<()> {
     const WINNT: u32 = 10;
     unsafe { CoSetProxyBlanket(who, WINNT, 0, PCWSTR::null(), RPC_C_AUTHN_LEVEL_CALL, RPC_C_IMP_LEVEL_IMPERSONATE, None, EOAC_NONE) }
@@ -171,7 +171,7 @@ fn set_laptop(percent: u8) -> Result<()> {
 
 const LUMINANCE: u8 = 0x10;
 
-/// Chama `f` com o brilho e o máximo de cada monitor que responde.
+/// Calls `f` with the brightness and maximum of each monitor that answers.
 fn external_nodes(mut f: impl FnMut(HANDLE, u32, u32)) {
     unsafe extern "system" fn join_up(m: HMONITOR, _: HDC, _: *mut RECT, list: LPARAM) -> BOOL {
         (*(list.0 as *mut Vec<HMONITOR>)).push(m);

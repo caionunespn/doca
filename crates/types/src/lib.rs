@@ -1,4 +1,4 @@
-//! O que as partes trocam entre si. Sem nada de Windows aqui.
+//! What the parts exchange with each other. Nothing Windows here.
 mod space;
 mod text_edit;
 
@@ -8,10 +8,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 pub use text_edit::TextEdit;
 
-/// Um HWND. Número simples para poder atravessar threads.
+/// An HWND. A plain number so it can cross threads.
 pub type Window = isize;
 
-/// Pixels BGRA com alfa pré-multiplicado, linha a linha, sem sobra.
+/// BGRA pixels with premultiplied alpha, row by row, no padding.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Image {
     pub width: u32,
@@ -19,8 +19,8 @@ pub struct Image {
     pub bgra: Vec<u8>,
 }
 
-/// O nome de um arquivo em até `maximum` letras, sem esconder o que ele é: corta no meio, porque a extensão fica no
-/// fim, e troca os caracteres invisíveis que inverteriam a ordem das letras.
+/// A file name in at most `maximum` characters, without hiding what it is: cuts in the middle, because the extension
+/// is at the end, and replaces the invisible characters that would reverse the letter order.
 pub fn file_label(name: &str, maximum: usize) -> String {
     let stranger = |c: char| c.is_control() || matches!(c, '\u{61c}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}');
     let v: Vec<char> = name.chars().map(|c| if stranger(c) { '\u{fffd}' } else { c }).collect();
@@ -32,27 +32,27 @@ pub fn file_label(name: &str, maximum: usize) -> String {
     v[..maximum.saturating_sub(end + 1)].iter().chain(&['…']).chain(&v[v.len() - end..]).collect()
 }
 
-/// Um programa do menu Iniciar.
+/// A program from the Start menu.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct App {
-    /// O nome de análise dentro de `shell:AppsFolder`: o AUMID, ou o que o Windows usa no lugar dele.
-    /// Para um programa aberto que não está no menu, o caminho do executável.
+    /// The parsing name inside `shell:AppsFolder`: the AUMID, or what Windows uses in its place. For an open program
+    /// that isn't in the menu, the executable path.
     pub id: String,
     #[serde(rename = "nome")]
     pub name: String,
-    /// O executável, quando se sabe qual é.
+    /// The executable, when known.
     pub exe: Option<PathBuf>,
 }
 
-/// O que distingue uma pasta posta na dock de um programa, no começo do `id`.
+/// What tells a folder put in the dock apart from a program, at the start of the `id`.
 pub const FOLDER: &str = "pasta:";
-/// O mesmo para uma pasta do launchpad, que abre todos os apps dela.
+/// The same for a launchpad folder, which opens all its apps.
 pub const GROUP: &str = "grupo:";
-/// O `id` da Lixeira na dock: o nome de análise dela no shell.
+/// The `id` of the Recycle Bin in the dock: its parsing name in the shell.
 pub const TRASH: &str = "::{645FF040-5081-101B-9F08-00AA002F954E}";
 
 impl App {
-    /// Uma pasta como ícone da dock.
+    /// A folder as a dock icon.
     pub fn for_folder(path: &Path) -> App {
         let name = path.file_name().unwrap_or(path.as_os_str()).to_string_lossy().into_owned();
         App { id: format!("{FOLDER}{}", path.display()), name, exe: None }
@@ -60,7 +60,7 @@ impl App {
     pub fn folder(&self) -> Option<&Path> {
         self.id.strip_prefix(FOLDER).map(Path::new)
     }
-    /// A pasta do launchpad com este nome como ícone da dock.
+    /// The launchpad folder with this name as a dock icon.
     pub fn for_group(name: &str) -> App {
         App { id: format!("{GROUP}{name}"), name: name.into(), exe: None }
     }
@@ -70,26 +70,26 @@ impl App {
     pub fn trash(&self) -> bool {
         self.id == TRASH
     }
-    /// Vem com o Windows, como o Explorador: não há o que desinstalar.
+    /// Ships with Windows, like File Explorer: there is nothing to uninstall.
     pub fn of_windows_ui(&self) -> bool {
         let folder = std::env::var_os("windir").map(|p| p.to_string_lossy().to_lowercase() + "\\");
         self.exe.as_ref().zip(folder).is_some_and(|(e, p)| e.to_string_lossy().to_lowercase().starts_with(&p))
     }
 }
 
-/// Uma janela que mereceria um botão na barra.
+/// A window that would deserve a button on the taskbar.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WindowInfo {
     pub id: Window,
     pub title: String,
     pub exe: Option<PathBuf>,
-    /// Só quando a janela ou o pacote dela declara um.
+    /// Only when the window or its package declares one.
     pub aumid: Option<String>,
     pub minimized: bool,
     pub active: bool,
 }
 
-/// Uma janela aberta, para o Alt+Tab.
+/// An open window, for Alt+Tab.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Opened {
     pub window: Window,
@@ -99,7 +99,7 @@ pub struct Opened {
     pub icon: Option<Arc<Image>>,
 }
 
-/// Um ícone da dock.
+/// A dock icon.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ItemDock {
     pub app: App,
@@ -110,44 +110,44 @@ pub struct ItemDock {
     pub mark: Mark,
 }
 
-/// O que um programa põe por cima do próprio ícone na barra.
+/// What a program puts over its own icon on the taskbar.
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Mark {
-    /// Quantas coisas não lidas, quando dá para saber.
+    /// How many unread things, when it can be known.
     pub countdown: Option<u32>,
-    /// A figura pequena que o programa mandou.
+    /// The small picture the program sent.
     pub badge: Option<Arc<Image>>,
     pub progress: Option<Progress>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Progress {
-    /// Andando sem dizer quanto falta.
+    /// Running without saying how much is left.
     Lacking,
-    /// De 0 a 1.
+    /// From 0 to 1.
     Normal(f32),
     Paused(f32),
     Fault(f32),
 }
 
-/// Um arquivo, pasta ou página que um app abriu há pouco, ou algo dentro de uma pasta.
+/// A file, folder or page an app opened recently, or something inside a folder.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Recent {
     pub name: String,
-    /// O nome de análise no shell: um caminho, quase sempre.
+    /// The parsing name in the shell: a path, almost always.
     pub target: String,
 }
 
-/// Aplicativos juntos num ícone só do launchpad.
+/// Apps grouped into a single launchpad icon.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LaunchpadFolder {
     #[serde(rename = "nome")]
     pub name: String,
-    /// Os `id` dos apps, na ordem.
+    /// The apps' `id`s, in order.
     pub apps: Vec<String>,
 }
 
-/// Um ícone do launchpad.
+/// A launchpad icon.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ItemLaunchpad {
     pub app: App,
@@ -160,43 +160,43 @@ pub enum Network {
     #[default]
     Absent,
     Cable,
-    /// Barras de sinal, de 0 a 4.
+    /// Signal bars, from 0 to 4.
     Wifi(u8),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Battery {
-    /// De 0 a 1.
+    /// From 0 to 1.
     pub charge: f32,
     pub charging: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Volume {
-    /// De 0 a 1.
+    /// From 0 to 1.
     pub level: f32,
     pub muted: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Status {
-    /// No formato do usuário, por exemplo "14:32".
+    /// In the user's format, for example "14:32".
     pub hour: String,
-    /// Curta, por exemplo "sex., 25 de dez.".
+    /// Short, for example "Fri, Dec 25".
     pub date: String,
     pub network: Network,
     pub battery: Option<Battery>,
     pub volume: Option<Volume>,
     pub usage: Usage,
-    /// Só com mais de um instalado.
+    /// Only with more than one installed.
     pub keyboard: Option<Keyboard>,
-    /// Quem está ouvindo agora; `None` se ninguém.
+    /// Who is listening right now; `None` if nobody.
     pub mic: Option<Mic>,
-    /// Quem está com a câmera aberta.
+    /// Who has the camera open.
     pub camera: Vec<Who>,
 }
 
-/// Os teclados instalados e o que está em uso na janela da frente.
+/// The installed keyboards and the one in use in the foreground window.
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Keyboard {
     pub current: usize,
@@ -205,9 +205,9 @@ pub struct Keyboard {
 
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Script {
-    /// O número que o Windows dá a ela.
+    /// The number Windows gives it.
     pub id: isize,
-    /// O que cabe na barra, como "PT".
+    /// What fits on the bar, like "PT".
     pub abbreviation: String,
     pub name: String,
 }
@@ -215,35 +215,35 @@ pub struct Script {
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Mic {
     pub who: Vec<Who>,
-    /// Todos os microfones ligados estão calados.
+    /// All connected microphones are muted.
     pub muted: bool,
 }
 
-/// Um programa que usa algo do computador: o executável ou o pacote da Loja, e como chamá-lo.
+/// A program using something on the computer: the executable or the Store package, and what to call it.
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Who {
     pub id: String,
     pub name: String,
 }
 
-/// Quanto um programa está pesando, somados os processos dele.
+/// How heavy a program is, with its processes added up.
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Load {
-    /// O caminho do executável.
+    /// The executable path.
     pub id: String,
     pub name: String,
     pub icon: Option<Arc<Image>>,
-    /// De 0 a 1, do computador inteiro.
+    /// From 0 to 1, of the whole computer.
     pub processor: f32,
-    /// Em bytes.
+    /// In bytes.
     pub memory: u64,
-    /// No modo de eficiência, a pedido da pessoa.
+    /// In efficiency mode, at the user's request.
     pub is_calm: bool,
-    /// Faz parte do Windows: não se acalma nem se fecha daqui.
+    /// Part of Windows: it can't be calmed or closed from here.
     pub of_windows_ui: bool,
 }
 
-/// Algo que o próprio programa oferece no menu dele, como "Nova janela anônima".
+/// Something the program itself offers in its menu, like "New Incognito window".
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Task {
     pub name: String,
@@ -252,71 +252,71 @@ pub struct Task {
     pub folder: String,
 }
 
-/// O que o menu de um app oferece além das ações da Doca.
+/// What an app's menu offers beyond Doca's actions.
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct OfApp {
     pub recents: Vec<Recent>,
     pub tasks: Vec<Task>,
 }
 
-/// De 0 a 1, arredondado para não avisar a cada tremida.
+/// From 0 to 1, rounded so it doesn't notify on every jitter.
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct Usage {
     pub processor: f32,
     pub memory: f32,
 }
 
-/// O que a pessoa escolhe na janela de configurações.
+/// What the user picks in the settings window.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Options {
-    /// Esconde a barra do Windows e fica no lugar dela.
+    /// Hides the Windows taskbar and takes its place.
     #[serde(rename = "no_lugar_da_barra")]
     pub replace_taskbar: bool,
-    /// O que cada barra faz longe do ponteiro.
+    /// What each bar does away from the pointer.
     #[serde(rename = "icones")]
     pub icons: Collapse,
     #[serde(rename = "relogio")]
     pub clock: Collapse,
-    /// As janelas usam a tela toda e a dock fica por cima, em vez de parar acima dela.
+    /// Windows use the whole screen and the dock sits on top, instead of stopping above it.
     #[serde(rename = "janelas_por_baixo")]
     pub windows_underneath: bool,
-    /// Em por cento, dentro de `SIZES`.
+    /// In percent, within `SIZES`.
     #[serde(rename = "tamanho")]
     pub size: u8,
-    /// Em pé, os pontos abaixo são contados ao longo do lado e para longe dele.
+    /// Upright, the points below are counted along the side and away from it.
     #[serde(rename = "lado")]
     pub side: Side,
-    /// O ponto da tela em que a dock fica: de -2, na esquerda, a 2, com 0 no meio.
+    /// The point of the screen where the dock sits: from -2, on the left, to 2, with 0 in the middle.
     #[serde(rename = "coluna")]
     pub column: i8,
-    /// E de 0, embaixo, a 4, no alto.
+    /// And from 0, at the bottom, to 4, at the top.
     #[serde(rename = "linha")]
     pub row: u8,
-    /// O mesmo para a barra do relógio. Na mesma linha dos ícones ela fica sempre numa ponta.
+    /// The same for the clock bar. On the same line as the icons it is always at one end.
     #[serde(rename = "relogio_coluna")]
     pub clock_column: i8,
     #[serde(rename = "relogio_linha")]
     pub clock_row: u8,
-    /// As duas barras viraram uma só, que anda e se recolhe com a dos ícones.
+    /// The two bars became one, which moves and tucks away with the icon bar.
     #[serde(rename = "juncao")]
     pub joint: Joint,
-    /// O lugar das barras na outra orientação, deitada ou em pé.
+    /// The bars' place in the other orientation, lying or upright.
     #[serde(rename = "outro")]
     pub other: Placement,
-    /// A tecla Windows abre o launchpad.
+    /// The Windows key opens the launchpad.
     #[serde(rename = "tecla_windows")]
     pub windows_key: bool,
-    /// O Alt+Tab daqui no lugar do que é do Windows.
+    /// Our Alt+Tab instead of Windows'.
     pub alt_tab: bool,
     #[serde(rename = "iniciar_com_windows")]
     pub start_with_windows: bool,
     #[serde(rename = "guardar_copiados")]
     pub keep_clips: bool,
-    /// A miniatura de cada captura de tela, por uns segundos junto da dock.
+    /// The thumbnail of each screenshot, for a few seconds next to the dock.
     #[serde(rename = "mostrar_captura")]
     pub show_capture: bool,
-    /// Perguntar ao GitHub, ao abrir e uma vez por dia, se há versão nova. Instalar é sempre a pessoa que manda.
+    /// Ask GitHub, on startup and once a day, whether there is a new version. Installing is always the user's call.
     #[serde(rename = "procurar_atualizacao")]
     pub check_update: bool,
     #[serde(rename = "idioma")]
@@ -325,10 +325,10 @@ pub struct Options {
     pub appearance: Appearance,
 }
 
-/// Em que língua a Doca fala.
+/// Which language Doca speaks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum Language {
-    /// A do Windows.
+    /// Windows' language.
     #[default]
     Windows,
     #[serde(rename = "Portugues")]
@@ -349,7 +349,7 @@ pub enum Language {
     Korean,
 }
 
-/// A borda da tela em que a dock vive; nos lados, ela fica em pé.
+/// The screen edge where the dock lives; on the sides, it stands upright.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Side {
     #[serde(rename = "Embaixo")]
@@ -376,7 +376,7 @@ impl Side {
     }
 }
 
-/// Onde estão as duas barras.
+/// Where the two bars are.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Placement {
@@ -395,15 +395,15 @@ pub struct Placement {
 }
 
 impl Default for Placement {
-    /// O da orientação que ainda não foi usada: em pé, à esquerda.
+    /// The one for the orientation not yet used: upright, on the left.
     fn default() -> Self {
         Placement { side: Side::Left, column: 0, row: 0, clock_column: 2, clock_row: 0, joint: Joint::Absent }
     }
 }
 
 impl Options {
-    /// O que a barra dos ícones, ou a do relógio, faz longe do ponteiro. Juntas, uma não tem como sair da tela sem
-    /// a outra: a que se esconderia fica recolhida.
+    /// What the icon bar, or the clock bar, does away from the pointer. Joined, one can't leave the screen without the
+    /// other: the one that would hide stays tucked.
     pub fn mode(&self, clock: bool) -> Collapse {
         let (hers, another) = if clock { (self.clock, self.icons) } else { (self.icons, self.clock) };
         if self.joint != Joint::Absent && hers == Collapse::Hide && another != Collapse::Hide {
@@ -418,7 +418,7 @@ impl Options {
     fn by_place(&mut self, l: Placement) {
         (self.side, self.column, self.row, self.clock_column, self.clock_row, self.joint) = (l.side, l.column, l.row, l.clock_column, l.clock_row, l.joint);
     }
-    /// Deita a dock ou a põe em pé. Cada orientação lembra o lugar das suas barras.
+    /// Lays the dock down or stands it up. Each orientation remembers where its bars go.
     pub fn orient(&mut self, upright: bool) {
         if self.side.upright() != upright {
             self.touch_edge();
@@ -428,10 +428,10 @@ impl Options {
             self.touch_edge();
         }
     }
-    /// Passando do meio, os ícones são da borda oposta: assim eles encostam nela e crescem para dentro da tela. O
-    /// que se vê fica onde está.
+    /// Past the middle, the icons belong to the opposite edge: that way they rest against it and grow into the screen.
+    /// What is visible stays where it is.
     pub fn touch_edge(&mut self) {
-        // Antes da 0.9.0 o lado da outra orientação não era guardado.
+        // Before 0.9.0 the other orientation's side was not saved.
         if self.other.side.upright() == self.side.upright() {
             self.other.side = if self.side.upright() { Side::Bottom } else { Side::Left };
         }
@@ -446,7 +446,7 @@ impl Options {
     }
 }
 
-/// De que lado dos ícones o relógio está grudado.
+/// Which side of the icons the clock is stuck to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Joint {
     #[serde(rename = "Nenhuma")]
@@ -465,15 +465,15 @@ pub enum Joint {
 pub enum Collapse {
     #[serde(rename = "Nunca")]
     Never,
-    /// Fica só o primeiro ícone, ou só a hora.
+    /// Only the first icon is left, or only the time.
     #[serde(rename = "Um")]
     One,
-    /// Sai da tela e volta pela borda.
+    /// Leaves the screen and comes back from the edge.
     #[serde(rename = "Esconder")]
     Hide,
 }
 
-/// O jeito do vidro da dock.
+/// The style of the dock's glass.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Appearance {
@@ -486,7 +486,7 @@ pub struct Appearance {
     #[serde(rename = "cantos")]
     pub corners: Corners,
     pub zoom: Zoom,
-    /// Quanto o ícone sob o ponteiro cresce, em por cento, até 90.
+    /// How much the icon under the pointer grows, in percent, up to 90.
     #[serde(rename = "lupa")]
     pub magnifier: u8,
 }
@@ -497,20 +497,20 @@ impl Default for Appearance {
     }
 }
 
-/// Quem cresce com o ponteiro na dock.
+/// What grows with the pointer on the dock.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Zoom {
-    /// O ícone apontado e, cada vez menos, os do lado.
+    /// The hovered icon and, less and less, its neighbors.
     #[serde(rename = "Onda")]
     Wave,
-    /// Só o apontado, sem mexer nos outros.
+    /// Only the hovered one, leaving the others alone.
     #[serde(rename = "Icone")]
     Icon,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Theme {
-    /// O do Windows.
+    /// Windows' one.
     #[serde(rename = "Automatico")]
     Automatic,
     #[serde(rename = "Claro")]
@@ -558,30 +558,30 @@ pub enum Corners {
     Rounded,
 }
 
-/// O timer ao lado do relógio.
+/// The timer next to the clock.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Timer {
-    /// Em segundos.
+    /// In seconds.
     pub left_over: u32,
     pub total: u32,
     pub paused: bool,
-    /// Fica à mostra até a pessoa ver.
+    /// Stays on screen until the user sees it.
     pub ended: bool,
-    /// O intervalo entre dois pomodoros.
+    /// The break between two pomodoros.
     pub rest_time: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TimerRequest {
-    /// Em segundos.
+    /// In seconds.
     Begin(u32),
-    /// 25 minutos de trabalho e 5 de descanso, até parar.
+    /// 25 minutes of work and 5 of rest, until stopped.
     Pomodoro,
     PauseResume,
     Stop,
 }
 
-/// Onde pôr uma janela.
+/// Where to put a window.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Snap {
     Left,
@@ -590,7 +590,7 @@ pub enum Snap {
     OtherMonitor,
 }
 
-/// O menor e o maior tamanho da dock. O maior de verdade ainda depende de quantos ícones cabem na tela.
+/// The smallest and largest dock size. The real largest also depends on how many icons fit on screen.
 pub const SIZES: std::ops::RangeInclusive<u8> = 70..=130;
 
 impl Default for Options {
@@ -620,7 +620,7 @@ impl Default for Options {
     }
 }
 
-/// Uma saída ou entrada de som.
+/// A sound output or input.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Output {
     pub id: String,
@@ -628,7 +628,7 @@ pub struct Output {
     pub active: bool,
 }
 
-/// O volume de um programa que está usando o som.
+/// The volume of a program that is using sound.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ProgramSound {
     pub id: String,
@@ -644,9 +644,9 @@ pub struct Music {
     pub artist: String,
     pub cover: Option<Arc<Image>>,
     pub playing: bool,
-    /// Em segundos, no instante do aviso.
+    /// In seconds, at the moment of the notice.
     pub position: f32,
-    /// Zero quando o programa não diz.
+    /// Zero when the program doesn't say.
     pub duration: f32,
     pub can_go_back: bool,
     pub can_advance: bool,
@@ -659,10 +659,10 @@ pub struct ControlState {
     pub programs: Vec<ProgramSound>,
     pub volume: Option<Volume>,
     pub mic: Option<Volume>,
-    /// De 0 a 1; `None` se nenhuma tela deixa mudar.
+    /// From 0 to 1; `None` if no screen allows changing it.
     pub brightness: Option<f32>,
     pub music: Option<Music>,
-    /// `None` sem a placa, ou antes da primeira leitura.
+    /// `None` without the adapter, or before the first reading.
     pub wifi: Option<Wifi>,
     pub bluetooth: Option<Bluetooth>,
 }
@@ -671,18 +671,18 @@ pub struct ControlState {
 pub struct Wifi {
     pub enabled: bool,
     pub connecting: bool,
-    /// A rede em uso.
+    /// The network in use.
     pub network: Option<String>,
-    /// `None`: o Windows não deixa ver sem a permissão de local.
+    /// `None`: Windows doesn't let us see it without the location permission.
     pub networks: Option<Vec<WifiNetwork>>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct WifiNetwork {
     pub name: String,
-    /// O nome com que o Windows a guardou, se já entrou nela.
+    /// The name Windows saved it under, if already joined.
     pub profile: Option<String>,
-    /// De 0 a 4.
+    /// From 0 to 4.
     pub signal: u8,
     pub is_connected: bool,
     pub holds_on: bool,
@@ -691,7 +691,7 @@ pub struct WifiNetwork {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Bluetooth {
     pub enabled: bool,
-    /// Só os pareados.
+    /// Only the paired ones.
     pub devices: Vec<Device>,
 }
 
@@ -700,7 +700,7 @@ pub struct Device {
     pub id: String,
     pub name: String,
     pub connected: bool,
-    /// Fones e caixas: os que o Windows deixa conectar e desconectar daqui.
+    /// Headphones and speakers: the ones Windows lets us connect and disconnect from here.
     pub is_audio: bool,
 }
 
@@ -711,7 +711,7 @@ pub enum ControlCommand {
     UseOutput(String),
     Mic(f32),
     ToggleMicMute,
-    /// Todos de uma vez, seja qual for o que um programa escolheu.
+    /// All at once, whichever one a program chose.
     SilenceMics(bool),
     UseInput(String),
     ProgramVolume(String, f32),
@@ -720,18 +720,18 @@ pub enum ControlCommand {
     PlayPause,
     Previous,
     NextOne,
-    /// Em segundos.
+    /// In seconds.
     SwitchTo(f32),
     TurnOnWifi(bool),
-    /// O perfil de uma rede conhecida.
+    /// The profile of a known network.
     ConnectWifi(String),
     DisconnectWifi,
     TurnOnBluetooth(bool),
-    /// O id do aparelho, e se é para conectar ou desconectar.
+    /// The device id, and whether to connect or disconnect.
     ConnectBluetooth(String, bool),
 }
 
-/// Um ícone de programa em segundo plano, dos que ficam perto do relógio.
+/// A background program's icon, of the ones that sit near the clock.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TrayIcon {
     pub id: String,
@@ -746,25 +746,25 @@ pub enum Button {
     RightButton,
 }
 
-/// Uma notificação do Windows.
+/// A Windows notification.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Notice {
     pub id: u32,
-    /// O AUMID de quem avisou, para abrir ao clicar.
+    /// The AUMID of whoever notified, to open on click.
     pub app: String,
     pub name: String,
     pub title: String,
     pub text: String,
-    /// "14:32", ou a data curta se não foi hoje.
+    /// "14:32", or the short date if it wasn't today.
     pub hour: String,
 }
 
-/// Um resultado da busca que não é um aplicativo.
+/// A search result that is not an app.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Hit {
     pub id: String,
     pub title: String,
-    /// O caminho do arquivo, a conta digitada ou onde fica nas Configurações.
+    /// The file path, the typed calculation or where it is in Settings.
     pub detail: String,
     pub kind: HitKind,
     pub icon: Option<Arc<Image>>,
@@ -780,11 +780,11 @@ pub enum HitKind {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum DockAction {
-    /// Clique normal no ícone de um app (id do app).
+    /// Normal click on an app icon (app id).
     Clicked(String),
-    /// Clique do meio, ou "Nova janela" no menu.
+    /// Middle click, or "Nova janela" in the menu.
     NewWindow(String),
-    /// Escolhida pelo título no menu do app.
+    /// Picked by title in the app's menu.
     SwitchTo(Window),
     CloseWindows(String),
     PinApp(String),
@@ -792,92 +792,92 @@ pub enum DockAction {
     AsAdmin(String),
     ShowFolder(String),
     Uninstall(String),
-    /// Encerra o app sem esperar por ele.
+    /// Kills the app without waiting for it.
     ForceClose(String),
     OpenRecent(String, Recent),
-    /// Uma das tarefas que o app põe no próprio menu.
+    /// One of the tasks the app puts in its own menu.
     OpenTask(Task),
-    /// Solta a janela neste ponto da tela, em pixels físicos: numa ponta ela se encaixa.
+    /// Drops the window at this screen point, in physical pixels: at an edge it snaps.
     CarryWindow(Window, i32, i32),
-    /// Mostra a janela ao vivo, pequena, por cima de tudo.
+    /// Shows the window live, small, on top of everything.
     FloatWindow(Window),
     StopFloating(Window),
-    /// Passa a janela da frente para o teclado com este número.
+    /// Switches the foreground window to the keyboard with this number.
     UseKeyboard(isize),
-    /// Cala ou devolve todos os microfones ligados.
+    /// Mutes or unmutes all connected microphones.
     SilenceMic(bool),
     Loads(LoadRequest),
-    /// Arquivos soltos num ícone.
+    /// Files dropped on an icon.
     Released(String, Vec<PathBuf>),
-    /// Uma pasta solta na ilha, fora dos ícones.
+    /// A folder dropped on the island, outside the icons.
     PinFolder(PathBuf),
-    /// Põe ou tira a Lixeira e os Downloads.
+    /// Adds or removes the Recycle Bin and Downloads.
     ToggleTrash,
     ToggleDownloads,
     EmptyTrash,
-    /// Minimiza tudo, ou devolve o que estava aberto.
+    /// Minimizes everything, or restores what was open.
     ShowDesktop,
     SnapWindow(Window, Snap),
     Timer(TimerRequest),
     Space(SpaceRequest),
     Music(ControlCommand),
-    /// A nova ordem dos fixados, depois de arrastar.
+    /// The new order of pinned items, after dragging.
     Reordered(Vec<String>),
     OpenLaunchpad,
-    /// Clique na rede: o painel, já com a lista do Wi-Fi.
+    /// Click on the network: the panel, already with the Wi-Fi list.
     OpenNetwork,
-    /// Clique na capa da música ou na bateria.
+    /// Click on the music cover or the battery.
     OpenPanel,
-    /// Clique no relógio.
+    /// Click on the clock.
     OpenNotices,
     OpenClips,
-    /// Abre o Gerenciador de Tarefas.
+    /// Opens Task Manager.
     OpenTaskManager,
-    /// Um endereço `ms-settings:` fixo no código.
+    /// An `ms-settings:` address hardcoded.
     OpenSetting(&'static str),
     PowerAction(PowerAction),
-    /// O X na prévia de uma janela.
+    /// The X on a window preview.
     CloseOneWindow(Window),
-    /// Uma opção mudou; vem o conjunto inteiro, já com a mudança.
+    /// An option changed; the whole set comes, already with the change.
     Options(Options),
     ChangeVolume(f32),
-    /// A roda no ícone de um programa, em passos: só o som dele.
+    /// The wheel over a program's icon, in steps: only its sound.
     AppVolume(String, f32),
     ToggleMute,
     CheckUpdate,
-    /// Baixar e instalar a que foi achada.
+    /// Download and install the one found.
     Refresh,
     OpenPage(Page),
-    /// "Sair da Doca", no menu do fundo.
+    /// "Sair da Doca", in the background menu.
     Quit,
 }
 
-/// O cartão de quem está pesando.
+/// The card of who is weighing things down.
 #[derive(Clone, Debug, PartialEq)]
 pub enum LoadRequest {
-    /// Passa a querer a lista, de tempos em tempos.
+    /// Starts wanting the list, from time to time.
     DidOpen,
     DidClose,
-    /// Põe ou tira o programa do modo de eficiência.
+    /// Puts the program in or takes it out of efficiency mode.
     CalmDown(String, bool),
     Close(String),
 }
 
-/// O que se sabe de uma versão mais nova.
+/// What is known about a newer version.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub enum Update {
     #[default]
     NotChecked,
     Checking,
     UpToDate,
-    /// O número dela.
+    /// Its number.
     HasSome(String),
     Installing,
-    /// O que dizer à pessoa.
+    /// What to tell the user.
     Failed(String),
 }
 
-/// As únicas páginas da internet que a Doca abre, no navegador da pessoa.
+/// The only web pages Doca opens, in the user's browser.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
     Project,
@@ -911,32 +911,32 @@ pub enum LaunchpadAction {
     AsAdmin(String),
     ShowFolder(String),
     Uninstall(String),
-    /// O texto mudou; os achados dele voltam por `hits`. Vazio quando a busca foi limpa.
+    /// The text changed; its matches come back through `hits`. Empty when the search was cleared.
     Search(String),
-    /// Abrir o arquivo ou a configuração; numa conta, copiar o resultado.
+    /// Open the file or the setting; for a calculation, copy the result.
     OpenHit(Hit),
-    /// Pôr na dock a pasta com este nome.
+    /// Put the folder with this name in the dock.
     PinGroup(String),
-    /// As pastas mudaram; vem o conjunto inteiro.
+    /// The folders changed; the whole set comes.
     Folders(Vec<LaunchpadFolder>),
-    /// Já começou a fechar, por Esc, clique fora ou perda de foco.
+    /// Already started closing, by Esc, outside click or focus loss.
     DidClose,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum PanelAction {
     ControlCommand(ControlCommand),
-    /// Com o ponto da tela, em pixels físicos, onde o menu do programa deve aparecer.
+    /// With the screen point, in physical pixels, where the program's menu should appear.
     Tray(String, Button, i32, i32),
     OpenNotice(Notice),
     RemoveNotice(u32),
     ClearNotices,
-    /// Um endereço `ms-settings:` fixo no código.
+    /// An `ms-settings:` address hardcoded.
     OpenSetting(&'static str),
     DidClose,
 }
 
-/// Lê um tempo livre (em segundos, de 1 s a 24 h): `15`, `2,5`, `90s`, `1h30`, `1:30`, `1:05:00`.
+/// Reads a free-form time (in seconds, from 1 s to 24 h): `15`, `2,5`, `90s`, `1h30`, `1:30`, `1:05:00`.
 pub fn read_time(text: &str) -> Option<u32> {
     const MAXIMUM: f64 = 24.0 * 3600.0;
     let s = text.trim().to_lowercase();
@@ -986,7 +986,7 @@ pub fn read_time(text: &str) -> Option<u32> {
             i += 1;
         }
         let u = &s[u_start..i];
-        // Abreviada, como em "2 Std. 5 Min.".
+        // Abbreviated, as in "2 Std. 5 Min.".
         if !u.is_empty() && bytes.get(i) == Some(&b'.') {
             i += 1;
         }
@@ -1029,8 +1029,8 @@ pub fn format_time(seconds: u32) -> String {
     }
 }
 
-/// Junta fixados e janelas abertas nos ícones da dock: primeiro os fixados, na ordem deles, depois
-/// os abertos, na ordem em que apareceram.
+/// Merges pinned items and open windows into the dock icons: first the pinned ones, in their order, then the open
+/// ones, in the order they appeared.
 pub fn group_up(pinned_apps: &[App], installed: &[App], windows: &[WindowInfo]) -> Vec<ItemDock> {
     let mut items: Vec<ItemDock> = pinned_apps.iter().map(|a| ItemDock { app: a.clone(), pinned: true, windows: vec![], is_active: false, icon: None, mark: Mark::default() }).collect();
     for j in windows {

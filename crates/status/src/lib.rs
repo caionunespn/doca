@@ -1,4 +1,4 @@
-//! Hora, rede, bateria, volume, o teclado e quem usa o microfone e a câmera.
+//! Time, network, battery, volume, the keyboard and who is using the microphone and camera.
 mod in_use;
 mod keyboard;
 
@@ -24,21 +24,22 @@ use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTAT
 use windows::Win32::System::Threading::GetSystemTimes;
 use windows_core::{implement, Result, HSTRING, PCWSTR};
 
-/// Bateria e uso são conferidos nesse passo; também é o máximo que o relógio fica errado se a hora mudar.
+/// Battery and usage are checked at this interval; it is also the most the clock can be off if the time changes.
 const STEP: Duration = Duration::from_secs(3);
-/// Perguntar pela rede é quase todo o custo de uma leitura. O Windows avisa quando ela muda; só a força do sinal, não.
+/// Asking about the network is nearly the whole cost of a reading. Windows notifies when it changes; only signal
+/// strength, not.
 const PASSO_DA_REDE: Duration = Duration::from_secs(15);
 
 pub fn read() -> Status {
     read_with(output().ok().as_ref(), &mut SlowReads::fresh())
 }
 
-/// O que muda pouco e custa mais a ler, guardado entre uma leitura e outra.
+/// What changes rarely and costs more to read, kept between one reading and the next.
 struct SlowReads {
     in_use: Option<in_use::Usage>,
     keyboard: Option<Keyboard>,
     network: Option<(Instant, Network)>,
-    /// Quantas leituras faltam para conferir os teclados instalados.
+    /// How many readings are left before checking the installed keyboards.
     missing: u32,
 }
 
@@ -66,7 +67,7 @@ impl SlowReads {
         self.current_only();
         self.keyboard.clone()
     }
-    /// Devolve se mudou.
+    /// Returns whether it changed.
     fn current_only(&mut self) -> bool {
         let Some(t) = &mut self.keyboard else { return false };
         let now = keyboard::in_front().and_then(|h| t.everything.iter().position(|e| e.id == h)).unwrap_or(t.current);
@@ -74,7 +75,7 @@ impl SlowReads {
     }
 }
 
-/// De 0 a 1. Com o som parado há um tempo, o Windows acorda o dispositivo e isto pode segurar quem chama por até 1/3 s.
+/// 0 to 1. With sound idle for a while, Windows wakes the device and this can block the caller for up to 1/3 s.
 pub fn set_volume(level: f32) {
     if level.is_nan() {
         return;
@@ -82,7 +83,8 @@ pub fn set_volume(level: f32) {
     let level = level.clamp(0.0, 1.0);
     let Ok(s) = output() else { return };
     unsafe {
-        // Sem dispositivo ou com ele sumindo agora não há o que mudar: o vigia conta o estado real.
+        // With no device, or with it going away right now, there is nothing to change: the watcher reports the real
+        // state.
         if s.SetMasterVolumeLevelScalar(level, std::ptr::null()).is_ok() && level > 0.0 {
             let _ = s.SetMute(false, std::ptr::null());
         }
@@ -98,15 +100,15 @@ pub fn toggle_mute() {
     }
 }
 
-/// Enquanto existir, `notice` é chamado (de outra thread) com o estado novo, só quando ele muda.
-/// Soltar espera o aviso em curso acabar, então `notice` não pode esperar pela thread que solta.
+/// While it exists, `notice` is called (from another thread) with the new state, only when it changes. Dropping waits
+/// for the current notice to finish, so `notice` must not wait on the thread doing the drop.
 pub struct Watcher {
     outbox: Sender<Event>,
     thread: Option<JoinHandle<()>>,
 }
 
 pub fn watch(notice: impl Fn(Status) + Send + 'static) -> Watcher {
-    // Lido aqui, e não na thread, para que nada mude sem aviso depois que esta função volta.
+    // Read here, not on the thread, so that nothing changes unnoticed after this function returns.
     let initial = read();
     let (outbox, receives) = channel();
     let for_events = outbox.clone();
@@ -118,7 +120,7 @@ pub fn watch(notice: impl Fn(Status) + Send + 'static) -> Watcher {
         let mut listener = Listener::fresh(for_events.clone());
         loop {
             let fresh = read_with(listener.as_ref().map(|o| &o.output), &mut slow_reads);
-            // O dispositivo sumiu ou o serviço de áudio reiniciou: tenta de novo no próximo passo.
+            // The device disappeared or the audio service restarted: try again on the next tick.
             if fresh.volume.is_none() {
                 listener = None;
             }
@@ -133,8 +135,8 @@ pub fn watch(notice: impl Fn(Status) + Send + 'static) -> Watcher {
                 receives.recv_timeout(if has_keyboard { missing.min(keyboard::STEP) } else { missing })
             };
             let mut event = delay();
-            // Arrastar o volume gera dezenas de eventos: só o volume é relido, sem tocar na rede nem adiar o relógio.
-            // O teclado também é conferido sozinho, mais vezes que o resto.
+            // Dragging the volume fires dozens of events: only the volume is reread, without touching the network or
+            // delaying the clock. The keyboard is also checked on its own, more often than the rest.
             while matches!(event, Ok(Event::Volume) | Err(RecvTimeoutError::Timeout)) && Instant::now() < next_one {
                 let mut fresh = current.clone();
                 if event.is_ok() {
@@ -186,7 +188,7 @@ fn switch(fresh: Status, current: &mut Status) -> bool {
     changed
 }
 
-/// Os fusos são de minutos inteiros, então a virada local é a virada do relógio do sistema.
+/// Time zones are whole minutes, so the local minute boundary is the system clock's.
 fn until_the_minute(second: u16, millisecond: u16) -> Duration {
     let passed = u64::from(second) * 1000 + u64::from(millisecond);
     Duration::from_millis(60_000u64.saturating_sub(passed).max(1))
@@ -198,18 +200,18 @@ fn read_with(output: Option<&IAudioEndpointVolume>, slow_reads: &mut SlowReads) 
     Status { hour: hour(&now), date: date(&now), network: slow_reads.network(), battery: battery(), volume: output.and_then(read_volume), usage: usage(), keyboard: slow_reads.keyboard(), mic, camera }
 }
 
-/// O processador desde a leitura anterior, e a memória agora.
+/// CPU since the previous reading, and memory now.
 fn usage() -> Usage {
-    // Ocupado e total na leitura anterior, e o resultado dela.
+    // Busy and total at the previous reading, and its result.
     static BEFORE: Mutex<(u64, u64, f32)> = Mutex::new((0, 0, 0.0));
     let mut before = BEFORE.lock().unwrap_or_else(PoisonError::into_inner);
     let (mut idle, mut kernel_time, mut user_time) = Default::default();
     if unsafe { GetSystemTimes(Some(&mut idle), Some(&mut kernel_time), Some(&mut user_time)) }.is_ok() {
         let n = |t: FILETIME| u64::from(t.dwHighDateTime) << 32 | u64::from(t.dwLowDateTime);
-        // O tempo de núcleo já inclui o ocioso.
+        // Kernel time already includes idle.
         let total = n(kernel_time) + n(user_time);
         let busy = total.saturating_sub(n(idle));
-        // Meio segundo por núcleo não dá uma média que preste.
+        // Half a second per core doesn't give a decent average.
         if total.saturating_sub(before.1) > 5_000_000 {
             let piece = busy.saturating_sub(before.0) as f32 / (total - before.1) as f32;
             *before = (busy, total, if before.1 == 0 { 0.0 } else { piece });
@@ -220,7 +222,7 @@ fn usage() -> Usage {
     Usage { processor: stair(before.2), memory: stair(memory) }
 }
 
-/// De 2 em 2%, para o computador parado não ficar redesenhando a dock.
+/// In steps of 2%, so an idle computer doesn't keep redrawing the dock.
 fn stair(v: f32) -> f32 {
     (v.clamp(0.0, 1.0) * 50.0).round() / 50.0
 }
@@ -228,7 +230,7 @@ fn stair(v: f32) -> f32 {
 fn text(fill_in: impl FnOnce(&mut [u16]) -> i32) -> String {
     let mut b = [0u16; 128];
     let n = fill_in(&mut b);
-    // O total devolvido conta o zero final; 0 é erro.
+    // The returned total counts the trailing zero; 0 is an error.
     String::from_utf16_lossy(&b[..(n.max(1) as usize - 1).min(b.len())])
 }
 
@@ -243,10 +245,10 @@ fn date(t: &SYSTEMTIME) -> String {
     text(|b| unsafe { GetDateFormatEx(&region, ENUM_DATE_FORMATS_FLAGS(0), Some(t), &format_id, Some(b), PCWSTR::null()) })
 }
 
-/// O "dia e mês" do idioma ("d 'de' MMMM") com o mês curto e o dia da semana na frente.
+/// The language's "day and month" ("d 'de' MMMM") with the short month and the weekday in front.
 fn date_format(day_and_month: &str) -> String {
     let day_and_month = if day_and_month.is_empty() { "d MMM" } else { day_and_month };
-    // Em japonês, chinês e coreano o dia da semana vem depois.
+    // In Japanese, Chinese and Korean the weekday comes after.
     if day_and_month.contains(['月', '월']) {
         return format!("{day_and_month} ddd");
     }
@@ -259,7 +261,7 @@ fn network() -> Network {
     if let Some(r) = internet.as_ref().and_then(kind) {
         return r;
     }
-    // Sem internet, ou por VPN: vale a ligação física que estiver de pé.
+    // With no internet, or over VPN: whichever physical link is up counts.
     let physical_link = NetworkInformation::GetConnectionProfiles()
         .ok()
         .and_then(|profiles| profiles.into_iter().filter(|p| p.GetNetworkConnectivityLevel().is_ok_and(|n| n != NetworkConnectivityLevel::None)).find_map(|p| kind(&p)));
@@ -274,7 +276,7 @@ fn kind(p: &ConnectionProfile) -> Option<Network> {
     (p.NetworkAdapter().and_then(|a| a.IanaInterfaceType()).ok()? == ETHERNET).then_some(Network::Cable)
 }
 
-/// O Windows dá de 0 a 5; qualquer sinal mostra ao menos uma barra.
+/// Windows gives 0 to 5; any signal shows at least one bar.
 fn bars(windows: u8) -> u8 {
     (windows.min(5) * 4 + 2) / 5
 }
@@ -288,18 +290,18 @@ fn battery() -> Option<Battery> {
 fn battery_from(signs: u8, percent: u8) -> Option<Battery> {
     const CHARGING: u8 = 8;
     const NO_BATTERY: u8 = 128;
-    // 255 é "não sei", nos dois campos.
+    // 255 is "unknown", in both fields.
     if signs & NO_BATTERY != 0 || percent > 100 {
         return None;
     }
     Some(Battery { charge: f32::from(percent) / 100.0, charging: signs & CHARGING != 0 })
 }
 
-/// Deixa o COM pronto para qualquer thread do processo, sem mudar o modo da thread de quem chama.
+/// Gets COM ready for any thread in the process, without changing the caller thread's mode.
 fn com() {
     static ONCE_ONLY: std::sync::Once = std::sync::Once::new();
     ONCE_ONLY.call_once(|| {
-        // Se falhar, as chamadas seguintes devolvem erro e o campo fica vazio.
+        // If it fails, the following calls return an error and the field stays empty.
         let _ = unsafe { CoIncrementMTAUsage() };
     });
 }
@@ -317,7 +319,7 @@ fn read_volume(s: &IAudioEndpointVolume) -> Option<Volume> {
     unsafe { Some(Volume { level: s.GetMasterVolumeLevelScalar().ok()?, muted: s.GetMute().ok()?.as_bool() }) }
 }
 
-/// O registro nas mudanças de rede, desfeito ao soltar.
+/// The registration for network changes, undone on drop.
 struct AvisoDaRede(i64);
 
 impl AvisoDaRede {
@@ -337,7 +339,7 @@ impl Drop for AvisoDaRede {
     }
 }
 
-/// O registro no volume do dispositivo padrão, desfeito ao soltar.
+/// The registration for the default device's volume, undone on drop.
 struct Listener {
     output: IAudioEndpointVolume,
     callback: IAudioEndpointVolumeCallback,
@@ -358,7 +360,7 @@ impl Drop for Listener {
     }
 }
 
-/// O registro na troca de dispositivo padrão, desfeito ao soltar.
+/// The registration for default device changes, undone on drop.
 struct EndpointWatch {
     enumerator: IMMDeviceEnumerator,
     callback: IMMNotificationClient,
@@ -421,7 +423,7 @@ mod tests {
     fn waits_until_the_minute() {
         assert_eq!(until_the_minute(0, 0), Duration::from_secs(60));
         assert_eq!(until_the_minute(59, 250), Duration::from_millis(750));
-        // Nunca zero, nem no segundo bissexto: o laço não pode girar em falso.
+        // Never zero, not even on a leap second: the loop must not spin.
         assert_eq!(until_the_minute(60, 5), Duration::from_millis(1));
     }
 

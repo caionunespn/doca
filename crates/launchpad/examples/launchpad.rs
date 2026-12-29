@@ -1,8 +1,8 @@
-//! Abre o launchpad com 120 aplicativos fictícios e encerra sozinho.
-//! launchpad [segundos=6] [roteiro]: passos separados por espaço. Um número espera tantos ms;
-//! t=texto digita; k=34 aperta a tecla; m=300x200 move o ponteiro; c=300x200 clica; b=300x200 abre o menu;
-//! d=300x200 aperta o botão e s=300x200 solta, para arrastar com m; P põe três pastas prontas, uma com
-//! vinte apps e outra com um que não existe; r=-120 gira a roda; a abre de novo; f fecha; i imprime a memória. Tudo vai só para a própria janela.
+//! Opens the launchpad with 120 fake apps and closes by itself. launchpad [segundos=6] [roteiro]: space-separated
+//! steps. A number waits that many ms; t=texto types; k=34 presses the key; m=300x200 moves the pointer; c=300x200
+//! clicks; b=300x200 opens the menu; d=300x200 presses the button and s=300x200 releases it, for dragging with m; P
+//! adds three ready-made folders, one with twenty apps and another with one that doesn't exist; r=-120 turns the
+//! wheel; a opens again; f closes; i prints the memory. Everything goes only to its own window.
 use doca_launchpad::Launchpad;
 use doca_types::{App, Hit, HitKind, Image, ItemLaunchpad, LaunchpadAction, LaunchpadFolder};
 use smooth_compose::Gfx;
@@ -57,7 +57,7 @@ fn applications() -> Vec<ItemLaunchpad> {
     v
 }
 
-/// O que a busca de verdade acharia, inventado. "2+2" vira conta, e "x" no começo não acha nada.
+/// What the real search would find, made up. "2+2" becomes a calculation, and "x" at the start finds nothing.
 fn hits(text: &str) -> Vec<Hit> {
     let a = |id: String, title: String, detail: String, kind| Hit { id, title, detail, kind, icon: None };
     let mut v = vec![];
@@ -72,12 +72,12 @@ fn hits(text: &str) -> Vec<Hit> {
     }
     let pages = [("Som", "Sistema"), ("Mixer de volume", "Sistema > Som"), ("Dispositivos de som", "Sistema > Som"), ("Efeitos visuais", "Acessibilidade")];
     let files = ["Relatório.docx", "Gravação da reunião de planejamento com a equipe toda.mp4", "Orçamento 2026.xlsx", "Foto da praia.jpg", "Notas.txt", "Contrato.pdf"];
-    // "arq" acha só arquivos, com nomes que tentam esconder o que são.
+    // "arq" finds only files, with names that try to hide what they are.
     if text.starts_with("arq") {
         let names = [format!("fatura-2026.pdf{}.exe", " ".repeat(80)), "fatura\u{202e}fdp.exe".into(), "Contrato.pdf".into()];
         return names.map(|t| a(format!(r"C:\Users\Pessoa\Downloads\{t}"), t.clone(), format!(r"C:\Users\Pessoa\Downloads\{t}"), HitKind::File)).into();
     }
-    // Mais letras, menos achados.
+    // More letters, fewer results.
     let n = 5usize.saturating_sub(text.chars().count()).max(1);
     v.extend(pages.iter().take(n).map(|(t, d)| a(format!("ms-settings:{t}"), t.to_string(), format!("Configurações > {d}"), HitKind::SettingPage)));
     v.extend(files.iter().take(n + 2).map(|t| {
@@ -87,7 +87,7 @@ fn hits(text: &str) -> Vec<Hit> {
     v
 }
 
-/// Três de cada quatro ganham uma imagem de 256 pixels, como as do Windows.
+/// Three out of four get a 256-pixel image, like the Windows ones.
 fn icons(gfx: &Gfx, items: &mut [ItemLaunchpad]) -> Result<()> {
     const GLYPHS: [char; 12] = ['\u{e787}', '\u{e8ef}', '\u{e722}', '\u{e713}', '\u{e943}', '\u{e91b}', '\u{e8b7}', '\u{e7fc}', '\u{e719}', '\u{e707}', '\u{e8d6}', '\u{e774}'];
     for (i, item) in items.iter_mut().enumerate().filter(|(i, _)| i % 4 != 3) {
@@ -107,7 +107,7 @@ fn folders() -> Vec<LaunchpadFolder> {
     vec![p("Criação", &(24..44).collect::<Vec<_>>()), p("Dia a dia", &[0, 2, 8, 9]), p("Bastidores", &[5, 999, 6])]
 }
 
-/// Só a desta thread: a Doca instalada pode ter uma janela com a mesma classe.
+/// Only this thread's: the installed Doca may have a window with the same class.
 fn my_window() -> Result<HWND> {
     let mut h = HWND::default();
     loop {
@@ -123,7 +123,7 @@ fn memory(when: &str) {
     m.cb = size_of_val(&m) as u32;
     let ok = unsafe { GetProcessMemoryInfo(GetCurrentProcess(), &mut m as *mut _ as *mut PROCESS_MEMORY_COUNTERS, m.cb) }.is_ok();
     if ok {
-        println!("memória {when}: {:.1} MB privados, {:.1} MB residentes", m.PrivateUsage as f32 / 1048576.0, m.WorkingSetSize as f32 / 1048576.0);
+        println!("memory {when}: {:.1} MB private, {:.1} MB resident", m.PrivateUsage as f32 / 1048576.0, m.WorkingSetSize as f32 / 1048576.0);
     }
 }
 
@@ -163,13 +163,13 @@ fn main() -> Result<()> {
     let mut steps = steps_script.split_whitespace().peekable();
     unsafe {
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)?;
-        // Precisa durar tanto quanto a thread: sem a fila o compositor para.
+        // Must live as long as the thread: without the queue the compositor stops.
         let _queue = CreateDispatcherQueueController(DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA })?;
         let gfx = Gfx::new()?;
         gfx.shared.set_locale(doca_i18n::for_example());
         memory("antes");
         let t = Instant::now();
-        // A resposta demora 80 ms, como a de verdade; uma de cada texto, na ordem.
+        // The answer takes 80 ms, like the real one; one per text, in order.
         let requests: Rc<RefCell<Vec<(Instant, String)>>> = Default::default();
         let p = requests.clone();
         let screen = Launchpad::fresh(
@@ -183,18 +183,18 @@ fn main() -> Result<()> {
         )?;
         let mut items = applications();
         screen.items(&items);
-        println!("criar e encher: {:?}", t.elapsed());
+        println!("create and fill: {:?}", t.elapsed());
         memory("cheio, ainda sem ícones");
         let t = Instant::now();
         screen.open((0, 0));
         println!("abrir: {:?}", t.elapsed());
         let window = my_window()?;
-        // Os ícones chegam depois, com ele já aberto.
+        // Icons arrive later, with it already open.
         icons(&gfx, &mut items)?;
         memory("com as imagens de teste, 22 MB");
         let t = Instant::now();
         screen.items(&items);
-        println!("trocar os ícones: {:?}", t.elapsed());
+        println!("swap the icons: {:?}", t.elapsed());
 
         let end = Instant::now() + Duration::from_secs_f32(seconds);
         let mut next_item = Instant::now();
@@ -205,14 +205,14 @@ fn main() -> Result<()> {
             let t = Instant::now();
             DispatchMessageW(&m);
             if m.message == WM_CHAR {
-                println!("letra: {:?}", t.elapsed());
+                println!("letter: {:?}", t.elapsed());
             }
             let (ready_ones, remaining) = requests.take().into_iter().partition(|(when, _)| Instant::now() >= *when);
             requests.replace(remaining);
             for (_, text) in Vec::from_iter::<Vec<_>>(ready_ones) {
                 let t = Instant::now();
                 screen.hits(&text, &hits(&text));
-                println!("achados: {:?}", t.elapsed());
+                println!("matches: {:?}", t.elapsed());
             }
             while Instant::now() >= next_item && steps.peek().is_some() {
                 next_item = Instant::now() + step(steps.next().unwrap_or(""), window, &screen)?;

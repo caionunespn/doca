@@ -1,4 +1,4 @@
-//! As notificações que o Windows guarda.
+//! The notifications Windows keeps.
 use doca_types::Notice;
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -16,12 +16,13 @@ use windows::UI::Notifications::{KnownNotificationBindings, NotificationKinds, U
 use windows_core::{Result as Res, PCWSTR};
 
 const MAXIMUM: usize = 50;
-/// Sem pacote o Windows recusa o evento `NotificationChanged` (0x80070490). Listar custa uns 45 ms de CPU, então quem
-/// diz que algo mudou é a hora do arquivo onde o Windows guarda as notificações. Nada dele é lido.
+/// Without a package, Windows refuses the `NotificationChanged` event (0x80070490). Listing costs about 45 ms of CPU,
+/// so what says something changed is the timestamp of the file where Windows keeps notifications. Nothing in it is
+/// read.
 const LOOK_EVERY: Duration = Duration::from_millis(400);
-/// Mesmo sem ele mudar.
+/// Even without it changing.
 const VERIFY: Duration = Duration::from_secs(30);
-/// Sem o arquivo.
+/// Without the file.
 const VERIFY_WITHOUT_FILE: Duration = Duration::from_secs(5);
 const DENIED: &str = "O Windows não deixa a Doca ler as notificações. Para liberar, abra Configurações > Privacidade e segurança > \
 Notificações e ligue o acesso dos aplicativos às notificações.";
@@ -31,9 +32,9 @@ enum Request {
     Clear,
 }
 
-/// Um evento do Windows que se rearma sozinho.
+/// A Windows event that resets itself.
 struct Event(HANDLE);
-// SAFETY: um evento pode ser sinalizado e esperado de qualquer thread.
+// SAFETY: an event can be signaled and waited on from any thread.
 unsafe impl Send for Event {}
 unsafe impl Sync for Event {}
 impl Event {
@@ -47,8 +48,8 @@ impl Drop for Event {
     }
 }
 
-/// Enquanto existir, `notice` é chamado (de outra thread) com a lista nova, a mais recente primeiro.
-/// Soltar espera o aviso em curso acabar, então `notice` não pode esperar pela thread que solta.
+/// While it exists, `notice` is called (from another thread) with the new list, newest first. Dropping waits for the
+/// current notice to finish, so `notice` must not wait on the thread doing the drop.
 pub struct Notices {
     requests: Option<Sender<Request>>,
     wake: Arc<Event>,
@@ -56,8 +57,8 @@ pub struct Notices {
 }
 
 impl Notices {
-    /// Erro se o Windows não deixa ler as notificações.
-    /// Se a pessoa ainda não decidiu, espera a resposta dela: não chame da thread das janelas.
+    /// Error if Windows won't let us read notifications. If the person hasn't decided yet, waits for their answer:
+    /// don't call from the window thread.
     pub fn fresh(notice: impl Fn(Vec<Notice>) + Send + 'static) -> Result<Notices, String> {
         let wake = Arc::new(Event::fresh().map_err(|e| format!("Não deu para vigiar as notificações: {e}"))?);
         let wakes = wake.clone();
@@ -97,7 +98,7 @@ impl Drop for Notices {
         self.requests = None;
         let _ = unsafe { SetEvent(self.wake.0) };
         if let Some(v) = self.watcher.take() {
-            // Se quem larga é o próprio `notice`, esperar por ele travaria.
+            // If the one dropping is `notice` itself, waiting for it would deadlock.
             if v.thread().id() != std::thread::current().id() {
                 let _ = v.join();
             }
@@ -119,7 +120,7 @@ fn open() -> Result<UserNotificationListener, String> {
     }
 }
 
-/// Uma notificação já lida, com o instante dela em FILETIME (UTC).
+/// A notification already read, with its time as a FILETIME (UTC).
 struct ReadOne {
     created_at: i64,
     notice: Notice,
@@ -131,13 +132,13 @@ fn watch(listener_iface: &UserNotificationListener, requests: &Receiver<Request>
     let file = std::env::var_os("LOCALAPPDATA").map(|p| PathBuf::from(p).join(r"Microsoft\Windows\Notifications\wpndatabase.db-wal"));
     let mark = || file.as_ref().and_then(|a| std::fs::metadata(a).ok()?.modified().ok());
     loop {
-        // Antes de listar, para não perder a que chegar no meio.
+        // Before listing, so we don't miss one that arrives in the middle.
         let view = mark();
         let today = unsafe { GetLocalTime() };
         let day = (today.wYear, today.wMonth, today.wDay);
         if let Some(now) = enumerate_all(listener_iface) {
             let changed = refresh(&mut read_ones, &now, |n| n.0, |n| read(n.0, &n.1));
-            // Na virada do dia a hora das antigas vira data.
+            // When the day rolls over, the time of older ones becomes a date.
             if changed || previous_day != Some(day) {
                 previous_day = Some(day);
                 notice(assemble(&read_ones, |created_at| local(created_at).map(|t| when(&t, &today, PCWSTR::null())).unwrap_or_default()));
@@ -157,7 +158,7 @@ fn watch(listener_iface: &UserNotificationListener, requests: &Receiver<Request>
         loop {
             match requests.try_recv() {
                 Ok(Request::Remove(id)) => drop(listener_iface.RemoveNotification(id)),
-                // `ClearNotifications` não tira nada para um programa sem pacote; uma a uma, saem.
+                // `ClearNotifications` removes nothing for an unpackaged program; one by one, they go.
                 Ok(Request::Clear) => enumerate_all(listener_iface).into_iter().flatten().for_each(|(id, _)| drop(listener_iface.RemoveNotification(id))),
                 Err(TryRecvError::Empty) => break,
                 Err(TryRecvError::Disconnected) => return,
@@ -166,7 +167,7 @@ fn watch(listener_iface: &UserNotificationListener, requests: &Receiver<Request>
     }
 }
 
-/// `None` numa falha passageira; vazia se a permissão foi tirada no meio do caminho.
+/// `None` on a transient failure; empty if permission was revoked midway.
 fn enumerate_all(listener_iface: &UserNotificationListener) -> Option<Vec<(u32, UserNotification)>> {
     match listener_iface.GetNotificationsAsync(NotificationKinds::Toast).and_then(|o| o.join()) {
         Ok(v) => Some(v.into_iter().filter_map(|n| Some((n.Id().ok()?, n))).collect()),
@@ -174,7 +175,7 @@ fn enumerate_all(listener_iface: &UserNotificationListener) -> Option<Vec<(u32, 
     }
 }
 
-/// Esquece as que saíram e lê só as novas. Diz se algo mudou.
+/// Forgets the ones that left and reads only the new ones. Says whether anything changed.
 fn refresh<N>(read_ones: &mut Vec<ReadOne>, now: &[N], id: impl Fn(&N) -> u32, read: impl Fn(&N) -> ReadOne) -> bool {
     let ids: HashSet<u32> = now.iter().map(&id).collect();
     let before = read_ones.len();
@@ -206,7 +207,7 @@ fn texts(n: &UserNotification) -> Res<Vec<String>> {
     model.GetTextElements()?.into_iter().map(|t| Ok(t.Text()?.to_string())).collect()
 }
 
-/// A primeira linha escrita é o título; as outras são o texto.
+/// The first written line is the title; the rest is the text.
 fn separate(texts: &[String]) -> (String, String) {
     let mut rows = texts.iter().flat_map(|t| t.lines()).map(str::trim).filter(|l| !l.is_empty());
     let title = rows.next().unwrap_or_default().to_string();
@@ -223,7 +224,7 @@ fn local(created_at: i64) -> Res<SYSTEMTIME> {
     Ok(local)
 }
 
-/// A hora curta, ou a data curta se não foi hoje. Idioma nulo é o do usuário.
+/// The short time, or the short date if not today. A null language is the user's.
 fn when(t: &SYSTEMTIME, today: &SYSTEMTIME, language: PCWSTR) -> String {
     let mut b = [0u16; 80];
     let n = if (t.wYear, t.wMonth, t.wDay) == (today.wYear, today.wMonth, today.wDay) {

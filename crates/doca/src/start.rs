@@ -1,4 +1,4 @@
-//! Instalar para a própria pessoa, e iniciar com o Windows pela lista dela no registro.
+//! Install for the person only, and start with Windows through their list in the registry.
 use doca_i18n::{t, tf};
 use std::path::PathBuf;
 use windows::core::*;
@@ -14,16 +14,17 @@ fn placement() -> Option<PathBuf> {
     Some(PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join(r"Programs\Doca\doca.exe"))
 }
 
-/// Este processo é o instalado, e não um de teste.
+/// This process is the installed one, not a test one.
 pub fn installed_copy() -> bool {
     std::env::current_exe().is_ok_and(|e| placement().is_some_and(|l| e.as_os_str().eq_ignore_ascii_case(l.as_os_str())))
 }
 
-/// Fecha a que estiver aberta e só volta quando ela e o guarda saíram e a barra do Windows voltou.
+/// Closes the one that's open and only returns when it and the guard have exited and the Windows taskbar is back.
 pub fn quit() -> std::result::Result<(), String> {
     let myself = std::process::id();
-    // A de outra pessoa neste computador não atrapalha: cada uma tem a sua cópia. É de outra a que está noutra
-    // sessão e não abre para nós; a desta sessão conta mesmo sem abrir, porque pode ser a nossa como administrador.
+    // Another person's on this computer doesn't get in the way: each has their own copy. Another's is the one in
+    // another session that won't open for us; the one in this session counts even without opening, because it may be
+    // ours running as administrator.
     let session = |id| {
         let mut s = 0;
         unsafe { ProcessIdToSessionId(id, &mut s) }.ok().map(|_| s)
@@ -43,7 +44,7 @@ pub fn quit() -> std::result::Result<(), String> {
             doca_taskbar::restore();
             return if doca_taskbar::pending() { Err(t("a barra do Windows não voltou").into()) } else { Ok(()) };
         }
-        // Travada, não atende ao pedido; encerrada, o guarda dela devolve a barra.
+        // Hung, it doesn't answer the request; killed, its guard gives the taskbar back.
         if comes_back == 32 && owner != 0 {
             unsafe {
                 if let Ok(p) = OpenProcess(PROCESS_TERMINATE, false, owner) {
@@ -57,7 +58,7 @@ pub fn quit() -> std::result::Result<(), String> {
     Err(t("a Doca aberta não fechou").into())
 }
 
-/// Copia este executável para o lugar dele e o abre.
+/// Copies this executable to its place and opens it.
 pub fn install() -> std::result::Result<(), String> {
     let destination = placement().ok_or("sem LOCALAPPDATA para instalar")?;
     quit()?;
@@ -69,7 +70,7 @@ pub fn install() -> std::result::Result<(), String> {
     copy_out().map(drop).map_err(|e| tf("não deu para instalar: {}", &[&e]))
 }
 
-/// Desfaz o que ela mudou no Windows; os arquivos ficam para o desinstalador.
+/// Undoes what it changed in Windows; the files are left for the uninstaller.
 pub fn uninstall() -> std::result::Result<(), String> {
     quit().and(turn_on(false))
 }

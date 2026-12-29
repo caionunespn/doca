@@ -1,4 +1,4 @@
-//! O que se lê do Windows: monitor, escala, cor e gosto por animação.
+//! What is read from Windows: monitor, scale, color and animation preference.
 use crate::grid;
 use smooth_motion::Motion;
 use smooth_shapes::color::{rgb, vivid, Color};
@@ -15,17 +15,17 @@ pub struct Ambience {
     pub y: i32,
     pub w: i32,
     pub h: i32,
-    /// Quanto de baixo e do alto é da dock, que fica por cima.
+    /// How much of the bottom and top belongs to the dock, which sits above.
     pub dock: (i32, i32),
-    /// Pixels por pixel lógico, já com o aumento da grade.
+    /// Pixels per logical pixel, already including the grid's enlargement.
     pub scale: f32,
     pub highlight_text: Color,
     pub movement: Motion,
-    /// Muda quando a placa é trocada e tudo precisa ser pintado de novo.
+    /// Changes when the graphics card is swapped and everything has to be repainted.
     pub generation: u64,
 }
 
-/// Roda `f` vendo pixels de verdade, seja qual for o processo.
+/// Runs `f` seeing real pixels, whatever the process.
 pub fn in_pixels<T>(f: impl FnOnce() -> T) -> T {
     unsafe {
         let before = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
@@ -61,7 +61,7 @@ impl Ambience {
         unsafe {
             let _ = SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, Some(&mut animate as *mut BOOL as _), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0));
         }
-        // Vem como ABGR.
+        // Comes as ABGR.
         let color = number(w!(r"Software\Microsoft\Windows\DWM"), w!("AccentColor")).map_or(0x4c9ffe, |c| (c & 0xff) << 16 | c & 0xff00 | c >> 16 & 0xff);
         Ambience {
             x: r.left,

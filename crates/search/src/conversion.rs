@@ -1,4 +1,4 @@
-//! Conversão de unidades: "10 km em milhas".
+//! Unit conversion: "10 km em milhas".
 use crate::calc::{read, signs, write_out, Signs};
 use crate::simplify;
 use doca_i18n::t;
@@ -16,7 +16,8 @@ enum Quantity {
 }
 use Quantity::*;
 
-/// Grandeza, símbolo, quanto vale na unidade de base, onde fica o zero dela e os nomes, já como `simplify` os deixa.
+/// Quantity, symbol, how much it is in the base unit, where its zero is and the names, already as `simplify` leaves
+/// them.
 type Unit = (Quantity, &'static str, f64, f64, &'static [&'static str]);
 
 const UNITS: [Unit; 47] = [
@@ -55,7 +56,7 @@ const UNITS: [Unit; 47] = [
     (Time, "h", 3600.0, 0.0, &["h", "hora", "horas", "hour", "hours"]),
     (Time, "d", 86400.0, 0.0, &["d", "dia", "dias", "day", "days"]),
     (Time, "sem", 604800.0, 0.0, &["semana", "semanas", "week", "weeks"]),
-    // De 1024 em 1024, como o Windows mostra o tamanho dos arquivos.
+    // In steps of 1024, as Windows shows file sizes.
     (InfoData, "B", 1.0, 0.0, &["b", "byte", "bytes"]),
     (InfoData, "KB", 1024.0, 0.0, &["kb", "quilobyte", "quilobytes", "kilobyte", "kilobytes"]),
     (InfoData, "MB", 1048576.0, 0.0, &["mb", "mega", "megas", "megabyte", "megabytes"]),
@@ -82,7 +83,8 @@ pub fn convert(text: &str) -> Option<String> {
 fn convert_with(text: &str, signs: Signs) -> Option<String> {
     let text = text.trim().to_lowercase();
     let connectors: Vec<&str> = t("em para").split(' ').chain(["to", "in", "="]).collect();
-    // "10 in in cm": uma divisão pode começar no espaço que fecha a anterior, e a primeira pode não ser a certa.
+    // "10 in in cm": a split may start on the space that closes the previous one, and the first may not be the right
+    // one.
     let splits = |i: usize| connectors.iter().find_map(|l| Some((&text[..i], text[i + 1..].strip_prefix(l)?.strip_prefix(' ')?)));
     text.match_indices(' ').filter_map(|(i, _)| splits(i)).find_map(|(a, b)| from_to(a, b, signs))
 }
@@ -95,7 +97,7 @@ fn from_to(de: &str, dest: &str, signs: Signs) -> Option<String> {
         return None;
     }
     let v = (value * de.2 + de.3 - dest.3) / dest.2;
-    // Seis algarismos bastam, mas a parte inteira fica sempre completa.
+    // Six digits are enough, but the integer part is always kept whole.
     let homes = if v == 0.0 { 0 } else { (5 - v.abs().log10().floor() as i32).max(0) };
     let k = 10f64.powi(homes);
     Some(format!("{} {}", write_out((v * k).round() / k, signs), dest.1))

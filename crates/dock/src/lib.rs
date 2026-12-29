@@ -1,4 +1,4 @@
-//! A dock de vidro e a ilha de status de um monitor.
+//! The glass dock and the status island of one monitor.
 mod calc;
 mod capture;
 mod drop_on;
@@ -61,26 +61,26 @@ const HIDE: usize = 3;
 const OPEN_PREVIEW: usize = 4;
 const CLOSE_PREVIEW: usize = 5;
 const COLLAPSES: usize = 6;
-/// As duas barras, onde há um valor para cada.
+/// The two bars, where there is a value for each.
 const ICONS: usize = 0;
 const CLOCK: usize = 1;
-/// A faixa que chama a dock recolhida de volta, em pixels físicos.
+/// The strip that calls the collapsed dock back, in physical pixels.
 const STRIP: f32 = 2.0;
 const BETWEEN_SKIPS: u32 = 640;
 const GRIP: i8 = 2;
-/// O lugar de pegar da barra do relógio.
+/// The grab area of the clock bar.
 const CLOCK_GRIP: i8 = 3;
-/// Hora de repintar no tamanho novo, com a dock já parada nele.
+/// Time to repaint at the new size, with the dock already settled at it.
 const REPAINT: usize = 7;
-/// Segurar um arquivo sobre um app traz a janela dele.
+/// Holding a file over an app brings up its window.
 const BRINGS: usize = 8;
-/// Parar numa miniatura mostra a janela no lugar e no tamanho dela.
+/// Resting on a thumbnail shows the window in its own place and size.
 const PEEKER: usize = 9;
-/// Fecha o volume da barra depois que o ponteiro sai.
+/// Closes the bar's volume after the pointer leaves.
 const CLOSE_LEVEL: usize = 10;
-/// Abre a barra recolhida, se o ponteiro não estava só a caminho dos pontinhos.
+/// Opens the collapsed bar, if the pointer wasn't just on its way to the grip dots.
 const OPENS: usize = 11;
-/// Tira o volume do programa da etiqueta.
+/// Removes the program volume from the label.
 const VOLUME_VANISHES: usize = 20;
 const GIVES_UP: Duration = Duration::from_secs(8);
 
@@ -88,38 +88,38 @@ pub struct Dock {
     d: Rc<Internal>,
 }
 
-/// Os arquivos recentes e as tarefas de um app, ou o que há numa pasta.
+/// An app's recent files and tasks, or what's in a folder.
 type WhoSays = Rc<dyn Fn(&App) -> OfApp>;
 
 struct Internal {
     gfx: Rc<Gfx>,
     action: Rc<dyn Fn(DockAction)>,
-    /// A que mostra e a que recebe o ponteiro.
+    /// The one that shows and the one that takes the pointer.
     view: HWND,
     input_window: HWND,
-    /// `None` é o principal, seja qual for ele na hora.
+    /// `None` is the primary one, whichever it is at the time.
     monitor: Option<isize>,
     root: ContainerVisual,
     _target: DesktopWindowTarget,
     theme: Cell<Option<bool>>,
     of_app: RefCell<Option<WhoSays>>,
-    /// Só existe depois de usada, e a janela que está mostrando.
+    /// Only exists once used, and the window it is showing.
     peeker: RefCell<Option<Peeker>>,
     peeked: Cell<Option<Window>>,
-    /// Caixinha de tempo livre do timer, criada na primeira vez.
+    /// The timer's free time box, created on first use.
     time: RefCell<Option<AskTime>>,
-    /// A janela de configurações, também só quando pedida.
+    /// The settings window, also only when asked for.
     settings: RefCell<Option<Settings>>,
     loads: RefCell<Option<loads::CardView>>,
-    /// A miniatura que vai com o ponteiro para outro lugar da tela.
+    /// The thumbnail that follows the pointer to somewhere else on screen.
     carried: RefCell<Option<floating::Carried>>,
     switcher: RefCell<Option<Switcher>>,
     capture: RefCell<Option<capture::CardView>>,
-    /// Já tem hora para sumir; os movimentos seguintes não a adiam.
+    /// Already has a time to disappear; later moves don't postpone it.
     vanishing: Cell<bool>,
-    /// O mesmo para a barra recolhida abrir.
+    /// Same for the collapsed bar to open.
     opening: Cell<bool>,
-    /// Onde, na janela que recebe o ponteiro, começam as contas da cena: o topo da barra dos ícones.
+    /// Where the scene's math starts in the window that takes the pointer: the top of the icon bar.
     origin: Cell<i32>,
     amb: Cell<Ambience>,
     st: RefCell<State>,
@@ -128,11 +128,11 @@ struct Internal {
 enum Choice {
     Action(DockAction),
     OtherTime,
-    /// O espaço com este ícone.
+    /// The space with this icon.
     Rename(App),
     Settings,
     Over,
-    /// Com o resultado à vista, no Sobre.
+    /// With the result showing, in About.
     FindAll,
 }
 
@@ -140,14 +140,14 @@ enum Choice {
 enum Target {
     Elem(String),
     Piece(Piece),
-    /// O vidro entre os ícones.
+    /// The glass between the icons.
     Background,
-    /// O que se puxa: -1 e 1 são as pontas da ilha e 0 o separador, que mudam o tamanho; `GRIP` e
-    /// `CLOCK_GRIP` levam cada barra.
+    /// What is being pulled: -1 and 1 are the ends of the island and 0 the separator, which change the size; `GRIP` and
+    /// `CLOCK_GRIP` move each bar.
     Border(i8),
-    /// Uma janela na prévia, e se é no X dela.
+    /// A window in the preview, and whether it's on its X.
     Thumbnail(Window, bool),
-    /// O vidro em volta das miniaturas.
+    /// The glass around the thumbnails.
     CardView,
 }
 
@@ -159,54 +159,54 @@ struct SkipBy {
 
 struct DragState {
     key_id: String,
-    /// Do ponteiro ao meio do ícone.
+    /// From the pointer to the middle of the icon.
     grip: f32,
-    /// A ordem dos fixados quando começou, para desistir ou saber se mudou.
+    /// The order of the pinned items when it started, to cancel or to know if it changed.
     before: Vec<ItemDock>,
 }
 
-/// Arquivos vindos de outro programa, ainda na mão.
+/// Files coming from another program, still in hand.
 struct Brought {
     files: Vec<PathBuf>,
-    /// São todos pastas, que também podem ficar na dock.
+    /// They are all folders, which can also stay in the dock.
     folders: bool,
 }
 
-/// A dock mudando de tamanho ou de lugar na mão.
+/// The dock being resized or moved by hand.
 struct Pull {
     side: i8,
-    /// Onde começou, na tela.
+    /// Where it started, on screen.
     x: f32,
     y: f32,
     before: Options,
-    /// O meio da ilha e a altura da dock quando começou, em pixels.
+    /// The middle of the island and the dock height when it started, in pixels.
     placement: (f32, i32),
-    /// A largura, ou a altura para o separador, quando começou.
+    /// The width, or the height for the separator, when it started.
     measurement: f32,
 }
 
 struct State {
-    /// Pixels livres pedidos embaixo da dock.
+    /// Free pixels requested below the dock.
     gap: i32,
     pull: Option<Pull>,
-    /// O tamanho em que a cena foi pintada; até ser refeita, o de agora é uma escala por cima dela.
+    /// The size the scene was painted at; until it is rebuilt, the current one is a scale on top of it.
     painted_one: u8,
     scene: Scene,
-    /// Fora da cena porque a janela só aceita um dono de miniaturas por vez.
+    /// Outside the scene because the window only accepts one thumbnail owner at a time.
     thumbnails: Thumbs,
-    /// Clicou no app: a prévia só volta quando o ponteiro sair dele e voltar.
+    /// Clicked the app: the preview only comes back when the pointer leaves it and returns.
     dismissed: bool,
     options: Options,
-    /// Fora da tela, à espera do ponteiro na borda: a dos ícones e a do relógio.
+    /// Off screen, waiting for the pointer at the edge: the icon bar and the clock bar.
     is_hidden: [bool; 2],
-    /// O último lugar do ponteiro.
+    /// The pointer's last position.
     point: (f32, f32),
     items: Vec<ItemDock>,
-    /// Chegou no meio de um arraste.
+    /// Arrived in the middle of a drag.
     delay: Option<Vec<ItemDock>>,
     received: bool,
     titles: Vec<(Window, String)>,
-    /// Todos, também os que não estão na dock.
+    /// All of them, including those not in the dock.
     spaces: Vec<App>,
     status: Status,
     music: Option<Music>,
@@ -220,15 +220,15 @@ struct State {
     skips: Vec<SkipBy>,
     in_menu: bool,
     hearing_leave: bool,
-    /// O nível já pedido, enquanto o status não o confirma.
+    /// The level already requested, while the status hasn't confirmed it.
     volume: Option<f32>,
-    /// O volume de um programa que a roda acabou de mudar, na etiqueta dele.
+    /// The volume of a program that the wheel just changed, in its label.
     volume_app: Option<(String, Volume)>,
-    /// O volume está aberto na barra, para ser arrastado.
+    /// The volume is open in the bar, to be dragged.
     level: bool,
 }
 
-/// As contas são em pixels de verdade, seja qual for o manifesto do programa.
+/// The math is in real pixels, whatever the program manifest says.
 struct Dpi(DPI_AWARENESS_CONTEXT);
 impl Dpi {
     fn fresh() -> Dpi {
@@ -248,7 +248,7 @@ fn number(key_id: &HSTRING, name: &HSTRING) -> Option<u32> {
     unsafe { RegGetValueW(HKEY_CURRENT_USER, key_id, name, RRF_RT_REG_DWORD, None, Some(&mut v as *mut u32 as _), Some(&mut n)) }.is_ok().then_some(v)
 }
 
-/// Os monitores ligados, o principal primeiro.
+/// The connected monitors, primary first.
 pub fn monitors() -> Vec<isize> {
     unsafe extern "system" fn joins(m: HMONITOR, _: HDC, _: *mut RECT, v: LPARAM) -> BOOL {
         (*(v.0 as *mut Vec<isize>)).push(m.0 as isize);
@@ -314,12 +314,12 @@ fn window(class_name: PCWSTR, proc: WNDPROC, style_of: WINDOW_EX_STYLE) -> Resul
 }
 
 impl Dock {
-    /// No monitor principal, na thread da interface. As ações saem por `action`, que não pode chamar a dock
-    /// de volta na hora.
+    /// On the primary monitor, on the UI thread. Actions go out through `action`, which can't call the dock back right
+    /// away.
     pub fn new_one(gfx: &Rc<Gfx>, action: Rc<dyn Fn(DockAction)>) -> Result<Dock> {
         Dock::at_place(gfx, None, action)
     }
-    /// Como `new_one`, num dos `monitors`.
+    /// Like `new_one`, on one of the `monitors`.
     pub fn on_monitor(gfx: &Rc<Gfx>, monitor: isize, action: Rc<dyn Fn(DockAction)>) -> Result<Dock> {
         Dock::at_place(gfx, Some(monitor), action)
     }
@@ -327,7 +327,7 @@ impl Dock {
         let amb = ambience(None, Appearance::default(), Side::Bottom, monitor)?;
         let _dpi = Dpi::fresh();
         unsafe {
-            // WS_EX_LAYERED é o que faz o clique passar também para janelas de outros programas.
+            // WS_EX_LAYERED is what lets the click pass through to other programs' windows too.
             let view = window(w!("DocaVista"), Some(default_one), WS_EX_LAYERED | WS_EX_TRANSPARENT)?;
             let input_window = window(w!("DocaEntrada"), Some(receives), WINDOW_EX_STYLE(0)).inspect_err(|_| {
                 let _ = DestroyWindow(view);
@@ -335,7 +335,7 @@ impl Dock {
             let assembles = || -> Result<Dock> {
                 let sim = BOOL(1);
                 DwmSetWindowAttribute(view, DWMWA_USE_HOSTBACKDROPBRUSH, &sim as *const _ as _, 4)?;
-                // Embaixo: a camada de cima da janela é das miniaturas.
+                // Below: the window's top layer belongs to the thumbnails.
                 let target = gfx.compositor.cast::<ICompositorDesktopInterop>()?.CreateDesktopWindowTarget(view, false)?;
                 let root = gfx.compositor.CreateContainerVisual()?;
                 target.SetRoot(&root)?;
@@ -408,9 +408,10 @@ impl Dock {
                 let _ = DestroyWindow(input_window);
             })?;
             SetWindowLongPtrW(input_window, GWLP_USERDATA, Rc::as_ptr(&dock.d) as isize);
-            // Sem isto a dock só não recebe arquivos.
+            // Without this the dock just doesn't receive files.
             let _ = OleInitialize(None).and_then(|_| RegisterDragDrop(input_window, &drop_on::Receives::fresh(&dock.d)));
-            // Do tamanho do monitor, ela pareceria um programa em tela cheia, e o Windows calaria os avisos.
+            // At the size of the monitor, it would look like a full-screen program, and Windows would silence
+            // notifications.
             for w in [view, input_window] {
                 let _ = SetPropW(w, w!("NonRudeHWND"), Some(HANDLE(1 as _)));
             }
@@ -437,7 +438,7 @@ impl Dock {
         d.after_switch();
     }
 
-    /// Os títulos das janelas, para o menu e a prévia de cada app.
+    /// The window titles, for each app's menu and preview.
     pub fn titles(&self, titles: &[(Window, String)]) {
         {
             let e = &mut *self.d.st.borrow_mut();
@@ -450,7 +451,7 @@ impl Dock {
         self.d.region();
     }
 
-    /// Os ícones dos espaços guardados, para o menu do fundo.
+    /// The icons of the saved spaces, for the background menu.
     pub fn spaces(&self, spaces: Vec<App>) {
         self.d.st.borrow_mut().spaces = spaces;
     }
@@ -462,11 +463,11 @@ impl Dock {
                 e.volume = None;
                 return;
             }
-            // O uso muda toda hora, também no meio de um giro da roda.
+            // Usage changes all the time, also in the middle of a wheel spin.
             if e.status.volume != s.volume {
                 e.volume = None;
             }
-            // Com a mão no volume vale a mão: o que chega agora ainda é o eco de onde ela estava.
+            // With a hand on the volume, the hand wins: what arrives now is still the echo of where it was.
             let in_hand = e.status.volume.filter(|_| e.on_level());
             e.status = Status { volume: in_hand.or(s.volume), ..s.clone() };
             let _ = e.paint_corner();
@@ -475,16 +476,16 @@ impl Dock {
         self.d.region();
     }
 
-    /// O que está tocando, para a ilha da direita.
+    /// What is playing, for the right island.
     pub fn music(&self, m: Option<&Music>) {
         self.d.st.borrow_mut().music = m.cloned();
         self.d.new_corner();
     }
-    /// O timer que está contando.
+    /// The timer that is counting.
     pub fn timer(&self, t: Option<Timer>) {
         let was = std::mem::replace(&mut self.d.st.borrow_mut().timer, t);
         self.d.new_corner();
-        // Quem recolheu a barra também precisa saber que acabou.
+        // Whoever collapsed the bar also needs to know it's over.
         if t.is_some_and(|t| t.ended) && !was.is_some_and(|t| t.ended) {
             self.d.opens(CLOCK);
             self.d.schedule_collapse();
@@ -499,17 +500,17 @@ impl Dock {
         }
     }
 
-    /// Quem diz o que o menu de um app oferece para abrir. Chamado na hora do menu, tem de responder logo.
+    /// Who says what an app's menu offers to open. Called when the menu opens, so it has to answer fast.
     pub fn of_app(&self, f: impl Fn(&App) -> OfApp + 'static) {
         *self.d.of_app.borrow_mut() = Some(Rc::new(f));
     }
 
-    /// Dá o pulinho no ícone enquanto o app abre.
+    /// Gives the icon a little hop while the app opens.
     pub fn opening(&self, id: &str) {
         let e = &mut *self.d.st.borrow_mut();
         let Some(i) = e.items.iter().find(|i| i.app.id == id) else { return };
         let windows = i.windows.len();
-        // Destes a janela é do Explorador: não haveria o que esperar.
+        // For these the window is Explorer's: there would be nothing to wait for.
         if i.app.folder().is_some() || i.app.group().is_some() || i.app.space() || i.app.trash() {
             let _ = e.scene.jumps(id);
             return;
@@ -530,7 +531,7 @@ impl Dock {
                 return;
             }
             e.visible = visible;
-            // Volta de uma tela cheia já recolhida.
+            // Comes back from full screen already collapsed.
             if visible {
                 for q in [ICONS, CLOCK] {
                     if e.mode(q) == Collapse::Hide {
@@ -553,13 +554,13 @@ impl Dock {
             } else {
                 d.width_px();
                 let _ = ShowWindow(d.input_window, SW_HIDE);
-                // Escondida de vez, a janela não custa nada nem atrapalha um jogo em tela cheia.
+                // Hidden for good, the window costs nothing and doesn't get in the way of a full-screen game.
                 d.clock(HIDE, 400);
             }
         }
     }
 
-    /// O monitor, a escala ou o tema mudaram: refaz medidas, vidro e pintura.
+    /// The monitor, scale or theme changed: redo measurements, glass and painting.
     pub fn rebuild(&self) {
         self.d.width_px();
         self.drop_capture();
@@ -568,7 +569,7 @@ impl Dock {
         self.d.redo();
     }
 
-    /// O que está ligado, para o menu do fundo e para a dock se esconder sozinha.
+    /// What is turned on, for the background menu and for the dock to auto-hide.
     pub fn options(&self, o: &Options) {
         let d = &self.d;
         let manner;
@@ -583,7 +584,7 @@ impl Dock {
             }
             [ICONS, CLOCK].map(|q| e.mode(q) != was[q])
         };
-        // Quem mudou de jeito abre, e daqui a pouco se recolhe no jeito novo.
+        // A bar that changed layout opens, and shortly after collapses in the new layout.
         for q in [ICONS, CLOCK] {
             if comes_back[q] {
                 d.opens(q);
@@ -605,15 +606,15 @@ impl Dock {
             a.refresh(amb, p, *o, maximum);
         }
     }
-    /// Volta para cima de uma janela nossa que acabou de abrir, para o clique na dock não cair nela.
+    /// Goes back above a window of ours that just opened, so a click on the dock doesn't land on it.
     pub fn bring_on_top(&self) {
         self.d.place_it(false);
     }
-    /// A janela de configurações, a mesma do menu do fundo.
+    /// The settings window, the same one as in the background menu.
     pub fn open_settings(&self) {
         self.d.open_settings(false);
     }
-    /// Só para o exemplo: as configurações, sem tomar o teclado.
+    /// Only for the example: the settings, without taking the keyboard.
     #[doc(hidden)]
     pub fn show_settings(&self, over: bool) {
         self.d.prepare_settings();
@@ -622,7 +623,7 @@ impl Dock {
         }
         self.d.open_settings(over);
     }
-    /// Começa o Alt+Tab com estas janelas, a de uso mais recente primeiro.
+    /// Starts Alt+Tab with these windows, most recently used first.
     pub fn switch(&self, windows: Vec<Opened>, start: usize) {
         let d = &self.d;
         if d.switcher.borrow().is_none() {
@@ -650,21 +651,22 @@ impl Dock {
         }
     }
 
-    /// O topo da barra dos ícones, em pixels físicos da tela, ou o fundo dela se acima não há espaço.
+    /// The top of the icon bar, in physical screen pixels, or its bottom if there is no room above.
     pub fn top_y(&self) -> i32 {
         self.d.above(self.d.st.borrow().scene.plate_rect().y)
     }
-    /// Onde encosta o que abre da barra do relógio, em pixels físicos da tela: a borda direita, e o topo da barra, ou o
-    /// pé dela, com `true`, se ela está no alto e o que abre desce.
+    /// Where whatever opens from the clock bar docks, in physical screen pixels: the right edge, and the top of the
+    /// bar, or its bottom, with `true`, if it is up high and what opens goes downward.
     pub fn corner(&self) -> (i32, i32, bool) {
         self.d.corner(372.0)
     }
-    /// O HWND que recebe o ponteiro.
+    /// The HWND that takes the pointer.
     pub fn window(&self) -> Window {
         self.d.input_window.0 as Window
     }
 
-    /// Pixels físicos que a dock ocupa embaixo, com o respiro abaixo da ilha, sem a `gap` pedida.
+    /// Physical pixels the dock takes at the bottom, with the breathing room under the island, without the requested
+    /// `gap`.
     pub fn height(&self) -> i32 {
         let e = self.d.st.borrow();
         let m = e.scene.m;
@@ -672,7 +674,7 @@ impl Dock {
         ((m.island + m.gap + (below + above) as f32) * f32::from(e.size()) / f32::from(e.painted_one)) as i32
     }
 
-    /// Pixels físicos a deixar livres embaixo da dock.
+    /// Physical pixels to leave free below the dock.
     pub fn gap(&self, px: i32) {
         let was = std::mem::replace(&mut self.d.st.borrow_mut().gap, px);
         if was != px {
@@ -680,13 +682,13 @@ impl Dock {
         }
     }
 
-    /// Só para o exemplo: vê os dois temas sem mexer no do sistema.
+    /// Only for the example: see both themes without touching the system one.
     #[doc(hidden)]
     pub fn force_theme(&self, is_dark: bool) {
         self.d.theme.set(Some(is_dark));
         self.rebuild();
     }
-    /// Só para o exemplo: o meio de um ícone em repouso, ou da parte `n` do status, na janela de entrada.
+    /// Only for the example: the middle of a resting icon, or of status part `n`, in the input window.
     #[doc(hidden)]
     pub fn middle(&self, id: &str) -> Option<(i32, i32)> {
         let c = &self.d.st.borrow().scene;
@@ -695,7 +697,7 @@ impl Dock {
             (p.x as i32, p.y as i32)
         };
         let y = c.m.height - c.m.gap - c.m.island / 2.0;
-        // Uma miniatura da prévia aberta, em fração do cartão.
+        // A thumbnail of the open preview, as a fraction of the card.
         if let Some((a, b)) = id.strip_prefix('%').and_then(|n| n.split_once('x')) {
             let (r, a, b) = (c.preview.ret, a.parse::<f32>().ok()?, b.parse::<f32>().ok()?);
             return Some(in_window(r.x + r.w * a, r.y + r.h * b));
@@ -738,12 +740,12 @@ impl State {
     fn mode(&self, which: usize) -> Collapse {
         self.options.mode(which == CLOCK)
     }
-    /// O mesmo canto, com ou sem os pontinhos dele: depende de estar grudado.
+    /// The same corner, with or without its grip dots: depends on whether it is snapped.
     fn tidy_corner(&mut self) -> Result<()> {
         let spring = self.scene.motion.panel();
         self.scene.status(Corner { s: &self.status, music: self.music.as_ref(), timer: self.timer.as_ref(), level: self.level, new_one: self.has_new_version() }, spring)
     }
-    /// Quais barras este ponto chama. Escondidas juntas, voltam juntas.
+    /// Which bars this point calls. Hidden together, they come back together.
     fn calls(&self, x: f32, y: f32) -> [bool; 2] {
         if self.scene.joint != Joint::Absent && self.mode(ICONS) == Collapse::Hide {
             [true; 2]
@@ -751,14 +753,14 @@ impl State {
             self.scene.bars_at(x, y, STRIP)
         }
     }
-    /// O volume está na mão.
+    /// The volume is in hand.
     fn on_level(&self) -> bool {
         matches!(self.pressed, Some((Target::Piece(Piece::Level), _, WM_LBUTTONDOWN)))
     }
     fn closed_one(&self, which: usize) -> bool {
         self.is_hidden[which] || if which == ICONS { self.scene.compact } else { self.scene.hour_only }
     }
-    /// Deixa a barra só com um ícone, ou a abre de novo.
+    /// Leaves the bar with just one icon, or opens it again.
     fn shrinks(&mut self, which: usize, sim: bool) -> Result<()> {
         if which == ICONS {
             return if self.scene.compact == sim { Ok(()) } else { self.scene.compact(sim, true) };
@@ -780,7 +782,7 @@ impl State {
         }
     }
 
-    /// As opções com a barra que está na mão solta onde ela está agora.
+    /// The options with the bar in hand dropped where it is now.
     fn would_drop(&self, side: i8) -> Options {
         let (c, mut o) = (&self.scene, self.options);
         if side >= GRIP {
@@ -796,7 +798,7 @@ impl State {
         o.touch_edge();
         o
     }
-    /// Desenha onde ela iria parar.
+    /// Draws where it would end up.
     fn show_destination(&self, side: i8) {
         let (c, o) = (&self.scene, self.would_drop(side));
         let (tall, top_y) = (c.amb.height as f32, (c.amb.top_y(self.gap, &c.m) - (c.amb.background - c.amb.height)) as f32);
@@ -804,7 +806,7 @@ impl State {
             let (below, above) = c.stacks();
             let x = calc::column(o.column, c.limits.0, c.normal, c.limits.1) - c.island_center;
             let plate = c.plate_rect();
-            // O pé do conjunto, contado da borda em que ele vai ficar.
+            // The bottom of the group, counted from the edge it will be on.
             let foot = c.m.gap + (self.gap + calc::row(o.row, c.amb.filled() - below - above)) as f32;
             let y = if o.side == c.amb.side { tall - foot - plate.h } else { foot };
             Rect { x: plate.x + x, y, ..plate }
@@ -817,7 +819,7 @@ impl State {
         let _ = c.destination(Some(r));
     }
 
-    /// O maior tamanho em que os ícones cabem sem encolher; nunca menor que o mínimo.
+    /// The largest size at which the icons fit without shrinking; never below the minimum.
     fn maximum(&self) -> u8 {
         let a = self.scene.amb;
         self.maximum_at(a.width, a.scale * 100.0 / f32::from(self.painted_one))
@@ -825,7 +827,7 @@ impl State {
     fn maximum_at(&self, width: i32, scale: f32) -> u8 {
         self.scene.largest_size(width, scale).clamp(*SIZES.start(), *SIZES.end())
     }
-    /// O escolhido, dentro do que cabe agora.
+    /// The chosen one, within what fits now.
     fn size(&self) -> u8 {
         self.options.size.clamp(*SIZES.start(), self.maximum())
     }
@@ -833,15 +835,15 @@ impl State {
         self.options.size.clamp(*SIZES.start(), self.maximum_at(width, scale))
     }
 
-    /// Mostra o tamanho pedido por cima da cena pintada em outro.
+    /// Shows the requested size on top of the scene painted at another.
     fn stretches(&mut self, spring: Option<Spring>) -> Result<()> {
         self.scene.stretches(f32::from(self.size()) / f32::from(self.painted_one), spring)
     }
 
-    /// Abre a prévia deste app, ou a leva até ele.
+    /// Opens this app's preview, or moves it over to it.
     fn show_preview(&mut self, key_id: &str, view: HWND) -> Result<()> {
         let item = self.items.iter().find(|i| i.app.id == key_id && !i.windows.is_empty());
-        // Com a dock perto do alto da tela, a prévia ficaria do lado de fora.
+        // With the dock near the top of the screen, the preview would end up outside.
         let above = self.scene.stacks().1;
         let fits = self.scene.amb.rises + self.scene.m.height as i32 + above <= self.scene.amb.height;
         let (Some(i), Some(middle_point)) = (item.filter(|_| fits), self.scene.middle_point(key_id)) else { return self.close_preview() };
@@ -850,7 +852,7 @@ impl State {
         let c = &mut self.scene;
         let base = c.grown_top() - above as f32 - 9.0 * c.amb.scale;
         if let Some(placements) = c.preview.opens(&c.m, &c.amb, &c.motion, (middle_point, base), i, mini_views)? {
-            // As contas da cena partem do topo da dock, e a janela que mostra, do topo do monitor.
+            // The scene's math starts at the dock's top, and the showing window's at the monitor's top.
             let top_y = c.amb.top_y(self.gap, &c.m) - (c.amb.background - c.amb.height);
             let placements: Vec<_> = placements.into_iter().map(|(j, r)| (j, side::to_screen(c.amb.side, c.amb.height as f32, r.offset(0.0, top_y as f32)))).collect();
             self.thumbnails.show(&placements, preview::CORNER * c.amb.scale);
@@ -864,12 +866,12 @@ impl State {
         }
         Ok(())
     }
-    /// As janelas do app da prévia podem ter mudado.
+    /// The preview app's windows may have changed.
     fn preview_again(&mut self, view: HWND) -> Result<()> {
         let Some(key_id) = self.scene.preview.owner_window.clone() else { return Ok(()) };
         self.show_preview(&key_id, view)?;
         if matches!(self.under_pointer, Some(Target::Thumbnail(..) | Target::CardView)) {
-            // O que está sob o ponteiro parado pode ser outra coisa agora.
+            // What is under the still pointer may be something else now.
             let under_pointer = self.target_at(self.point.0, self.point.1);
             self.point_at(under_pointer, self.point.0)?;
             self.label_it()?;
@@ -882,7 +884,7 @@ impl State {
         self.skips.retain(|p| fresh_ones.iter().any(|i| i.app.id == p.key_id && i.windows.len() <= p.windows));
         let r = self.scene.items(&self.items, &fresh_ones, animate);
         self.items = fresh_ones;
-        // O ícone sob a etiqueta pode ter ido embora ou mudado de lugar.
+        // The icon under the label may have gone or moved.
         r.and_then(|_| self.label_it()).and_then(|_| self.preview_again(view))
     }
 
@@ -891,12 +893,12 @@ impl State {
         if let Some(j) = preview.at_place(x, y, self.scene.amb.scale) {
             return Some(j.map_or(Target::CardView, |(j, on_x)| Target::Thumbnail(j, on_x)));
         }
-        // No caminho até o cartão, passar pela ponta de um vizinho crescido não troca de app.
+        // On the way to the card, passing over the tip of a magnified neighbor doesn't switch apps.
         let r = preview.ret;
         if preview.owner_window.is_some() && x >= r.x && x < r.right() && y >= r.y && y < self.scene.island_top() {
             return self.under_pointer.clone();
         }
-        // Juntas, as pontas que mudam o tamanho são as do conjunto.
+        // Joined, the resizing ends are those of the group.
         let plate = self.scene.plate_rect();
         if self.scene.joint != Joint::Absent && !self.is_hidden[ICONS] && plate.contains(x, y) {
             let tip = 7.0 * self.scene.amb.scale;
@@ -921,7 +923,7 @@ impl State {
             .or_else(|| (self.scene.joint != Joint::Absent && !self.is_hidden[ICONS] && self.scene.plate_rect().contains(x, y)).then_some(Target::Background))
     }
 
-    /// Etiqueta e realce de acordo com o que está sob o ponteiro.
+    /// Label and highlight according to what is under the pointer.
     fn label_it(&mut self) -> Result<()> {
         let quiet = self.in_menu || self.drag_state.is_some();
         let under_pointer = self.under_pointer.as_ref().filter(|_| !quiet);
@@ -949,12 +951,12 @@ impl State {
         self.scene.hint(text.filter(|_| self.scene.preview.owner_window.is_none()))
     }
 
-    /// Devolve se a região que recebe o ponteiro mudou.
+    /// Returns whether the region that takes the pointer changed.
     fn point_at(&mut self, under_pointer: Option<Target>, x: f32) -> Result<bool> {
-        // O separador também é da lupa: sem ele, tudo encolhia e crescia de novo a cada passagem.
-        // Recolhida ela não vale: cresceria um ícone só, e a barra abriria no meio disso.
+        // The separator is part of the magnification too: without it, everything shrank and grew again on each pass.
+        // Collapsed it doesn't count: only one icon would grow, and the bar would open in the middle of that.
         let on_island = !self.scene.compact && matches!(under_pointer, Some(Target::Elem(_) | Target::Border(0)));
-        // Com o ponteiro no cartão, o ícone dele continua crescido.
+        // With the pointer on the card, its icon stays magnified.
         let changed = if matches!(under_pointer, Some(Target::Thumbnail(..) | Target::CardView)) {
             false
         } else if on_island {
@@ -978,7 +980,7 @@ impl State {
         self.scene.drag_to(&a.key_id, x)?;
         let (start, cell_size) = self.scene.cells();
         let Some(de) = self.items.iter().position(|i| i.app.id == a.key_id) else { return Ok(()) };
-        // Um que só está aberto passa a fixado quando entra no meio dos fixados, e volta se sai de lá.
+        // One that is only open becomes pinned when it moves among the pinned ones, and reverts if it leaves.
         let was_pinned = a.before.iter().any(|i| i.pinned && i.app.id == a.key_id);
         let others = self.items.iter().filter(|i| i.pinned && i.app.id != a.key_id).count();
         let pinned = was_pinned || x < start + cell_size * (others as f32 + 0.5);
@@ -997,7 +999,7 @@ impl State {
         Ok(())
     }
 
-    /// O que acontece com os arquivos soltos aqui, ou `None` se nada.
+    /// What happens to the files dropped here, or `None` if nothing.
     fn on_drop(&self, target: &Target) -> Option<String> {
         let brought = self.brought.as_ref()?;
         match target {
@@ -1135,7 +1137,7 @@ impl State {
             v.extend(recents.into_iter().map(open));
             v.push(Row::Dash);
         }
-        // O nome é o programa que escolhe: igual ao nosso, um dos dois sobraria.
+        // The name is for the program to choose: same as ours, one of the two would be redundant.
         if !tasks.iter().any(|x| x.name == t("Nova janela")) {
             v.push(Row::MenuOption(t("Nova janela").into(), DockAction::NewWindow(id.clone())));
         }
@@ -1177,11 +1179,11 @@ fn snaps(j: Window) -> Vec<Row<DockAction>> {
     v
 }
 
-/// O tamanho da miniatura que o Windows tem desta janela.
+/// The thumbnail size Windows has for this window.
 fn size(view: HWND, j: Window) -> Option<(f32, f32)> {
     unsafe {
         let j = HWND(j as _);
-        // De uma minimizada viria só a barra de título.
+        // A minimized one would only give the title bar.
         if IsIconic(j).as_bool() {
             return None;
         }
@@ -1193,20 +1195,20 @@ fn size(view: HWND, j: Window) -> Option<(f32, f32)> {
 }
 
 impl Internal {
-    /// O ponto da janela que recebe o ponteiro, nas contas da cena.
+    /// The point in the window that takes the pointer, in scene coordinates.
     fn in_scene(&self, x: i32, y: i32) -> (f32, f32) {
         let a = self.amb.get();
         let (x, y) = side::screen_point(a.side, a.height as f32, (x as f32, y as f32));
         (x, y - self.origin.get() as f32)
     }
-    /// A volta: um ponto da cena, em pixels da tela.
+    /// The way back: a scene point, in screen pixels.
     fn on_screen(&self, x: f32, y: f32) -> (i32, i32) {
         let a = self.amb.get();
         let p = side::to_screen(a.side, a.height as f32, rect(x, y + self.origin.get() as f32, 0.0, 0.0));
         (a.screen.0 + p.x as i32, a.screen.1 + p.y as i32)
     }
 
-    /// Onde encosta a borda direita e o fundo do que abre da barra do relógio, com `width_px` pixels lógicos.
+    /// Where the right edge and the bottom of what opens from the clock bar dock, with `width_px` logical pixels.
     fn corner(&self, width_px: f32) -> (i32, i32, bool) {
         let e = self.st.borrow();
         let c = &e.scene;
@@ -1217,7 +1219,7 @@ impl Internal {
             let goes_down = c.amb.side == Side::Top && end - foot > (560.0 * c.amb.scale) as i32;
             return (right_side, if goes_down { foot } else { self.above(r.y) }, goes_down);
         }
-        // Em pé, abre ao lado dela, com os fundos alinhados e longe do alto da tela.
+        // Upright, opens beside it, with the bottoms aligned and away from the top of the screen.
         let k = c.amb.scale * 100.0 / f32::from(e.painted_one);
         let spacing = 10.0 * k;
         let (x, background) = self.on_screen(r.right(), r.y - spacing);
@@ -1225,7 +1227,7 @@ impl Internal {
         let (_, y, _, h) = c.amb.screen;
         (x, (background + spacing as i32).clamp((y + (640.0 * k) as i32).min(y + h), y + h), false)
     }
-    /// Esta altura da cena, em pixels da tela.
+    /// This scene height, in screen pixels.
     fn above(&self, y: f32) -> i32 {
         let e = self.st.borrow();
         let c = &e.scene;
@@ -1233,7 +1235,7 @@ impl Internal {
             return c.amb.screen.1 + c.amb.screen.3;
         }
         let top_y = c.amb.top_y(e.gap, &c.m) + y as i32;
-        // Com a barra lá em cima, o que abre sobre ela não caberia: vai para o canto de baixo.
+        // With the bar up there, what opens above it wouldn't fit: goes to the bottom corner.
         let fits = top_y - (c.amb.background - c.amb.height) > (560.0 * c.amb.scale) as i32;
         if fits {
             top_y
@@ -1242,7 +1244,7 @@ impl Internal {
         }
     }
 
-    /// O que as janelinhas daqui usam: a escala do monitor, não a da dock encolhida, e as cores de agora.
+    /// What the small windows here use: the monitor's scale, not the shrunken dock's, and the current colors.
     fn for_small_window(&self) -> (Ambience, Palette) {
         let e = self.st.borrow();
         let mut amb = e.scene.amb;
@@ -1258,7 +1260,7 @@ impl Internal {
             *self.settings.borrow_mut() = Settings::fresh(&self.gfx, self.action.clone()).ok();
         }
     }
-    /// `over`: já na parte que diz a versão e quem fez.
+    /// `over`: already on the part that shows the version and who made it.
     fn open_settings(&self, over: bool) {
         self.prepare_settings();
         let ((amb, p), o, maximum) = (self.for_small_window(), self.st.borrow().options, self.st.borrow().maximum());
@@ -1272,11 +1274,11 @@ impl Internal {
 
     fn ask_time(&self) {
         let (right_side, y, goes_down) = self.corner(252.0);
-        // Descendo da barra: a caixinha tem 90 de altura.
+        // Going down from the bar: the box is 90 tall.
         let goes_down = if goes_down { (110.0 * self.for_small_window().0.scale) as i32 } else { 0 };
         self.open_small_box((right_side, y + goes_down), None);
     }
-    /// Para o timer ou, com o ícone de um espaço, para o nome dele.
+    /// For the timer or, with a space's icon, for its name.
     fn open_small_box(&self, corner: (i32, i32), space: Option<App>) {
         let (amb, p) = self.for_small_window();
         let mut slot = self.time.borrow_mut();
@@ -1289,12 +1291,12 @@ impl Internal {
         self.place_it(false);
     }
 
-    /// A cena de novo, com as medidas de agora, sem mexer no que o ponteiro está fazendo.
+    /// The scene again, with the current measurements, without touching what the pointer is doing.
     fn redo(&self) {
         let d = self;
         {
             let e = &mut *d.st.borrow_mut();
-            // Se algo falhar, a cena antiga continua na tela.
+            // If something fails, the old scene stays on screen.
             let new_one = (|| -> Result<(Scene, u8)> {
                 let mut amb = ambience(d.theme.get(), e.options.appearance, e.options.side, d.monitor)?;
                 let size = e.size_at(amb.width, amb.scale);
@@ -1333,7 +1335,7 @@ impl Internal {
         d.region();
         d.check_size();
     }
-    /// Com mais ícones pode caber menos: a cena estica na hora e é repintada logo depois.
+    /// With more icons less may fit: the scene stretches right away and is repainted shortly after.
     fn check_size(&self) {
         let missing = {
             let e = &mut *self.st.borrow_mut();
@@ -1361,18 +1363,18 @@ impl Internal {
         }
     }
 
-    /// Abre o que este ponto chama.
+    /// Opens what this point calls.
     fn calls_up(&self, x: f32, y: f32) {
         let (which_ones, in_hand) = {
             let e = self.st.borrow();
-            // Recolhida, os pontinhos servem para levá-la assim mesmo, sem abrir.
+            // Collapsed, the grip dots still serve to move it, without opening.
             (e.calls(x, y), matches!(e.target_at(x, y), Some(Target::Border(_))))
         };
         if in_hand {
             return self.does_not_open();
         }
         for q in [ICONS, CLOCK].into_iter().filter(|q| which_ones[*q]) {
-            // A que saiu da tela volta na hora: não há pontinhos dela à vista para se ir buscar.
+            // The one that left the screen comes back right away: there are no grip dots of it in view to go grab.
             let collapsed = {
                 let e = self.st.borrow();
                 e.closed_one(q) && !e.is_hidden[q]
@@ -1388,7 +1390,7 @@ impl Internal {
         self.opening.set(false);
         self.dest(OPENS);
     }
-    /// Traz de volta a barra que se recolheu sozinha.
+    /// Brings back the bar that collapsed on its own.
     fn opens(&self, which: usize) {
         {
             let e = &mut *self.st.borrow_mut();
@@ -1410,7 +1412,7 @@ impl Internal {
             return;
         }
         let missing = |f: &dyn Fn(usize) -> bool| [ICONS, CLOCK].into_iter().any(|q| e.mode(q) != Collapse::Never && !e.closed_one(q) && f(q));
-        // Chamada pela borda da tela, a dock que foi levada para cima dá tempo de chegar até ela.
+        // Called from the screen edge, a dock that was moved up leaves time to reach it.
         if missing(&|q| e.mode(q) == Collapse::Hide && e.scene.rises(q) > 0) {
             self.clock(COLLAPSES, 2000);
         } else if missing(&|_| true) {
@@ -1428,7 +1430,7 @@ impl Internal {
             }
             let busy_one = e.pull.is_some() || e.in_menu || e.pressed.is_some() || e.drag_state.is_some() || e.brought.is_some();
             let mut p = POINT::default();
-            // Depois de um menu o ponteiro pode estar parado aqui sem ter avisado.
+            // After a menu the pointer may be resting here without having said so.
             let stopped = unsafe { GetCursorPos(&mut p).is_ok() && WindowFromPoint(p) == self.input_window && ScreenToClient(self.input_window, &mut p).as_bool() };
             let under_pointer = match (e.hearing_leave, stopped) {
                 (true, _) => e.calls(e.point.0, e.point.1),
@@ -1438,9 +1440,9 @@ impl Internal {
                 }
                 _ => [false; 2],
             };
-            // Cada uma tem a caixinha ou a prévia que nasce dela.
+            // Each one has the box or preview that comes out of it.
             let held_one = [e.scene.preview.owner_window.is_some(), self.time.borrow().as_ref().is_some_and(AskTime::is_open) || self.loads.borrow().as_ref().is_some_and(loads::CardView::is_open)];
-            // Juntas, uma encolher tiraria a outra de baixo do ponteiro.
+            // Joined, one shrinking would pull the other out from under the pointer.
             let both = e.scene.joint != Joint::Absent && (0..2).any(|q| held_one[q] || under_pointer[q]);
             for q in [ICONS, CLOCK] {
                 if e.mode(q) == Collapse::Never || e.closed_one(q) {
@@ -1465,7 +1467,7 @@ impl Internal {
         }
     }
 
-    /// Abre, troca ou marca a hora da prévia conforme o que está sob o ponteiro.
+    /// Opens, switches or schedules the preview according to what is under the pointer.
     fn follow_preview(&self, changed: bool) {
         let region = {
             let e = &mut *self.st.borrow_mut();
@@ -1483,7 +1485,7 @@ impl Internal {
                             let _ = e.show_preview(&c, self.view);
                             true
                         }
-                        // Cada movimento recomeça a espera: ela é por um ponteiro parado.
+                        // Each move restarts the wait: it is for a still pointer.
                         None => {
                             self.clock(OPEN_PREVIEW, 350);
                             false
@@ -1515,14 +1517,14 @@ impl Internal {
         }
     }
 
-    /// As duas janelas são o monitor inteiro e não saem do lugar: quem anda é o desenho dentro da que mostra,
-    /// no ritmo da tela, e a região da que recebe o ponteiro, de uma vez.
+    /// Both windows are the whole monitor and never move: what moves is the drawing inside the one that shows, at the
+    /// screen's pace, and the region of the one that takes the pointer, all at once.
     fn place_it(&self, animate: bool) {
         let a = {
             let e = &mut *self.st.borrow_mut();
             let mut a = e.scene.amb;
             if e.pull.is_none() {
-                // Do tamanho para onde ela vai, ou ao ser repintada ela daria um salto.
+                // From the size it is heading to, or it would jump when repainted.
                 let goes = Ambience { scale: a.scale * f32::from(e.size()) / f32::from(e.painted_one), ..a };
                 let k = goes.scale / a.scale;
                 let (below, above) = e.scene.stacks();
@@ -1551,14 +1553,14 @@ impl Internal {
         }
     }
 
-    /// Só o vidro recebe o ponteiro; o resto da janela nem existe para ele.
+    /// Only the glass takes the pointer; the rest of the window doesn't even exist for it.
     fn region(&self) {
         let (pieces, r) = {
             let e = self.st.borrow();
             let c = &e.scene;
             let m = c.m;
             let r = 2.0 * c.amb.corner(22.0, 70.0);
-            // Onde o ponteiro na borda da tela chama cada barra.
+            // Where the pointer at the screen edge calls each bar.
             let strip = |q: usize| {
                 let (de, until) = c.stretch_span();
                 let spans = match q {
@@ -1576,7 +1578,7 @@ impl Internal {
                     continue;
                 }
                 if e.mode(q) == Collapse::Hide && c.rises(q) == 0 {
-                    // Sem isto a barra fugiria do ponteiro que a chamou, ainda encostado na borda.
+                    // Without this the bar would run from the pointer that called it, still at the edge.
                     ret.h = m.height + c.amb.rises as f32 - ret.y;
                     pieces.extend(strip(q));
                 }
@@ -1586,7 +1588,7 @@ impl Internal {
                 pieces.push((c.plate_rect(), r));
             }
             if c.preview.owner_window.is_some() {
-                // Até a ilha, para o ponteiro atravessar.
+                // Up to the island, so the pointer can cross.
                 let q = c.preview.ret;
                 pieces.push((rect(q.x, q.y, q.w, c.island_top() - q.y), r));
             }
@@ -1602,19 +1604,19 @@ impl Internal {
                 CombineRgn(Some(all_things), Some(all_things), Some(a_single), RGN_OR);
                 let _ = DeleteObject(a_single.into());
             }
-            // Aceita, a região passa a ser do sistema.
+            // Once accepted, the region belongs to the system.
             if SetWindowRgn(self.input_window, Some(all_things), false) == 0 {
                 let _ = DeleteObject(all_things.into());
             }
         }
     }
 
-    /// A ilha da direita mudou de conteúdo, e talvez de largura.
+    /// The right island changed content, and maybe width.
     fn new_corner(&self) {
         {
             let e = &mut *self.st.borrow_mut();
             let _ = e.paint_corner();
-            // O que está sob o ponteiro parado pode ter andado.
+            // What is under the still pointer may have moved.
             if matches!(e.under_pointer, Some(Target::Piece(_))) {
                 let _ = e.point_at(e.target_at(e.point.0, e.point.1), e.point.0);
             }
@@ -1623,7 +1625,7 @@ impl Internal {
         self.region();
     }
 
-    /// Mostra ou esconde a janela da miniatura sob o ponteiro, com uma espera para quem só passa.
+    /// Shows or hides the window of the thumbnail under the pointer, with a delay for those just passing by.
     fn follow_peek(&self) {
         let wants = self.to_peek();
         if wants == self.peeked.get() {
@@ -1634,7 +1636,7 @@ impl Internal {
         } else if wants.is_some() {
             self.clock(PEEKER, 400);
         } else if !self.vanishing.replace(true) {
-            // Ao clicar, a espera cobre o tempo de a janela de verdade chegar à frente.
+            // On click, the delay covers the time it takes the real window to reach the front.
             self.clock(PEEKER, 150);
         }
     }
@@ -1668,12 +1670,12 @@ impl Internal {
         self.check_size();
     }
 
-    /// Muda o tamanho ou o lugar na hora, conforme a mão; `false` se ninguém está puxando.
+    /// Changes size or position right away, following the hand; `false` if nobody is pulling.
     fn pulls(&self, x: f32, y: f32) -> bool {
         let e = &mut *self.st.borrow_mut();
         let Some(p) = &e.pull else { return false };
         if p.side == GRIP || p.side == CLOCK_GRIP {
-            // A origem fica parada até soltar, então as contas são todas na mesma régua.
+            // The origin stays put until release, so all the math uses the same ruler.
             let (mut middle, rises) = (p.placement.0 + x - p.x, p.placement.1 + (p.y - y) as i32);
             let c = &mut e.scene;
             if c.joint == Joint::Absent {
@@ -1681,7 +1683,7 @@ impl Internal {
             }
             if p.side == CLOCK_GRIP {
                 if c.joint != Joint::Absent {
-                    // Um clique nos pontinhos não separa.
+                    // A click on the grip dots doesn't separate.
                     if (x - p.x).hypot(y - p.y) < 6.0 * c.amb.scale {
                         return true;
                     }
@@ -1713,7 +1715,7 @@ impl Internal {
             e.show_destination(GRIP);
             return true;
         }
-        // A ilha fica no meio: puxar uma ponta anda com as duas.
+        // The island stays centered: pulling one end moves both.
         let has_moved = if p.side == 0 { p.y - y } else { (x - p.x) * f32::from(p.side) * 2.0 };
         let fresh = calc::pulled(p.before.size, has_moved, p.measurement).min(e.maximum());
         if std::mem::replace(&mut e.options.size, fresh) != fresh {
@@ -1722,7 +1724,7 @@ impl Internal {
         true
     }
 
-    /// Leva a dock ao ponto e ao tamanho escolhidos, de onde a mão a deixou.
+    /// Takes the dock to the chosen point and size, from where the hand left it.
     fn settles(&self) {
         let repaint = {
             let e = &mut *self.st.borrow_mut();
@@ -1737,7 +1739,7 @@ impl Internal {
         self.region();
     }
 
-    /// Esquece o ponteiro: nada sob ele, nada apertado, nada na mão.
+    /// Forgets the pointer: nothing under it, nothing pressed, nothing in hand.
     fn width_px(&self) {
         self.carried.take();
         let gives_up = {
@@ -1755,7 +1757,7 @@ impl Internal {
             }
             if let Some(a) = e.drag_state.take() {
                 let _ = e.scene.settles(&a.key_id);
-                // Interrompido não vale: volta à ordem de antes.
+                // Interrupted doesn't count: back to the previous order.
                 e.delay.get_or_insert(a.before);
             }
             let _ = e.close_preview();
@@ -1803,7 +1805,7 @@ impl Internal {
             if let Some((Target::Elem(c), (x0, _), WM_LBUTTONDOWN)) = &e.pressed {
                 let far = (x - x0).abs() > 6.0 * e.scene.amb.scale;
                 if e.drag_state.is_none() && far && e.items.iter().any(|i| i.app.id == *c) {
-                    // O ícone pode ter crescido, mas o ponto sob o ponteiro é o mesmo em repouso.
+                    // The icon may have grown, but the point under the pointer is the same at rest.
                     e.drag_state = e.scene.middle_point(c).map(|m| DragState { key_id: c.clone(), grip: x0 - m, before: e.items.clone() });
                     let c = c.clone();
                     e.scene.loose = Some(c.clone());
@@ -1833,7 +1835,7 @@ impl Internal {
         self.follow_peek();
     }
 
-    /// Arquivos de outro programa passam sobre a dock, em pixels da tela. Devolve se ela os quer ali.
+    /// Files from another program pass over the dock, in screen pixels. Returns whether it wants them there.
     fn hovers(&self, x: i32, y: i32) -> bool {
         let mut p = POINT { x, y };
         unsafe {
@@ -1942,7 +1944,7 @@ impl Internal {
             })
         };
         if let Some((changed, options)) = did_pull {
-            // De uma borda para a outra a cena inteira vira.
+            // From one edge to another the whole scene turns.
             if self.amb.get().side == options.side {
                 self.settles()
             } else {
@@ -1978,7 +1980,7 @@ impl Internal {
             {
                 let e = &mut *self.st.borrow_mut();
                 if let Some(mut fresh_ones) = delay {
-                    // O que chegou no meio ainda não sabe da ordem nova.
+                    // What arrived in the meantime doesn't know the new order yet.
                     fresh_ones.sort_by_key(|i| if i.pinned { order.iter().position(|o| *o == i.app.id).unwrap_or(order.len()) } else { usize::MAX });
                     let _ = e.swaps(fresh_ones, self.view);
                 }
@@ -2026,7 +2028,7 @@ impl Internal {
                     None => return,
                 },
                 Piece::Network => DockAction::OpenNetwork,
-                // O primeiro clique abre o volume ali mesmo; o seguinte tira e devolve o som.
+                // The first click opens the volume right there; the next one mutes and unmutes.
                 Piece::Sound if !std::mem::replace(&mut self.st.borrow_mut().level, true) => return self.new_corner(),
                 Piece::Sound => DockAction::ToggleMute,
                 Piece::Battery => DockAction::OpenPanel,
@@ -2076,7 +2078,7 @@ impl Internal {
         }
     }
 
-    /// Leva o volume para onde a mão está; `false` se ela não está nele.
+    /// Moves the volume to where the hand is; `false` if it isn't on it.
     fn levels(&self, x: f32) -> bool {
         let level = {
             let e = &mut *self.st.borrow_mut();
@@ -2158,7 +2160,7 @@ impl Internal {
             }
             REPAINT => {
                 kills(REPAINT);
-                // Com a mão na dock ou o ponteiro nela, trocar o desenho agora se notaria.
+                // With the hand on the dock or the pointer over it, swapping the drawing now would be noticeable.
                 if self.st.borrow().pull.is_some() || self.st.borrow().scene.over {
                     return self.clock(REPAINT, 500);
                 }
@@ -2169,7 +2171,7 @@ impl Internal {
                 self.does_not_open();
                 let which_ones = {
                     let e = self.st.borrow();
-                    // Com um botão apertado ou um menu aberto, o próximo movimento recomeça a espera.
+                    // With a button held or a menu open, the next move restarts the wait.
                     if e.pressed.is_some() || e.in_menu {
                         return;
                     }
@@ -2220,7 +2222,7 @@ impl Internal {
             _ => {}
         }
     }
-    /// O ponteiro saiu com um botão apertado, e agora o botão subiu lá fora.
+    /// The pointer left with a button held, and now the button was released out there.
     fn dropped_outside(&self) {
         let outside = {
             let e = self.st.borrow();
@@ -2244,7 +2246,7 @@ unsafe extern "system" fn receives(w: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> L
     if p.is_null() {
         return DefWindowProcW(w, m, wp, lp);
     }
-    // Uma ação pode soltar a dock; esta cópia a segura até o fim da mensagem.
+    // An action may drop the dock; this copy holds it until the end of the message.
     Rc::increment_strong_count(p);
     let d = Rc::from_raw(p);
     let (x, y) = ((lp.0 & 0xffff) as i16, (lp.0 >> 16 & 0xffff) as i16);
@@ -2277,14 +2279,14 @@ unsafe extern "system" fn receives(w: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> L
                 e.hearing_leave = false;
                 (e.in_menu || e.pressed.is_some() || e.brought.is_some(), e.scene.preview.owner_window.is_some())
             };
-            // Com a prévia aberta, um deslize para fora ainda pode voltar.
+            // With the preview open, a slip outside can still come back.
             if preview && !stays {
                 d.clock(CLOSE_PREVIEW, 200);
             } else if !stays {
                 d.width_px();
             }
         }
-        // Só chega com algo ainda apertado se outro tomou o ponteiro no meio.
+        // Only arrives with something still held if someone else took the pointer midway.
         WM_CAPTURECHANGED => {
             if d.st.try_borrow().is_ok_and(|e| e.pressed.is_some()) {
                 d.width_px();

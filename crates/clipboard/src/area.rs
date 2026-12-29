@@ -1,4 +1,4 @@
-//! A área de transferência: o que se aceita dela, quem avisa que mudou e como se põe algo lá.
+//! The clipboard: what is accepted from it, who reports that it changed and how to put something there.
 use crate::capture::{self, Capture};
 use crate::history::{paths, Fresh, Item, Kind, MAX_ITEM, MAX_LISTING};
 use crate::image;
@@ -20,13 +20,13 @@ pub const CF_DIB: u32 = 8;
 const CF_UNICODETEXT: u32 = 13;
 const CF_HDROP: u32 = 15;
 
-/// Os formatos que só têm nome. Zero se o Windows não deu um número.
+/// The formats that only have a name. Zero if Windows didn't give a number.
 #[derive(Clone, Copy)]
 pub struct Names {
-    /// Dois jeitos de dizer "isto não é para guardar".
+    /// Two ways of saying "this is not to be kept".
     exclude: u32,
     ignore_it: u32,
-    /// Vale 0 para "não guarde".
+    /// A value of 0 means "don't keep".
     history: u32,
     cloud: u32,
     png: u32,
@@ -45,14 +45,14 @@ impl Names {
     }
 }
 
-/// O que se lê dela; nos testes, uma de mentira.
+/// What is read from it; in tests, a fake one.
 pub trait Area {
     fn formats(&self) -> Result<Vec<u32>>;
-    /// Com `gap` bytes zerados na frente. Erro também se passar de `limit`.
+    /// With `gap` zeroed bytes in front. Also an error if it exceeds `limit`.
     fn read(&self, format_id: u32, gap: usize, limit: usize) -> Result<Secret>;
 }
 
-/// Os formatos que há, ou `None` se quem copiou não quer que se guarde. Na dúvida, não guarda.
+/// The formats present, or `None` if whoever copied doesn't want it kept. When in doubt, don't keep.
 fn allowed(a: &impl Area, n: &Names) -> Option<Vec<u32>> {
     if [n.exclude, n.ignore_it, n.history].contains(&0) {
         return None;
@@ -68,7 +68,7 @@ fn allowed(a: &impl Area, n: &Names) -> Option<Vec<u32>> {
     Some(formats)
 }
 
-/// `None` para o que não se guarda.
+/// `None` for what is not kept.
 pub fn harvest(a: &impl Area, n: &Names) -> Option<(Kind, Secret)> {
     let formats = allowed(a, n)?;
     let has = |f: u32| f != 0 && formats.contains(&f);
@@ -88,10 +88,10 @@ pub fn harvest(a: &impl Area, n: &Names) -> Option<(Kind, Secret)> {
     picture_of(a, n, &formats, MAX_ITEM)
 }
 
-/// Maior que no histórico, porque só há uma por vez: a tela inteira em 5K, sem compressão, tem 59 MB.
+/// Larger than in the history, because there is only one at a time: a full 5K screen, uncompressed, is 59 MB.
 const MAX_CAPTURE: usize = 64 << 20;
 
-/// Só a imagem, mesmo que com ela venha um arquivo ou um texto.
+/// Only the image, even if a file or text comes with it.
 fn harvest_image(a: &impl Area, n: &Names) -> Option<(Kind, Secret)> {
     picture_of(a, n, &allowed(a, n)?, MAX_CAPTURE)
 }
@@ -109,7 +109,7 @@ fn picture_of(a: &impl Area, n: &Names, formats: &[u32], larger: usize) -> Optio
     None
 }
 
-/// Mede e faz a miniatura; `None` se a imagem não abre.
+/// Measures it and makes the thumbnail; `None` if the image doesn't open.
 pub fn prepare(kind: Kind, info_data: Secret) -> Option<Fresh> {
     let (measurement, thumbnail) = match kind {
         Kind::Png | Kind::Bmp => {
@@ -121,11 +121,11 @@ pub fn prepare(kind: Kind, info_data: Secret) -> Option<Fresh> {
     Some(Fresh { kind, info_data, thumbnail, measurement })
 }
 
-/// A de verdade, aberta. Fecha ao sair do escopo.
+/// The real one, opened. Closes on leaving scope.
 struct Opened;
 
 impl Opened {
-    /// Outro programa pode estar com ela por uns instantes.
+    /// Another program may be holding it for a few moments.
     fn open(owner: HWND) -> Option<Opened> {
         (0..12).find_map(|i| {
             if i > 0 {
@@ -176,7 +176,7 @@ impl Area for Opened {
     }
 }
 
-/// Uma cópia na memória que o Windows passa de um programa a outro.
+/// A copy in the memory Windows passes from one program to another.
 pub fn global(fragments: &[&[u8]]) -> Result<HGLOBAL> {
     unsafe {
         let n: usize = fragments.iter().map(|p| p.len()).sum();
@@ -200,29 +200,29 @@ pub fn global(fragments: &[&[u8]]) -> Result<HGLOBAL> {
 fn by_format(format_id: u32, fragments: &[&[u8]]) -> Result<()> {
     unsafe {
         let h = global(fragments)?;
-        // Se deu certo, a memória passou a ser do Windows.
+        // If it worked, the memory now belongs to Windows.
         SetClipboardData(format_id, Some(HANDLE(h.0))).map(|_| ()).inspect_err(|_| {
             let _ = GlobalFree(Some(h));
         })
     }
 }
 
-/// Folga sobre uma tela 5K; são 80 MB descomprimidos, duas vezes.
+/// Headroom over a 5K screen; it is 80 MB uncompressed, twice.
 pub const DIB_PIXELS: u64 = 20_000_000;
 
-/// Copia de novo. Quem vigia sabe que foi a Doca porque `owner` fica sendo o dono.
+/// Copies again. The watcher knows it was Doca because `owner` ends up as the owner.
 pub fn put(owner: HWND, n: &Names, item: &Item) -> bool {
     let d = &item.fresh.info_data;
-    // Antes de abrir: decodificar demora, e os outros esperariam.
-    // Isto é na thread da janela: acima do limite vai só o PNG.
+    // Before opening: decoding takes a while, and others would wait. This is on the window thread: above the limit
+    // only the PNG goes.
     let fits = item.fresh.measurement.0 as u64 * item.fresh.measurement.1 as u64 <= DIB_PIXELS;
     let dib = if item.fresh.kind == Kind::Png && fits { image::to_dib(d) } else { None };
     let Some(_opened) = Opened::open(owner) else { return false };
     if unsafe { EmptyClipboard() }.is_err() {
         return false;
     }
-    // Já esteve lá uma vez: não vai de novo para o histórico do Windows nem para a nuvem. Primeiro que tudo,
-    // para nunca haver conteúdo sem a marca.
+    // It has been there once: it doesn't go to the Windows history or the cloud again. First of all, so there is never
+    // content without the mark.
     for f in [n.history, n.cloud] {
         if f == 0 || by_format(f, &[&[0; 4]]).is_err() {
             return false;
@@ -240,26 +240,26 @@ pub fn put(owner: HWND, n: &Names, item: &Item) -> bool {
     .is_ok()
 }
 
-/// Põe um texto, em UTF-16 e sem o zero do fim, como uma cópia comum.
+/// Puts a string, in UTF-16 and without the trailing zero, like an ordinary copy.
 pub fn by_text(owner: HWND, text: &[u8]) -> bool {
     let Some(_opened) = Opened::open(owner) else { return false };
     let cloud = Names::fresh_ones().cloud;
     if cloud == 0 {
         return false;
     }
-    // O texto de uma tela não vai para a nuvem. No histórico ele fica, como tudo que a pessoa copia.
+    // The text of a screen doesn't go to the cloud. It stays in the history, like everything the user copies.
     unsafe { EmptyClipboard() }.and_then(|_| by_format(cloud, &[&[0; 4]])).and_then(|_| by_format(CF_UNICODETEXT, &[text, &[0, 0]])).is_ok()
 }
 
-/// O que interessa a quem vigia. Muda com a vigia no ar.
+/// What matters to the watcher. Changes while the watch is running.
 #[derive(Default)]
 pub struct Wants {
     pub keep: AtomicBool,
     pub take_capture: AtomicBool,
 }
 
-/// Enquanto existir, o que for copiado chega. Numa thread só dela: o programa que copiou pode demorar a
-/// entregar, e isso não pode travar a barra.
+/// While it exists, whatever is copied arrives. On a thread of its own: the program that copied may be slow to
+/// deliver, and that must not freeze the bar.
 pub struct Watcher {
     window: isize,
     pub arrive: Receiver<Fresh>,
@@ -271,13 +271,13 @@ struct Rank {
     wants: Arc<Wants>,
     commands: Sender<Fresh>,
     capture: Sender<Capture>,
-    /// A última, em resumo: o mesmo programa às vezes avisa duas vezes da mesma cópia.
+    /// The last one, summarized: the same program sometimes reports the same copy twice.
     last_one: Cell<Option<(Instant, u64)>>,
     tell: isize,
     message: u32,
 }
 
-/// Duas capturas iguais em menos que isto são o mesmo aviso.
+/// Two equal captures closer than this are the same notification.
 const REPEATS: Duration = Duration::from_secs(2);
 
 thread_local! {
@@ -285,7 +285,7 @@ thread_local! {
 }
 
 impl Watcher {
-    /// Cada item posto em `arrive` ou em `captures` é seguido de `message` para `tell`.
+    /// Each item put into `arrive` or `captures` is followed by `message` to `tell`.
     pub fn fresh(tell: HWND, message: u32, wants: Arc<Wants>) -> Result<Watcher> {
         let (says, listens) = channel();
         let (capture, captures) = channel();
@@ -312,8 +312,8 @@ impl Watcher {
 }
 
 impl Drop for Watcher {
-    /// Não espera: se a thread estiver no meio de uma leitura, o que ela trouxer não tem mais para onde ir e é
-    /// apagado lá mesmo.
+    /// Doesn't wait: if the thread is in the middle of a read, what it brings has nowhere to go anymore and is erased
+    /// right there.
     fn drop(&mut self) {
         unsafe {
             let _ = PostMessageW(Some(HWND(self.window as _)), WM_CLOSE, WPARAM(0), LPARAM(0));
@@ -324,7 +324,7 @@ impl Drop for Watcher {
 unsafe fn create() -> Result<HWND> {
     let module = HINSTANCE::from(GetModuleHandleW(None)?);
     let class_name = WNDCLASSW { lpfnWndProc: Some(process_it), hInstance: module, lpszClassName: w!("DocaCopiadosVigia"), ..Default::default() };
-    // Zero na segunda vez; se for outro erro, criar a janela falha.
+    // Zero the second time; if it is another error, creating the window fails.
     RegisterClassW(&class_name);
     let h = CreateWindowExW(WINDOW_EX_STYLE(0), class_name.lpszClassName, w!(""), WINDOW_STYLE(0), 0, 0, 0, 0, Some(HWND_MESSAGE), None, Some(module), None)?;
     AddClipboardFormatListener(h).inspect_err(|_| {
@@ -339,11 +339,11 @@ unsafe extern "system" fn process_it(h: HWND, msg: u32, w: WPARAM, l: LPARAM) ->
             RANK.with_borrow(|p| {
                 let Some(p) = p else { return };
                 let (keep, take_capture) = (p.wants.keep.load(Ordering::Relaxed), p.wants.take_capture.load(Ordering::Relaxed));
-                // Antes de abrir, e sempre: a resposta também vale por ter sido apertada desde a última pergunta.
+                // Before opening, and always: the answer also counts having been pressed since the last query.
                 let did_press = take_capture && capture::did_press();
                 let (harvested, print) = {
                     let Some(a) = Opened::open(h) else { return };
-                    // O que a própria janela pôs para colar.
+                    // What the window itself put there for pasting.
                     if GetClipboardOwner().is_ok_and(|d| d.0 as isize == p.tell) {
                         return;
                     }

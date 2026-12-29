@@ -1,6 +1,6 @@
-//! Para quem publica a Doca; veja `instalador/publicar.sh`.
-//! `assina gerar <chave>` cria o par, sem nunca passar por cima de uma chave que já existe.
-//! `assina publicar <chave> <versão> <instalador>` escreve o `atualizacao.txt` na saída.
+//! For whoever publishes Doca; see `instalador/publicar.sh`.
+//! `assina gerar <chave>` creates the pair, never overwriting a key that already exists.
+//! `assina publicar <chave> <versão> <instalador>` writes `atualizacao.txt` to the output.
 use doca_update::{from_hex, in_hex, signature, NewOne, Version};
 use std::io::Write;
 
@@ -16,7 +16,7 @@ fn main() -> Result<(), String> {
         ["publicar", key_id, version, installer] => {
             let private_key = std::fs::read_to_string(key_id).map_err(|e| format!("{key_id}: {e}"))?;
             let private_key = from_hex(private_key.trim()).ok_or("a chave está estragada")?;
-            // Assinada com outra, todas as Docas a recusariam.
+            // Signed with another one, every Doca would reject it.
             if in_hex(private_key.get(..64).unwrap_or_default()) != include_str!("../src/key.pub").trim() {
                 return Err("esta chave não é a que a Doca conhece".into());
             }

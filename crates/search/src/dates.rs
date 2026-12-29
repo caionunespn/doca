@@ -1,4 +1,4 @@
-//! Contas com dias: "hoje + 90", "25/12/2026 - hoje".
+//! Math with days: "hoje + 90", "25/12/2026 - hoje".
 use crate::simplify;
 use doca_i18n::{region, t, tf};
 use windows::Win32::Foundation::SYSTEMTIME;
@@ -29,7 +29,7 @@ pub fn calculate(text: &str) -> Option<String> {
     }
 }
 
-/// Se a pessoa escreve o mês antes do dia, como nos Estados Unidos.
+/// Whether the person writes the month before the day, as in the United States.
 fn month_first() -> bool {
     let mut b = [0u16; 80];
     let n = unsafe { GetLocaleInfoEx(&HSTRING::from(region()), LOCALE_SSHORTDATE, Some(&mut b)) };
@@ -45,7 +45,7 @@ fn write_out(d: Date) -> Option<String> {
 
 fn calc(text: &str, today: Date, month_first: bool) -> Option<Answer> {
     let text = text.trim();
-    // O sinal precisa de um lugar depois da data, que também pode ter hífens.
+    // The sign needs a spot after the date, which may also have hyphens.
     text.char_indices().filter(|(_, c)| matches!(c, '+' | '-' | '−')).find_map(|(i, c)| {
         let a = date(&text[..i], today, month_first)?;
         let b = &text[i + c.len_utf8()..];
@@ -67,12 +67,12 @@ fn calc(text: &str, today: Date, month_first: bool) -> Option<Answer> {
             Some(6 | 7) => a.plus_months(12 * n),
             _ => return None,
         };
-        // Os anos que o Windows sabe escrever.
+        // The years Windows can write.
         (1601..=9999).contains(&d.year).then_some(Answer::Day(d))
     })
 }
 
-/// Em que lugar das listas, na língua em uso ou em inglês, está a palavra. Ela já passou por `simplify`.
+/// Where in the lists, in the current language or in English, the word is. It has already been through `simplify`.
 fn which(word: &str, listings: [&str; 2]) -> Option<usize> {
     listings.iter().find_map(|l| l.split(' ').position(|p| simplify(p) == word))
 }
@@ -101,7 +101,7 @@ fn date(s: &str, today: Date, month_first: bool) -> Option<Date> {
 }
 
 impl Date {
-    /// Dias desde 1/1/1970. É a conta de calendário de Howard Hinnant, com o ano começando em março.
+    /// Days since 1/1/1970. This is Howard Hinnant's calendar math, with the year starting in March.
     fn number(self) -> i64 {
         let a = if self.month <= 2 { self.year - 1 } else { self.year };
         let was = a.div_euclid(400);
@@ -118,7 +118,7 @@ impl Date {
         let month = if m < 10 { m + 3 } else { m - 9 };
         Date { year: year + was * 400 + i64::from(month <= 2), month, day: of_year - (153 * m + 2) / 5 + 1 }
     }
-    /// 31 de janeiro mais um mês é o último dia de fevereiro.
+    /// January 31 plus one month is the last day of February.
     fn plus_months(self, n: i64) -> Date {
         let m = self.year * 12 + self.month - 1 + n;
         let first_item = |m: i64| Date { year: m.div_euclid(12), month: m.rem_euclid(12) + 1, day: 1 };

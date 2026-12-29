@@ -1,26 +1,26 @@
-//! Quando a roda ou o touchpad viram a página.
+//! When the wheel or the touchpad turns the page.
 use windows::Win32::UI::WindowsAndMessaging::WHEEL_DELTA;
 
 const STEP: i32 = WHEEL_DELTA as i32;
-/// Girando sem parar, a roda de um mouse vira uma página a cada tanto.
+/// Spinning nonstop, a mouse wheel turns a page every so often.
 const BETWEEN_PAGES: u32 = 200;
-/// Um silêncio destes separa um gesto do touchpad do seguinte; a inércia vem sem buracos.
+/// A silence this long separates one touchpad gesture from the next; inertia comes without gaps.
 const SILENCE_LEN: u32 = 150;
-/// Antes disto os dedos ainda podem estar acelerando no mesmo gesto.
+/// Before this the fingers may still be speeding up in the same gesture.
 const OTHER_GESTURE: u32 = 400;
 
 #[derive(Clone, Copy, Default)]
 pub struct Wheel {
     addition: i32,
     last_item: u32,
-    /// Quando este gesto virou a página, e o menor avanço desde então.
+    /// When this gesture turned the page, and the smallest advance since then.
     has_turned: Option<(u32, i32)>,
-    /// Já veio algum avanço que não é de um dente inteiro: é um touchpad.
+    /// Some advance that isn't a whole notch has already come: it's a touchpad.
     fine: bool,
 }
 
 impl Wheel {
-    /// `now` é a hora da mensagem, em ms. Devolve para que lado virar: 1 é para a frente.
+    /// `now` is the message time, in ms. Returns which way to turn: 1 is forward.
     pub fn spin(&mut self, delta: i32, now: u32) -> Option<i32> {
         if now.wrapping_sub(self.last_item) > SILENCE_LEN {
             *self = Wheel::default();
@@ -29,7 +29,7 @@ impl Wheel {
         self.fine |= delta % STEP != 0;
         if let Some((when, smaller)) = self.has_turned {
             let since = now.wrapping_sub(when);
-            // A inércia só perde força; se ganhou, são os dedos de novo.
+            // Inertia only loses strength; if it gained, it's the fingers again.
             let anew = if self.fine { since > OTHER_GESTURE && delta.abs() >= 20 && delta.abs() > 3 * smaller } else { since >= BETWEEN_PAGES };
             if !anew {
                 self.has_turned = Some((when, smaller.min(delta.abs())));
@@ -37,7 +37,7 @@ impl Wheel {
             }
             (self.has_turned, self.addition) = (None, 0);
         }
-        // Inverter o sentido começa a conta de novo.
+        // Reversing direction restarts the count.
         self.addition = if self.addition.signum() == -delta.signum() { delta } else { self.addition + delta };
         if self.addition.abs() < STEP {
             return None;
@@ -55,7 +55,7 @@ mod tests {
         let mut r = Wheel::default();
         gestures.into_iter().filter_map(|(t, d)| r.spin(d, t)).collect()
     }
-    /// Dedos por 100 ms e a inércia morrendo por mais de um segundo.
+    /// Fingers for 100 ms and inertia dying out for over a second.
     fn swipe(start: u32) -> impl Iterator<Item = (u32, i32)> {
         (0..130).map(move |i| (start + i * 10, if i < 10 { -45 } else { -((60.0 * 0.96f32.powi(i as i32 - 10)) as i32).max(1) }))
     }
@@ -72,7 +72,7 @@ mod tests {
     #[test]
     fn the_mouse_wheel_turns_one_per_notch() {
         assert_eq!(turned([(1000, -120), (1500, -120), (2000, 120)]), [1, 1, -1]);
-        // Girando rápido, no máximo uma a cada 200 ms.
+        // Spinning fast, at most one every 200 ms.
         assert_eq!(turned((0..10).map(|i| (1000 + i * 50, -120))), [1, 1, 1]);
     }
     #[test]

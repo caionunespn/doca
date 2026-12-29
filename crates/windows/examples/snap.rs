@@ -1,4 +1,4 @@
-//! Abre uma janela de teste, a encaixa de todos os jeitos e diz onde ela ficou à vista.
+//! Opens a test window, snaps it every way and says where it ended up visible.
 #![allow(clippy::zombie_processes)]
 use doca_types::Snap::*;
 use std::time::Duration;
@@ -24,7 +24,7 @@ fn main() {
             println!("{where_to:?}: {r:?}");
         }
     }
-    // Solta em volta de um ponto, na borda e no alto.
+    // Drops around a point, at the edge and at the top.
     for (x, y) in [(700, 400), (0, 400), (700, 0), (900, 500)] {
         let Some(j) = &found_one else { break };
         doca_windows::carry_to(j.id, x, y);

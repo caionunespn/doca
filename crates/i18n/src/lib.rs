@@ -1,5 +1,5 @@
-//! Os textos da Doca em cada língua. No código eles ficam em português, e o português é a chave de cada um em
-//! `textos/*.txt`. O que falta numa língua sai em inglês.
+//! Doca's texts in each language. In the code they stay in Portuguese, and the Portuguese is each one's key in
+//! `textos/*.txt`. What's missing in a language comes out in English.
 use doca_types::Language;
 use std::collections::HashMap;
 use std::fmt::Display;
@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::OnceLock;
 use windows::Win32::Globalization::{GetUserDefaultLocaleName, GetUserDefaultUILanguage};
 
-/// Na ordem em que aparecem para escolher: a língua, o nome dela nela mesma, a etiqueta e os textos.
+/// In the order they appear for choosing: the language, its name in itself, the tag and the texts.
 const LANGUAGES: [(Language, &str, &str, &str); 8] = [
     (Language::Portuguese, "Português", "pt-BR", ""),
     (Language::English, "English", "en-US", include_str!("../texts/en.txt")),
@@ -21,21 +21,22 @@ const LANGUAGES: [(Language, &str, &str, &str); 8] = [
 const PORTUGUESE: usize = 0;
 const ENGLISH: usize = 1;
 
-/// A posição em `LANGUAGES`. Até `set_value`, o português do código: os testes não dependem do Windows de quem os roda.
+/// The index in `LANGUAGES`. Until `set_value`, the code's Portuguese: tests don't depend on the Windows of whoever
+/// runs them.
 static CURRENT: AtomicU8 = AtomicU8::new(PORTUGUESE as u8);
 
-/// O que se pode escolher, com o nome a mostrar. Seguir o Windows vem primeiro.
+/// What can be chosen, with the name to show. Following Windows comes first.
 pub fn everything() -> Vec<(Language, &'static str)> {
     std::iter::once((Language::Windows, t("Do Windows"))).chain(LANGUAGES.iter().map(|l| (l.0, l.1))).collect()
 }
 
-/// Vale para tudo que for pintado daqui em diante.
+/// Applies to everything painted from now on.
 pub fn set_value(i: Language) {
     let n = LANGUAGES.iter().position(|l| l.0 == i).unwrap_or_else(of_windows_ui);
     CURRENT.store(n as u8, Ordering::Relaxed);
 }
 
-/// Só para os exemplos: a de `DOCA_LINGUA`, como `de-DE`.
+/// For the examples only: the one in `DOCA_LINGUA`, like `de-DE`.
 #[doc(hidden)]
 pub fn for_example() -> &'static str {
     let wants = std::env::var("DOCA_LINGUA").unwrap_or_default();
@@ -43,12 +44,12 @@ pub fn for_example() -> &'static str {
     tag()
 }
 
-/// A etiqueta da língua, como `ja-JP`, para datas e para escolher a forma certa dos ideogramas.
+/// The language tag, like `ja-JP`, for dates and for picking the right form of the ideograms.
 pub fn tag() -> &'static str {
     LANGUAGES[current()].2
 }
 
-/// Para escrever datas: a região da pessoa, com os formatos que ela escolheu, se for da mesma língua da Doca.
+/// For writing dates: the person's region, with the formats they chose, if it's in the same language as Doca.
 pub fn region() -> String {
     let mut b = [0u16; 85];
     let n = unsafe { GetUserDefaultLocaleName(&mut b) }.max(1) as usize - 1;
@@ -60,18 +61,18 @@ pub fn region() -> String {
     }
 }
 
-/// Se os decimais levam vírgula.
+/// Whether decimals take a comma.
 pub fn comma() -> bool {
     !["en", "ja", "zh", "ko"].contains(&&tag()[..2])
 }
 
-/// O texto na língua escolhida.
+/// The text in the chosen language.
 pub fn t(portuguese: &'static str) -> &'static str {
     at_place(current(), portuguese)
 }
 
-/// Como `t`, com cada `{}` trocado por um dos valores, na ordem. Numa tradução, `{2}` é o segundo valor, para quando
-/// a língua pede outra ordem.
+/// Like `t`, with each `{}` replaced by one of the values, in order. In a translation, `{2}` is the second value, for
+/// when the language needs another order.
 pub fn tf(portuguese: &'static str, values_of: &[&dyn Display]) -> String {
     fills_in(t(portuguese), values_of)
 }
@@ -96,7 +97,7 @@ fn of_windows_ui() -> usize {
     of_language(unsafe { GetUserDefaultUILanguage() })
 }
 
-/// Pelo número que o Windows dá à língua, sem olhar o país.
+/// By the number Windows gives the language, ignoring the country.
 fn of_language(id: u16) -> usize {
     let i = match id & 0x3ff {
         0x16 => return PORTUGUESE,
@@ -124,15 +125,15 @@ fn table(tongue: usize) -> &'static HashMap<String, String> {
     READ_ONES[tongue].get_or_init(|| read(LANGUAGES[tongue].3))
 }
 
-/// Uma linha `> ` com o português e, na de baixo, a tradução. `\n` é uma quebra de linha.
+/// A `> ` line with the Portuguese and, below it, the translation. `\n` is a line break.
 fn read(file: &str) -> HashMap<String, String> {
     let breaks = |s: &str| s.trim_end().replace("\\n", "\n");
     let rows: Vec<&str> = file.lines().collect();
     rows.windows(2).filter_map(|l| Some((breaks(l[0].strip_prefix("> ")?), breaks(l[1])))).filter(|(_, v)| !v.is_empty()).collect()
 }
 
-/// As línguas em que este texto falta, ou em que não tem os mesmos `{}`. Para os testes de quem guarda textos em
-/// tabelas, que o teste daqui não vê.
+/// The languages where this text is missing, or doesn't have the same `{}`. For the tests of code that keeps texts in
+/// tables, which the test here doesn't see.
 #[doc(hidden)]
 pub fn missing(portuguese: &str) -> Vec<&'static str> {
     let slots = |s: &str| s.matches('{').count();
@@ -145,7 +146,7 @@ mod tests {
     use super::*;
     use std::path::Path;
 
-    /// O código de todas as partes, sem os testes.
+    /// The code of all the crates, without the tests.
     fn sources(p: &Path, joins: &mut Vec<String>) {
         for e in std::fs::read_dir(p).unwrap().flatten().map(|e| e.path()) {
             if e.is_dir() && !e.ends_with("target") {
@@ -161,7 +162,7 @@ mod tests {
         sources(&Path::new(env!("CARGO_MANIFEST_DIR")).join(".."), &mut v);
         v
     }
-    /// O que está entre as aspas que abrem em `s`.
+    /// What's between the quotes that open in `s`.
     fn literal(s: &str) -> Option<String> {
         let mut text = String::new();
         let mut letters = s.strip_prefix('"')?.chars();
@@ -174,7 +175,7 @@ mod tests {
         }
     }
 
-    /// Todos os textos dele: pode ser uma escolha, como `if x { "a" } else { "b" }`.
+    /// All of its texts: it can be a choice, like `if x { "a" } else { "b" }`.
     fn in_first_argument(s: &str) -> Vec<String> {
         let (mut v, mut level, mut i) = (vec![], 0, 0);
         while let Some(c) = s[i..].chars().next() {
@@ -213,14 +214,14 @@ mod tests {
         }
         remaining.sort();
         remaining.dedup();
-        assert!(remaining.is_empty(), "{} sem tradução:\n{}", remaining.len(), remaining.join("\n"));
+        assert!(remaining.is_empty(), "{} untranslated:\n{}", remaining.len(), remaining.join("\n"));
     }
 
     #[test]
     fn no_translation_is_left_over() {
         let all_things = code_text().join("\n");
         for (n, l) in LANGUAGES.iter().enumerate().skip(ENGLISH) {
-            assert_eq!(table(n).len(), l.3.lines().filter(|l| l.starts_with("> ")).count(), "{}: um texto repetido ou sem tradução", l.2);
+            assert_eq!(table(n).len(), l.3.lines().filter(|l| l.starts_with("> ")).count(), "{}: a text repeated or untranslated", l.2);
             let only_in_this_one: Vec<_> = table(n).keys().filter(|k| !table(ENGLISH).contains_key(*k)).collect();
             assert!(only_in_this_one.is_empty(), "{}: {only_in_this_one:?}", l.2);
         }
@@ -230,7 +231,7 @@ mod tests {
 
     #[test]
     fn follows_windows_and_falls_back_to_english() {
-        // Brasil, Portugal, México, Taiwan e Itália.
+        // Brazil, Portugal, Mexico, Taiwan and Italy.
         assert_eq!([0x416, 0x816, 0x80a, 0x404, 0x410].map(|i| LANGUAGES[of_language(i)].2), ["pt-BR", "pt-BR", "es-ES", "zh-CN", "en-US"]);
         assert_eq!(at_place(ENGLISH, "isto não existe"), "isto não existe");
         assert_eq!(read("# nota\n> a\\nb\nc\\nd\n\n> vazio\n\n"), HashMap::from([("a\nb".to_string(), "c\nd".to_string())]));

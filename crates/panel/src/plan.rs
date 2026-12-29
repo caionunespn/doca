@@ -1,5 +1,5 @@
-//! Onde fica cada peça do painel. Só contas, em pixels lógicos: a cena compara um plano com o anterior e
-//! repinta apenas o que mudou.
+//! Where each panel piece goes. Just math, in logical pixels: the scene compares a plan with the previous one and
+//! repaints only what changed.
 use crate::calendar::Month;
 use crate::Tab;
 use doca_i18n::{t, tf};
@@ -19,7 +19,7 @@ const TOP_Y: f32 = M + 34.0 + 10.0;
 const SPACING: f32 = 8.0;
 const FOOTER: f32 = 54.0;
 const PROGRAM: f32 = 46.0;
-/// Meia linha a mais mostra que há o que rolar.
+/// Half a line extra shows there is more to scroll.
 const PROGRAMS: f32 = 5.0;
 const CELL_SIZE: f32 = 30.0;
 const PER_ROW: usize = 10;
@@ -52,7 +52,7 @@ pub enum Id {
     PlayIt,
     NextOne,
     Ctl(Ctl),
-    /// O número ao lado de um controle.
+    /// The number next to a control.
     Value(Ctl),
     Duration,
     Muted,
@@ -62,10 +62,10 @@ pub enum Id {
     CurrentInput,
     InputWindow(String),
     Sun,
-    /// Liga e desliga o rádio, e a lista do que há nele.
+    /// Turns the radio on and off, and the list of what's in it.
     TurnOn(Wireless),
     Open(Wireless),
-    /// Pelo nome.
+    /// By name.
     Network(String),
     Device(String),
     More(Wireless),
@@ -87,7 +87,7 @@ pub enum Id {
     Permit,
 }
 
-/// Compara primeiro o endereço, que quase sempre basta.
+/// Compares the address first, which is almost always enough.
 #[derive(Clone, Debug)]
 pub struct Photo(pub Option<Arc<Image>>);
 impl PartialEq for Photo {
@@ -107,10 +107,10 @@ pub enum Tone {
     Weak,
 }
 
-/// Tudo de que a pintura de uma peça depende.
+/// Everything a piece's painting depends on.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Drawing {
-    /// Só recebe o ponteiro; quem pinta é a cena.
+    /// Only receives the pointer; the scene does the painting.
     Nothing,
     CardView,
     ColorCard(Color),
@@ -128,7 +128,7 @@ pub enum Drawing {
         fine: bool,
         color: Option<Color>,
     },
-    /// `None` é a linha que abre a lista.
+    /// `None` is the row that opens the list.
     Output {
         name: String,
         active: Option<bool>,
@@ -182,9 +182,9 @@ pub enum Drawing {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Zone {
     FixedOne,
-    /// O miolo, que só rola se o painel não couber no monitor.
+    /// The body, which only scrolls if the panel doesn't fit on the monitor.
     Body,
-    /// Os programas ou as notificações, dentro do miolo.
+    /// The programs or the notifications, inside the body.
     List,
 }
 
@@ -192,14 +192,14 @@ pub enum Zone {
 pub struct Chunk {
     pub id: Id,
     pub zone: Zone,
-    /// Na horizontal, do painel; na vertical, do conteúdo da zona.
+    /// Horizontally, of the panel; vertically, of the zone's content.
     pub area: Rect,
     pub drawing: Drawing,
-    /// O canto do realce, se responde à pessoa.
+    /// The highlight corner, if it responds to the person.
     pub target: Option<f32>,
 }
 
-/// Uma área que rola: onde ela aparece dentro da zona de fora e a altura do que tem dentro.
+/// A scrolling area: where it appears inside the outer zone and the height of its contents.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct View {
     pub y: f32,
@@ -210,12 +210,12 @@ impl View {
     pub fn spare(&self) -> f32 {
         (self.total - self.h).max(0.0)
     }
-    /// A rolagem que mostra de `y` a `y + h`, mexendo o mínimo.
+    /// The scroll that shows from `y` to `y + h`, moving as little as possible.
     pub fn show(&self, scrolled: f32, y: f32, h: f32) -> f32 {
         const BREATH: f32 = 10.0;
         scrolled.max(y + h + BREATH - self.h).min(y - BREATH).clamp(0.0, self.spare())
     }
-    /// Começo e tamanho do indicador, se há o que rolar.
+    /// Start and size of the indicator, if there is something to scroll.
     pub fn bar(&self, scrolled: f32) -> Option<(f32, f32)> {
         let free = self.h - 8.0;
         let t = (free * self.h / self.total.max(1.0)).max(24.0).min(free);
@@ -231,11 +231,11 @@ pub struct Plan {
     pub list: View,
 }
 
-/// Quanto cada zona está rolada: corpo e lista.
+/// How far each zone is scrolled: body and list.
 pub type Scroll = (f32, f32);
 
 impl Plan {
-    /// Quanto somar ao `y` de uma peça da zona para chegar ao painel.
+    /// How much to add to a zone piece's `y` to get to the panel.
     pub fn shifts(&self, z: Zone, r: Scroll) -> f32 {
         match z {
             Zone::FixedOne => 0.0,
@@ -243,7 +243,7 @@ impl Plan {
             Zone::List => self.body.y - r.0 + self.list.y - r.1,
         }
     }
-    /// A zona que rola sob o ponto, a de dentro primeiro.
+    /// The scrolling zone under the point, the inner one first.
     pub fn zone_at(&self, y: f32, r: Scroll) -> Zone {
         let inside = |j: View, y: f32| y >= j.y && y < j.y + j.h;
         if !inside(self.body, y) {
@@ -254,7 +254,7 @@ impl Plan {
             Zone::Body
         }
     }
-    /// O que responde no ponto. As peças de cima vêm depois.
+    /// What responds at the point. Pieces on top come later.
     pub fn at_place(&self, x: f32, y: f32, r: Scroll) -> Option<&Chunk> {
         let z = self.zone_at(y, r);
         let y = y - self.shifts(z, r);
@@ -263,7 +263,7 @@ impl Plan {
     pub fn chunk(&self, id: &Id) -> Option<&Chunk> {
         self.parts_list.iter().find(|p| p.id == *id)
     }
-    /// O próximo alvo na ordem de leitura, dando a volta.
+    /// The next target in reading order, wrapping around.
     pub fn following(&self, current: Option<&Id>, comes_back: bool) -> Option<Id> {
         let v: Vec<&Id> = self.parts_list.iter().filter(|p| p.target.is_some()).map(|p| &p.id).collect();
         let n = v.len();
@@ -276,7 +276,7 @@ impl Plan {
         };
         Some(v[i].clone())
     }
-    /// O alvo mais próximo na direção de uma seta.
+    /// The nearest target in an arrow's direction.
     pub fn neighbor(&self, current: &Id, dx: f32, dy: f32) -> Option<Id> {
         let middle = |p: &Chunk| {
             let (x, y) = p.area.center_point();
@@ -287,14 +287,14 @@ impl Plan {
             let (px, py) = middle(p);
             let front = (px - x) * dx + (py - y) * dy;
             let side = ((px - x) * dy).abs() + ((py - y) * dx).abs();
-            // Na horizontal só vale quem está na mesma linha.
+            // Horizontally, only targets on the same row count.
             (front > 4.0 && (dx == 0.0 || side < 14.0)).then_some(front + side * 0.35)
         };
         self.parts_list.iter().filter(|p| p.target.is_some() && p.id != *current).filter_map(|p| Some((cost(p)?, p))).min_by(|a, b| a.0.total_cmp(&b.0)).map(|p| p.1.id.clone())
     }
 }
 
-/// Raio do botão de um controle deslizante.
+/// Radius of a slider's knob.
 pub fn button(fine: bool) -> f32 {
     if fine {
         6.0
@@ -302,7 +302,7 @@ pub fn button(fine: bool) -> f32 {
         8.5
     }
 }
-/// O valor com o meio do botão em `x`: ele nunca sai da área.
+/// The value with the knob's center at `x`: it never leaves the area.
 pub fn value_at(a: Rect, fine: bool, x: f32) -> f32 {
     let r = button(fine);
     ((x - a.x - r) / (a.w - 2.0 * r).max(1.0)).clamp(0.0, 1.0)
@@ -324,11 +324,11 @@ pub fn clock(s: f32) -> String {
 pub struct InfoData {
     pub controls: ControlState,
     pub tray: Vec<TrayIcon>,
-    /// `None`: o Windows não deixou.
+    /// `None`: Windows didn't allow it.
     pub notices: Option<Vec<Notice>>,
 }
 
-/// O que não vem de fora: o que a pessoa abriu e o relógio.
+/// What doesn't come from outside: what the person opened, and the clock.
 pub struct Mode {
     pub outputs: bool,
     pub inputs: bool,
@@ -336,7 +336,7 @@ pub struct Mode {
     pub month: Month,
     pub today: (Month, u32),
     pub start: u32,
-    /// Da música, em segundos.
+    /// Of the song, in seconds.
     pub position: f32,
 }
 
@@ -371,7 +371,7 @@ impl WorkOf {
     }
 }
 
-/// O alto-falante conforme o nível.
+/// The speaker according to the level.
 fn sound(level: f32, muted: bool) -> char {
     match level {
         _ if muted => '\u{E74F}',
@@ -382,7 +382,8 @@ fn sound(level: f32, muted: bool) -> char {
     }
 }
 
-/// Monta com a lista à vontade e, se passar de `maximum`, tira dela o que falta, até um mínimo; o resto rola.
+/// Lays out with the list unconstrained and, if it exceeds `maximum`, takes the excess from the list, down to a
+/// minimum; the rest scrolls.
 fn fits(maximum: f32, minimum: f32, assembles: impl Fn(f32) -> (WorkOf, View), footer: f32) -> (WorkOf, View, View) {
     let (mut o, mut list) = assembles(f32::MAX);
     let free = maximum - TOP_Y - footer;
@@ -405,7 +406,7 @@ pub fn well() -> Rect {
     TABS
 }
 
-/// `maximum` é a altura que o monitor deixa. `hand` diz o valor de quem está sendo mexido.
+/// `maximum` is the height the monitor allows. `hand` gives the value of whatever is being moved.
 pub fn controls(d: &InfoData, m: &Mode, hand: &dyn Fn(&Ctl) -> Option<f32>, maximum: f32) -> Plan {
     let c = &d.controls;
     let (rows, footer) = (d.tray.len().div_ceil(PER_ROW), if maximum > 0.0 { FOOTER + 10.0 + M } else { 0.0 });
@@ -447,7 +448,7 @@ pub fn controls(d: &InfoData, m: &Mode, hand: &dyn Fn(&Ctl) -> Option<f32>, maxi
             let w = (W - 8.0) / PER_ROW as f32;
             for (i, b) in d.tray.iter().enumerate() {
                 let a = rect(M + 4.0 + (i % PER_ROW) as f32 * w, y + (i / PER_ROW) as f32 * CELL_SIZE, w, CELL_SIZE).center(28.0, 28.0);
-                // O primeiro nome da dica serve de letra quando não há ícone.
+                // The first name in the tooltip serves as the letter when there is no icon.
                 o.target(Id::Icon(b.id.clone()), a, 8.0, Drawing::Icon { name: b.hint.clone(), icon: Photo(b.icon.clone()) });
             }
         }
@@ -472,7 +473,7 @@ fn music(o: &mut WorkOf, mu: &doca_types::Music, m: &Mode, hand: &dyn Fn(&Ctl) -
     let color = mu.cover.as_deref().and_then(|i| accent_bgra(&i.bgra));
     let y = o.color_card(1, if has_time { 124.0 } else { 96.0 }, color);
     o.puts(Id::Music, rect(M + 12.0, y + 12.0, W - 24.0, 72.0), Drawing::Music { title: mu.title.clone(), artist: mu.artist.clone(), cover: Photo(mu.cover.clone()) });
-    // O desenho do botão, e não a borda dele, alinha com o título.
+    // The button's glyph, not its edge, aligns with the title.
     let mut x = M + 84.0;
     let plays = if mu.playing { '\u{F8AE}' } else { '\u{F5B0}' };
     for (id, g, t, can) in [(Id::Previous, '\u{F8AC}', 15.0, mu.can_go_back), (Id::PlayIt, plays, 20.0, true), (Id::NextOne, '\u{F8AD}', 15.0, mu.can_advance)] {
@@ -494,7 +495,7 @@ fn music(o: &mut WorkOf, mu: &doca_types::Music, m: &Mode, hand: &dyn Fn(&Ctl) -
     }
 }
 
-/// Um cartão para cada rádio, lado a lado, e a lista do que está aberto embaixo deles.
+/// A card for each radio, side by side, and the list of the open one below them.
 fn wireless(o: &mut WorkOf, c: &ControlState, m: &Mode) {
     const ROW: f32 = 34.0;
     let turned_off = || t("Desligado").to_string();
@@ -632,7 +633,7 @@ fn program(o: &mut WorkOf, p: &doca_types::ProgramSound, hand: &dyn Fn(&Ctl) -> 
     o.y += PROGRAM;
 }
 
-/// Larguras do texto e do título de um aviso.
+/// Widths of a notification's text and title.
 pub const NOTICE: (f32, f32) = (W - 28.0, W - 28.0 - 84.0);
 
 pub fn notices(d: &InfoData, m: &Mode, letters: &Shared, maximum: f32) -> Plan {
@@ -693,7 +694,7 @@ fn notice(o: &mut WorkOf, a: &Notice, letters: &Shared, three_lines: f32) {
     o.y += area.h + 6.0;
 }
 
-/// Por app, na ordem em que cada um aparece: nome, app e os avisos dele.
+/// Per app, in the order each appears: name, app and its notifications.
 fn group_up(v: &[Notice]) -> Vec<(&str, &str, Vec<&Notice>)> {
     let mut g: Vec<(&str, &str, Vec<&Notice>)> = vec![];
     for a in v {
@@ -782,7 +783,7 @@ mod tests {
         check(&w, 2000.0);
         check(&b, 2000.0);
         assert_eq!((w.height - closed.height, b.height - closed.height), (2.0 * 34.0 + 20.0, 3.0 * 34.0 + 20.0));
-        assert!(b.chunk(&Id::Device("f".into())).unwrap().target.is_some() && b.chunk(&Id::Device("m".into())).unwrap().target.is_none(), "só o de som se conecta daqui");
+        assert!(b.chunk(&Id::Device("f".into())).unwrap().target.is_some() && b.chunk(&Id::Device("m".into())).unwrap().target.is_none(), "only the audio one connects from here");
         let without_local = InfoData { controls: ControlState { wifi: Some(Wifi { networks: None, ..d.controls.wifi.clone().unwrap() }), ..Default::default() }, ..Default::default() };
         assert!(controls(&without_local, &Mode { wireless: Some(Wireless::Wifi), ..mode() }, NOTHING, 2000.0).chunk(&Id::PermitLocal).is_some());
     }
@@ -795,7 +796,7 @@ mod tests {
         }
         let p = controls(&info_data(12), &mode(), NOTHING, 2000.0);
         assert_eq!((p.list.h, p.list.total), (5.5 * PROGRAM, 12.0 * PROGRAM));
-        // Primeiro encolhe a lista; só depois rola o miolo.
+        // Shrink the list first; only then scroll the body.
         let q = controls(&info_data(12), &mode(), NOTHING, p.height - 100.0);
         assert!(q.body.spare() < 0.01 && (q.list.h - (p.list.h - 100.0)).abs() < 0.01);
     }
@@ -823,7 +824,7 @@ mod tests {
             assert_eq!((value_at(a, fine, -900.0), value_at(a, fine, 900.0)), (0.0, 1.0));
             assert!(x_of(a, fine, 1.0) + button(fine) <= a.right() && x_of(a, fine, 0.0) - button(fine) >= a.x);
         }
-        // Quem está na mão vale mais que o estado.
+        // What is in hand beats the state.
         let p = controls(&info_data(1), &mode(), &|c| (*c == Ctl::Volume).then_some(0.9), 2000.0);
         assert!(matches!(p.chunk(&Id::Ctl(Ctl::Volume)).unwrap().drawing, Drawing::Slider { value: 0.9, .. }));
     }
@@ -847,7 +848,7 @@ mod tests {
         let x = M + W - 27.0;
         assert_eq!(p.at_place(x, y, (0.0, 0.0)).unwrap().id, Id::ProgramMuted("0".into()));
         assert_eq!(p.at_place(x, y, (0.0, 3.0 * PROGRAM)).unwrap().id, Id::ProgramMuted("3".into()));
-        // O que está rolado para fora não responde por baixo do rodapé.
+        // What is scrolled out of view doesn't respond underneath the footer.
         let footer = p.chunk(&Id::Shortcut(0)).unwrap().area;
         assert_eq!(p.at_place(footer.cx(), footer.cy(), (0.0, 0.0)).unwrap().id, Id::Shortcut(0));
         assert_eq!(p.at_place(1.0, 1.0, (0.0, 0.0)), None);
@@ -878,7 +879,7 @@ mod tests {
         assert_eq!(order, [1, 3, 2]);
         let h = |i| p.chunk(&Id::Notice(i)).unwrap().area.h;
         assert!(h(2) < h(1) && h(1) < h(3) && h(3) < 100.0);
-        // O X fica por cima do cartão.
+        // The X sits on top of the card.
         let x = p.chunk(&Id::Remove(1)).unwrap();
         assert_eq!(p.at_place(x.area.cx(), x.area.cy() + p.shifts(Zone::List, (0.0, 0.0)), (0.0, 0.0)).unwrap().id, Id::Remove(1));
         d.notices = Some((0..40).map(|i| notice(i, "Correio", "x")).collect());

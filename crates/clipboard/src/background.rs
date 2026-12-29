@@ -1,9 +1,9 @@
-//! O que estava atrás da janela ao abrir, pequeno e desfocado. O desfoque ao vivo do Windows vira um fundo preto para
-//! quem desligou os efeitos de transparência; este funciona sempre e não custa nada enquanto está aberto.
+//! What was behind the window when it opened, small and blurred. Windows' live blur turns into a black background for
+//! those who turned transparency effects off; this one always works and costs nothing while open.
 use crate::ambience::in_pixels;
 use windows::Win32::Graphics::Gdi::*;
 
-/// Cada pixel guardado vale tantos da tela.
+/// Each stored pixel is worth this many on screen.
 const REDUCTION: i32 = 8;
 
 pub struct Photo {
@@ -12,13 +12,13 @@ pub struct Photo {
     pub bgra: Vec<u8>,
 }
 
-/// Só faz sentido com a janela escondida. Fica na memória até ela fechar e não vai a lugar nenhum.
+/// Only makes sense with the window hidden. Stays in memory until it closes and goes nowhere.
 pub fn take_photo((x, y, lw, lh): (i32, i32, i32, i32)) -> Option<Photo> {
     let (w, h) = ((lw / REDUCTION).max(1), (lh / REDUCTION).max(1));
     let mut bgra = in_pixels(|| unsafe {
         let screen = GetDC(None);
         let dc = CreateCompatibleDC(Some(screen));
-        // Altura negativa: a primeira linha é a de cima.
+        // Negative height: the first row is the top one.
         let info = BITMAPINFO {
             bmiHeader: BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: w, biHeight: -h, biPlanes: 1, biBitCount: 32, ..Default::default() },
             ..Default::default()
@@ -40,14 +40,14 @@ pub fn take_photo((x, y, lw, lh): (i32, i32, i32, i32)) -> Option<Photo> {
     })?;
     for _ in 0..3 {
         bgra = blur(&bgra, w as usize, h as usize, 5);
-        // Vira de lado: o segundo desfoque pega a outra direção e desvira.
+        // Turns it sideways: the second blur takes the other direction and turns it back.
         bgra = blur(&bgra, h as usize, w as usize, 5);
     }
     brighten(&mut bgra);
     Some(Photo { w: w as u32, h: h as u32, bgra })
 }
 
-/// Média de `2r + 1` pixels ao longo das linhas. Devolve a imagem com linhas e colunas trocadas.
+/// Average of `2r + 1` pixels along the rows. Returns the image with rows and columns swapped.
 fn blur(de: &[u8], w: usize, h: usize, r: usize) -> Vec<u8> {
     let mut dest = vec![0u8; de.len()];
     let n = 2 * r as u32 + 1;
@@ -65,7 +65,7 @@ fn blur(de: &[u8], w: usize, h: usize, r: usize) -> Vec<u8> {
     dest
 }
 
-/// O desfoque apaga as cores; devolve um pouco. Aproveita e deixa tudo opaco.
+/// The blur washes out colors; this gives some back. While at it, makes everything opaque.
 fn brighten(bgra: &mut [u8]) {
     for p in bgra.as_chunks_mut::<4>().0 {
         let gray = (p[0] as f32 * 0.11) + (p[1] as f32 * 0.59) + (p[2] as f32 * 0.30);
@@ -85,7 +85,7 @@ mod tests {
         let same_as = [90u8, 40, 200, 0].repeat(12 * 7);
         let b = blur(&same_as, 12, 7, 5);
         assert!(b.as_chunks::<4>().0.iter().all(|p| p[..3] == [90, 40, 200]));
-        // Um ponto claro no meio de uma linha de onze.
+        // One bright dot in the middle of a row of eleven.
         let mut point = vec![0u8; 11 * 4];
         point[5 * 4] = 220;
         let b = blur(&point, 11, 1, 1);

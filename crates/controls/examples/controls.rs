@@ -1,6 +1,6 @@
-//! Confere tudo no Windows de verdade. Só imprime quantidades: nada de nomes de programas, dispositivos ou músicas.
-//! Com `music`, confere só ela, sem pedir nada a tocador nenhum nem mexer em som e brilho.
-//! Muda volume geral e brilho em 2 pontos e devolve; o resto mexe só no som e na música do próprio exemplo.
+//! Checks everything on real Windows. Only prints counts: no names of programs, devices or songs. With `music`, checks
+//! only that, without asking anything of any player or touching sound and brightness. Changes master volume and
+//! brightness by 2 points and restores them; the rest only touches the example's own sound and music.
 #![allow(clippy::zombie_processes)]
 use doca_controls::{act, read, watch, watch_music};
 use doca_types::{ControlCommand, ControlState, ProgramSound};
@@ -27,7 +27,7 @@ const MYSELF: &str = "Doca.ExemploControles";
 
 type Notices = Receiver<(Instant, ControlState)>;
 
-/// Espera um aviso que sirva, e diz quanto demorou desde `since`.
+/// Waits for a notification that fits, and says how long it took since `since`.
 fn wait_until(notices: &Notices, since: Instant, suits: impl Fn(&ControlState) -> bool) -> Option<f32> {
     let until = Instant::now() + Duration::from_secs(4);
     while Instant::now() < until {
@@ -51,7 +51,7 @@ fn processor() -> f32 {
 }
 
 fn main() -> Result<()> {
-    // O tom toca em outro processo, como o de um programa qualquer, até a entrada dele fechar.
+    // The tone plays in another process, like any program's, until its input closes.
     if std::env::args().nth(1).as_deref() == Some("tom") {
         let _sound = Sound::play_it();
         let _ = std::io::stdin().read_line(&mut String::new());
@@ -63,12 +63,17 @@ fn main() -> Result<()> {
     }
     let t = Instant::now();
     let c = read();
-    println!("ler: {:?}", t.elapsed());
-    println!("saidas {} (ativas {}, com nome {})", c.outputs.len(), c.outputs.iter().filter(|s| s.active).count(), c.outputs.iter().filter(|s| !s.name.is_empty()).count());
-    println!("entradas {} (ativas {}, com nome {})", c.inputs.len(), c.inputs.iter().filter(|s| s.active).count(), c.inputs.iter().filter(|s| !s.name.is_empty()).count());
-    println!("programas {} (com icone {}, com nome que nao e o id {})", c.programs.len(), c.programs.iter().filter(|p| p.icon.is_some()).count(), c.programs.iter().filter(|p| p.name != p.id).count());
+    println!("read: {:?}", t.elapsed());
+    println!("outputs {} (active {}, named {})", c.outputs.len(), c.outputs.iter().filter(|s| s.active).count(), c.outputs.iter().filter(|s| !s.name.is_empty()).count());
+    println!("inputs {} (active {}, named {})", c.inputs.len(), c.inputs.iter().filter(|s| s.active).count(), c.inputs.iter().filter(|s| !s.name.is_empty()).count());
     println!(
-        "volume {} | microfone {} | brilho {} | musica {} (capa {})",
+        "programs {} (with icon {}, with a name other than the id {})",
+        c.programs.len(),
+        c.programs.iter().filter(|p| p.icon.is_some()).count(),
+        c.programs.iter().filter(|p| p.name != p.id).count()
+    );
+    println!(
+        "volume {} | microphone {} | brightness {} | music {} (cover {})",
         c.volume.is_some(),
         c.mic.is_some(),
         c.brightness.is_some(),
@@ -89,48 +94,48 @@ fn main() -> Result<()> {
         }
         let _ = sender.send((when, c));
     });
-    println!("vigiar voltou em {:?}; volume em {:?} ms", t.elapsed(), wait_until(&notices, t, |c| c.volume.is_some()));
-    println!("icones todos em {:?} ms", wait_until(&notices, t, |n| n.programs.iter().filter(|p| p.icon.is_some()).count() >= c.programs.iter().filter(|p| p.icon.is_some()).count()));
+    println!("watch returned in {:?}; volume in {:?} ms", t.elapsed(), wait_until(&notices, t, |c| c.volume.is_some()));
+    println!("all icons in {:?} ms", wait_until(&notices, t, |n| n.programs.iter().filter(|p| p.icon.is_some()).count() >= c.programs.iter().filter(|p| p.icon.is_some()).count()));
     std::thread::sleep(Duration::from_secs(1));
 
     println!("-- som proprio");
     let born = Instant::now();
-    let mut sound = std::process::Command::new(std::env::current_exe().unwrap_or_default()).arg("tom").stdin(std::process::Stdio::piped()).spawn().expect("o proprio exemplo abre");
+    let mut sound = std::process::Command::new(std::env::current_exe().unwrap_or_default()).arg("tom").stdin(std::process::Stdio::piped()).spawn().expect("the example itself opens");
     let exe = std::env::current_exe().unwrap_or_default().to_string_lossy().into_owned();
     let myself = |c: &ControlState| -> Option<ProgramSound> { c.programs.iter().find(|p| p.id.eq_ignore_ascii_case(&exe)).cloned() };
-    println!("apareceu em {:?} ms", wait_until(&notices, born, |c| myself(c).is_some()));
-    let Some(before) = myself(&read()) else { panic!("o som do exemplo nao apareceu") };
+    println!("showed up in {:?} ms", wait_until(&notices, born, |c| myself(c).is_some()));
+    let Some(before) = myself(&read()) else { panic!("the example's sound did not show up") };
     for n in [0.3, 0.6] {
         let t = Instant::now();
         act(ControlCommand::ProgramVolume(exe.clone(), n));
         let call = t.elapsed();
-        println!("volume {n}: aviso {:?} ms, chamada {call:?}", wait_until(&notices, t, |c| myself(c).is_some_and(|p| (p.level - n).abs() < 0.001)));
+        println!("volume {n}: notice {:?} ms, call {call:?}", wait_until(&notices, t, |c| myself(c).is_some_and(|p| (p.level - n).abs() < 0.001)));
     }
     act(ControlCommand::ProgramMuted(exe.clone()));
     println!("mudo {:?} ms", wait_until(&notices, Instant::now(), |c| myself(c).is_some_and(|p| p.muted)));
     act(ControlCommand::ProgramVolume(exe.clone(), 0.5));
-    println!("mexer tira do mudo {:?} ms", wait_until(&notices, Instant::now(), |c| myself(c).is_some_and(|p| !p.muted)));
+    println!("changing unmutes {:?} ms", wait_until(&notices, Instant::now(), |c| myself(c).is_some_and(|p| !p.muted)));
     slow.store(true, SeqCst);
     let (n0, t) = (how_many_of.load(SeqCst), Instant::now());
     (1..=200).for_each(|i| act(ControlCommand::ProgramVolume(exe.clone(), i as f32 / 400. + 0.25)));
     let (lasted, end) = (t.elapsed(), Instant::now());
     let last_item = wait_until(&notices, end, |c| myself(c).is_some_and(|p| (p.level - 0.75).abs() < 0.001));
-    println!("200 mudancas em {lasted:?} com aviso lento: {} avisos, o ultimo {last_item:?} ms depois da ultima", how_many_of.load(SeqCst) - n0);
+    println!("200 changes in {lasted:?} with a slow notice: {} notices, the last one {last_item:?} ms after the last change", how_many_of.load(SeqCst) - n0);
     slow.store(false, SeqCst);
     act(ControlCommand::ProgramVolume(exe.clone(), before.level));
 
-    println!("-- devolvendo o que e da pessoa");
+    println!("-- restoring what belongs to the user");
     if let Some(v) = c.volume.filter(|v| !v.muted) {
         let other = if v.level > 0.5 { v.level - 0.02 } else { v.level + 0.02 };
         let t = Instant::now();
         act(ControlCommand::Volume(other));
         let went = wait_until(&notices, t, |c| c.volume.is_some_and(|x| (x.level - other).abs() < 0.005));
         act(ControlCommand::Volume(v.level));
-        println!("volume geral {went:?} ms, devolvido {}", read().volume.is_some_and(|x| (x.level - v.level).abs() < 0.005));
+        println!("master volume {went:?} ms, restored {}", read().volume.is_some_and(|x| (x.level - v.level).abs() < 0.005));
     } else {
-        println!("volume geral pulado: mudo ou sem saida");
+        println!("master volume skipped: muted or no output");
     }
-    // No mudo, `act` tiraria do mudo: o nível é mexido por fora, só para ver o aviso.
+    // While muted, `act` would unmute: the level is changed from outside, just to see the notification.
     if let Some(v) = c.volume.filter(|v| v.muted) {
         let master: IAudioEndpointVolume = unsafe {
             let e: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
@@ -141,7 +146,7 @@ fn main() -> Result<()> {
         unsafe { master.SetMasterVolumeLevelScalar(other, std::ptr::null())? };
         let went = wait_until(&notices, t, |c| c.volume.is_some_and(|x| (x.level - other).abs() < 0.005));
         unsafe { master.SetMasterVolumeLevelScalar(v.level, std::ptr::null())? };
-        println!("volume geral, no mudo: {went:?} ms, devolvido {}", read().volume.is_some_and(|x| x.muted && (x.level - v.level).abs() < 0.005));
+        println!("master volume, while muted: {went:?} ms, restored {}", read().volume.is_some_and(|x| x.muted && (x.level - v.level).abs() < 0.005));
     }
     if let Some(b) = c.brightness {
         let other = if b > 0.5 { b - 0.02 } else { b + 0.02 };
@@ -152,7 +157,7 @@ fn main() -> Result<()> {
         act(ControlCommand::Brightness(b));
         std::thread::sleep(Duration::from_millis(300));
         std::thread::sleep(Duration::from_secs(1));
-        println!("brilho {went:?} ms, chamada {call:?}, era {b}, foi a {other}, ficou {:?}", read().brightness);
+        println!("brightness {went:?} ms, call {call:?}, was {b}, went to {other}, ended at {:?}", read().brightness);
     }
     let default_ones = || unsafe {
         let e: Result<IMMDeviceEnumerator> = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL);
@@ -161,31 +166,31 @@ fn main() -> Result<()> {
     };
     let defaults_before = default_ones();
     match c.outputs.iter().find(|s| s.active) {
-        // Se a de chamadas for outra, até escolher a que já está ativa mudaria algo da pessoa.
+        // If the calls one is different, even picking the already active one would change something of the user's.
         Some(s) if defaults_before.iter().all(|p| p.as_ref() == Some(&s.id)) => {
             act(ControlCommand::UseOutput(s.id.clone()));
             act(ControlCommand::UseOutput("nao existe".into()));
-            println!("saida padrao igual depois de pedir a mesma: {}", default_ones() == defaults_before);
+            println!("default output same after asking for the same one: {}", default_ones() == defaults_before);
         }
-        _ => println!("saida pulada: as padroes sao diferentes"),
+        _ => println!("output skipped: the defaults are different"),
     }
 
     println!("-- musica propria");
     if Manager::RequestAsync()?.join()?.GetCurrentSession().is_ok() {
-        println!("pulada: a pessoa tem uma sessao de musica aberta");
+        println!("skipped: the user has a music session open");
     } else {
         music(&notices, &how_many_of, true)?;
     }
 
     let (n0, p0) = (how_many_of.load(SeqCst), processor());
     std::thread::sleep(Duration::from_secs(3));
-    println!("parado 3 s: {} avisos, {} ms de processador", how_many_of.load(SeqCst) - n0, processor() - p0);
+    println!("idle 3 s: {} notices, {} ms of CPU", how_many_of.load(SeqCst) - n0, processor() - p0);
     drop(sound.stdin.take());
     let _ = sound.wait();
-    println!("sumiu da lista {:?} ms", wait_until(&notices, Instant::now(), |c| myself(c).is_none()));
+    println!("gone from the list {:?} ms", wait_until(&notices, Instant::now(), |c| myself(c).is_none()));
     let t = Instant::now();
     drop(watcher);
-    println!("soltar {:?}; avisos encerrados {}", t.elapsed(), std::iter::from_fn(|| notices.recv_timeout(Duration::from_millis(200)).ok()).count() < 1000 && notices.recv().is_err());
+    println!("drop {:?}; notices ended {}", t.elapsed(), std::iter::from_fn(|| notices.recv_timeout(Duration::from_millis(200)).ok()).count() < 1000 && notices.recv().is_err());
     Ok(())
 }
 
@@ -197,26 +202,26 @@ fn music_only() -> Result<()> {
         q.fetch_add(1, SeqCst);
         let _ = sender.send((Instant::now(), ControlState { music: m, ..Default::default() }));
     });
-    println!("primeiro aviso {:?} ms", wait_until(&notices, t, |_| true));
+    println!("first notice {:?} ms", wait_until(&notices, t, |_| true));
     if Manager::RequestAsync()?.join()?.GetCurrentSession().is_ok() {
-        println!("sessao propria pulada: a pessoa tem uma aberta");
+        println!("own session skipped: the user has one open");
     } else {
         music(&notices, &how_many_of, false)?;
     }
     let (n0, p0) = (how_many_of.load(SeqCst), processor());
     std::thread::sleep(Duration::from_secs(3));
-    println!("parado 3 s: {} avisos, {} ms de processador", how_many_of.load(SeqCst) - n0, processor() - p0);
+    println!("idle 3 s: {} notices, {} ms of CPU", how_many_of.load(SeqCst) - n0, processor() - p0);
     let t = Instant::now();
     drop(watcher);
     println!("soltar {:?}", t.elapsed());
     let t = Instant::now();
     drop(watch_music(|_| ()));
-    println!("criar e soltar na hora {:?}", t.elapsed());
+    println!("create and drop right away {:?}", t.elapsed());
     Ok(())
 }
 
-/// Uma sessão de música deste processo, que só responde a ela mesma.
-/// Sem `complete` não confere o pulo de posição, que `watch_music` não avisa, nem os pedidos.
+/// A music session of this process, which only answers to itself. Without `complete` it doesn't check the position
+/// jump, which `watch_music` doesn't report, or the requests.
 fn music(notices: &Notices, how_many_of: &AtomicU32, complete: bool) -> Result<()> {
     let window = unsafe { CreateWindowExW(WINDOW_EX_STYLE(0), w!("STATIC"), w!(""), WINDOW_STYLE(0), 0, 0, 0, 0, None, None, None, None)? };
     let interop: ISystemMediaTransportControlsInterop = windows_core::factory::<SystemMediaTransportControls, _>()?;
@@ -256,12 +261,12 @@ fn music(notices: &Notices, how_many_of: &AtomicU32, complete: bool) -> Result<(
     screen.Update()?;
     time(10)?;
     let my_own = |c: &ControlState| c.music.clone().filter(|m| m.title == "Titulo do exemplo" && m.artist == "Artista do exemplo");
-    println!("titulo {:?} ms", wait_until(notices, t, |c| my_own(c).is_some()));
+    println!("title {:?} ms", wait_until(notices, t, |c| my_own(c).is_some()));
     std::thread::sleep(Duration::from_millis(500));
     let m = read().music;
-    println!("capa {:?}", m.as_ref().and_then(|m| m.cover.as_ref()).map(|i| (i.width, i.height, i.bgra[0], i.bgra[3])));
+    println!("cover {:?}", m.as_ref().and_then(|m| m.cover.as_ref()).map(|i| (i.width, i.height, i.bgra[0], i.bgra[3])));
     println!(
-        "posicao {:?} duracao {:?} tocando {:?} voltar {:?} avancar {:?}",
+        "position {:?} duration {:?} playing {:?} back {:?} forward {:?}",
         m.as_ref().map(|m| m.position),
         m.as_ref().map(|m| m.duration),
         m.as_ref().map(|m| m.playing),
@@ -274,27 +279,27 @@ fn music(notices: &Notices, how_many_of: &AtomicU32, complete: bool) -> Result<(
         time(10 + i as i64 + 1)?;
     }
     std::thread::sleep(Duration::from_millis(200));
-    println!("4 atualizacoes de posicao: {} avisos", how_many_of.load(SeqCst) - n0);
+    println!("4 position updates: {} notices", how_many_of.load(SeqCst) - n0);
     let t = Instant::now();
     time(100)?;
     if complete {
-        println!("pulo para 100: {:?} ms", wait_until(notices, t, |c| my_own(c).is_some_and(|m| (m.position - 100.).abs() < 0.5)));
+        println!("jump to 100: {:?} ms", wait_until(notices, t, |c| my_own(c).is_some_and(|m| (m.position - 100.).abs() < 0.5)));
     }
     for c in [ControlCommand::PlayPause, ControlCommand::NextOne, ControlCommand::SwitchTo(42.), ControlCommand::SwitchTo(900.)].into_iter().filter(|_| complete) {
-        // Se a pessoa abriu um tocador agora, os pedidos iriam para ele.
+        // If the user opened a player just now, the requests would go to it.
         if Manager::RequestAsync()?.join()?.GetCurrentSession()?.SourceAppUserModelId()? != MYSELF {
-            println!("parou: a sessao atual nao e a do exemplo");
+            println!("stopped: the current session is not the example's");
             break;
         }
         act(c.clone());
-        println!("{c:?}: chegou {:?} (0 tocar, 1 pausar, 6 proxima, 1000+s ir para)", requests.recv_timeout(Duration::from_secs(1)).ok());
+        println!("{c:?}: got {:?} (0 play, 1 pause, 6 next, 1000+s seek)", requests.recv_timeout(Duration::from_secs(1)).ok());
     }
     let t = Instant::now();
     s.SetPlaybackStatus(MediaPlaybackStatus::Paused)?;
-    println!("pausou {:?} ms", wait_until(notices, t, |c| my_own(c).is_some_and(|m| !m.playing)));
+    println!("paused {:?} ms", wait_until(notices, t, |c| my_own(c).is_some_and(|m| !m.playing)));
     let t = Instant::now();
     s.SetIsEnabled(false)?;
-    println!("musica sumiu {:?} ms", wait_until(notices, t, |c| c.music.is_none()));
+    println!("music gone {:?} ms", wait_until(notices, t, |c| c.music.is_none()));
     unsafe { DestroyWindow(window) }
 }
 
@@ -307,14 +312,14 @@ fn bmp(l: i32, a: i32) -> Vec<u8> {
     b
 }
 
-/// Um tom a -72 dB, que ninguém ouve.
+/// A tone at -72 dB, which nobody hears.
 struct Sound(HWAVEOUT, Box<WAVEHDR>, #[allow(dead_code)] Vec<i16>);
 
 impl Sound {
     fn play_it() -> Sound {
         let format_id = WAVEFORMATEX { wFormatTag: 1, nChannels: 1, nSamplesPerSec: 48000, nAvgBytesPerSec: 96000, nBlockAlign: 2, wBitsPerSample: 16, cbSize: 0 };
         let mut wave: Vec<i16> = (0..48000).map(|i| ((i as f32 * 440. * std::f32::consts::TAU / 48000.).sin() * 8.) as i16).collect();
-        // Um segundo repetido enquanto o exemplo durar.
+        // One second repeated for as long as the example runs.
         let mut piece = Box::new(WAVEHDR { lpData: windows_core::PSTR(wave.as_mut_ptr() as _), dwBufferLength: 96000, dwFlags: 0x4 | 0x8, dwLoops: 120, ..Default::default() });
         let mut output = HWAVEOUT::default();
         unsafe {

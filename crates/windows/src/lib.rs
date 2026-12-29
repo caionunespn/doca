@@ -1,4 +1,4 @@
-//! As janelas abertas: lista, ações e aviso de mudanças.
+//! The open windows: list, actions and change notifications.
 use doca_i18n::t;
 use doca_types::{Snap, Window, WindowInfo};
 use std::{cell::Cell, ffi::c_void, path::PathBuf, sync::Mutex, thread::JoinHandle};
@@ -14,7 +14,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 mod space;
 pub use space::{placement, put_back, stack_up};
 
-/// As janelas na ordem em que apareceram. Uma que se escondeu guarda o lugar enquanto existir.
+/// The windows in the order they appeared. One that hid keeps its place as long as it exists.
 static ORDER: Mutex<Vec<Window>> = Mutex::new(Vec::new());
 
 fn hwnd(j: Window) -> HWND {
@@ -23,33 +23,33 @@ fn hwnd(j: Window) -> HWND {
 
 pub fn enumerate_all() -> Vec<WindowInfo> {
     let mut top_y: Vec<Window> = vec![];
-    // SAFETY: `note_down` só usa o ponteiro durante a chamada, e `top_y` vive mais que ela.
+    // SAFETY: `note_down` only uses the pointer during the call, and `top_y` outlives it.
     let whole = unsafe { EnumWindows(Some(note_down), LPARAM(&raw mut top_y as isize)) }.is_ok();
-    // SAFETY: consultas sem ponteiros.
+    // SAFETY: queries without pointers.
     let front = unsafe { GetForegroundWindow() };
-    // Com um diálogo na frente, a janela dona dele é que conta como ativa.
+    // With a dialog in front, its owner window is the one that counts as active.
     let owner_window = unsafe { GetAncestor(front, GA_ROOTOWNER) };
     let found_ones: Vec<WindowInfo> = top_y.iter().filter_map(|&j| read(j, front, owner_window)).collect();
 
     let mut order = ORDER.lock().unwrap_or_else(|e| e.into_inner());
     let seen_ones: Vec<Window> = found_ones.iter().map(|a| a.id).collect();
-    // Uma enumeração que falhou no meio não prova que as outras sumiram, mas IsWindow prova.
+    // An enumeration that failed midway doesn't prove the others are gone, but IsWindow does.
     update_order(&mut order, &seen_ones, |j| (whole && top_y.contains(&j)) || unsafe { IsWindow(Some(hwnd(j))) }.as_bool());
     let mut found_ones = found_ones;
     found_ones.sort_by_key(|a| order.iter().position(|&j| j == a.id));
     found_ones
 }
 
-/// Todas as do topo, da frente para trás.
+/// All top-level ones, front to back.
 pub fn in_z_order() -> Vec<Window> {
     let mut top_y: Vec<Window> = vec![];
-    // SAFETY: `note_down` só usa o ponteiro durante a chamada, e `top_y` vive mais que ela.
+    // SAFETY: `note_down` only uses the pointer during the call, and `top_y` outlives it.
     let _ = unsafe { EnumWindows(Some(note_down), LPARAM(&raw mut top_y as isize)) };
     top_y
 }
 
 unsafe extern "system" fn note_down(h: HWND, list: LPARAM) -> BOOL {
-    // SAFETY: `enumerate_all` passa o endereço de um Vec vivo.
+    // SAFETY: `enumerate_all` passes the address of a live Vec.
     unsafe { &mut *(list.0 as *mut Vec<Window>) }.push(h.0 as Window);
     TRUE
 }
@@ -63,13 +63,13 @@ fn update_order(order: &mut Vec<Window>, seen_ones: &[Window], does_exist: impl 
     }
 }
 
-/// O que decide se uma janela ganha botão.
+/// What decides whether a window gets a button.
 #[derive(Clone, Copy)]
 struct InfoData<'a> {
     visible: bool,
     owned: bool,
     ex_style: WINDOW_EX_STYLE,
-    /// Escondida pelo DWM: outra área de trabalho virtual, ou app da Loja suspenso.
+    /// Hidden by DWM: another virtual desktop, or a suspended Store app.
     cloaked: bool,
     title: &'a str,
     class_name: &'a str,
@@ -88,17 +88,17 @@ fn deserves_button(d: &InfoData) -> bool {
         && !matches!(d.class_name, "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd" | CORE)
 }
 
-/// Janela interna dos apps da Loja. Solta no topo, é peça do sistema (menu Iniciar, teclado de toque).
+/// Internal window of Store apps. Loose at the top level, it is part of the system (Start menu, touch keyboard).
 const CORE: &str = "Windows.UI.Core.CoreWindow";
 
 fn read(j: Window, front: HWND, owner_window: HWND) -> Option<WindowInfo> {
     let h = hwnd(j);
-    // SAFETY: consultas por HWND, que falham sem dano se a janela já morreu; os buffers são locais.
+    // SAFETY: queries by HWND, which fail harmlessly if the window already died; the buffers are local.
     unsafe {
         if !IsWindowVisible(h).as_bool() {
             return None;
         }
-        // GetWindowText esperaria um processo travado; esta lê o texto guardado no kernel.
+        // GetWindowText would wait on a hung process; this one reads the text stored in the kernel.
         let mut text = [0u16; 512];
         let n = InternalGetWindowText(h, &mut text).max(0) as usize;
         let title = String::from_utf16_lossy(&text[..n]);
@@ -127,27 +127,27 @@ fn read(j: Window, front: HWND, owner_window: HWND) -> Option<WindowInfo> {
 
 fn class_name(h: HWND) -> String {
     let mut name = [0u16; 256];
-    // SAFETY: o buffer é local.
+    // SAFETY: the buffer is local.
     let n = unsafe { GetClassNameW(h, &mut name) }.max(0) as usize;
     String::from_utf16_lossy(&name[..n])
 }
 
 fn process_of(h: HWND) -> u32 {
     let mut pid = 0;
-    // SAFETY: `pid` é local.
+    // SAFETY: `pid` is local.
     unsafe { GetWindowThreadProcessId(h, Some(&mut pid)) };
     pid
 }
 
 fn window_aumid(h: HWND) -> Option<String> {
-    // SAFETY: a interface devolvida é nossa e solta no fim.
+    // SAFETY: the returned interface is ours and released at the end.
     let value = unsafe { SHGetPropertyStoreForWindow::<IPropertyStore>(h).ok()?.GetValue(&PKEY_AppUserModel_ID).ok()? };
     BSTR::try_from(&value).ok().map(|s| s.to_string()).filter(|s| !s.is_empty())
 }
 
-/// O executável e o AUMID do pacote de um processo.
+/// A process's executable and package AUMID.
 fn of_process(pid: u32) -> (Option<PathBuf>, Option<String>) {
-    // SAFETY: o handle é fechado aqui, e os tamanhos passados são os dos buffers.
+    // SAFETY: the handle is closed here, and the sizes passed are those of the buffers.
     unsafe {
         let Ok(p) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else { return (None, None) };
         let mut buf = vec![0u16; 32768];
@@ -156,28 +156,28 @@ fn of_process(pid: u32) -> (Option<PathBuf>, Option<String>) {
         let exe = exe.then(|| PathBuf::from(String::from_utf16_lossy(&buf[..n as usize])));
         let mut n = buf.len() as u32;
         let r = GetApplicationUserModelId(p, &mut n, Some(PWSTR(buf.as_mut_ptr())));
-        // O tamanho devolvido conta o zero final.
+        // The returned size counts the trailing zero.
         let aumid = (r == ERROR_SUCCESS && n > 1).then(|| String::from_utf16_lossy(&buf[..n as usize - 1]));
         let _ = CloseHandle(p);
         (exe, aumid)
     }
 }
 
-/// O processo do app dentro de uma moldura do ApplicationFrameHost.
+/// The app's process inside an ApplicationFrameHost frame.
 fn uwp_process(frame: HWND, aumid: Option<&str>) -> Option<u32> {
     if let Some(&inside) = core_windows(Some(frame)).first() {
         return Some(process_of(inside));
     }
-    // Minimizado, o CoreWindow sai da moldura e fica solto no topo; o AUMID diz de quem ele é.
+    // Minimized, the CoreWindow leaves the frame and sits loose at the top level; the AUMID says whose it is.
     let aumid = aumid?;
     core_windows(None).into_iter().map(process_of).find(|&p| of_process(p).1.is_some_and(|a| a.eq_ignore_ascii_case(aumid)))
 }
 
 fn core_windows(parent: Option<HWND>) -> Vec<HWND> {
     let mut found_ones: Vec<HWND> = vec![];
-    // SAFETY: busca por HWND; se `last_one` morrer no meio, a busca falha e termina.
+    // SAFETY: search by HWND; if `last_one` dies midway, the search fails and ends.
     while let Ok(h) = unsafe { FindWindowExW(parent, found_ones.last().copied(), w!("Windows.UI.Core.CoreWindow"), None) } {
-        // Se a ordem z mudar no meio, a busca pode voltar a uma já vista.
+        // If the z order changes midway, the search may return to one already seen.
         if h.is_invalid() || found_ones.contains(&h) {
             break;
         }
@@ -186,20 +186,20 @@ fn core_windows(parent: Option<HWND>) -> Vec<HWND> {
     found_ones
 }
 
-/// Traz para a frente, restaurando se estiver minimizada.
+/// Brings to the front, restoring if minimized.
 pub fn activate(j: Window) {
     let h = hwnd(j);
-    // SAFETY: nenhuma destas espera o processo dono da janela.
+    // SAFETY: none of these waits on the window's owner process.
     unsafe {
         if IsIconic(h).as_bool() && !ShowWindowAsync(h, SW_RESTORE).as_bool() {
-            // Janela de administrador recusa o ShowWindowAsync; esta é a do Alt+Tab, que passa.
+            // An administrator window refuses ShowWindowAsync; this is Alt+Tab's, which gets through.
             SwitchToThisWindow(h, true);
             return;
         }
-        // Com um diálogo modal aberto, quem recebe o teclado é ele.
+        // With a modal dialog open, it is the one that gets the keyboard.
         let target = GetLastActivePopup(h);
         let target = if target.is_invalid() || !IsWindowVisible(target).as_bool() { h } else { target };
-        // O clique na dock foi a última entrada, o que nos dá o direito; se já passou, tenta como o Alt+Tab.
+        // The click on the dock was the last input, which gives us the right; if that has passed, tries like Alt+Tab.
         if !SetForegroundWindow(target).as_bool() {
             SwitchToThisWindow(target, true);
         }
@@ -207,22 +207,21 @@ pub fn activate(j: Window) {
 }
 
 pub fn minimize(j: Window) {
-    // SAFETY: só enfileira o pedido.
+    // SAFETY: only queues the request.
     let _ = unsafe { ShowWindowAsync(hwnd(j), SW_MINIMIZE) };
 }
 
-/// Pede para fechar, como o X.
+/// Asks to close, like the X.
 pub fn close(j: Window) {
-    // SC_CLOSE, e não WM_CLOSE: respeita a janela desativada por um diálogo modal.
-    // SAFETY: só enfileira o pedido.
+    // SC_CLOSE, not WM_CLOSE: respects a window disabled by a modal dialog. SAFETY: only queues the request.
     let _ = unsafe { PostMessageW(Some(hwnd(j)), WM_SYSCOMMAND, WPARAM(SC_CLOSE as usize), LPARAM(0)) };
 }
 
-/// Põe a janela numa metade da área livre do monitor dela, a maximiza ou a leva ao próximo monitor. Espera por
-/// ela: chamar fora da thread da interface.
+/// Puts the window on one half of its monitor's free area, maximizes it or moves it to the next monitor. Waits for it:
+/// call off the UI thread.
 pub fn snap_window(j: Window, where_to: Snap) {
     let h = hwnd(j);
-    // SAFETY: consultas e pedidos por HWND, com saídas locais.
+    // SAFETY: queries and requests by HWND, with local outputs.
     unsafe {
         let de = MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST);
         let Some(here) = free_area(de) else { return };
@@ -247,11 +246,11 @@ pub fn snap_window(j: Window, where_to: Snap) {
     activate(j);
 }
 
-/// Põe a janela no monitor deste ponto da tela, com o meio dela nele. Nas bordas, como ao arrastar pelo título: dos
-/// lados ela fica com a metade, no alto se maximiza. Espera por ela: chamar fora da thread da interface.
+/// Puts the window on the monitor of this screen point, with its middle on it. At the edges, as when dragging by the
+/// title: on the sides it takes half, at the top it maximizes. Waits for it: call off the UI thread.
 pub fn carry_to(j: Window, x: i32, y: i32) {
     let h = hwnd(j);
-    // SAFETY: consultas e pedidos por HWND, com saídas locais.
+    // SAFETY: queries and requests by HWND, with local outputs.
     unsafe {
         let dest = MonitorFromPoint(POINT { x, y }, MONITOR_DEFAULTTONEAREST);
         let mut i = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
@@ -274,7 +273,7 @@ pub fn carry_to(j: Window, x: i32, y: i32) {
     activate(j);
 }
 
-/// A borda do monitor em que o ponto encosta.
+/// The monitor edge the point touches.
 fn at_border(x: i32, y: i32, m: RECT) -> Option<Snap> {
     const NEAR: i32 = 3;
     if x < m.left + NEAR {
@@ -286,19 +285,19 @@ fn at_border(x: i32, y: i32, m: RECT) -> Option<Snap> {
     }
 }
 
-/// `r` com o meio no ponto, encolhido e puxado para dentro da área.
+/// `r` centered on the point, shrunk and pulled inside the area.
 fn around(x: i32, y: i32, r: RECT, a: RECT) -> RECT {
     let (w, h) = ((r.right - r.left).min(a.right - a.left), (r.bottom - r.top).min(a.bottom - a.top));
     let (x, y) = ((x - w / 2).clamp(a.left, a.right - w), (y - h / 2).clamp(a.top, a.bottom - h));
     RECT { left: x, top: y, right: x + w, bottom: y + h }
 }
 
-/// Tira a janela de maximizada ou minimizada, e diz os lugares dela, com e sem as bordas invisíveis.
+/// Takes the window out of maximized or minimized, and gives its places, with and without the invisible borders.
 unsafe fn lets_go(h: HWND) -> Option<(RECT, RECT)> {
     unsafe {
         if IsZoomed(h).as_bool() || IsIconic(h).as_bool() {
             let _ = ShowWindowAsync(h, SW_RESTORE);
-            // As bordas de uma maximizada são outras; só valem as de depois.
+            // A maximized window's borders are different; only the ones after count.
             for _ in 0..25 {
                 std::thread::sleep(std::time::Duration::from_millis(20));
                 if !IsZoomed(h).as_bool() && !IsIconic(h).as_bool() {
@@ -315,29 +314,29 @@ unsafe fn lets_go(h: HWND) -> Option<(RECT, RECT)> {
 }
 
 fn set_down(h: HWND, r: RECT) {
-    // SAFETY: pedido por HWND.
+    // SAFETY: request by HWND.
     let _ = unsafe { SetWindowPos(h, None, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS) };
 }
 
 fn free_area(m: HMONITOR) -> Option<RECT> {
     let mut i = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
-    // SAFETY: `i` é local, com o tamanho certo.
+    // SAFETY: `i` is local, with the right size.
     unsafe { GetMonitorInfoW(m, &mut i) }.as_bool().then_some(i.rcWork)
 }
 
 fn monitors() -> Vec<HMONITOR> {
     unsafe extern "system" fn joins(m: HMONITOR, _: HDC, _: *mut RECT, v: LPARAM) -> BOOL {
-        // SAFETY: quem enumera passa o endereço de um Vec vivo.
+        // SAFETY: whoever enumerates passes the address of a live Vec.
         unsafe { &mut *(v.0 as *mut Vec<HMONITOR>) }.push(m);
         TRUE
     }
     let mut v: Vec<HMONITOR> = vec![];
-    // SAFETY: `joins` só usa o ponteiro durante a chamada.
+    // SAFETY: `joins` only uses the pointer during the call.
     let _ = unsafe { EnumDisplayMonitors(None, None, Some(joins), LPARAM(&raw mut v as isize)) };
     v
 }
 
-/// O monitor depois deste, dando a volta; `None` se só há um.
+/// The monitor after this one, wrapping around; `None` if there is only one.
 fn next_item(m: HMONITOR) -> Option<HMONITOR> {
     let v = monitors();
     let i = v.iter().position(|x| *x == m)?;
@@ -353,7 +352,7 @@ fn half(a: RECT, right_side: bool) -> RECT {
     }
 }
 
-/// Mesmo lugar em relação ao canto, encolhendo e puxando para dentro o que não cabe.
+/// Same place relative to the corner, shrinking and pulling in what doesn't fit.
 fn carry(r: RECT, de: RECT, dest: RECT) -> RECT {
     let (w, h) = ((r.right - r.left).min(dest.right - dest.left), (r.bottom - r.top).min(dest.bottom - dest.top));
     let x = (dest.left + r.left - de.left).clamp(dest.left, dest.right - w);
@@ -361,7 +360,7 @@ fn carry(r: RECT, de: RECT, dest: RECT) -> RECT {
     RECT { left: x, top: y, right: x + w, bottom: y + h }
 }
 
-/// O retângulo da janela é maior do que o que se vê: em volta há bordas invisíveis.
+/// The window rectangle is bigger than what you see: there are invisible borders around it.
 fn with_borders(target: RECT, outside: RECT, view: RECT) -> RECT {
     RECT {
         left: target.left - (view.left - outside.left),
@@ -371,22 +370,22 @@ fn with_borders(target: RECT, outside: RECT, view: RECT) -> RECT {
     }
 }
 
-/// Um programa escolhido para encerrar. Segura o processo: depois de perguntar à pessoa, o número da janela já
-/// poderia ser de outro.
+/// A program picked to be terminated. Holds the process: after asking the user, the window number could already belong
+/// to another.
 pub struct Target(Owned<HANDLE>);
 
-/// O programa da janela; `None` se ela já fechou.
+/// The window's program; `None` if it already closed.
 pub fn target(j: Window) -> Result<Option<Target>, String> {
     let h = hwnd(j);
-    // SAFETY: consultas por HWND; o handle do processo passa a ser do `Target`, que o fecha.
+    // SAFETY: queries by HWND; the process handle now belongs to `Target`, which closes it.
     unsafe {
         if !IsWindow(Some(h)).as_bool() {
             return Ok(None);
         }
-        // A moldura de um app da Loja é de um processo que serve a todos eles.
+        // A Store app's frame belongs to a process that serves all of them.
         let pid = if class_name(h) == "ApplicationFrameWindow" { uwp_process(h, window_aumid(h).as_deref()) } else { Some(process_of(h)) };
         let pid = pid.filter(|p| *p != 0).ok_or(t("não achei o processo da janela"))?;
-        // Sem o Explorer o Windows fica sem área de trabalho.
+        // Without Explorer, Windows has no desktop.
         if pid == process_of(GetShellWindow()) || pid == GetCurrentProcessId() {
             return Err(t("esta janela é do próprio Windows").into());
         }
@@ -396,11 +395,11 @@ pub fn target(j: Window) -> Result<Option<Target>, String> {
 }
 
 impl Target {
-    /// Na hora, sem que ele possa salvar nada.
+    /// Immediately, without letting it save anything.
     pub fn terminate(&self) -> Result<(), String> {
-        // SAFETY: o handle vive enquanto o `Target` viver.
+        // SAFETY: the handle lives as long as `Target` lives.
         unsafe {
-            // Outra janela do mesmo programa já o encerrou, ou ele saiu sozinho.
+            // Another window of the same program already terminated it, or it exited by itself.
             if WaitForSingleObject(*self.0, 0) == WAIT_OBJECT_0 {
                 return Ok(());
             }
@@ -411,19 +410,19 @@ impl Target {
     }
 }
 
-/// O que `desktop` minimizou, a de cima primeiro, e o que não se deixou minimizar.
+/// What `desktop` minimized, topmost first, and what would not let itself be minimized.
 static KEPT_ONES: Mutex<(Vec<Window>, Vec<Window>)> = Mutex::new((Vec::new(), Vec::new()));
 
-/// Minimiza tudo ou, se nada foi aberto desde então, devolve o que minimizou. O pedido próprio do Windows não
-/// faz nada com a barra dele escondida.
+/// Minimizes everything or, if nothing was opened since, restores what it minimized. Windows' own request does nothing
+/// with its taskbar hidden.
 pub fn desktop() {
     let open_ones: Vec<Window> = enumerate_all().into_iter().filter(|j| !j.minimized).map(|j| j.id).collect();
     let mut kept_ones = KEPT_ONES.lock().unwrap_or_else(|e| e.into_inner());
     if give_back(&kept_ones, &open_ones) {
         let they_return = std::mem::take(&mut kept_ones.0);
-        // De baixo para cima, para ficarem na ordem em que estavam.
+        // From bottom to top, so they end up in the order they were.
         for &j in they_return.iter().rev() {
-            // SAFETY: consulta e pedido por HWND; uma restaurada pela pessoa não muda.
+            // SAFETY: query and request by HWND; one the user restored doesn't change.
             unsafe {
                 if IsIconic(hwnd(j)).as_bool() {
                     let _ = ShowWindowAsync(hwnd(j), SW_RESTORE);
@@ -436,10 +435,10 @@ pub fn desktop() {
         return;
     }
     let mut top_y: Vec<Window> = vec![];
-    // SAFETY: como em `enumerate_all`.
+    // SAFETY: as in `enumerate_all`.
     let _ = unsafe { EnumWindows(Some(note_down), LPARAM(&raw mut top_y as isize)) };
     top_y.retain(|j| open_ones.contains(j));
-    // SAFETY: só enfileira o pedido; a de um administrador o recusa.
+    // SAFETY: only queues the request; an administrator's window refuses it.
     *kept_ones = top_y.into_iter().partition(|&j| unsafe { ShowWindowAsync(hwnd(j), SW_SHOWMINNOACTIVE) }.as_bool());
 }
 
@@ -447,9 +446,9 @@ fn give_back((kept_ones, stayed): &(Vec<Window>, Vec<Window>), open_ones: &[Wind
     !kept_ones.is_empty() && open_ones.iter().all(|j| stayed.contains(j))
 }
 
-/// Há uma janela em tela cheia no monitor principal, em primeiro plano?
+/// Is there a fullscreen window on the primary monitor, in the foreground?
 pub fn is_fullscreen() -> bool {
-    // SAFETY: consultas por HWND com saídas locais.
+    // SAFETY: queries by HWND with local outputs.
     unsafe {
         let h = GetForegroundWindow();
         if h.is_invalid() || IsIconic(h).as_bool() || !IsWindowVisible(h).as_bool() {
@@ -457,7 +456,7 @@ pub fn is_fullscreen() -> bool {
         }
         let pid = process_of(h);
         let class_name = class_name(h);
-        // Do Explorer, só a janela de pastas (F11) conta: Alt+Tab e visão de tarefas também cobrem a tela.
+        // Of Explorer's, only the folder window (F11) counts: Alt+Tab and Task View also cover the screen.
         let from_shell = class_name == CORE || (pid == process_of(GetShellWindow()) && class_name != "CabinetWClass");
         if pid == GetCurrentProcessId() || from_shell {
             return false;
@@ -473,13 +472,13 @@ pub fn is_fullscreen() -> bool {
     }
 }
 
-/// Com a barra do Windows escondida, uma maximizada comum também cobre o monitor: a barra de título a denuncia.
+/// With the Windows taskbar hidden, an ordinary maximized window also covers the monitor: the title bar gives it away.
 fn covers_all(j: RECT, m: RECT, maximized: bool, with_bar: bool) -> bool {
     j.left <= m.left && j.top <= m.top && j.right >= m.right && j.bottom >= m.bottom && !(maximized && with_bar)
 }
 
-/// Enquanto existir, `notice` é chamado (de outra thread, já com rajadas juntadas) quando algo muda.
-/// Soltar espera um aviso em andamento, então `notice` não pode esperar por quem solta.
+/// While it exists, `notice` is called (from another thread, with bursts already merged) when something changes.
+/// Dropping waits for a notice in progress, so `notice` must not wait on whoever drops.
 pub struct Watcher {
     wire: Option<(u32, JoinHandle<()>)>,
 }
@@ -487,7 +486,8 @@ pub struct Watcher {
 impl Drop for Watcher {
     fn drop(&mut self) {
         let Some((id, wire)) = self.wire.take() else { return };
-        // SAFETY: a thread criou a fila antes de `watch` voltar. Se já terminou, o envio falha e o join volta logo.
+        // SAFETY: the thread created the queue before `watch` returned. If it already ended, the post fails and the
+        // join returns right away.
         let _ = unsafe { PostThreadMessageW(id, WM_QUIT, WPARAM(0), LPARAM(0)) };
         let _ = wire.join();
     }
@@ -497,7 +497,7 @@ const BURST_MS: u32 = 60;
 
 thread_local! {
     static SCHEDULED: Cell<bool> = const { Cell::new(false) };
-    /// Houve algo além de a janela da frente mudar de lugar.
+    /// There was something besides the foreground window moving.
     static CHANGED: Cell<bool> = const { Cell::new(false) };
 }
 
@@ -505,12 +505,12 @@ pub fn watch(notice: impl Fn() + Send + 'static) -> Watcher {
     let (says, listens) = std::sync::mpsc::channel();
     let wire = std::thread::Builder::new().name("doca-janelas".into()).spawn(move || {
         let mut msg = MSG::default();
-        // SAFETY: PeekMessageW só cria a fila desta thread, para o WM_QUIT do Drop ter onde chegar.
+        // SAFETY: PeekMessageW only creates this thread's queue, so Drop's WM_QUIT has somewhere to arrive.
         unsafe {
             let _ = PeekMessageW(&mut msg, None, 0, 0, PM_NOREMOVE);
         }
         let hooks = [
-            // O nosso próprio primeiro plano também importa: a janela que estava na frente deixou de estar.
+            // Our own foreground matters too: the window that was in front no longer is.
             Hook::fresh(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, 0, 0, 0),
             Hook::fresh(EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND, 0, 0, WINEVENT_SKIPOWNPROCESS),
             Hook::fresh(EVENT_OBJECT_CREATE, EVENT_OBJECT_HIDE, 0, 0, WINEVENT_SKIPOWNPROCESS),
@@ -521,17 +521,17 @@ pub fn watch(notice: impl Fn() + Send + 'static) -> Watcher {
         placement.track_it();
         let mut fullscreen = is_fullscreen();
         let _ = says.send(unsafe { GetCurrentThreadId() });
-        // SAFETY: `msg` é local. Os eventos chegam por dentro do GetMessageW, que dorme sem eles.
+        // SAFETY: `msg` is local. Events arrive inside GetMessageW, which sleeps without them.
         while unsafe { GetMessageW(&mut msg, None, 0, 0) }.0 > 0 {
             if msg.message != WM_TIMER {
                 continue;
             }
-            // SAFETY: o temporizador é desta thread.
+            // SAFETY: the timer belongs to this thread.
             let _ = unsafe { KillTimer(None, msg.wParam.0) };
             SCHEDULED.set(false);
             placement.track_it();
             let now = is_fullscreen();
-            // Arrastar uma janela gera eventos sem parar; deles só interessa entrar ou sair da tela cheia.
+            // Dragging a window produces endless events; the only thing of interest is entering or leaving fullscreen.
             if CHANGED.replace(false) | (now != fullscreen) {
                 fullscreen = now;
                 notice();
@@ -547,7 +547,7 @@ struct Hook(HWINEVENTHOOK);
 
 impl Hook {
     fn fresh(de: u32, until: u32, pid: u32, tid: u32, jump: u32) -> Self {
-        // SAFETY: `event` é uma função estática, chamada nesta mesma thread.
+        // SAFETY: `event` is a static function, called on this same thread.
         Self(unsafe { SetWinEventHook(de, until, None, Some(event), pid, tid, WINEVENT_OUTOFCONTEXT | jump) })
     }
 }
@@ -555,13 +555,13 @@ impl Hook {
 impl Drop for Hook {
     fn drop(&mut self) {
         if !self.0.is_invalid() {
-            // SAFETY: solto na thread que o criou, como o Windows exige.
+            // SAFETY: released on the thread that created it, as Windows requires.
             let _ = unsafe { UnhookWinEvent(self.0) };
         }
     }
 }
 
-/// Mudança de lugar só da thread da frente: no sistema todo, cada passo do ponteiro acordaria o vigia.
+/// Location changes only from the foreground thread: system-wide, every pointer step would wake the watcher.
 #[derive(Default)]
 struct FrontPlacement {
     tid: u32,
@@ -571,11 +571,11 @@ struct FrontPlacement {
 impl FrontPlacement {
     fn track_it(&mut self) {
         let mut pid = 0;
-        // SAFETY: `pid` é local.
+        // SAFETY: `pid` is local.
         let tid = unsafe { GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut pid)) };
         if tid != self.tid {
             self.tid = tid;
-            // Zero quer dizer "todas as threads", então sem janela na frente não há gancho.
+            // Zero means "all threads", so with no foreground window there is no hook.
             self.hook = (tid != 0).then(|| Hook::fresh(EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_LOCATIONCHANGE, pid, tid, WINEVENT_SKIPOWNPROCESS));
         }
     }
@@ -585,14 +585,14 @@ unsafe extern "system" fn event(_: HWINEVENTHOOK, which: u32, h: HWND, object: i
     if object != OBJID_WINDOW.0 || child != 0 || h.is_invalid() {
         return;
     }
-    // SAFETY: consultas por HWND.
+    // SAFETY: queries by HWND.
     unsafe {
         if which == EVENT_OBJECT_LOCATIONCHANGE {
             if h != GetForegroundWindow() {
                 return;
             }
         } else {
-            // Controles dentro das janelas não interessam. Uma que já morreu não tem raiz: na dúvida, avisa.
+            // Controls inside windows don't matter. One that already died has no root: when in doubt, notify.
             let root = GetAncestor(h, GA_ROOT);
             if !root.is_invalid() && root != h {
                 return;
@@ -615,7 +615,7 @@ mod tests {
         assert_eq!([(-100, 50), (99, 50), (0, 1), (0, 50)].map(|(x, y)| at_border(x, y, m)), [Some(Snap::Left), Some(Snap::Right), Some(Snap::Maximized), None]);
         let r = |left, top, right, bottom| RECT { left, top, right, bottom };
         assert_eq!(around(0, 50, r(500, 500, 540, 520), m), r(-20, 40, 20, 60));
-        // Perto do canto ela encosta, e uma maior que a área encolhe.
+        // Near the corner it sticks to it, and one larger than the area shrinks.
         assert_eq!(around(98, 2, r(0, 0, 40, 20), m), r(60, 0, 100, 20));
         assert_eq!(around(0, 0, r(0, 0, 900, 900), m), m);
     }
@@ -637,7 +637,7 @@ mod tests {
         update_order(&mut o, &[1, 2, 3], |_| true);
         update_order(&mut o, &[3, 1, 2], |_| true);
         assert_eq!(o, [1, 2, 3]);
-        // A 2 se escondeu e voltou: mesmo lugar. A 1 morreu. A 4 é nova.
+        // 2 hid and came back: same place. 1 died. 4 is new.
         update_order(&mut o, &[4, 3], |j| j != 1);
         update_order(&mut o, &[2, 4, 3], |_| true);
         assert_eq!(o, [2, 3, 4]);
@@ -688,11 +688,11 @@ mod tests {
         let r = |left, top, right, bottom| RECT { left, top, right, bottom };
         let m = r(0, 0, 1920, 1080);
         assert!(covers_all(m, m, false, false));
-        assert!(covers_all(m, m, true, false), "popup maximizado, como em jogos");
-        assert!(covers_all(r(-1920, 0, 1920, 1080), m, false, false), "estica por dois monitores");
+        assert!(covers_all(m, m, true, false), "maximized popup, as in games");
+        assert!(covers_all(r(-1920, 0, 1920, 1080), m, false, false), "stretches across two monitors");
         assert!(!covers_all(r(-8, -8, 1928, 1032), m, true, true), "maximizada comum");
-        assert!(!covers_all(r(-8, -8, 1928, 1088), m, true, true), "maximizada com a barra escondida");
+        assert!(!covers_all(r(-8, -8, 1928, 1088), m, true, true), "maximized with the taskbar hidden");
         assert!(!covers_all(r(0, 0, 1920, 1079), m, false, false));
-        assert!(!covers_all(r(1920, 0, 3840, 1080), m, false, false), "outro monitor");
+        assert!(!covers_all(r(1920, 0, 3840, 1080), m, false, false), "other monitor");
     }
 }

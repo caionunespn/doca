@@ -1,6 +1,6 @@
-//! ITaskbarList3 de verdade, chamado de outro processo, com `Shell_TrayWnd` de verdade no nome, mas numa área
-//! de trabalho só nossa e nunca mostrada: lá não há Explorer, nem Doca, nem programas abertos. A barra é de
-//! mentira e fica num terceiro processo, para a memória dividida ter de ser traduzida. Encerra sozinho.
+//! Real ITaskbarList3, called from another process, with a real `Shell_TrayWnd` by name, but on a desktop of our own
+//! that is never shown: there is no Explorer, no Doca and no open programs there. The bar is fake and lives in a third
+//! process, so the shared memory has to be translated. Exits on its own.
 use doca_tray::Tray;
 use doca_types::{Mark, Progress, Window};
 use std::collections::HashMap;
@@ -16,7 +16,7 @@ use windows::Win32::System::Threading::{CreateProcessW, GetCurrentProcessId, Get
 use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
-// A crate `windows` só tem esta com um recurso que o projeto não liga.
+// The `windows` crate only has this one behind a feature the project doesn't enable.
 #[link(name = "user32", kind = "raw-dylib")]
 unsafe extern "system" {
     fn CreateDesktopW(name: *const u16, endpoint: *const u16, mode: *const u8, marks: u32, access: u32, security: *const u8) -> isize;
@@ -25,7 +25,7 @@ unsafe extern "system" {
 fn main() {
     std::thread::spawn(|| {
         std::thread::sleep(Duration::from_secs(25));
-        eprintln!("passou do tempo");
+        eprintln!("timed out");
         std::process::exit(2);
     });
     match std::env::args().nth(1).as_deref() {
@@ -43,13 +43,13 @@ fn in_other_station() -> i32 {
     unsafe {
         const GENERIC_ALL: u32 = 0x1000_0000;
         if CreateDesktopW(name.as_ptr(), std::ptr::null(), std::ptr::null(), 0, GENERIC_ALL, std::ptr::null()) == 0 {
-            println!("FALHOU em criar a área: {}", windows::core::Error::from_thread());
+            println!("FAILED to create the area: {}", windows::core::Error::from_thread());
             return 1;
         }
         let start = STARTUPINFOW { cb: size_of::<STARTUPINFOW>() as u32, lpDesktop: PWSTR(name.as_mut_ptr()), ..Default::default() };
         let mut p = PROCESS_INFORMATION::default();
         if let Err(e) = CreateProcessW(None, Some(PWSTR(row.as_mut_ptr())), None, None, true, PROCESS_CREATION_FLAGS(0), None, None, &start, &mut p) {
-            println!("FALHOU em abrir o teste: {e}");
+            println!("FAILED to open the test: {e}");
             return 1;
         }
         let mut left_already = 1;
@@ -61,7 +61,7 @@ fn in_other_station() -> i32 {
     }
 }
 
-// ---- a barra de mentira
+// ---- the fake bar
 
 unsafe extern "system" fn bar_proc(j: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     if msg < WM_USER {
@@ -83,7 +83,7 @@ unsafe extern "system" fn bar_proc(j: HWND, msg: u32, w: WPARAM, l: LPARAM) -> L
                 _ = SHUnlockShared(p);
             }
         }
-        // Um SetProgressState estranho é a ordem de parar de responder.
+        // An odd SetProgressState is the order to stop responding.
         if n == 65 && l.0 == 0x4000 {
             std::thread::sleep(Duration::from_secs(4));
         }
@@ -98,8 +98,8 @@ fn bar() {
             RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(bar_proc), lpszClassName: class_name, ..Default::default() });
         }
         let j = CreateWindowExW(WS_EX_TOOLWINDOW, w!("Shell_TrayWnd"), w!(""), WS_POPUP, 0, 0, 9, 9, None, None, None, None).expect("barra");
-        let t = CreateWindowExW(WINDOW_EX_STYLE(0), w!("MSTaskSwWClass"), w!(""), WS_CHILD, 0, 0, 9, 9, Some(j), None, None, None).expect("tarefas");
-        SetPropW(j, w!("TaskbandHWND"), Some(HANDLE(t.0))).expect("propriedade");
+        let t = CreateWindowExW(WINDOW_EX_STYLE(0), w!("MSTaskSwWClass"), w!(""), WS_CHILD, 0, 0, 9, 9, Some(j), None, None, None).expect("tasks");
+        SetPropW(j, w!("TaskbandHWND"), Some(HANDLE(t.0))).expect("property");
         println!("pronto");
         let mut m = MSG::default();
         while GetMessageW(&mut m, None, 0, 0).0 > 0 {
@@ -108,16 +108,16 @@ fn bar() {
     }
 }
 
-// ---- o programa que mostra progresso
+// ---- the program that shows progress
 
 fn client() {
     unsafe {
         _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
-        let j = CreateWindowExW(WS_EX_TOOLWINDOW, w!("STATIC"), w!(""), WS_POPUP, 0, 0, 9, 9, None, None, None, None).expect("janela");
+        let j = CreateWindowExW(WS_EX_TOOLWINDOW, w!("STATIC"), w!(""), WS_POPUP, 0, 0, 9, 9, None, None, None, None).expect("window");
         let list: ITaskbarList3 = CoCreateInstance(&TaskbarList, None, CLSCTX_INPROC_SERVER).expect("ITaskbarList3");
         let r = list.HrInit();
         println!("{} {}", j.0 as isize, r.is_ok());
-        let icon = LoadIconW(None, IDI_WARNING).expect("ícone");
+        let icon = LoadIconW(None, IDI_WARNING).expect("icon");
         for order in std::io::stdin().lock().lines().map_while(Result::ok) {
             let start = Instant::now();
             let r = match order.as_str() {
@@ -134,19 +134,19 @@ fn client() {
                 "recorte" => list.SetThumbnailClip(j, &RECT { left: 1, top: 2, right: 3, bottom: 4 }),
                 _ => list.ThumbBarAddButtons(j, &[THUMBBUTTON { dwMask: THB_ICON, iId: 5, hIcon: icon, ..Default::default() }]),
             };
-            println!("feito {} {}", r.is_ok(), start.elapsed().as_millis());
+            println!("done {} {}", r.is_ok(), start.elapsed().as_millis());
         }
     }
 }
 
-// ---- o teste
+// ---- the test
 
 struct ChildProcess(Child, Receiver<String>);
 impl ChildProcess {
     fn fresh(wallpaper: &str) -> ChildProcess {
         let exe = std::env::current_exe().expect("exe");
-        let mut c = Command::new(exe).arg(wallpaper).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().expect("filho");
-        let output = BufReader::new(c.stdout.take().expect("saída"));
+        let mut c = Command::new(exe).arg(wallpaper).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().expect("child");
+        let output = BufReader::new(c.stdout.take().expect("output"));
         let (sender, receives) = channel();
         std::thread::spawn(move || output.lines().map_while(Result::ok).for_each(|l| _ = sender.send(l)));
         ChildProcess(c, receives)
@@ -155,7 +155,7 @@ impl ChildProcess {
         self.1.recv_timeout(Duration::from_secs(5)).unwrap_or_else(|_| "nada".into())
     }
     fn send_to(&mut self, o: &str) -> String {
-        _ = writeln!(self.0.stdin.as_mut().expect("entrada"), "{o}");
+        _ = writeln!(self.0.stdin.as_mut().expect("input"), "{o}");
         self.row()
     }
 }
@@ -181,7 +181,7 @@ fn sample() {
         Ok(b) => b,
         Err(e) => return println!("FALHOU {e}"),
     };
-    // A bandeja pede os registros à barra por mensagens que não interessam aqui.
+    // The tray requests the registrations from the bar via messages that don't matter here.
     while bar.1.recv_timeout(Duration::from_millis(300)).is_ok() {}
 
     let mut c = ChildProcess::fresh("cliente");
@@ -218,7 +218,7 @@ fn sample() {
         verify(order, r.contains("true") && x.ends_with(end), format!("{r} | {x}"));
     }
 
-    // Barra parada por 4 s.
+    // Bar frozen for 4 s.
     let ms = |r: &str| r.rsplit(' ').next().and_then(|n| n.parse::<u32>().ok()).unwrap_or(9999);
     c.send_to("travar");
     let r = c.send_to("metade");
@@ -230,13 +230,13 @@ fn sample() {
     let (r, x) = (c.send_to("fim"), bar.row());
     verify("depois que ela volta", x == "msg 64 65534", format!("{r} | {x}"));
 
-    // Mesmo objeto, que tinha guardado a nossa janela.
+    // Same object, which had kept our window.
     drop(b);
     let (r, x) = (c.send_to("metade"), bar.row());
     verify("sem a bandeja, direto na barra", r.contains("true") && x == "msg 64 32767", format!("{r} | {x}"));
     let (r, _, y) = (c.send_to("selo"), bar.row(), bar.row());
     verify("selo direto na barra", r.contains("true") && y.ends_with("\"três avisos\""), format!("{r} | {y}"));
-    // E o contrário: quem já tinha a do Explorer continua com ela.
+    // And the reverse: whoever already had Explorer's keeps it.
     if let Ok(_b) = Tray::new_one(|_| {}, |_| {}) {
         while bar.1.recv_timeout(Duration::from_millis(300)).is_ok() {}
         let (r, x) = (c.send_to("fim"), bar.row());

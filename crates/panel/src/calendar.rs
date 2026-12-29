@@ -1,4 +1,4 @@
-//! As contas do calendário. Dia da semana: 0 é domingo.
+//! The calendar math. Weekday: 0 is Sunday.
 use doca_i18n::{t, tf};
 use windows::core::PCWSTR;
 use windows::Win32::Globalization::{GetLocaleInfoEx, LOCALE_IFIRSTDAYOFWEEK};
@@ -10,7 +10,7 @@ pub const DAYS: [&str; 7] = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Month {
     pub year: i32,
-    /// De 1 a 12.
+    /// 1 to 12.
     pub month: u32,
 }
 
@@ -28,7 +28,7 @@ impl Month {
             _ => 31,
         }
     }
-    /// O dia da semana do dia 1, pela conta de Sakamoto.
+    /// The weekday of day 1, using Sakamoto's method.
     pub fn starts(self) -> u32 {
         let a = if self.month < 3 { self.year - 1 } else { self.year };
         let t = [0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4][self.month as usize - 1];
@@ -37,7 +37,7 @@ impl Month {
     pub fn name(self) -> String {
         tf("{} de {}", &[&t(MONTHS[self.month as usize - 1]), &self.year])
     }
-    /// Seis semanas a partir de `start`: o dia, e se é deste mês.
+    /// Six weeks from `start`: the day, and whether it belongs to this month.
     pub fn grid(self, start: u32) -> [(u32, bool); 42] {
         let before = (self.starts() + 7 - start) % 7;
         let (n, n_before) = (self.days(), self.floor_level(-1).days());
@@ -59,14 +59,14 @@ pub fn today() -> (Month, u32) {
     (Month { year: t.wYear as i32, month: (t.wMonth as u32).clamp(1, 12) }, t.wDay as u32)
 }
 
-/// O dia em que a semana começa nas configurações da pessoa.
+/// The day the week starts on in the person's settings.
 pub fn start() -> u32 {
     let mut b = [0u16; 4];
     let n = unsafe { GetLocaleInfoEx(PCWSTR::null(), LOCALE_IFIRSTDAYOFWEEK, Some(&mut b)) };
     of_windows_ui(if n > 0 { b[0] } else { b'6' as u16 })
 }
 
-/// O Windows conta a partir da segunda.
+/// Windows counts from Monday.
 fn of_windows_ui(c: u16) -> u32 {
     ((c as u32).wrapping_sub(b'0' as u32).min(6) + 1) % 7
 }
@@ -92,7 +92,7 @@ mod tests {
     }
     #[test]
     fn weekday() {
-        // 1/12/2026 terça, 1/2/2024 quinta, 1/1/2000 sábado, 1/2/2026 domingo.
+        // 2026-12-1 Tuesday, 2024-2-1 Thursday, 2000-1-1 Saturday, 2026-2-1 Sunday.
         assert_eq!([m(2026, 12), m(2024, 2), m(2000, 1), m(2026, 2)].map(Month::starts), [2, 4, 6, 0]);
     }
     #[test]
@@ -101,7 +101,7 @@ mod tests {
         assert_eq!(&g[..4], [(29, false), (30, false), (1, true), (2, true)]);
         assert_eq!((g[32], g[33]), ((31, true), (1, false)));
         assert_eq!(&m(2026, 12).grid(1)[..2], [(30, false), (1, true)]);
-        // Começa no próprio dia: nenhum dia do mês anterior.
+        // Starts on the day itself: no days from the previous month.
         assert_eq!(m(2026, 2).grid(0)[0], (1, true));
         assert_eq!(m(2026, 2).grid(1)[0], (26, false));
         for start in 0..7 {
