@@ -143,7 +143,7 @@ impl Vista {
         match quem {
             None => self.imagem.clear(),
             // Recomeçar a cada passo do ponteiro faria a miniatura piscar.
-            Some(_) if self.imagem.any() => self.imagem.stretch(lugar, 8.0 * k),
+            Some(_) if self.imagem.any() && self.imagem.healthy() => self.imagem.stretch(lugar, 8.0 * k),
             Some(j) => self.imagem.show(&[(j, lugar)], 8.0 * k),
         }
         Ok(())
@@ -408,7 +408,13 @@ impl Dentro {
         match mao {
             Some(Mao { parte: Parte::Xis, .. }) if self.em(x, y) == Parte::Xis => (self.acao)(AcaoDock::PararDeFlutuar(j)),
             Some(Mao { parte: Parte::Xis, .. }) | None => {}
-            Some(m) if m.andou => self.puxa_para_dentro(),
+            Some(m) if m.andou => {
+                if let Parte::Ponta(..) = m.parte {
+                    let e = &mut *self.est.borrow_mut();
+                    e.vista.imagem.sharpen(8.0 * e.vista.k);
+                }
+                self.puxa_para_dentro()
+            }
             Some(_) => {
                 (self.acao)(AcaoDock::PararDeFlutuar(j));
                 (self.acao)(AcaoDock::IrPara(j));
