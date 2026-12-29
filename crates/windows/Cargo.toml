@@ -1,0 +1,13 @@
+[package]
+name = "doca-windows"
+version.workspace = true
+publish.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+windows.workspace = true
+windows-core.workspace = true
+doca-i18n.workspace = true
+doca-types.workspace = true

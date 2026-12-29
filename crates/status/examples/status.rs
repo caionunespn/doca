@@ -1,86 +1,86 @@
 //! Mostra o estado e testa o vigia. `status 65` vigia por 65 s, o bastante para ver o minuto virar.
-use doca_status::{alternar_mudo, definir_volume, ler, vigiar};
-use doca_tipos::{Status, Volume};
+use doca_status::{read, set_volume, toggle_mute, watch};
+use doca_types::{Status, Volume};
 use std::sync::mpsc::{channel, Receiver};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use windows::Win32::Foundation::FILETIME;
 use windows::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes};
 
 /// Devolve o volume e o mudo originais, também em pânico.
-struct Devolve(Volume);
-impl Drop for Devolve {
+struct GivesBack(Volume);
+impl Drop for GivesBack {
     fn drop(&mut self) {
-        definir_volume(self.0.nivel);
-        if ler().volume.is_some_and(|v| v.mudo != self.0.mudo) {
-            alternar_mudo();
+        set_volume(self.0.level);
+        if read().volume.is_some_and(|v| v.muted != self.0.muted) {
+            toggle_mute();
         }
     }
 }
 
 fn cpu() -> Duration {
-    let [mut a, mut b, mut nucleo, mut usuario] = [FILETIME::default(); 4];
-    if let Err(e) = unsafe { GetProcessTimes(GetCurrentProcess(), &mut a, &mut b, &mut nucleo, &mut usuario) } {
+    let [mut a, mut b, mut kernel_time, mut user_time] = [FILETIME::default(); 4];
+    if let Err(e) = unsafe { GetProcessTimes(GetCurrentProcess(), &mut a, &mut b, &mut kernel_time, &mut user_time) } {
         println!("GetProcessTimes: {e}");
     }
     let t = |f: FILETIME| (u64::from(f.dwHighDateTime) << 32) | u64::from(f.dwLowDateTime);
-    Duration::from_nanos((t(nucleo) + t(usuario)) * 100)
+    Duration::from_nanos((t(kernel_time) + t(user_time)) * 100)
 }
 
-fn medir(nome: &str, avisos: &Receiver<(Instant, Status)>, chegou: impl Fn(Volume) -> bool, mudar: impl Fn()) {
-    let inicio = Instant::now();
-    mudar();
-    let chamada = inicio.elapsed();
-    while let Ok((quando, s)) = avisos.recv_timeout(Duration::from_secs(1)) {
-        if s.volume.is_some_and(&chegou) {
-            println!("{nome}: aviso {:?} depois do pedido (a chamada levou {chamada:?}), {:?}", quando - inicio, s.volume);
+fn measure(name: &str, notices: &Receiver<(Instant, Status)>, arrived: impl Fn(Volume) -> bool, change: impl Fn()) {
+    let start = Instant::now();
+    change();
+    let call = start.elapsed();
+    while let Ok((when, s)) = notices.recv_timeout(Duration::from_secs(1)) {
+        if s.volume.is_some_and(&arrived) {
+            println!("{name}: aviso {:?} depois do pedido (a chamada levou {call:?}), {:?}", when - start, s.volume);
             return;
         }
     }
-    panic!("{nome}: sem aviso");
+    panic!("{name}: sem aviso");
 }
 
 fn main() {
-    let segundos = std::env::args().nth(1).and_then(|a| a.parse().ok()).unwrap_or(5);
+    let seconds = std::env::args().nth(1).and_then(|a| a.parse().ok()).unwrap_or(5);
     for _ in 0..2 {
         let t = Instant::now();
-        let s = ler();
+        let s = read();
         println!("{s:?} em {:?}", t.elapsed());
     }
-    let (envia, avisos) = channel();
-    let vigia = vigiar(move |s| {
-        let _ = envia.send((Instant::now(), s));
+    let (sender, notices) = channel();
+    let watcher = watch(move |s| {
+        let _ = sender.send((Instant::now(), s));
     });
 
     // O vigia ainda está se registrando: a primeira medida seria da partida, não do aviso.
     std::thread::sleep(Duration::from_millis(500));
-    match ler().volume {
+    match read().volume {
         // Tirar do mudo faria barulho para quem está usando o computador.
-        Some(v) if v.mudo => println!("no mudo: teste de volume pulado"),
+        Some(v) if v.muted => println!("no mudo: teste de volume pulado"),
         None => println!("sem saída de som"),
         Some(v) => {
             {
-                let _devolve = Devolve(v);
-                let alvo = if v.nivel > 0.5 { v.nivel - 0.02 } else { v.nivel + 0.02 };
-                medir("volume", &avisos, |n| (n.nivel - alvo).abs() < 0.005, || definir_volume(alvo));
-                medir("mudo", &avisos, |n| n.mudo, alternar_mudo);
-                medir("volume tira do mudo", &avisos, |n| !n.mudo, || definir_volume(alvo));
+                let _gives_back = GivesBack(v);
+                let target = if v.level > 0.5 { v.level - 0.02 } else { v.level + 0.02 };
+                measure("volume", &notices, |n| (n.level - target).abs() < 0.005, || set_volume(target));
+                measure("mudo", &notices, |n| n.muted, toggle_mute);
+                measure("volume tira do mudo", &notices, |n| !n.muted, || set_volume(target));
             }
-            println!("antes {v:?}, devolvido {:?}", ler().volume);
+            println!("antes {v:?}, devolvido {:?}", read().volume);
         }
     }
     std::thread::sleep(Duration::from_millis(300));
-    while avisos.try_recv().is_ok() {}
+    while notices.try_recv().is_ok() {}
 
-    println!("vigiando por {segundos} s");
-    let (inicio, antes) = (Instant::now(), cpu());
-    while let Some(resta) = Duration::from_secs(segundos).checked_sub(inicio.elapsed()) {
-        if let Ok((_, s)) = avisos.recv_timeout(resta) {
-            let no_minuto = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() % 60_000);
-            println!("{no_minuto} ms depois da virada: {s:?}");
+    println!("vigiando por {seconds} s");
+    let (start, before) = (Instant::now(), cpu());
+    while let Some(left_over) = Duration::from_secs(seconds).checked_sub(start.elapsed()) {
+        if let Ok((_, s)) = notices.recv_timeout(left_over) {
+            let on_the_minute = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() % 60_000);
+            println!("{on_the_minute} ms depois da virada: {s:?}");
         }
     }
-    println!("CPU parado: {:?} em {:?}", cpu() - antes, inicio.elapsed());
+    println!("CPU parado: {:?} em {:?}", cpu() - before, start.elapsed());
     let t = Instant::now();
-    drop(vigia);
-    println!("vigia encerrado em {:?}, canal fechado: {}", t.elapsed(), avisos.recv().is_err());
+    drop(watcher);
+    println!("vigia encerrado em {:?}, canal fechado: {}", t.elapsed(), notices.recv().is_err());
 }

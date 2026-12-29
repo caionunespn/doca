@@ -7,21 +7,21 @@ name = "doca"
 version = "0.13.0"
 dependencies = [
  "doca-apps",
- "doca-atualizacao",
- "doca-avisos",
- "doca-bandeja",
- "doca-barra",
- "doca-busca",
- "doca-controles",
- "doca-copiados",
+ "doca-clipboard",
+ "doca-controls",
  "doca-dock",
- "doca-idioma",
- "doca-janelas",
+ "doca-hotkeys",
+ "doca-i18n",
  "doca-launchpad",
- "doca-painel",
+ "doca-notices",
+ "doca-panel",
+ "doca-search",
  "doca-status",
- "doca-teclas",
- "doca-tipos",
+ "doca-taskbar",
+ "doca-tray",
+ "doca-types",
+ "doca-update",
+ "doca-windows",
  "serde",
  "serde_json",
  "smooth-compose",
@@ -33,96 +33,48 @@ dependencies = [
 name = "doca-apps"
 version = "0.13.0"
 dependencies = [
- "doca-idioma",
- "doca-tipos",
+ "doca-i18n",
+ "doca-types",
  "windows",
  "windows-core",
 ]
 
 [[package]]
-name = "doca-atualizacao"
+name = "doca-clipboard"
 version = "0.13.0"
 dependencies = [
- "doca-idioma",
+ "doca-i18n",
+ "doca-search",
+ "doca-types",
+ "smooth-compose",
+ "smooth-motion",
+ "smooth-shapes",
  "windows",
  "windows-core",
+ "windows-numerics",
 ]
 
 [[package]]
-name = "doca-avisos"
-version = "0.13.0"
-dependencies = [
- "doca-tipos",
- "windows",
- "windows-core",
-]
-
-[[package]]
-name = "doca-bandeja"
-version = "0.13.0"
-dependencies = [
- "doca-tipos",
- "windows",
- "windows-core",
-]
-
-[[package]]
-name = "doca-barra"
-version = "0.13.0"
-dependencies = [
- "doca-tipos",
- "serde_json",
- "windows",
- "windows-core",
-]
-
-[[package]]
-name = "doca-busca"
+name = "doca-controls"
 version = "0.13.0"
 dependencies = [
  "doca-apps",
- "doca-idioma",
- "doca-tipos",
- "windows",
- "windows-core",
-]
-
-[[package]]
-name = "doca-controles"
-version = "0.13.0"
-dependencies = [
- "doca-apps",
- "doca-idioma",
+ "doca-i18n",
  "doca-status",
- "doca-tipos",
+ "doca-types",
  "windows",
  "windows-collections",
  "windows-core",
 ]
 
 [[package]]
-name = "doca-copiados"
-version = "0.13.0"
-dependencies = [
- "doca-busca",
- "doca-idioma",
- "doca-tipos",
- "smooth-compose",
- "smooth-motion",
- "smooth-shapes",
- "windows",
- "windows-core",
- "windows-numerics",
-]
-
-[[package]]
 name = "doca-dock"
 version = "0.13.0"
 dependencies = [
- "doca-busca",
- "doca-copiados",
- "doca-idioma",
- "doca-tipos",
+ "doca-clipboard",
+ "doca-i18n",
+ "doca-search",
+ "doca-types",
  "smooth-compose",
  "smooth-motion",
  "smooth-shapes",
@@ -132,30 +84,28 @@ dependencies = [
 ]
 
 [[package]]
-name = "doca-idioma"
+name = "doca-hotkeys"
 version = "0.13.0"
 dependencies = [
- "doca-tipos",
  "windows",
+ "windows-core",
 ]
 
 [[package]]
-name = "doca-janelas"
+name = "doca-i18n"
 version = "0.13.0"
 dependencies = [
- "doca-idioma",
- "doca-tipos",
+ "doca-types",
  "windows",
- "windows-core",
 ]
 
 [[package]]
 name = "doca-launchpad"
 version = "0.13.0"
 dependencies = [
- "doca-busca",
- "doca-idioma",
- "doca-tipos",
+ "doca-i18n",
+ "doca-search",
+ "doca-types",
  "smooth-compose",
  "smooth-motion",
  "smooth-shapes",
@@ -165,42 +115,92 @@ dependencies = [
 ]
 
 [[package]]
-name = "doca-painel"
+name = "doca-notices"
 version = "0.13.0"
 dependencies = [
- "doca-idioma",
- "doca-tipos",
+ "doca-types",
+ "windows",
+ "windows-core",
+]
+
+[[package]]
+name = "doca-panel"
+version = "0.13.0"
+dependencies = [
+ "doca-i18n",
+ "doca-types",
  "smooth-compose",
  "smooth-motion",
  "smooth-shapes",
  "windows",
  "windows-core",
  "windows-numerics",
+]
+
+[[package]]
+name = "doca-search"
+version = "0.13.0"
+dependencies = [
+ "doca-apps",
+ "doca-i18n",
+ "doca-types",
+ "windows",
+ "windows-core",
 ]
 
 [[package]]
 name = "doca-status"
 version = "0.13.0"
 dependencies = [
- "doca-idioma",
- "doca-tipos",
+ "doca-i18n",
+ "doca-types",
  "windows",
  "windows-core",
 ]
 
 [[package]]
-name = "doca-teclas"
+name = "doca-taskbar"
 version = "0.13.0"
 dependencies = [
+ "doca-types",
+ "serde_json",
  "windows",
  "windows-core",
 ]
 
 [[package]]
-name = "doca-tipos"
+name = "doca-tray"
+version = "0.13.0"
+dependencies = [
+ "doca-types",
+ "windows",
+ "windows-core",
+]
+
+[[package]]
+name = "doca-types"
 version = "0.13.0"
 dependencies = [
  "serde",
+]
+
+[[package]]
+name = "doca-update"
+version = "0.13.0"
+dependencies = [
+ "doca-i18n",
+ "windows",
+ "windows-core",
+]
+
+[[package]]
+name = "doca-windows"
+version = "0.13.0"
+dependencies = [
+ "doca-i18n",
+ "doca-types",
+ "windows",
+ "windows-core",
 ]
 
 [[package]]

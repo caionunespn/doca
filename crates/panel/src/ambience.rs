@@ -1,0 +1,76 @@
+//! O que se lê do Windows: monitor, escala, cores e gosto por animação.
+use smooth_shapes::color::{rgb, vivid, Color};
+use windows::core::*;
+use windows::Win32::Foundation::POINT;
+use windows::Win32::Graphics::Gdi::*;
+use windows::Win32::System::Registry::*;
+use windows::Win32::UI::HiDpi::*;
+use windows::Win32::UI::WindowsAndMessaging::*;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Ambience {
+    /// Do monitor, em coordenadas da tela.
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+    pub scale: f32,
+    pub is_dark: bool,
+    pub transparent: bool,
+    pub highlight_text: Color,
+    pub is_calm: bool,
+    /// Muda quando a placa é trocada e tudo precisa ser pintado de novo.
+    pub generation: u64,
+}
+
+/// As contas são em pixels de verdade, seja qual for o manifesto do programa.
+pub struct Dpi(DPI_AWARENESS_CONTEXT);
+impl Dpi {
+    pub fn fresh() -> Dpi {
+        Dpi(unsafe { SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) })
+    }
+}
+impl Drop for Dpi {
+    fn drop(&mut self) {
+        unsafe {
+            SetThreadDpiAwarenessContext(self.0);
+        }
+    }
+}
+
+fn number(key_id: &HSTRING, name: &HSTRING) -> Option<u32> {
+    let (mut v, mut n) = (0u32, 4u32);
+    unsafe { RegGetValueW(HKEY_CURRENT_USER, key_id, name, RRF_RT_REG_DWORD, None, Some(&mut v as *mut u32 as _), Some(&mut n)) }.is_ok().then_some(v)
+}
+
+impl Ambience {
+    /// Do monitor onde está `point`.
+    pub fn read(point: (i32, i32), theme: Option<bool>, generation: u64) -> Result<Ambience> {
+        let _dpi = Dpi::fresh();
+        let palette_colors = h!(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+        unsafe {
+            let mon = MonitorFromPoint(POINT { x: point.0, y: point.1 }, MONITOR_DEFAULTTONEAREST);
+            let mut i = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+            GetMonitorInfoW(mon, &mut i).ok()?;
+            let (mut dpi, mut y) = (96, 96);
+            GetDpiForMonitor(mon, MDT_EFFECTIVE_DPI, &mut dpi, &mut y)?;
+            let mut animate = BOOL(1);
+            let _ = SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, Some(&mut animate as *mut _ as _), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0));
+            // ABGR.
+            let c = number(h!(r"Software\Microsoft\Windows\DWM"), h!("AccentColor")).unwrap_or(0xffd47800);
+            let r = i.rcMonitor;
+            Ok(Ambience {
+                x: r.left,
+                y: r.top,
+                width: r.right - r.left,
+                height: r.bottom - r.top,
+                scale: dpi as f32 / 96.0,
+                is_dark: theme.unwrap_or_else(|| number(palette_colors, h!("SystemUsesLightTheme")) == Some(0)),
+                transparent: number(palette_colors, h!("EnableTransparency")) != Some(0),
+                highlight_text: vivid(rgb((c & 0xff) << 16 | (c & 0xff00) | (c >> 16 & 0xff))),
+                is_calm: !animate.as_bool(),
+                generation,
+            })
+        }
+    }
+}

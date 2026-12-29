@@ -1,0 +1,171 @@
+{
+  "cantos": [
+    "Retos",
+    "Normais",
+    "Redondos"
+  ],
+  "config": {
+    "espacos": [
+      {
+        "id": 1,
+        "janelas": [
+          {
+            "app": {
+              "exe": "C:/a.exe",
+              "id": "a",
+              "nome": "A"
+            },
+            "lugar": {
+              "altura": 1.0,
+              "largura": 0.5,
+              "modo": "Normal",
+              "monitor": "m",
+              "x": 0.5,
+              "y": 0.25
+            }
+          },
+          {
+            "app": {
+              "exe": "C:/a.exe",
+              "id": "a",
+              "nome": "A"
+            },
+            "lugar": {
+              "altura": 1.0,
+              "largura": 0.5,
+              "modo": "Maximizada",
+              "monitor": "m",
+              "x": 0.5,
+              "y": 0.25
+            }
+          },
+          {
+            "app": {
+              "exe": "C:/a.exe",
+              "id": "a",
+              "nome": "A"
+            },
+            "lugar": {
+              "altura": 1.0,
+              "largura": 0.5,
+              "modo": "Minimizada",
+              "monitor": "m",
+              "x": 0.5,
+              "y": 0.25
+            }
+          }
+        ],
+        "nome": "E"
+      }
+    ],
+    "fixados": [
+      {
+        "exe": null,
+        "id": "grupo:Jogos",
+        "nome": "Jogos"
+      },
+      {
+        "exe": null,
+        "id": "pasta:C:/x",
+        "nome": "x"
+      }
+    ],
+    "opcoes": {
+      "alt_tab": true,
+      "aparencia": {
+        "cantos": "Normais",
+        "cor": "Nenhuma",
+        "lupa": 60,
+        "tema": "Automatico",
+        "vidro": "Normal",
+        "zoom": "Onda"
+      },
+      "coluna": 0,
+      "guardar_copiados": true,
+      "icones": "Nunca",
+      "idioma": "Windows",
+      "iniciar_com_windows": true,
+      "janelas_por_baixo": true,
+      "juncao": "Nenhuma",
+      "lado": "Embaixo",
+      "linha": 0,
+      "mostrar_captura": true,
+      "no_lugar_da_barra": true,
+      "outro": {
+        "coluna": 0,
+        "juncao": "Nenhuma",
+        "lado": "Esquerda",
+        "linha": 0,
+        "relogio_coluna": 2,
+        "relogio_linha": 0
+      },
+      "procurar_atualizacao": true,
+      "relogio": "Nunca",
+      "relogio_coluna": 2,
+      "relogio_linha": 0,
+      "tamanho": 100,
+      "tecla_windows": true
+    },
+    "pastas": [
+      {
+        "apps": [
+          "a"
+        ],
+        "nome": "Jogos"
+      }
+    ]
+  },
+  "cor": [
+    "Nenhuma",
+    "Capa",
+    "Azul",
+    "Roxo",
+    "Rosa",
+    "Vermelho",
+    "Laranja",
+    "Verde"
+  ],
+  "idioma": [
+    "Windows",
+    "Portugues",
+    "Ingles",
+    "Espanhol",
+    "Frances",
+    "Alemao",
+    "Japones",
+    "Chines",
+    "Coreano"
+  ],
+  "juncao": [
+    "Nenhuma",
+    "Acima",
+    "Abaixo",
+    "Esquerda",
+    "Direita"
+  ],
+  "lado": [
+    "Embaixo",
+    "Cima",
+    "Esquerda",
+    "Direita"
+  ],
+  "recolher": [
+    "Nunca",
+    "Um",
+    "Esconder"
+  ],
+  "tema": [
+    "Automatico",
+    "Claro",
+    "Escuro"
+  ],
+  "vidro": [
+    "Transparente",
+    "Normal",
+    "Fosco"
+  ],
+  "zoom": [
+    "Onda",
+    "Icone"
+  ]
+}

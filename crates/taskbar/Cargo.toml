@@ -1,0 +1,17 @@
+[package]
+name = "doca-taskbar"
+version.workspace = true
+publish.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+windows.workspace = true
+windows-core.workspace = true
+doca-types.workspace = true
+serde_json.workspace = true
+
+[[test]]
+name = "guard"
+harness = false

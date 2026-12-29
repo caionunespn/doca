@@ -1,0 +1,715 @@
+//! O que se vê: fundo, busca, ícones, achados, a pasta aberta e o app que se arrasta. O compositor anima; aqui só se pinta o que mudou.
+use crate::ambience::Ambience;
+use crate::background::Photo;
+use crate::grid::{Grid, ICON};
+use crate::model::{Model, Thing};
+use crate::strip::{paint_icon, quad, Strip, View};
+use doca_i18n::t;
+use doca_types::{Hit, HitKind, Image, TextEdit};
+use smooth_compose::glass::{fade, go, scale, ui_color, zoom};
+use smooth_compose::parts::{glide, Caret};
+use smooth_compose::{Align, Bitmap, Gfx, Layer, Painter, TextStyle};
+use smooth_shapes::color::{rgb, Color};
+use smooth_shapes::{rect, Rect};
+use std::cell::Cell;
+use std::collections::HashMap;
+use std::rc::Rc;
+use std::time::Duration;
+use windows::core::*;
+use windows::UI::Composition::Desktop::DesktopWindowTarget;
+use windows::UI::Composition::*;
+use windows_numerics::{Vector2, Vector3};
+
+/// Lado do ícone de um achado.
+const HIT_ICON: f32 = 34.0;
+/// Uma busca pela metade, como "2+", ainda não acha nada; o aviso espera a pessoa parar.
+const BEFORE_NOTHING: Duration = Duration::from_millis(350);
+const CORNER: f32 = 16.0;
+/// O quadro em volta de um app que vai virar pasta.
+const FRAME: f32 = 92.0;
+const NIGHT: Color = rgb(0x0b0d14);
+
+pub fn v3(x: f32, y: f32) -> Vector3 {
+    Vector3 { X: x, Y: y, Z: 0.0 }
+}
+
+/// Um achado: o vidro com os textos, e o ícone por cima, que cresce sob o ponteiro.
+struct CardView {
+    root: ContainerVisual,
+    pane: Layer,
+    icon: Layer,
+    where_to: Rect,
+    painted: Hit,
+}
+
+/// O cartão da pasta aberta. É sempre o mesmo; fechado, só não se vê.
+struct Inside {
+    root: ContainerVisual,
+    pane: Layer,
+    name: Layer,
+    painted: Option<(String, Option<TextEdit>)>,
+    cursor: Caret,
+    strip: Strip,
+    opened: Option<String>,
+    where_to: Rect,
+}
+
+/// O app que se arrasta, por cima de tudo.
+struct Loose {
+    layer_view: Layer,
+    app: Option<String>,
+    /// Do ponteiro ao canto do ícone, em pixels.
+    grabbed: (f32, f32),
+}
+
+pub struct Scene {
+    gfx: Rc<Gfx>,
+    pub amb: Ambience,
+    pub grid: Grid,
+    background: Layer,
+    /// Guardada para pintar de novo se o monitor ou a placa mudar com ele aberto.
+    pub photo: Option<Photo>,
+    ink: SpriteVisual,
+    contents: ContainerVisual,
+    /// Tudo o que some atrás de uma pasta aberta.
+    behind: ContainerVisual,
+    strip: Strip,
+    inside: Inside,
+    loose: Loose,
+    /// O quadro que nasce em volta de um app quando outro vai se juntar a ele.
+    frame: Layer,
+    aimed: Option<String>,
+    query: Layer,
+    /// Quanto do começo de uma busca comprida ficou para fora do campo.
+    spare: Cell<f32>,
+    cursor: Caret,
+    blank: Layer,
+    telling_empty: bool,
+    list: ContainerVisual,
+    cards: HashMap<String, CardView>,
+    hit_highlighter: Layer,
+    /// O tamanho com que o realce dos achados está à vista.
+    highlighted_hit: Option<(f32, f32)>,
+    /// Sumindo; vão embora na próxima `sweep`.
+    leaving: Vec<ContainerVisual>,
+    pub below_pointer: Option<String>,
+    pressed: Option<String>,
+}
+
+impl Scene {
+    pub fn new_one(gfx: &Rc<Gfx>, target: &DesktopWindowTarget, amb: Ambience) -> Result<Scene> {
+        let c = &gfx.compositor;
+        let k = amb.scale;
+        let (w, h) = (amb.w as f32, amb.h as f32);
+        let grid = Grid::below_of(amb.dock.1 as f32 / k, w / k, (h - amb.dock.0 as f32) / k);
+        let root = c.CreateContainerVisual()?;
+        let (background, ink) = (gfx.layer()?, c.CreateSpriteVisual()?);
+        for v in [&background.visual, &ink] {
+            v.SetSize(Vector2 { X: w, Y: h })?;
+            v.SetOpacity(0.0)?;
+            root.Children()?.InsertAtTop(v)?;
+        }
+        // Escuro o bastante para o nome branco se ler até sobre uma janela branca.
+        let g = c.CreateLinearGradientBrush()?;
+        g.SetStartPoint(Vector2 { X: 0.0, Y: 0.0 })?;
+        g.SetEndPoint(Vector2 { X: 0.0, Y: 1.0 })?;
+        for (at_place, a) in [(0.0, 0.64), (0.35, 0.56), (0.75, 0.58), (1.0, 0.70)] {
+            g.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(at_place, ui_color(NIGHT.alpha(a)))?)?;
+        }
+        ink.SetBrush(&g)?;
+
+        let contents = c.CreateContainerVisual()?;
+        contents.SetSize(Vector2 { X: w, Y: h })?;
+        contents.SetCenterPoint(v3(w / 2.0, h / 2.0))?;
+        contents.SetOpacity(0.0)?;
+        let behind = c.CreateContainerVisual()?;
+        behind.SetSize(Vector2 { X: w, Y: h })?;
+        behind.SetCenterPoint(v3(w / 2.0, h / 2.0))?;
+        let strip = Strip::new_one(gfx, amb, grid)?;
+        let frame = gfx.layer()?;
+        frame.paint(FRAME, FRAME, k, quad)?;
+        frame.visual.SetOpacity(0.0)?;
+        frame.visual.SetCenterPoint(v3(FRAME * k / 2.0, FRAME * k / 2.0))?;
+        strip.root.Children()?.InsertAtBottom(&frame.visual)?;
+        let (query, blank) = (gfx.layer()?, gfx.layer()?);
+        let (list, hit_highlighter) = (c.CreateContainerVisual()?, gfx.layer()?);
+        hit_highlighter.visual.SetOpacity(0.0)?;
+        list.Children()?.InsertAtTop(&hit_highlighter.visual)?;
+        let cursor = Caret::new(gfx, amb.highlight_text.mix(Color::WHITE, 0.35))?;
+        let children = behind.Children()?;
+        children.InsertAtTop(&strip.root)?;
+        children.InsertAtTop(&list)?;
+        for v in [&query.visual, &cursor.visual, &blank.visual] {
+            children.InsertAtTop(v)?;
+        }
+        let inside = Inside::fresh(gfx, amb, grid)?;
+        let loose = Loose { layer_view: gfx.layer()?, app: None, grabbed: (0.0, 0.0) };
+        loose.layer_view.visual.SetOpacity(0.0)?;
+        loose.layer_view.visual.SetCenterPoint(v3(ICON * k / 2.0, ICON * k / 2.0))?;
+        contents.Children()?.InsertAtTop(&behind)?;
+        contents.Children()?.InsertAtTop(&inside.root)?;
+        contents.Children()?.InsertAtTop(&loose.layer_view.visual)?;
+        root.Children()?.InsertAtTop(&contents)?;
+
+        blank.visual.SetOpacity(0.0)?;
+        target.SetRoot(&root)?;
+        Ok(Scene {
+            gfx: gfx.clone(),
+            amb,
+            grid,
+            background,
+            photo: None,
+            ink,
+            contents,
+            behind,
+            strip,
+            inside,
+            loose,
+            frame,
+            aimed: None,
+            query,
+            spare: Cell::new(0.0),
+            cursor,
+            blank,
+            telling_empty: false,
+            list,
+            cards: HashMap::new(),
+            hit_highlighter,
+            highlighted_hit: None,
+            leaving: vec![],
+            below_pointer: None,
+            pressed: None,
+        })
+    }
+
+    fn px(&self, v: f32) -> f32 {
+        (v * self.amb.scale).round()
+    }
+
+    /// Sem foto fica só a cor da noite.
+    pub fn paint_background(&mut self, photo: Option<Photo>) -> Result<()> {
+        self.photo = photo;
+        match &self.photo {
+            Some(f) => {
+                let b = Bitmap::new(f.w, f.h, f.bgra.clone());
+                self.background.paint(f.w as f32, f.h as f32, 1.0, |p| p.image(&b, p.area(), 0.0, 1.0))?;
+            }
+            None => self.background.paint(1.0, 1.0, 1.0, |p| p.fill(p.area(), 0.0, NIGHT))?,
+        }
+        // `paint` deixa o visual do tamanho da pintura; aqui ela é esticada.
+        self.background.stretch()?;
+        self.background.visual.SetSize(Vector2 { X: self.amb.w as f32, Y: self.amb.h as f32 })
+    }
+
+    /// Entra vindo de um pouco mais perto e se assenta.
+    pub fn go_in(&self) -> Result<()> {
+        let m = self.amb.movement;
+        let t = if m.reduced { Duration::ZERO } else { Duration::from_millis(200) };
+        self.cursor_at(None)?;
+        fade(&self.background.visual, None, 1.0, t, Duration::ZERO)?;
+        // Uma tela já escura precisa de menos sombra, e as cores dela aparecem.
+        let shade = self.photo.as_ref().map_or(1.0, |f| ((1.0 - 0.46 / f.light.max(0.01)) / 0.56).clamp(0.5, 1.0));
+        fade(&self.ink, None, shade, t, Duration::ZERO)?;
+        fade(&self.contents, None, 1.0, t, Duration::ZERO)?;
+        zoom(&self.contents, (!t.is_zero()).then_some(1.09), 1.0, t * 3 / 2)
+    }
+    /// Devolve quando nada mais se vê. O app aberto salta para a frente ao sumir.
+    pub fn quit(&self, did_open: Option<&str>) -> Result<Duration> {
+        let m = self.amb.movement;
+        let t = if m.reduced { Duration::ZERO } else { Duration::from_millis(170) };
+        for v in [&self.background.visual, &self.ink] {
+            fade(v, None, 0.0, t, Duration::ZERO)?;
+        }
+        // O conteúdo vai antes do fundo, para os nomes não ficarem sobre a tela nítida.
+        fade(&self.contents, None, 0.0, t * 3 / 4, Duration::ZERO)?;
+        if !t.is_zero() {
+            zoom(&self.contents, None, 1.05, t)?;
+            if let Some(icon) = did_open.and_then(|id| self.icon_of(id)) {
+                scale(&icon.visual, None, 1.35, m.follow(), Duration::ZERO)?;
+            }
+        }
+        Ok(t)
+    }
+    /// Escondida, nem o cursor pisca.
+    pub fn stop(&mut self) -> Result<()> {
+        self.point_to(None)?;
+        self.press(None)?;
+        for icon in self.strip.icons().chain(self.inside.strip.icons()).chain(self.cards.values().map(|c| &c.icon)) {
+            scale(&icon.visual, None, 1.0, None, Duration::ZERO)?;
+        }
+        self.paint_background(None)?;
+        self.inside.cursor.visual.StopAnimation(h!("Opacity"))?;
+        self.cursor.visual.StopAnimation(h!("Opacity"))
+    }
+
+    pub fn paint_query(&self, m: &Model) -> Result<()> {
+        let a = self.grid.query();
+        let k = self.amb.scale;
+        let field = self.field();
+        let until = |i: usize| self.gfx.shared.measure(&m.query.text[..i], 15.0, 400, None).0;
+        let (width, cursor, marked) = (until(m.query.text.len()), until(m.query.cursor), m.query.selection());
+        // Texto comprido só anda quando o cursor sairia do campo.
+        let spare = self.spare.get().min(cursor).max(cursor - field.w).clamp(0.0, (width - field.w).max(0.0));
+        self.spare.set(spare);
+        self.query.paint(a.w, a.h, k, |p| {
+            let r = p.area();
+            p.fill(r, r.h / 2.0, Color::WHITE.alpha(0.13));
+            p.stroke(r, r.h / 2.0, 1.0, Color::WHITE.alpha(0.22));
+            p.icon('\u{e721}', rect(14.0, 0.0, 20.0, r.h), 15.0, Color::WHITE.alpha(0.78));
+            if m.query.text.is_empty() {
+                p.text(t("Buscar"), field.offset(5.0, 0.0), text(15.0, 400, Align::Left, Color::WHITE.alpha(0.66)));
+            } else {
+                p.clip(field);
+                if !marked.is_empty() {
+                    let x = until(marked.start);
+                    p.fill(rect(field.x - spare + x, 8.0, until(marked.end) - x, r.h - 16.0), 4.0, Color::WHITE.alpha(0.28));
+                }
+                p.text(&m.query.text, rect(field.x - spare, 0.0, width + 8.0, r.h), text(15.0, 400, Align::Left, Color::WHITE));
+                p.unclip();
+            }
+        })?;
+        self.query.visual.SetOffset(v3(self.px(a.x), self.px(a.y)))?;
+        self.cursor_at(Some(a.x + field.x + cursor - spare + 1.0))
+    }
+    /// Onde o texto fica dentro da busca.
+    fn field(&self) -> Rect {
+        let a = self.grid.query();
+        rect(42.0, 0.0, a.w - 58.0, a.h)
+    }
+    /// O lugar no texto da busca mais perto de `x`, em pixels lógicos da tela.
+    pub fn letter_at(&self, m: &Model, x: f32) -> usize {
+        let x = x - self.grid.query().x - self.field().x + self.spare.get();
+        let n = self.gfx.shared.char_at(&m.query.text, 15.0, 400, x);
+        m.query.text.char_indices().nth(n).map_or(m.query.text.len(), |(i, _)| i)
+    }
+    /// `None` deixa onde está e só volta a piscar.
+    fn cursor_at(&self, x: Option<f32>) -> Result<()> {
+        let k = self.amb.scale;
+        let a = self.grid.query();
+        let x = match x {
+            Some(x) => x * k,
+            None => self.cursor.visual.Offset()?.X,
+        };
+        self.cursor.place(rect(x, (a.cy() - 9.0) * k, 1.6 * k, 18.0 * k))
+    }
+
+    /// Com achados, a grade cede lugar.
+    pub fn measure(&mut self, m: &Model) {
+        self.grid = self.grid.with_hits(!m.hits.is_empty());
+    }
+    fn icon_of(&self, id: &str) -> Option<&Layer> {
+        self.strip.icon(id).or_else(|| self.inside.strip.icon(id)).or_else(|| self.cards.get(id).map(|c| &c.icon))
+    }
+
+    /// `new_listing` se mudou o que há para mostrar, e não só a página ou a escolha.
+    pub fn arrange_all(&mut self, m: &Model, new_listing: bool, animate_it: bool) -> Result<()> {
+        self.measure(m);
+        let v = View::new_one(self.grid, m.list.len(), m.page, m.chosen, |p| m.thing(p));
+        self.strip.arrange_all(&v, self.loose.app.as_deref(), new_listing, animate_it)?;
+        self.arrange_folder(m, new_listing, animate_it)?;
+        self.arrange_hits(m, animate_it)?;
+        self.with_nothing(m, animate_it)
+    }
+
+    fn arrange_folder(&mut self, m: &Model, new_listing: bool, animate_it: bool) -> Result<()> {
+        let motion = self.amb.movement;
+        let k = self.amb.scale;
+        let before = std::mem::replace(&mut self.inside.opened, m.opened.as_ref().map(|a| a.id.clone()));
+        let (Some(a), Some(folder)) = (&m.opened, m.opened.as_ref().and_then(|a| m.folders.a_single(&a.id))) else {
+            return before.map_or(Ok(()), |id| self.close_folder(&id, animate_it));
+        };
+        let same = before.as_deref() == Some(a.id.as_str());
+        let apps: Vec<_> = m.installed(&a.id).collect();
+        let (r, g) = self.grid.folder(apps.len());
+        let (x, y) = (self.px(r.x), self.px(r.y));
+        let where_to = std::mem::replace(&mut self.inside.where_to, r);
+        let d = &mut self.inside;
+        if (where_to.w, where_to.h) != (r.w, r.h) {
+            d.pane.paint(r.w, r.h, k, |p| {
+                let white = |a| Color::WHITE.alpha(a);
+                p.fill_gradient(p.area(), 30.0, &[(0.0, white(0.17)), (1.0, white(0.10))], false);
+                p.stroke(p.area(), 30.0, 1.0, white(0.24));
+            })?;
+            for v in [&d.root, &d.strip.root] {
+                v.SetSize(Vector2 { X: r.w * k, Y: r.h * k })?;
+            }
+            d.root.SetCenterPoint(v3(r.w * k / 2.0, r.h * k / 2.0))?;
+        }
+        d.paint_name(&self.gfx, k, r.w, &folder.info_data.name, &a.text_edit)?;
+        let v = View::new_one(g, apps.len(), a.page, a.chosen, |p| apps.get(p).map(|i| Thing::app(i)));
+        d.strip.arrange_all(&v, self.loose.app.as_deref(), new_listing || !same, animate_it && same)?;
+        if same {
+            return if where_to != r { glide(&d.root, x, y, motion.follow().filter(|_| animate_it)) } else { Ok(()) };
+        }
+        // Cresce do quadro da pasta até o centro, enquanto a grade recua.
+        let de = self.folder_quad(&a.id).filter(|_| animate_it);
+        let spring = motion.panel().filter(|_| de.is_some());
+        let t = if animate_it { motion.content_in() } else { Duration::ZERO };
+        let root = &self.inside.root;
+        root.SetIsVisible(true)?;
+        go(root, h!("Offset.X"), de.map(|d| d.0), x, spring, Duration::ZERO)?;
+        go(root, h!("Offset.Y"), de.map(|d| d.1), y, spring, Duration::ZERO)?;
+        scale(root, de.map(|d| d.2), 1.0, spring, Duration::ZERO)?;
+        fade(root, (!t.is_zero()).then_some(0.0), 1.0, t, Duration::ZERO)?;
+        self.step_back(true, t)
+    }
+    /// Onde pôr o cartão, e em que tamanho, para ele cobrir o ícone da pasta.
+    fn folder_quad(&self, id: &str) -> Option<(f32, f32, f32)> {
+        let (x, y) = self.strip.icon_place(id)?;
+        let (r, k) = (self.inside.where_to, self.amb.scale);
+        let middle = ICON * k / 2.0;
+        Some((x + middle - r.w * k / 2.0, y + middle - r.h * k / 2.0, ICON / r.w))
+    }
+    fn close_folder(&mut self, id: &str, animate_it: bool) -> Result<()> {
+        let motion = self.amb.movement;
+        let root = &self.inside.root;
+        self.inside.cursor.visual.SetIsVisible(false)?;
+        if !animate_it || motion.reduced {
+            root.SetIsVisible(false)?;
+            return self.step_back(false, Duration::ZERO);
+        }
+        // Desfeita, não há para onde voltar: some no lugar.
+        if let Some((x, y, t)) = self.folder_quad(id) {
+            glide(root, x, y, motion.retreat())?;
+            scale(root, None, t, motion.retreat(), Duration::ZERO)?;
+        }
+        fade(root, None, 0.0, motion.content_in(), Duration::ZERO)?;
+        self.step_back(false, motion.content_in() * 3 / 2)
+    }
+    fn step_back(&self, sim: bool, t: Duration) -> Result<()> {
+        fade(&self.behind, None, if sim { 0.0 } else { 1.0 }, t, Duration::ZERO)?;
+        zoom(&self.behind, None, if sim && !self.amb.movement.reduced { 0.94 } else { 1.0 }, t)
+    }
+
+    /// Tira o ícone do app do lugar e o põe sob o ponteiro, sem salto.
+    pub fn take_hold(&mut self, app: &Thing, pointer: (f32, f32)) -> Result<()> {
+        self.point_to(None)?;
+        self.press(None)?;
+        let Some((x, y)) = self.app_place(app.id) else { return Ok(()) };
+        let v = &self.loose.layer_view;
+        v.paint(ICON, ICON, self.amb.scale, |p| paint_icon(p, app))?;
+        self.loose.grabbed = (x - pointer.0, y - pointer.1);
+        self.loose.app = Some(app.id.into());
+        glide(&v.visual, x, y, None)?;
+        fade(&v.visual, None, 1.0, Duration::ZERO, Duration::ZERO)?;
+        scale(&v.visual, Some(0.96), 1.12, self.amb.movement.follow(), Duration::ZERO)?;
+        self.hide_icon(app.id, true)
+    }
+    pub fn carry(&self, pointer: (f32, f32)) -> Result<()> {
+        let (dx, dy) = self.loose.grabbed;
+        glide(&self.loose.layer_view.visual, pointer.0 + dx, pointer.1 + dy, None)
+    }
+    /// Mostra que soltar agora junta o app com `id`.
+    pub fn aim(&mut self, id: Option<&str>) -> Result<()> {
+        if self.aimed.as_deref() == id {
+            return Ok(());
+        }
+        let spring = self.amb.movement.follow();
+        let m = &self.frame.visual;
+        if let Some(before) = std::mem::replace(&mut self.aimed, id.map(Into::into)) {
+            fade(m, None, 0.0, self.amb.movement.content_out(), Duration::ZERO)?;
+            if let Some(i) = self.strip.icon(&before) {
+                scale(&i.visual, None, 1.0, spring, Duration::ZERO)?;
+            }
+        }
+        let target = id.and_then(|id| Some((self.strip.icon(id)?, self.strip.icon_place(id)?, id.starts_with('\0'))));
+        let Some((icon, (x, y), folder)) = target else { return scale(&self.loose.layer_view.visual, None, 1.12, spring, Duration::ZERO) };
+        if !folder {
+            let spare = self.px((FRAME - ICON) / 2.0);
+            m.SetOffset(v3(x - spare, y - spare))?;
+            fade(m, None, 1.0, self.amb.movement.content_in(), Duration::ZERO)?;
+            scale(m, Some(0.8), 1.0, spring, Duration::ZERO)?;
+        }
+        scale(&icon.visual, None, if folder { 1.18 } else { 0.72 }, spring, Duration::ZERO)?;
+        scale(&self.loose.layer_view.visual, None, 0.62, spring, Duration::ZERO)
+    }
+    /// Fora do cartão, a pasta mostra que vai perder o app.
+    pub fn leave_card(&self, sim: bool) -> Result<()> {
+        fade(&self.inside.root, None, if sim { 0.45 } else { 1.0 }, self.amb.movement.content_in(), Duration::ZERO)
+    }
+    /// Leva o app solto até o lugar dele. Falta chamar `land` quando chegar.
+    pub fn give_back(&self) -> Result<()> {
+        let v = &self.loose.layer_view.visual;
+        let spring = self.amb.movement.follow();
+        match self.loose.app.as_deref().and_then(|id| self.app_place(id)) {
+            Some((x, y)) => {
+                glide(v, x, y, spring)?;
+                scale(v, None, 1.0, spring, Duration::ZERO)
+            }
+            None => fade(v, None, 0.0, self.amb.movement.content_in(), Duration::ZERO),
+        }
+    }
+    /// O app solto entra na pasta e some.
+    pub fn swallow(&mut self, folder: &str) -> Result<()> {
+        let motion = self.amb.movement;
+        let v = &self.loose.layer_view.visual;
+        if let Some((x, y)) = self.strip.icon_place(folder) {
+            glide(v, x, y, motion.retreat())?;
+        }
+        scale(v, None, 0.22, motion.retreat(), Duration::ZERO)?;
+        fade(v, None, 0.0, motion.content_in() * 3 / 2, Duration::ZERO)?;
+        self.loose.app.take().map_or(Ok(()), |id| self.hide_icon(&id, false))
+    }
+    /// O ícone de verdade toma o lugar do que foi arrastado.
+    pub fn land(&mut self) -> Result<()> {
+        let Some(id) = self.loose.app.take() else { return Ok(()) };
+        self.hide_icon(&id, false)?;
+        fade(&self.loose.layer_view.visual, None, 0.0, Duration::ZERO, Duration::ZERO)
+    }
+    fn hide_icon(&self, id: &str, sim: bool) -> Result<()> {
+        self.strip.hide_icon(id, sim)?;
+        self.inside.strip.hide_icon(id, sim)
+    }
+    /// O canto do ícone de um app na tela, em pixels.
+    fn app_place(&self, id: &str) -> Option<(f32, f32)> {
+        if self.inside.opened.is_none() {
+            return self.strip.icon_place(id);
+        }
+        let (x, y) = self.inside.strip.icon_place(id)?;
+        Some((x + self.px(self.inside.where_to.x), y + self.px(self.inside.where_to.y)))
+    }
+
+    fn arrange_hits(&mut self, m: &Model, animate_it: bool) -> Result<()> {
+        let motion = self.amb.movement;
+        let k = self.amb.scale;
+        let outside: Vec<String> = self.cards.keys().filter(|id| !m.hits.iter().any(|a| a.id == **id)).cloned().collect();
+        for c in outside.iter().filter_map(|id| self.cards.remove(id)) {
+            if animate_it {
+                fade(&c.root, None, 0.0, motion.content_out(), Duration::ZERO)?;
+                self.leaving.push(c.root);
+            } else {
+                self.list.Children()?.Remove(&c.root)?;
+            }
+        }
+        let where_to = m.cards(&self.grid);
+        // Deslizam juntos para cima ou para baixo; se a ordem mudou, cruzariam uns por cima dos outros.
+        let together = m.hits.iter().zip(&where_to).all(|(a, r)| self.cards.get(&a.id).is_none_or(|c| c.where_to.x == r.x));
+        for (a, &r) in m.hits.iter().zip(&where_to) {
+            let (x, y) = (self.px(r.x), self.px(r.y));
+            if let Some(c) = self.cards.get_mut(&a.id) {
+                if c.painted != *a || (c.where_to.w, c.where_to.h) != (r.w, r.h) {
+                    c.paint(k, r, a)?;
+                }
+                if c.where_to != r {
+                    c.where_to = r;
+                    glide(&c.root, x, y, motion.follow().filter(|_| animate_it && together))?;
+                }
+            } else {
+                let mut c = CardView { root: self.gfx.compositor.CreateContainerVisual()?, pane: self.gfx.layer()?, icon: self.gfx.layer()?, where_to: r, painted: a.clone() };
+                c.root.Children()?.InsertAtTop(&c.pane.visual)?;
+                c.root.Children()?.InsertAtTop(&c.icon.visual)?;
+                c.paint(k, r, a)?;
+                c.root.SetOffset(v3(x, y))?;
+                self.list.Children()?.InsertAtTop(&c.root)?;
+                if animate_it {
+                    fade(&c.root, Some(0.0), 1.0, motion.content_in(), Duration::ZERO)?;
+                }
+                self.cards.insert(a.id.clone(), c);
+            }
+        }
+        let v = &self.hit_highlighter.visual;
+        let Some(r) = m.hit.and_then(|a| where_to.get(a)) else {
+            if self.highlighted_hit.take().is_some() {
+                fade(v, None, 0.0, motion.content_out(), Duration::ZERO)?;
+            }
+            return Ok(());
+        };
+        let same_as = self.highlighted_hit == Some((r.w, r.h));
+        if !same_as {
+            let color = self.amb.highlight_text.mix(Color::WHITE, 0.7);
+            self.hit_highlighter.paint(r.w, r.h, k, |p| {
+                p.fill(p.area(), CORNER, color.alpha(0.10));
+                p.stroke(p.area(), CORNER, 2.0, color.alpha(0.70));
+            })?;
+        }
+        glide(v, self.px(r.x), self.px(r.y), motion.follow().filter(|_| animate_it && same_as))?;
+        if self.highlighted_hit.replace((r.w, r.h)).is_none() {
+            fade(v, None, 1.0, motion.content_in(), Duration::ZERO)?;
+        }
+        Ok(())
+    }
+
+    fn with_nothing(&mut self, m: &Model, animate_it: bool) -> Result<()> {
+        let v = &self.blank.visual;
+        if std::mem::replace(&mut self.telling_empty, m.nothing) == m.nothing {
+            return Ok(());
+        }
+        if !m.nothing {
+            return fade(v, None, 0.0, Duration::ZERO, Duration::ZERO);
+        }
+        let k = self.amb.scale;
+        self.blank.paint(520.0, 40.0, k, |p| p.text("Nada encontrado", p.area(), text(22.0, 400, Align::Center, Color::WHITE.alpha(0.82))))?;
+        v.SetOffset(v3(self.px((self.grid.w - 520.0) / 2.0), self.px(self.grid.h * 0.42)))?;
+        fade(v, Some(0.0), 1.0, self.amb.movement.content_in(), if animate_it { BEFORE_NOTHING } else { Duration::ZERO })
+    }
+
+    /// Solta o que já não se vê nem está ao lado.
+    pub fn sweep(&mut self) -> Result<()> {
+        for v in self.leaving.drain(..) {
+            v.Parent()?.Children()?.Remove(&v)?;
+        }
+        self.strip.sweep(false)?;
+        let closed_one = self.inside.opened.is_none();
+        if closed_one {
+            self.inside.root.SetIsVisible(false)?;
+        }
+        self.inside.strip.sweep(closed_one)
+    }
+
+    pub fn point_to(&mut self, id: Option<&str>) -> Result<()> {
+        if self.below_pointer.as_deref() == id {
+            return Ok(());
+        }
+        let before = std::mem::replace(&mut self.below_pointer, id.map(Into::into));
+        self.size(before)?;
+        self.size(self.below_pointer.clone())
+    }
+    pub fn press(&mut self, id: Option<&str>) -> Result<()> {
+        let before = std::mem::replace(&mut self.pressed, id.map(Into::into));
+        self.size(before)?;
+        self.size(self.pressed.clone())
+    }
+    fn size(&self, id: Option<String>) -> Result<()> {
+        let Some(icon) = id.as_ref().and_then(|id| self.icon_of(id)) else { return Ok(()) };
+        let t = match (self.pressed == id, self.below_pointer == id) {
+            (true, _) => 0.92,
+            (_, true) => 1.08,
+            _ => 1.0,
+        };
+        scale(&icon.visual, None, t, self.amb.movement.follow(), Duration::ZERO)
+    }
+
+    pub fn yield_to(&self, forward: bool) -> Result<()> {
+        if self.inside.opened.is_some() { &self.inside.strip } else { &self.strip }.yield_to(forward)
+    }
+}
+
+impl Inside {
+    fn fresh(gfx: &Rc<Gfx>, amb: Ambience, grid: Grid) -> Result<Inside> {
+        let c = &gfx.compositor;
+        let (root, pane, name) = (c.CreateContainerVisual()?, gfx.layer()?, gfx.layer()?);
+        let strip = Strip::new_one(gfx, amb, grid.folder(1).1)?;
+        // As páginas vizinhas ficam para fora do cartão.
+        strip.root.SetClip(&c.CreateInsetClip()?)?;
+        let cursor = Caret::new(gfx, amb.highlight_text.mix(Color::WHITE, 0.35))?;
+        cursor.visual.SetIsVisible(false)?;
+        for v in [&pane.visual, &name.visual, &cursor.visual] {
+            root.Children()?.InsertAtTop(v)?;
+        }
+        root.Children()?.InsertAtTop(&strip.root)?;
+        root.SetIsVisible(false)?;
+        Ok(Inside { root, pane, name, painted: None, cursor, strip, opened: None, where_to: Rect::default() })
+    }
+    fn paint_name(&mut self, gfx: &Gfx, k: f32, width: f32, name: &str, text_edit: &Option<TextEdit>) -> Result<()> {
+        let a = Grid::title(width);
+        self.name.visual.SetOffset(v3((a.x * k).round(), (a.y * k).round()))?;
+        let wants = (name.to_string(), text_edit.clone());
+        if self.painted.as_ref() == Some(&wants) {
+            return Ok(());
+        }
+        let field = rect(16.0, 0.0, a.w - 32.0, a.h);
+        let written = text_edit.as_ref().map_or(name, |e| &e.text);
+        let until = |i: usize| gfx.shared.measure(&written[..i], 22.0, 600, None).0;
+        let w = until(written.len());
+        let cursor = text_edit.as_ref().map_or(w, |e| until(e.cursor));
+        // Comprido, mostra o fim, a não ser que o cursor esteja antes dele.
+        let x = if w > field.w { (field.right() - w).max(field.x - cursor) } else { field.cx() - w / 2.0 };
+        self.name.paint(a.w, a.h, k, |p| {
+            let Some(e) = text_edit else {
+                return p.text(name, field, text(22.0, 600, Align::Center, Color::WHITE));
+            };
+            p.fill(p.area(), 12.0, Color::WHITE.alpha(0.13));
+            p.stroke(p.area(), 12.0, 1.0, Color::WHITE.alpha(0.26));
+            p.clip(field.inset(-4.0, 0.0));
+            let s = e.selection();
+            if !s.is_empty() {
+                p.fill(rect(x + until(s.start) - 3.0, 5.0, until(s.end) - until(s.start) + 6.0, a.h - 10.0), 6.0, Color::WHITE.alpha(0.28));
+            }
+            p.text(written, rect(x, 0.0, w + 8.0, a.h), text(22.0, 600, Align::Left, Color::WHITE));
+            p.unclip();
+        })?;
+        let writes = text_edit.as_ref().is_some_and(|e| e.selection().is_empty());
+        self.cursor.visual.SetIsVisible(writes)?;
+        if writes {
+            self.cursor.place(rect((a.x + x + cursor + 1.0) * k, (a.cy() - 12.0) * k, 1.6 * k, 24.0 * k))?;
+        }
+        self.painted = Some(wants);
+        Ok(())
+    }
+}
+
+pub fn text(size: f32, weight: u16, align: Align, color: Color) -> TextStyle {
+    TextStyle { size, weight, align, color, wrap: false }
+}
+
+impl CardView {
+    fn paint(&mut self, k: f32, r: Rect, a: &Hit) -> Result<()> {
+        let white = |alpha| Color::WHITE.alpha(alpha);
+        let large = matches!(a.kind, HitKind::Calc | HitKind::Timer);
+        let side = if large { 48.0 } else { HIT_ICON };
+        let margin = if large { 24.0 } else { 14.0 };
+        let x = margin + side + if large { 20.0 } else { 12.0 };
+        self.pane.paint(r.w, r.h, k, |p| {
+            p.fill(p.area(), CORNER, white(0.08));
+            p.stroke(p.area(), CORNER, 1.0, white(0.16));
+            let w = r.w - x - 14.0;
+            if large {
+                let upper = if a.kind == HitKind::Calc { format!("{} =", a.detail) } else { a.detail.clone() };
+                let hint = if a.kind == HitKind::Calc { t("Copiar o resultado") } else { t("Iniciar timer") };
+                p.text(&upper, rect(x, 14.0, w, 20.0), text(14.0, 400, Align::Left, white(0.78)));
+                // Uma data por extenso numa tela estreita diminui em vez de perder o fim.
+                let size = 34.0 * ((w - 120.0) / p.measure(&a.title, 34.0, 600).max(1.0)).clamp(0.5, 1.0);
+                p.text(&a.title, rect(x, 34.0, w - 120.0, 46.0), text(size, 600, Align::Left, Color::WHITE));
+                p.text(hint, rect(r.w - 164.0, 0.0, 140.0, r.h), text(12.0, 400, Align::Right, white(0.60)));
+            } else {
+                let mut title = a.title.clone();
+                if a.kind == HitKind::File {
+                    let mut short_ones = (12..=120).rev().map(|n| doca_types::file_label(&a.title, n));
+                    title = short_ones.find(|t| p.measure(t, 14.0, 600) <= w).unwrap_or_else(|| doca_types::file_label(&a.title, 12));
+                }
+                p.text(&title, rect(x, 10.0, w, 20.0), text(14.0, 600, Align::Left, Color::WHITE));
+                p.text(&detail(a), rect(x, 30.0, w, 18.0), text(12.0, 400, Align::Left, white(0.78)));
+            }
+        })?;
+        self.icon.paint(side, side, k, |p| match (a.icon.as_deref().and_then(bitmap), a.kind) {
+            (Some(b), _) => p.image_fit(&b, p.area(), 1.0),
+            (None, t) => {
+                let (glyph, de, until) = match t {
+                    HitKind::Calc => ('\u{e8ef}', rgb(0xffb340), rgb(0xf07f13)),
+                    HitKind::Timer => ('\u{e916}', rgb(0x38bdf8), rgb(0x0284c7)),
+                    HitKind::SettingPage => ('\u{e713}', rgb(0x9aa3b2), rgb(0x5d6677)),
+                    HitKind::File => ('\u{e8a5}', rgb(0x6fb1ff), rgb(0x2f6fe0)),
+                };
+                p.fill_gradient(p.area(), side * 0.24, &[(0.0, de), (1.0, until)], false);
+                p.icon(glyph, p.area(), side * 0.54, Color::WHITE);
+            }
+        })?;
+        self.icon.visual.SetOffset(v3((margin * k).round(), ((r.h - side) / 2.0 * k).round()))?;
+        self.icon.visual.SetCenterPoint(v3(side * k / 2.0, side * k / 2.0))?;
+        self.painted = a.clone();
+        Ok(())
+    }
+}
+
+/// De um arquivo, só a pasta: o nome já está em cima.
+fn detail(a: &Hit) -> String {
+    let folder = std::path::Path::new(&a.detail).parent().filter(|_| a.kind == HitKind::File);
+    folder.map_or_else(|| a.detail.clone(), |p| p.to_string_lossy().into_owned())
+}
+
+/// `None` quando os pixels não batem com o tamanho.
+pub fn bitmap(i: &Image) -> Option<Rc<Bitmap>> {
+    let correct = i.width > 0 && i.height > 0 && i.bgra.len() as u64 == i.width as u64 * i.height as u64 * 4;
+    correct.then(|| Bitmap::new(i.width, i.height, i.bgra.clone()))
+}
+
+pub fn initial(p: &mut Painter, a: Rect, name: &str) {
+    let r = a.inset(a.w / 24.0, a.w / 24.0);
+    let radius = a.w * 0.22;
+    let tone = name.bytes().fold(7u32, |a, b| a.wrapping_mul(31).wrapping_add(b as u32)) % 360;
+    let color = |h: u32, s, l| Color::from_hsl(h as f32, s, l);
+    p.fill_gradient(r, radius, &[(0.0, color(tone, 0.62, 0.60)), (1.0, color(tone + 16, 0.66, 0.42))], false);
+    p.stroke(r, radius, 1.0, Color::WHITE.alpha(0.16));
+    let letter: String = name.chars().find(|c| c.is_alphanumeric()).map_or("?".into(), |c| c.to_uppercase().collect());
+    p.text(&letter, r, text(a.w * 0.47, 600, Align::Center, Color::WHITE));
+}

@@ -37,7 +37,7 @@ Quase toda parte tem um exemplo que abre só ela, com dados inventados, e fecha 
 ```sh
 cargo run -p doca-dock --example dock -- 10
 cargo run -p doca-launchpad --example launchpad -- 10
-cargo run -p doca-painel --example painel
+cargo run -p doca-panel --example panel
 ```
 
 O comentário no alto de cada arquivo em `crates/*/examples` lista as opções.
@@ -69,13 +69,13 @@ cargo run -p doca -- --ao-lado --segundos 60
 
 ## Traduzir
 
-Os textos ficam no código em português, dentro de `t("…")` ou `tf("… {}", …)`. Cada arquivo em `crates/idioma/textos` tem uma das outras línguas: uma linha com `> ` e o texto em português e, na de baixo, a tradução.
+Os textos ficam no código em português, dentro de `t("…")` ou `tf("… {}", …)`. Cada arquivo em `crates/i18n/texts` tem uma das outras línguas: uma linha com `> ` e o texto em português e, na de baixo, a tradução.
 
 - Para corrigir uma tradução, mude essa linha. Não precisa saber Rust.
 - Mantenha cada `{}`, que vira um nome ou número. Se a língua pedir outra ordem, numere todos, como em `{2} {1}`. `\n` é uma quebra de linha.
-- Texto novo entra em todos os arquivos. `cargo test -p doca-idioma` lista o que falta.
+- Texto novo entra em todos os arquivos. `cargo test -p doca-i18n` lista o que falta.
 - Para ver, rode um exemplo com `DOCA_LINGUA`. No PowerShell: `$env:DOCA_LINGUA = "de-DE"; cargo run -p doca-dock --example dock -- 10 ajustes`.
-- Língua nova entra também em `LINGUAS` e `da_lingua`, em `crates/idioma/src/lib.rs`, em `Idioma`, em `crates/tipos`, e em `instalador/doca.iss`.
+- Língua nova entra também em `LINGUAS` e `da_lingua`, em `crates/i18n/src/lib.rs`, em `Idioma`, em `crates/types`, e em `instalador/doca.iss`.
 
 A maior parte dessas traduções ainda não foi revista por quem fala a língua, então correções são muito bem-vindas.
 

@@ -1,0 +1,16 @@
+[package]
+name = "doca-controls"
+version.workspace = true
+publish.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+windows.workspace = true
+windows-core.workspace = true
+windows-collections.workspace = true
+doca-apps.workspace = true
+doca-status.workspace = true
+doca-i18n.workspace = true
+doca-types.workspace = true

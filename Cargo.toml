@@ -15,21 +15,21 @@ smooth-shapes = { path = "crates/shapes" }
 smooth-motion = { path = "crates/motion" }
 smooth-compose = { path = "crates/compose" }
 doca-apps = { path = "crates/apps" }
-doca-janelas = { path = "crates/janelas" }
+doca-windows = { path = "crates/windows" }
 doca-status = { path = "crates/status" }
-doca-barra = { path = "crates/barra" }
+doca-taskbar = { path = "crates/taskbar" }
 doca-dock = { path = "crates/dock" }
 doca-launchpad = { path = "crates/launchpad" }
-doca-controles = { path = "crates/controles" }
-doca-bandeja = { path = "crates/bandeja" }
-doca-atualizacao = { path = "crates/atualizacao" }
-doca-avisos = { path = "crates/avisos" }
-doca-painel = { path = "crates/painel" }
-doca-copiados = { path = "crates/copiados" }
-doca-busca = { path = "crates/busca" }
-doca-teclas = { path = "crates/teclas" }
-doca-idioma = { path = "crates/idioma" }
-doca-tipos = { path = "crates/tipos" }
+doca-controls = { path = "crates/controls" }
+doca-tray = { path = "crates/tray" }
+doca-update = { path = "crates/update" }
+doca-notices = { path = "crates/notices" }
+doca-panel = { path = "crates/panel" }
+doca-clipboard = { path = "crates/clipboard" }
+doca-search = { path = "crates/search" }
+doca-hotkeys = { path = "crates/hotkeys" }
+doca-i18n = { path = "crates/i18n" }
+doca-types = { path = "crates/types" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 windows-numerics = "0.3"
