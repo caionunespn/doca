@@ -9,12 +9,14 @@ mod strip;
 mod wheel;
 
 use ambience::{in_pixels, Ambience};
-use doca_i18n::t;
+use doca_access::{Kind as Heard, Part, View as Hears};
+use doca_i18n::{t, tf};
 use doca_types::{Hit, ItemLaunchpad, LaunchpadAction, LaunchpadFolder, TextEdit};
 use folders::Folders;
 use model::{Arrow, Model, Thing};
 use scene::Scene;
 use smooth_compose::Gfx;
+use smooth_shapes::Rect;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use windows::core::*;
@@ -138,6 +140,8 @@ impl Launchpad {
             dock: Cell::default(),
         });
         unsafe { SetWindowLongPtrW(window, GWLP_USERDATA, Rc::as_ptr(&inside) as isize) };
+        let d = Rc::downgrade(&inside);
+        doca_access::attach(window, doca_access::Finger::Pages, move || d.upgrade()?.heard());
         Ok(Launchpad { inside })
     }
     /// Can arrive with it open, for example when the icons finish loading.
@@ -382,7 +386,7 @@ impl Inside {
             let _ = self.scene.borrow().yield_to(page.is_some());
         }
     }
-    fn floor_level(&self, front: bool) {
+    fn turn_page(&self, front: bool) {
         let p = self.model.borrow().current_page();
         self.switch_to(if front { Some(p + 1) } else { p.checked_sub(1) });
     }
@@ -533,7 +537,7 @@ impl Inside {
         });
         match over {
             Some(Over::Thing(id)) => _ = self.scene.borrow_mut().aim(Some(&id)),
-            Some(Over::Edge(front)) => self.floor_level(front),
+            Some(Over::Edge(front)) => self.turn_page(front),
             _ => {}
         }
     }
@@ -683,7 +687,7 @@ impl Inside {
             _ if blank => return false,
             // With the cursor at the end of the search, left and right select in the grid.
             VK_LEFT | VK_RIGHT if at_the_end && !ctrl && !mark_it && !self.renaming() => return false,
-            VK_LEFT | VK_RIGHT => self.edit(|e, _| e.floor_level(vk == VK_RIGHT, ctrl, mark_it)),
+            VK_LEFT | VK_RIGHT => self.edit(|e, _| e.step(vk == VK_RIGHT, ctrl, mark_it)),
             VK_HOME => self.edit(|e, _| e.go_to(0, mark_it)),
             VK_END => self.edit(|e, _| e.go_to(e.text.len(), mark_it)),
             VK_DELETE => self.edit(|e, _| e.erase(true, ctrl)),
@@ -735,7 +739,7 @@ impl Inside {
                 return true;
             }
             VK_PRIOR | VK_NEXT => {
-                self.floor_level(vk == VK_NEXT);
+                self.turn_page(vk == VK_NEXT);
                 return true;
             }
             _ => return false,
@@ -753,8 +757,54 @@ impl Inside {
         let turns_into = wheel.spin(delta, unsafe { GetMessageTime() } as u32);
         self.wheel.set(wheel);
         if let Some(side) = turns_into {
-            self.floor_level(side > 0);
+            self.turn_page(side > 0);
         }
+    }
+    /// For the screen reader.
+    fn heard(&self) -> Option<Hears> {
+        let (c, m) = (self.scene.try_borrow().ok()?, self.model.try_borrow().ok()?);
+        let mut parts = vec![];
+        let mut focus = Some(0);
+        let dots = |g: &grid::Grid, n: usize, page: usize, r: Rect, parts: &mut Vec<Part>| {
+            let pages = g.pages(n);
+            parts.extend((0..pages).filter(|_| pages > 1).map(|i| Part::new(Heard::Tab(i == page), tf("Página {}", &[&(i + 1)]), g.point(i, pages).offset(r.x, r.y))));
+        };
+        if let Some(a) = &m.opened {
+            let n = m.installed(&a.id).count();
+            let (r, g) = c.grid.folder(n);
+            let title = grid::Grid::title(r.w).offset(r.x, r.y);
+            let name = m.list.iter().enumerate().find_map(|(i, _)| m.thing(i).filter(|t| t.id == a.id)).map_or(String::new(), |t| t.name.into());
+            parts.push(match &a.text_edit {
+                Some(e) => Part::new(Heard::Field(e.text.clone()), t("Nome da pasta"), title),
+                None => Part::new(Heard::Button, name, title),
+            });
+            for (l, i) in m.installed(&a.id).skip(a.page * g.per_page()).take(g.per_page()).enumerate() {
+                if a.text_edit.is_none() && a.chosen == Some(a.page * g.per_page() + l) {
+                    focus = Some(parts.len());
+                }
+                parts.push(Part::new(Heard::Button, i.app.name.as_str(), g.box_rect(l).offset(r.x, r.y)));
+            }
+            dots(&g, n, a.page, r, &mut parts);
+        } else {
+            parts.push(Part::new(Heard::Field(m.query.text.clone()), t("Buscar"), c.grid.query()));
+            let first = m.page * c.grid.per_page();
+            for l in 0..c.grid.per_page() {
+                let Some(i) = m.thing(first + l) else { break };
+                if m.chosen == Some(first + l) {
+                    focus = Some(parts.len());
+                }
+                parts.push(Part::new(Heard::Button, if i.folder { format!("{}, {}", i.name, t("Pasta")) } else { i.name.into() }, c.grid.box_rect(l)));
+            }
+            for (i, (h, r)) in m.hits.iter().zip(m.cards(&c.grid)).enumerate() {
+                if m.hit == Some(i) {
+                    focus = Some(parts.len());
+                }
+                parts.push(Part::new(Heard::Button, if h.detail.is_empty() { h.title.clone() } else { format!("{}, {}", h.title, h.detail) }, r));
+            }
+            dots(&c.grid, m.list.len(), m.page, Rect::default(), &mut parts);
+        }
+        parts.iter_mut().for_each(|p| p.area = p.area.scale(c.amb.scale));
+        Some(Hears { title: "Launchpad".into(), parts, focus })
     }
     fn at_place(&self, p: (i32, i32)) -> Target {
         let (c, m) = (self.scene.borrow(), self.model.borrow());

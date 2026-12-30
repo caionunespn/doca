@@ -118,7 +118,7 @@ mod policy {
         unsafe fn SetShareMode(&self) -> HRESULT;
         unsafe fn GetPropertyValue(&self) -> HRESULT;
         unsafe fn SetPropertyValue(&self) -> HRESULT;
-        pub unsafe fn SetDefaultEndpoint(&self, id: PCWSTR, wallpaper: ERole) -> HRESULT;
+        pub unsafe fn SetDefaultEndpoint(&self, id: PCWSTR, role: ERole) -> HRESULT;
     }
 }
 const POLICY_CONFIG_CLIENT: GUID = GUID::from_u128(0x870af99c_171d_4f9e_af0d_e63df40c2bc9);
@@ -138,7 +138,7 @@ fn use_endpoint(flow: EDataFlow, id: &str) -> Result<()> {
     let id = HSTRING::from(&d.id);
     unsafe {
         let policy: policy::IPolicyConfig = CoCreateInstance(&POLICY_CONFIG_CLIENT, None, CLSCTX_ALL)?;
-        [eConsole, eMultimedia, eCommunications].into_iter().try_for_each(|wallpaper| policy.SetDefaultEndpoint(PCWSTR(id.as_ptr()), wallpaper).ok())
+        [eConsole, eMultimedia, eCommunications].into_iter().try_for_each(|role| policy.SetDefaultEndpoint(PCWSTR(id.as_ptr()), role).ok())
     }
 }
 
@@ -537,8 +537,8 @@ impl IMMNotificationClient_Impl for OnDeviceSwitch_Impl {
         self.0.warn(ENDPOINT);
         Ok(())
     }
-    fn OnDefaultDeviceChanged(&self, flow: EDataFlow, wallpaper: ERole, _: &PCWSTR) -> Result<()> {
-        if (flow == eRender || flow == eCapture) && wallpaper == eConsole {
+    fn OnDefaultDeviceChanged(&self, flow: EDataFlow, role: ERole, _: &PCWSTR) -> Result<()> {
+        if (flow == eRender || flow == eCapture) && role == eConsole {
             self.0.warn(ENDPOINT);
         }
         Ok(())

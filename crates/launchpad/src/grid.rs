@@ -4,7 +4,7 @@ use smooth_shapes::{rect, Rect};
 
 pub const ICON: f32 = 72.0;
 /// What highlights and accepts clicks around an icon with a name.
-const BOX_RECT: (f32, f32) = (146.0, 126.0);
+const CELL_MIN: (f32, f32) = (146.0, 126.0);
 const TOP_Y: f32 = 112.0;
 const FOOT: f32 = 64.0;
 /// The top of a folder's card, with the name.
@@ -40,8 +40,8 @@ pub struct Grid {
 impl Grid {
     pub fn new_one(w: f32, h: f32) -> Grid {
         let (useful_w, useful_h) = (w * 0.84, h - TOP_Y - FOOT);
-        let column_count = ((useful_w / BOX_RECT.0) as usize).clamp(1, 7);
-        let rows = ((useful_h / BOX_RECT.1) as usize).clamp(1, 5);
+        let column_count = ((useful_w / CELL_MIN.0) as usize).clamp(1, 7);
+        let rows = ((useful_h / CELL_MIN.1) as usize).clamp(1, 5);
         let cell_size = ((useful_w / column_count as f32).min(190.0), (useful_h / rows as f32).min(160.0));
         let origin = ((w - cell_size.0 * column_count as f32) / 2.0, TOP_Y + (useful_h - cell_size.1 * rows as f32) / 2.0);
         Grid { w, h, column_count, rows, all_of: rows, cell_size, origin, high: 0.0, dots: h - 48.0 }
@@ -79,7 +79,7 @@ impl Grid {
     /// The box of a slot on the page.
     pub fn box_rect(&self, placement: usize) -> Rect {
         let (c, l) = ((placement % self.column_count) as f32, (placement / self.column_count) as f32);
-        rect(self.origin.0 + c * self.cell_size.0, self.origin.1 + l * self.cell_size.1, self.cell_size.0, self.cell_size.1).center(BOX_RECT.0, BOX_RECT.1)
+        rect(self.origin.0 + c * self.cell_size.0, self.origin.1 + l * self.cell_size.1, self.cell_size.0, self.cell_size.1).center(CELL_MIN.0, CELL_MIN.1)
     }
     pub fn place_at(&self, x: f32, y: f32) -> Option<usize> {
         (0..self.per_page()).find(|&i| self.box_rect(i).contains(x, y))

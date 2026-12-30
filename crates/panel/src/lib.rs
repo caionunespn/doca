@@ -8,6 +8,8 @@ mod scene;
 mod wallpaper;
 
 use ambience::{Ambience, Dpi};
+use doca_access::{Part, View as Hears};
+use doca_i18n::t;
 use doca_types::{Button, ControlCommand, ControlState, Notice, PanelAction, TrayIcon, WifiNetwork, Window};
 use hand::Hands;
 use plan::{Ctl, Id, InfoData, Mode, Plan, Wireless, Zone};
@@ -286,6 +288,8 @@ impl Panel {
                 let _ = DestroyWindow(input_window);
             })?;
             SetWindowLongPtrW(input_window, GWLP_USERDATA, Rc::as_ptr(&panel.d) as isize);
+            let d = Rc::downgrade(&panel.d);
+            doca_access::attach(input_window, doca_access::Finger::Scrolls { notch: SCROLLS, whole: false }, move || d.upgrade()?.heard());
             Ok(panel)
         }
     }
@@ -455,6 +459,23 @@ impl Drop for Panel {
 }
 
 impl Internal {
+    /// For the screen reader.
+    fn heard(&self) -> Option<Hears> {
+        let e = self.st.try_borrow().ok()?;
+        let k = e.scene.amb.scale;
+        let mut parts = vec![];
+        let mut focus = None;
+        for p in &e.plan.parts_list {
+            let area = p.area.offset(0.0, e.plan.shifts(p.zone, e.scrolled));
+            // What is scrolled out of view can't be clicked.
+            let Some((kind, name)) = e.plan.spoken(p, e.tab).filter(|_| e.plan.zone_at(area.cy(), e.scrolled) == p.zone) else { continue };
+            if e.focused.as_ref() == Some(&p.id) {
+                focus = Some(parts.len());
+            }
+            parts.push(Part::new(kind, name, area.scale(k)));
+        }
+        Some(Hears { title: t(if e.tab == Tab::Notices { "Avisos" } else { "Controles" }).into(), parts, focus })
+    }
     fn act(&self, a: PanelAction) {
         (self.action)(a)
     }

@@ -13,5 +13,6 @@ windows-numerics.workspace = true
 smooth-compose.workspace = true
 smooth-motion.workspace = true
 smooth-shapes.workspace = true
+doca-access.workspace = true
 doca-i18n.workspace = true
 doca-types.workspace = true

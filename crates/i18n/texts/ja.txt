@@ -1538,3 +1538,66 @@ HSL をコピー
 
 > Cópia
 バックアップ
+
+> Volume
+音量
+
+> Microfone
+マイク
+
+> Brilho
+明るさ
+
+> Anterior
+前へ
+
+> Trocar de janela
+ウィンドウの切り替え
+
+> Captura de tela
+スクリーンショット
+
+> Página {}
+{}ページ
+
+> Mês anterior
+前の月
+
+> Próximo mês
+次の月
+
+> Nome da pasta
+フォルダー名
+
+> Botão {}
+ボタン {}
+
+> Calar {}
+{} をミュート
+
+> Calar o microfone
+マイクをミュート
+
+> Posição da música
+再生位置
+
+> Tirar a notificação
+通知を消す
+
+> Processador {}%, memória {}
+プロセッサ {}%、メモリ {}
+
+> Separado
+離す
+
+> Em cima
+上
+
+> Embaixo
+下
+
+> À esquerda
+左
+
+> À direita
+右

@@ -1538,3 +1538,66 @@ Este archivo no tiene configuración de Doca.
 
 > Cópia
 Copia
+
+> Volume
+Volumen
+
+> Microfone
+Micrófono
+
+> Brilho
+Brillo
+
+> Anterior
+Anterior
+
+> Trocar de janela
+Cambiar de ventana
+
+> Captura de tela
+Captura de pantalla
+
+> Página {}
+Página {}
+
+> Mês anterior
+Mes anterior
+
+> Próximo mês
+Mes siguiente
+
+> Nome da pasta
+Nombre de la carpeta
+
+> Botão {}
+Botón {}
+
+> Calar {}
+Silenciar {}
+
+> Calar o microfone
+Silenciar el micrófono
+
+> Posição da música
+Posición de la canción
+
+> Tirar a notificação
+Quitar la notificación
+
+> Processador {}%, memória {}
+Procesador {}%, memoria {}
+
+> Separado
+Separado
+
+> Em cima
+Encima
+
+> Embaixo
+Debajo
+
+> À esquerda
+A la izquierda
+
+> À direita
+A la derecha

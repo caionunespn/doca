@@ -231,15 +231,15 @@ pub fn read_bluetooth(signal: &Arc<Signal>) -> Option<Bluetooth> {
 
 fn paired(signal: &Arc<Signal>, filter_text: &HSTRING) -> Option<Vec<Device>> {
     const CONNECTED: &str = "System.Devices.Aep.IsConnected";
-    const BOX_RECT: &str = "System.Devices.Aep.ContainerId";
-    let fields = windows_collections::IIterable::<HSTRING>::from(vec![HSTRING::from(CONNECTED), HSTRING::from(BOX_RECT)]);
+    const CONTAINER: &str = "System.Devices.Aep.ContainerId";
+    let fields = windows_collections::IIterable::<HSTRING>::from(vec![HSTRING::from(CONNECTED), HSTRING::from(CONTAINER)]);
     let hits = result_text!(signal, DeviceInformation::FindAllAsyncWithKindAqsFilterAndAdditionalProperties(filter_text, &fields, DeviceInformationKind::AssociationEndpoint).ok()?)?;
     let one = |d: DeviceInformation| {
         let p = d.Properties().ok()?;
         let connected = p.Lookup(&CONNECTED.into()).ok().and_then(|v| v.cast::<windows::Foundation::IPropertyValue>().ok()?.GetBoolean().ok()).unwrap_or(false);
-        let box_rect = p.Lookup(&BOX_RECT.into()).ok()?.cast::<windows::Foundation::IPropertyValue>().ok()?.GetGuid().ok()?;
+        let container = p.Lookup(&CONTAINER.into()).ok()?.cast::<windows::Foundation::IPropertyValue>().ok()?.GetGuid().ok()?;
         let name = d.Name().ok()?.to_string();
-        (!name.is_empty()).then(|| Device { id: format!("{box_rect:?}"), name, connected, is_audio: false, battery: None })
+        (!name.is_empty()).then(|| Device { id: format!("{container:?}"), name, connected, is_audio: false, battery: None })
     };
     Some(hits.into_iter().filter_map(one).collect())
 }
@@ -253,8 +253,8 @@ fn is_audio() -> HashMap<String, Vec<IKsControl>> {
             let tips = everything.EnumAudioEndpoints(eAll, DEVICE_STATE(DEVICE_STATE_ACTIVE.0 | DEVICE_STATE_UNPLUGGED.0))?;
             for i in 0..tips.GetCount()? {
                 let Ok(tip) = tips.Item(i) else { continue };
-                if let Ok((box_rect, control)) = control(&everything, &tip) {
-                    m.entry(format!("{box_rect:?}")).or_default().push(control);
+                if let Ok((container, control)) = control(&everything, &tip) {
+                    m.entry(format!("{container:?}")).or_default().push(control);
                 }
             }
         }
@@ -265,7 +265,7 @@ fn is_audio() -> HashMap<String, Vec<IKsControl>> {
 
 /// The Bluetooth driver control behind an audio endpoint; fails on the ones that aren't Bluetooth.
 unsafe fn control(everything: &IMMDeviceEnumerator, tip: &IMMDevice) -> windows_core::Result<(GUID, IKsControl)> {
-    let box_rect = PropVariantToGUID(&tip.OpenPropertyStore(STGM_READ)?.GetValue(&PKEY_Devices_ContainerId)?)?;
+    let container = PropVariantToGUID(&tip.OpenPropertyStore(STGM_READ)?.GetValue(&PKEY_Devices_ContainerId)?)?;
     let other_side = tip.Activate::<IDeviceTopology>(CLSCTX_ALL, None)?.GetConnector(0)?.GetConnectedTo()?;
     let id = other_side.cast::<IPart>()?.GetTopologyObject()?.GetDeviceId()?;
     let name = id.to_string();
@@ -275,7 +275,7 @@ unsafe fn control(everything: &IMMDeviceEnumerator, tip: &IMMDevice) -> windows_
     if !name.is_ok_and(|n| n.to_ascii_lowercase().contains("bth")) {
         return Err(windows_core::Error::empty());
     }
-    Ok((box_rect, device?.Activate::<IKsControl>(CLSCTX_ALL, None)?))
+    Ok((container, device?.Activate::<IKsControl>(CLSCTX_ALL, None)?))
 }
 
 /// It may take a few seconds: the device needs to answer.

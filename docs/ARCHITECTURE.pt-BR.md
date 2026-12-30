@@ -44,6 +44,7 @@ As partes visíveis não se conhecem. A dock, por exemplo, recebe uma lista de i
 | `status` | Hora, rede, bateria, volume, idioma do teclado, e microfone e câmera em uso |
 | `notices` | As notificações do Windows |
 | `search` | Contas, Configurações e arquivos, tudo local |
+| `access` | O que o leitor de tela ouve em cada janela, e o dedo na tela |
 | `i18n` | Os textos da interface em cada língua; `t("…")` acha um pelo texto em português |
 | `update` | Acha, confere e instala versões novas; a única na internet |
 | `compose`, `motion`, `shapes` | Desenho, molas e cores, do [Smooth](https://github.com/fursonek/smooth), sob MIT ou Apache-2.0 |
@@ -51,6 +52,8 @@ As partes visíveis não se conhecem. A dock, por exemplo, recebe uma lista de i
 ## O desenho
 
 Cada pedaço de vidro é uma camada do compositor do Windows (`Windows.UI.Composition`), que o move e desfoca sem a nossa ajuda. O Direct2D pinta dentro da camada só quando o conteúdo muda. Por isso a dock anima gastando pouco processador.
+
+Como o Windows só enxerga uma janela pintada à mão, cada uma conta suas partes à crate `access` numa função `heard`. O que o leitor de tela pede volta como um clique no meio da parte. Num tema de contraste, `contrast` lê as cores do Windows e a paleta inteira passa a usá-las.
 
 Com os efeitos de transparência do Windows desligados não há desfoque ao vivo, então cada janela usa uma cópia borrada do papel de parede (`wallpaper.rs`).
 

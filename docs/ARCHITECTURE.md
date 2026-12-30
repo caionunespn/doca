@@ -44,6 +44,7 @@ The visible parts do not know each other. The dock, for example, receives a list
 | `status` | Clock, network, battery, volume, keyboard language, and microphone and camera in use |
 | `notices` | Windows notifications |
 | `search` | Calculator, settings and file search, all local |
+| `access` | What a screen reader hears in each window, and the finger on the screen |
 | `i18n` | The interface texts in each language; `t("…")` finds one by its Portuguese text |
 | `update` | Finds, checks and installs new versions; the only one online |
 | `compose`, `motion`, `shapes` | Drawing, springs and colours, from [Smooth](https://github.com/fursonek/smooth) under MIT or Apache-2.0 |
@@ -51,6 +52,8 @@ The visible parts do not know each other. The dock, for example, receives a list
 ## Drawing
 
 Each piece of glass is a layer in the Windows compositor (`Windows.UI.Composition`), which moves and blurs it without our help. Direct2D paints inside a layer only when its content changes. That is why the dock can animate while using little processor time.
+
+Windows only sees a hand-painted window, so each one describes its parts to the `access` crate in a function called `heard`. What a screen reader asks for comes back as a click in the middle of that part. Under a contrast theme, `contrast` reads the Windows colors and the whole palette uses them.
 
 With transparency effects turned off in Windows, live blur is not available, so each window uses a blurred copy of the wallpaper (`wallpaper.rs`).
 

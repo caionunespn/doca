@@ -4,6 +4,7 @@
 //! doesn't.
 use crate::scene::Ambience;
 use crate::{default_one, side, window, Dock, Dpi, Internal};
+use doca_access::{Kind as Heard, Part, View as Hears};
 use doca_clipboard::{copy_text, zero_out, Capture, ReadResult};
 use doca_i18n::t;
 use doca_types::{DockAction, Look, Side, Tip};
@@ -209,6 +210,8 @@ impl CardView {
                 let _ = DestroyWindow(input_window);
             })?;
             SetWindowLongPtrW(input_window, GWLP_USERDATA, Rc::as_ptr(&c.d) as isize);
+            let d = Rc::downgrade(&c.d);
+            doca_access::attach(input_window, doca_access::Finger::Drags, move || d.upgrade()?.heard());
             Ok(c)
         }
     }
@@ -366,6 +369,27 @@ fn paint_qr(q: &Painter, n: usize, dark: &[bool], k: f32) {
 }
 
 impl Inside {
+    /// For the screen reader.
+    fn heard(&self) -> Option<Hears> {
+        let e = self.st.try_borrow().ok()?;
+        let e = e.as_ref()?;
+        let (title, text) = match &e.what {
+            Content::Photo { .. } => (t("Captura de tela").to_string(), None),
+            Content::Tip(t) => (t.title.clone(), Some(&t.text)),
+        };
+        let mut parts: Vec<_> = text.into_iter().map(|s| Part::new(Heard::Text, s.as_str(), rect(16.0, 8.0, TIP.0 - 60.0, 46.0))).collect();
+        parts.extend(e.what.parts().into_iter().map(|(r, p)| {
+            let name = match (p, &e.what) {
+                (Piece::CloseBox, _) => t("Fechar"),
+                (Piece::Photo, _) => t("Captura de tela"),
+                (Piece::Button(i), Content::Tip(t)) => t.buttons[i].0,
+                (_, Content::Photo { speaks, .. }) => speaks.text(),
+            };
+            Part::new(Heard::Button, name, r)
+        }));
+        parts.iter_mut().for_each(|p| p.area = p.area.scale(e.k));
+        Some(Hears { title, parts, focus: None })
+    }
     fn close(&self) {
         let _ = unsafe { KillTimer(Some(self.input_window), LIVES) };
         let time = {

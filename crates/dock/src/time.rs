@@ -1,6 +1,7 @@
 //! Little glass box to type a timer with any duration or the name of a space.
 use crate::scene::Ambience;
 use crate::Dpi;
+use doca_access::{Kind as Heard, Part, View as Hears};
 use doca_i18n::t;
 use doca_types::{format_time, read_time, App, DockAction, SpaceRequest, TimerRequest};
 use smooth_compose::glass::{fade, go, scale};
@@ -114,6 +115,8 @@ impl AskTime {
                 let _ = DestroyWindow(window);
             })?;
             SetWindowLongPtrW(window, GWLP_USERDATA, Rc::as_ptr(&pt.d) as isize);
+            let d = Rc::downgrade(&pt.d);
+            doca_access::attach(window, doca_access::Finger::Drags, move || d.upgrade()?.heard());
             Ok(pt)
         }
     }
@@ -263,6 +266,14 @@ impl State {
 }
 
 impl Internal {
+    /// For the screen reader.
+    fn heard(&self) -> Option<Hears> {
+        let e = self.st.try_borrow().ok()?;
+        let (title, hint, button) = if e.space.is_some() { (t("Renomear espaço"), t("Nome do espaço"), t("Renomear espaço")) } else { (t("Timer"), t("Ex: 12, 1h30, 90s"), t("Iniciar timer")) };
+        let mut parts = vec![Part::new(Heard::Field(e.text.clone()), hint, FIELD), Part::new(Heard::Button, button, BUTTON)];
+        parts.iter_mut().for_each(|p| p.area = p.area.offset(MARGIN, MARGIN).scale(e.scale));
+        Some(Hears { title: title.into(), parts, focus: Some(0) })
+    }
     fn close(&self, request: Option<DockAction>) {
         if !self.is_open.replace(false) {
             return;

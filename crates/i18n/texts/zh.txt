@@ -1538,3 +1538,66 @@ Windows 不允许 Doca 读取通知。可在“设置”、“隐私和安全性
 
 > Cópia
 备份
+
+> Volume
+音量
+
+> Microfone
+麦克风
+
+> Brilho
+亮度
+
+> Anterior
+上一首
+
+> Trocar de janela
+切换窗口
+
+> Captura de tela
+屏幕截图
+
+> Página {}
+第 {} 页
+
+> Mês anterior
+上个月
+
+> Próximo mês
+下个月
+
+> Nome da pasta
+文件夹名称
+
+> Botão {}
+按钮 {}
+
+> Calar {}
+将 {} 静音
+
+> Calar o microfone
+将麦克风静音
+
+> Posição da música
+播放位置
+
+> Tirar a notificação
+清除通知
+
+> Processador {}%, memória {}
+处理器 {}%，内存 {}
+
+> Separado
+分开
+
+> Em cima
+上方
+
+> Embaixo
+下方
+
+> À esquerda
+左侧
+
+> À direita
+右侧

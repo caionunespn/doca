@@ -2,6 +2,7 @@
 //! repaints only what changed.
 use crate::calendar::Month;
 use crate::Tab;
+use doca_access::Kind as Heard;
 use doca_i18n::{t, tf};
 use doca_types::{ControlState, Device, Image, Notice, TrayIcon};
 use smooth_compose::painter::Shared;
@@ -259,6 +260,68 @@ impl Plan {
         let z = self.zone_at(y, r);
         let y = y - self.shifts(z, r);
         self.parts_list.iter().rev().find(|p| p.zone == z && p.target.is_some() && p.area.contains(x, y))
+    }
+    /// What the screen reader says of a piece; `None` for what is only decoration or already said by another one.
+    pub fn spoken(&self, p: &Chunk, current: Tab) -> Option<(Heard, String)> {
+        let program = |id: &String| {
+            let Drawing::Program { name, .. } = &self.chunk(&Id::Program(id.clone()))?.drawing else { return None };
+            Some(name.as_str())
+        };
+        let muted = |c: Ctl| self.chunk(&Id::Ctl(c)).is_some_and(|c| matches!(c.drawing, Drawing::Slider { dimmed: true, .. }));
+        let button = |s: &str| Some((Heard::Button, s.to_string()));
+        match &p.id {
+            Id::Tab(tab) => return Some((Heard::Tab(current == *tab), t(if *tab == Tab::Notices { "Avisos" } else { "Controles" }).into())),
+            Id::Previous => return button(t("Anterior")),
+            Id::PlayIt => return button(t(if matches!(p.drawing, Drawing::Glyph('\u{F8AE}', ..)) { "Pausar" } else { "Tocar" })),
+            Id::NextOne => return button(t("Próxima")),
+            Id::MonthFirst => return button(t("Mês anterior")),
+            Id::MonthAfter => return button(t("Próximo mês")),
+            Id::Remove(_) => return button(t("Tirar a notificação")),
+            Id::Muted => return Some((Heard::Switch(muted(Ctl::Volume)), t("Sem som").into())),
+            Id::MicMuted => return Some((Heard::Switch(muted(Ctl::Mic)), t("Calar o microfone").into())),
+            Id::ProgramMuted(id) => return Some((Heard::Switch(muted(Ctl::Program(id.clone()))), tf("Calar {}", &[&program(id)?]))),
+            Id::TurnOn(w) => {
+                let Drawing::Key { enabled, .. } = p.drawing else { return None };
+                return Some((Heard::Switch(enabled), if *w == Wireless::Wifi { "Wi-Fi" } else { "Bluetooth" }.into()));
+            }
+            Id::Ctl(c) => {
+                let Drawing::Slider { value, .. } = p.drawing else { return None };
+                let name = match c {
+                    Ctl::Volume => t("Volume"),
+                    Ctl::Mic => t("Microfone"),
+                    Ctl::Brightness => t("Brilho"),
+                    Ctl::Time => t("Posição da música"),
+                    Ctl::Program(id) => program(id)?,
+                };
+                return Some((Heard::Slider(value), name.into()));
+            }
+            // The slider says them.
+            Id::Value(_) | Id::Duration | Id::Program(_) => return None,
+            _ => {}
+        }
+        let said = |v: &[&str]| v.iter().filter(|s| !s.is_empty()).copied().collect::<Vec<_>>().join(", ");
+        let (kind, name) = match &p.drawing {
+            Drawing::Nothing
+            | Drawing::CardView
+            | Drawing::ColorCard(_)
+            | Drawing::Slider { .. }
+            | Drawing::Key { .. }
+            | Drawing::Glyph(..)
+            | Drawing::Program { .. }
+            | Drawing::Week(_)
+            | Drawing::Days { .. } => return None,
+            Drawing::Section(s) => (Heard::Title, s.clone()),
+            Drawing::Group { name, .. } => (Heard::Title, name.clone()),
+            Drawing::Output { name, active: Some(sim), .. } => (Heard::Choice(*sim), name.clone()),
+            Drawing::Text(s, ..) | Drawing::Title(s) | Drawing::Output { name: s, .. } | Drawing::Icon { name: s, .. } => (Heard::Text, s.clone()),
+            Drawing::Music { title, artist, .. } => (Heard::Text, said(&[title, artist])),
+            Drawing::Shortcut(i) => (Heard::Text, t(SHORTCUTS[*i].1).into()),
+            Drawing::Radio { name, state, .. } => (Heard::Text, said(&[name, state])),
+            Drawing::Row { name, detail, .. } => (Heard::Text, said(&[name, detail])),
+            Drawing::Notice { title, text, hour } => (Heard::Text, said(&[title, text, hour])),
+            Drawing::NoteMsg(_, s) | Drawing::Button(s) => (Heard::Text, s.to_string()),
+        };
+        Some((if kind == Heard::Text && p.target.is_some() { Heard::Button } else { kind }, name))
     }
     pub fn chunk(&self, id: &Id) -> Option<&Chunk> {
         self.parts_list.iter().find(|p| p.id == *id)

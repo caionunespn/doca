@@ -159,6 +159,7 @@ Measured on an Intel Core i5-11400H with 16 GB and Windows 11, one monitor. The 
 - **No telemetry, no account, no ads.** Doca only goes online to ask GitHub, when it opens and once a day, whether there is a new version. You can turn that off. GitHub sees what any connection shows, such as your IP address.
 - **Signed updates.** Doca refuses any update not signed with a key that is kept off GitHub.
 - **Clipboard history stays in memory.** It is gone in 8 hours or when Doca closes, and what password managers mark as secret is never kept. Text in screenshots is read by Windows, on your PC.
+- **The sign-in code card is off by default.** When on, Doca reads notification text to find the code, in memory only, and copies it only when you click.
 - **It does not see your Wi-Fi passwords:** new networks open the Windows dialog.
 - **No admin rights** and no code injected into other programs.
 

@@ -1538,3 +1538,66 @@ Replace your settings, pinned apps, folders and spaces with the ones in the file
 
 > Cópia
 Backup
+
+> Volume
+Volume
+
+> Microfone
+Microphone
+
+> Brilho
+Brightness
+
+> Anterior
+Previous
+
+> Trocar de janela
+Switch windows
+
+> Captura de tela
+Screenshot
+
+> Página {}
+Page {}
+
+> Mês anterior
+Previous month
+
+> Próximo mês
+Next month
+
+> Nome da pasta
+Folder name
+
+> Botão {}
+Button {}
+
+> Calar {}
+Mute {}
+
+> Calar o microfone
+Mute the microphone
+
+> Posição da música
+Song position
+
+> Tirar a notificação
+Dismiss notification
+
+> Processador {}%, memória {}
+Processor {}%, memory {}
+
+> Separado
+Apart
+
+> Em cima
+Above
+
+> Embaixo
+Below
+
+> À esquerda
+On the left
+
+> À direita
+On the right

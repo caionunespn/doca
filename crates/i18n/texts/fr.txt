@@ -1538,3 +1538,66 @@ Remplacer vos paramètres, les éléments épinglés, les dossiers et les espace
 
 > Cópia
 Sauvegarde
+
+> Volume
+Volume
+
+> Microfone
+Micro
+
+> Brilho
+Luminosité
+
+> Anterior
+Précédent
+
+> Trocar de janela
+Changer de fenêtre
+
+> Captura de tela
+Capture d’écran
+
+> Página {}
+Page {}
+
+> Mês anterior
+Mois précédent
+
+> Próximo mês
+Mois suivant
+
+> Nome da pasta
+Nom du dossier
+
+> Botão {}
+Bouton {}
+
+> Calar {}
+Couper le son de {}
+
+> Calar o microfone
+Couper le micro
+
+> Posição da música
+Position dans le morceau
+
+> Tirar a notificação
+Supprimer la notification
+
+> Processador {}%, memória {}
+Processeur {} %, mémoire {}
+
+> Separado
+Séparé
+
+> Em cima
+Au-dessus
+
+> Embaixo
+En dessous
+
+> À esquerda
+À gauche
+
+> À direita
+À droite

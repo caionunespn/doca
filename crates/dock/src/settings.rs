@@ -5,6 +5,7 @@ use crate::scene::{tone, Ambience};
 use crate::side;
 use crate::switcher::finds;
 use crate::Dpi;
+use doca_access::{Kind as Heard, Part, View as Hears};
 use doca_i18n::{t, tf};
 use doca_types::{Collapse, ColorChoice, Corners, DockAction, Joint, Options, Page, Pane, Side, TextEdit, Theme, Update, Zoom, SIZES};
 use smooth_compose::glass::{fade, go, scale};
@@ -138,6 +139,8 @@ fn column(o: &Options, clock: bool) -> i8 {
 }
 /// Which side of the icons the clock shows on, in the order None, Above, Below, Left and Right.
 const JOINTS: [Joint; 5] = [Joint::Absent, Joint::Above, Joint::Below, Joint::Left, Joint::Right];
+/// Only the screen reader says them; whoever sees gets a drawing.
+const JOINT_NAMES: [&str; 5] = ["Separado", "Em cima", "Embaixo", "À esquerda", "À direita"];
 fn joint_on_screen(side: Side, j: Joint) -> usize {
     let view = match (side, j) {
         (Side::Bottom, j) | (_, j @ Joint::Absent) => j,
@@ -610,6 +613,8 @@ impl Settings {
                 let _ = DestroyWindow(window);
             })?;
             SetWindowLongPtrW(window, GWLP_USERDATA, Rc::as_ptr(&a.d) as isize);
+            let d = Rc::downgrade(&a.d);
+            doca_access::attach(window, doca_access::Finger::Scrolls { notch: 40.0, whole: true }, move || d.upgrade()?.heard());
             Ok(a)
         }
     }
@@ -711,6 +716,62 @@ impl State {
         self.cursor = Some(cursor);
         (self.layer_view, self._style_of, self._pane) = (Some(layer_view), Some(style_of), Some(pane));
         self.paint()
+    }
+
+    /// For the screen reader.
+    fn heard(&self) -> Hears {
+        let searching = !self.query.text.is_empty();
+        let mut parts = vec![Part::new(Heard::Field(self.query.text.clone()), t("Buscar uma configuração"), QUERY)];
+        let mut focus = Some(0);
+        parts.extend(GROUPS.iter().enumerate().map(|(i, g)| Part::new(Heard::Tab(i == self.group && !searching), t(g.0), group_area(i))));
+        for (q, a) in self.placements(self.scrolled) {
+            if self.focused == Some(q) {
+                focus = Some(parts.len());
+            }
+            let (l, name, now) = (row(q), t(row(q).name), (row(q).read)(&self.in_effect()));
+            let c = l.control(a);
+            let mut one_of = |names: &mut dyn Iterator<Item = String>| {
+                for (v, (option, r)) in names.zip(c.columns(l.how_many_of(), 0.0)).enumerate() {
+                    if v == now && self.focused == Some(q) {
+                        focus = Some(parts.len());
+                    }
+                    parts.push(Part::new(Heard::Choice(v == now), format!("{name}: {option}"), r));
+                }
+            };
+            match l.kind {
+                Kind::Choice(names) => one_of(&mut names.iter().enumerate().map(|(i, n)| if n.is_empty() { (i + 1).to_string() } else { t(n).into() })),
+                Kind::PaletteColors => one_of(&mut PALETTE_COLORS.iter().map(|c| t(c.1).into())),
+                Kind::JoinUp => one_of(&mut JOINT_NAMES.iter().map(|n| t(n).into())),
+                Kind::Slide(de, until, _, value) => {
+                    let v = f32::from(value(&self.in_effect()).clamp(de, until) - de) / f32::from(until - de);
+                    parts.push(Part::new(Heard::Slider(v), name, c));
+                }
+                Kind::TurnsOn => parts.push(Part::new(Heard::Switch(now == 1), name, c)),
+                Kind::Map => parts.push(Part::new(Heard::Picture, name, a)),
+                Kind::Over => {
+                    parts.push(Part::new(Heard::Text, format!("Doca {}. {}. {}", env!("CARGO_PKG_VERSION"), tf("Criada por {}", &[&CREATOR]), t("Gratuita e de código aberto, sob a licença MIT")), a))
+                }
+                Kind::Tongue => parts.push(Part::new(Heard::Button, format!("{name}: {}", doca_i18n::everything()[now].1), c)),
+                Kind::Restores => parts.push(Part::new(Heard::Button, if self.certainty { t("Restaurar mesmo?") } else { name }, c)),
+                Kind::Refreshes => parts.push(Part::new(Heard::Button, format!("{name}: {}", self.update_text()), c)),
+                Kind::Opens(what, _) | Kind::Asks(what, _) => parts.push(Part::new(Heard::Button, format!("{name}: {}", t(what)), c)),
+            }
+        }
+        parts.push(Part::new(Heard::Button, t(if self.certainty { "Restaurar mesmo?" } else { "Restaurar" }), RESTORES));
+        parts.push(Part::new(Heard::Button, t("Fechar"), X));
+        parts.iter_mut().for_each(|p| p.area = p.area.offset(MARGIN, MARGIN).scale(self.scale));
+        Hears { title: t("Configurações da Doca").into(), parts, focus }
+    }
+    /// Where the update stands.
+    fn update_text(&self) -> String {
+        match &self.update {
+            Update::NotChecked => t("Ainda não procurei hoje").into(),
+            Update::Checking => t("Procurando…").into(),
+            Update::UpToDate => t("Esta é a versão mais nova").into(),
+            Update::HasSome(v) => tf("A versão {} está pronta para instalar", &[v]),
+            Update::Installing => t("Baixando e conferindo. A Doca vai reabrir").into(),
+            Update::Failed(e) => e.clone(),
+        }
     }
 
     /// The options with the size the dock actually has.
@@ -880,16 +941,8 @@ impl State {
             q.text(t("Gratuita e de código aberto, sob a licença MIT"), rect(a.x, a.y + 55.0, a.w, 20.0), letter(12.0, 400, Align::Left, p.dim));
             return;
         }
-        let how_to = match &self.update {
-            _ if !matches!(l.kind, Kind::Refreshes) => "",
-            Update::NotChecked => t("Ainda não procurei hoje"),
-            Update::Checking => t("Procurando…"),
-            Update::UpToDate => t("Esta é a versão mais nova"),
-            Update::HasSome(v) => &tf("A versão {} está pronta para instalar", &[v]),
-            Update::Installing => t("Baixando e conferindo. A Doca vai reabrir"),
-            Update::Failed(e) => e,
-        };
-        let bottom_side = if how_to.is_empty() && with_group { t(GROUPS[which.0].0) } else { how_to };
+        let how_to = if let Kind::Refreshes = l.kind { self.update_text() } else { String::new() };
+        let bottom_side = if how_to.is_empty() && with_group { t(GROUPS[which.0].0) } else { &how_to };
         let with_group = !bottom_side.is_empty();
         let rises = if with_group { 8.0 } else { 0.0 };
         q.text(t(l.name), rect(a.x, a.y - rises, c.x - a.x - 8.0, a.h), letter(13.0, 400, Align::Left, p.text));
@@ -1081,6 +1134,10 @@ fn letter(size: f32, weight: u16, align: Align, color: Color) -> TextStyle {
 }
 
 impl Internal {
+    /// For the screen reader.
+    fn heard(&self) -> Option<Hears> {
+        self.st.try_borrow().ok().map(|e| e.heard())
+    }
     /// Of the window, including room for the shadow.
     fn size(&self, k: f32) -> (i32, i32) {
         (((WIDTH + 2.0 * MARGIN) * k).round() as i32, ((HEIGHT + 2.0 * MARGIN) * k).round() as i32)
@@ -1352,7 +1409,7 @@ impl Internal {
                     },
                 );
             }
-            (VK_LEFT | VK_RIGHT, None) => self.st.borrow_mut().edit(|b| b.floor_level(vk == VK_RIGHT, ctrl, shift)),
+            (VK_LEFT | VK_RIGHT, None) => self.st.borrow_mut().edit(|b| b.step(vk == VK_RIGHT, ctrl, shift)),
             (VK_HOME, None) => self.st.borrow_mut().edit(|b| b.go_to(0, shift)),
             (VK_END, None) => self.st.borrow_mut().edit(|b| b.go_to(b.text.len(), shift)),
             (VK_DELETE, None) => self.st.borrow_mut().edit(|b| b.erase(true, ctrl)),

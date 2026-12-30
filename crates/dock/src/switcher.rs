@@ -2,6 +2,8 @@
 //! comes out of here is which window the person picked.
 use crate::scene::Ambience;
 use crate::{painting, size, Dpi};
+use doca_access::{Kind as Heard, Part, View as Hears};
+use doca_i18n::t;
 use doca_types::{DockAction, Opened, Window};
 use smooth_compose::glass::fade;
 use smooth_compose::parts::Frame;
@@ -168,6 +170,8 @@ impl Switcher {
                 let _ = DestroyWindow(window);
             })?;
             SetWindowLongPtrW(window, GWLP_USERDATA, Rc::as_ptr(&t.d) as isize);
+            let d = Rc::downgrade(&t.d);
+            doca_access::attach(window, doca_access::Finger::Drags, move || d.upgrade()?.heard());
             Ok(t)
         }
     }
@@ -259,6 +263,16 @@ impl State {
 }
 
 impl Internal {
+    /// For the screen reader.
+    fn heard(&self) -> Option<Hears> {
+        let e = self.st.try_borrow().ok()?;
+        let k = e.amb?.scale;
+        let parts = e.seen_ones.iter().zip(&e.placements).map(|(i, r)| {
+            let o = &e.all_of[*i];
+            Part::new(Heard::Button, format!("{}, {}", o.title, o.app.name), r.offset(MARGIN, MARGIN).scale(k))
+        });
+        Some(Hears { title: t("Trocar de janela").into(), parts: parts.collect(), focus: Some(e.chosen_one) })
+    }
     /// The filter or the list changed: redo the glass, the names and the thumbnails, at the size they ask for.
     fn arrange(&self) {
         let placement = {

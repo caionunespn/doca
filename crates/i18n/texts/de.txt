@@ -1538,3 +1538,66 @@ Einstellungen, angeheftete Apps, Ordner und Bereiche durch die aus der Datei ers
 
 > Cópia
 Sicherung
+
+> Volume
+Lautstärke
+
+> Microfone
+Mikrofon
+
+> Brilho
+Helligkeit
+
+> Anterior
+Zurück
+
+> Trocar de janela
+Fenster wechseln
+
+> Captura de tela
+Screenshot
+
+> Página {}
+Seite {}
+
+> Mês anterior
+Vorheriger Monat
+
+> Próximo mês
+Nächster Monat
+
+> Nome da pasta
+Ordnername
+
+> Botão {}
+Taste {}
+
+> Calar {}
+{} stummschalten
+
+> Calar o microfone
+Mikrofon stummschalten
+
+> Posição da música
+Position im Titel
+
+> Tirar a notificação
+Benachrichtigung entfernen
+
+> Processador {}%, memória {}
+Prozessor {} %, Arbeitsspeicher {}
+
+> Separado
+Getrennt
+
+> Em cima
+Darüber
+
+> Embaixo
+Darunter
+
+> À esquerda
+Links
+
+> À direita
+Rechts

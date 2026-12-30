@@ -29,7 +29,7 @@ use windows_core::{implement, Result, HSTRING, PCWSTR};
 const STEP: Duration = Duration::from_secs(3);
 /// Asking about the network is nearly the whole cost of a reading. Windows notifies when it changes; only signal
 /// strength, not.
-const PASSO_DA_REDE: Duration = Duration::from_secs(15);
+const NETWORK_PERIOD: Duration = Duration::from_secs(15);
 
 pub fn read() -> Status {
     read_with(output().ok().as_ref(), &mut SlowReads::fresh())
@@ -50,7 +50,7 @@ impl SlowReads {
     }
     fn network(&mut self) -> Network {
         match self.network {
-            Some((when, r)) if when.elapsed() < PASSO_DA_REDE => r,
+            Some((when, r)) if when.elapsed() < NETWORK_PERIOD => r,
             _ => self.network.insert((Instant::now(), network())).1,
         }
     }
@@ -117,7 +117,7 @@ pub fn watch(notice: impl Fn(Status) + Send + 'static) -> Watcher {
         let mut current = initial;
         let mut slow_reads = SlowReads::fresh();
         let _endpoints = EndpointWatch::fresh(for_events.clone());
-        let _network = AvisoDaRede::fresh(for_events.clone());
+        let _network = NetworkNotice::fresh(for_events.clone());
         let _desktops = desktops::watch({
             let outbox = for_events.clone();
             move || _ = outbox.send(Event::Desktops)
@@ -339,20 +339,20 @@ fn read_volume(s: &IAudioEndpointVolume) -> Option<Volume> {
 }
 
 /// The registration for network changes, undone on drop.
-struct AvisoDaRede(i64);
+struct NetworkNotice(i64);
 
-impl AvisoDaRede {
+impl NetworkNotice {
     fn fresh(outbox: Sender<Event>) -> Option<Self> {
         com();
         let tell = NetworkStatusChangedEventHandler::new(move |_| {
             let _ = outbox.send(Event::Network);
             Ok(())
         });
-        NetworkInformation::NetworkStatusChanged(&tell).ok().map(AvisoDaRede)
+        NetworkInformation::NetworkStatusChanged(&tell).ok().map(NetworkNotice)
     }
 }
 
-impl Drop for AvisoDaRede {
+impl Drop for NetworkNotice {
     fn drop(&mut self) {
         let _ = NetworkInformation::RemoveNetworkStatusChanged(self.0);
     }

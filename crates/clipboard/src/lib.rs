@@ -118,6 +118,8 @@ impl Clips {
             theme: Default::default(),
         });
         unsafe { SetWindowLongPtrW(window, GWLP_USERDATA, Rc::as_ptr(&inside) as isize) };
+        let d = Rc::downgrade(&inside);
+        doca_access::attach(window, doca_access::Finger::Scrolls { notch: 96.0, whole: false }, move || d.upgrade()?.heard());
         Ok(Clips { inside })
     }
     /// Turning it off erases everything.
@@ -422,7 +424,7 @@ impl Inside {
     fn advance_paste(&self) {
         // Out of its place while in use: changing focus brings messages here.
         let Some(mut c) = self.paste_state.take() else { return self.clock(PASTE, None) };
-        if c.floor_level(self.window) {
+        if c.step(self.window) {
             self.paste_state.replace(Some(c));
         } else {
             self.clock(PASTE, None);
@@ -496,7 +498,7 @@ impl Inside {
         let (ctrl, mark_it) = (pressed_one(VK_CONTROL), pressed_one(VK_SHIFT));
         let at_the_end = self.model.borrow().query.at_the_end();
         match vk {
-            VK_LEFT | VK_RIGHT => self.edit(|e| e.floor_level(vk == VK_RIGHT, ctrl, mark_it)),
+            VK_LEFT | VK_RIGHT => self.edit(|e| e.step(vk == VK_RIGHT, ctrl, mark_it)),
             VK_HOME => self.edit(|e| e.go_to(0, mark_it)),
             VK_END => self.edit(|e| e.go_to(e.text.len(), mark_it)),
             // At the end of the search there is nothing to delete in it: it applies to the selected item.
@@ -532,6 +534,10 @@ impl Inside {
         true
     }
 
+    /// For the screen reader.
+    fn heard(&self) -> Option<doca_access::View> {
+        Some(self.scene.try_borrow().ok()?.as_ref()?.heard(&*self.model.try_borrow().ok()?))
+    }
     fn at_place(&self, p: (i32, i32)) -> Target {
         self.scene.borrow().as_ref().map_or(Target::Outside, |c| c.at_place(&self.model.borrow(), p.0, p.1))
     }

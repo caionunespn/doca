@@ -1,7 +1,8 @@
 //! The card of who is weighing on the computer, opened by the bar's usage ring.
 use crate::scene::Ambience;
 use crate::{painting, Dock, Dpi, Internal as FromDock};
-use doca_i18n::t;
+use doca_access::{Kind as Heard, Part, View as Hears};
+use doca_i18n::{t, tf};
 use doca_types::{App, DockAction, Load, LoadRequest};
 use smooth_compose::glass::{fade, go, scale};
 use smooth_compose::{Align, Backdrop, Gfx, Glass, GlassStyle, Layer, Painter, Shape, TextStyle};
@@ -129,6 +130,8 @@ impl CardView {
                 let _ = DestroyWindow(window);
             })?;
             SetWindowLongPtrW(window, GWLP_USERDATA, Rc::as_ptr(&c.d) as isize);
+            let d = Rc::downgrade(&c.d);
+            doca_access::attach(window, doca_access::Finger::Drags, move || d.upgrade()?.heard());
             Ok(c)
         }
     }
@@ -283,6 +286,22 @@ impl State {
 }
 
 impl Internal {
+    /// For the screen reader.
+    fn heard(&self) -> Option<Hears> {
+        let e = self.st.try_borrow().ok()?;
+        let e = e.as_ref()?;
+        let mut parts = vec![Part::new(Heard::Button, t("Gerenciador de Tarefas"), MANAGER_APP)];
+        for (i, l) in e.rows.iter().enumerate() {
+            let l = &l.load;
+            let use_of = tf("Processador {}%, memória {}", &[&(l.processor * 100.0).round(), &format!("{} MB", l.memory >> 20)]);
+            parts.push(Part::new(Heard::Text, format!("{}. {use_of}", l.name), rect(8.0, TOP_Y + ROW * i as f32, WIDTH - 16.0, ROW)));
+            if e.stirs(i) {
+                parts.extend(e.buttons(&self.gfx, i).map(|(r, name)| Part::new(Heard::Button, format!("{name}: {}", l.name), r)));
+            }
+        }
+        parts.iter_mut().for_each(|p| p.area = p.area.offset(MARGIN, MARGIN).scale(e.k));
+        Some(Hears { title: t("Quem está pesando").into(), parts, focus: None })
+    }
     fn close(&self) {
         if !self.is_open.replace(false) {
             return;

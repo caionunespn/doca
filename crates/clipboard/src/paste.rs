@@ -65,10 +65,10 @@ impl PasteState {
         PasteState { target, since: Instant::now(), returned: false }
     }
     /// `false` when done, whether it pasted or not.
-    pub fn floor_level(&mut self, ours_one: HWND) -> bool {
+    pub fn step(&mut self, ours: HWND) -> bool {
         let loose_ones = [VK_RETURN, VK_CONTROL, VK_SHIFT, VK_MENU, VK_LWIN, VK_RWIN].iter().all(|k| unsafe { GetAsyncKeyState(k.0 as i32) } >= 0);
-        let nodes = unsafe { GetForegroundWindow() } == ours_one;
-        match decide(self.returned, loose_ones, nodes, self.target.received(), self.since.elapsed() > PATIENCE) {
+        let in_front = unsafe { GetForegroundWindow() } == ours;
+        match decide(self.returned, loose_ones, in_front, self.target.received(), self.since.elapsed() > PATIENCE) {
             Step::WaitUntil => return true,
             Step::GiveBack => {
                 self.returned = true;
@@ -76,7 +76,7 @@ impl PasteState {
                 return true;
             }
             Step::Paste => ctrl_v(),
-            Step::GiveUp if nodes => self.target.give_back(),
+            Step::GiveUp if in_front => self.target.give_back(),
             Step::GiveUp => {}
         }
         false

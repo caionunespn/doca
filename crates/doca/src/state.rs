@@ -27,7 +27,7 @@ pub struct State {
 }
 
 #[derive(Debug, PartialEq)]
-pub enum Perform {
+pub enum Action {
     Open(App),
     Activate(Window),
     Minimize(Window),
@@ -106,17 +106,17 @@ impl State {
     }
 
     /// Closed opens; behind comes to the front; in front minimizes, or moves to the app's next window.
-    pub fn on_click(&self, id: &str) -> Perform {
+    pub fn on_click(&self, id: &str) -> Action {
         let js = self.windows_of(id);
         let active = self.windows.iter().find(|j| j.active && js.contains(&j.id)).map(|j| j.id);
         match (active, js.as_slice()) {
-            (_, []) => self.app(id).map_or(Perform::Nothing, Perform::Open),
-            (Some(a), [_]) => Perform::Minimize(a),
+            (_, []) => self.app(id).map_or(Action::Nothing, Action::Open),
+            (Some(a), [_]) => Action::Minimize(a),
             (Some(a), _) => {
                 let i = js.iter().position(|j| *j == a).unwrap_or(0);
-                Perform::Activate(js[(i + 1) % js.len()])
+                Action::Activate(js[(i + 1) % js.len()])
             }
-            (None, _) => Perform::Activate(self.recents.iter().copied().find(|r| js.contains(r)).unwrap_or(js[0])),
+            (None, _) => Action::Activate(self.recents.iter().copied().find(|r| js.contains(r)).unwrap_or(js[0])),
         }
     }
 
@@ -260,13 +260,13 @@ mod tests {
         e.windows(vec![win_of(1, "a", false), win_of(2, "a", true), win_of(3, "b", false)]);
         e.windows(vec![win_of(1, "a", false), win_of(2, "a", false), win_of(3, "b", true)]);
         e.dock();
-        assert_eq!(e.on_click("a"), Perform::Activate(2));
-        assert_eq!(e.on_click("b"), Perform::Minimize(3));
-        assert_eq!(e.on_click("c"), Perform::Open(app("c")));
-        assert_eq!(e.on_click("?"), Perform::Nothing);
+        assert_eq!(e.on_click("a"), Action::Activate(2));
+        assert_eq!(e.on_click("b"), Action::Minimize(3));
+        assert_eq!(e.on_click("c"), Action::Open(app("c")));
+        assert_eq!(e.on_click("?"), Action::Nothing);
         e.windows(vec![win_of(1, "a", false), win_of(2, "a", true)]);
         e.dock();
-        assert_eq!(e.on_click("a"), Perform::Activate(1));
+        assert_eq!(e.on_click("a"), Action::Activate(1));
     }
 
     #[test]

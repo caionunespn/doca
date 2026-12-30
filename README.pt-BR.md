@@ -159,6 +159,7 @@ Medido num Intel Core i5-11400H com 16 GB e Windows 11, com um monitor. Os dois 
 - **Sem telemetria, sem conta e sem anúncios.** A Doca só usa a internet para perguntar ao GitHub, ao abrir e uma vez por dia, se há versão nova. Dá para desligar. O GitHub vê o que toda conexão mostra, como o seu endereço IP.
 - **Atualizações assinadas.** A Doca recusa a que não tiver a assinatura de uma chave que fica fora do GitHub.
 - **Os copiados ficam só na memória.** Somem em 8 horas ou ao fechar, e o que os gerenciadores de senha marcam como secreto nunca é guardado. Quem lê o texto das capturas é o Windows, no seu computador.
+- **O aviso com o código de acesso vem desligado.** Ligado, a Doca lê o texto das notificações para achar o código, só na memória, e o copia apenas quando você clica.
 - **Ela não vê a senha do seu Wi-Fi:** uma rede nova abre a janela do Windows.
 - **Sem administrador** e sem código injetado em outros programas.
 

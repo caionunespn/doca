@@ -127,7 +127,7 @@ impl TextEdit {
         }
         changed
     }
-    pub fn floor_level(&mut self, front: bool, word: bool, mark_it: bool) -> bool {
+    pub fn step(&mut self, front: bool, word: bool, mark_it: bool) -> bool {
         let s = self.selection();
         let dest = match (s.is_empty() || mark_it || word, front) {
             (true, _) => self.neighbor(front, word),
@@ -164,10 +164,10 @@ mod tests {
     fn cursor_in_the_middle() {
         let mut e = TextEdit::default();
         assert!(e.insert("ação já feita", 64));
-        assert!(e.floor_level(false, true, false) && &e.text[e.cursor..] == "feita");
-        assert!(e.floor_level(false, true, true) && e.selected() == "já ");
-        assert!(e.floor_level(true, false, false) && &e.text[e.cursor..] == "feita", "without Shift, goes to the end of the selection");
-        assert!(e.go_to(0, false) && e.floor_level(true, false, false) && e.erase(true, false) && e.text == "aão já feita");
+        assert!(e.step(false, true, false) && &e.text[e.cursor..] == "feita");
+        assert!(e.step(false, true, true) && e.selected() == "já ");
+        assert!(e.step(true, false, false) && &e.text[e.cursor..] == "feita", "without Shift, goes to the end of the selection");
+        assert!(e.go_to(0, false) && e.step(true, false, false) && e.erase(true, false) && e.text == "aão já feita");
         assert!(e.erase(true, true) && e.text == "ajá feita");
         assert!(e.insert("çã", 10) && e.text == "açjá feita", "only one fits");
         assert!(e.undo() && e.undo() && e.undo() && e.text == "ação já feita");

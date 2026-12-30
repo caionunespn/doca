@@ -28,7 +28,7 @@ use doca_types::*;
 use doca_update::NewOne;
 use smooth_compose::energy::is_saving;
 use smooth_compose::Gfx;
-use state::{Perform, State};
+use state::{Action, State};
 use std::cell::{OnceCell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -442,9 +442,9 @@ impl Doca {
                 self.docks.iter().for_each(|d| d.opening(id));
                 for app in self.state.of_group(name) {
                     match self.state.on_click(&app.id) {
-                        Perform::Open(_) => self.open(&app.id),
-                        Perform::Activate(j) | Perform::Minimize(j) => doca_windows::activate(j),
-                        Perform::Nothing => {}
+                        Action::Open(_) => self.open(&app.id),
+                        Action::Activate(j) | Action::Minimize(j) => doca_windows::activate(j),
+                        Action::Nothing => {}
                     }
                 }
                 return true;
@@ -459,10 +459,10 @@ impl Doca {
             DockAction::Timer(p) => self.request_timer(p),
             DockAction::Space(p) => self.request_space(p),
             DockAction::Clicked(id) => match self.state.on_click(&id) {
-                Perform::Open(_) => self.open(&id),
-                Perform::Activate(j) => doca_windows::activate(j),
-                Perform::Minimize(j) => doca_windows::minimize(j),
-                Perform::Nothing => {}
+                Action::Open(_) => self.open(&id),
+                Action::Activate(j) => doca_windows::activate(j),
+                Action::Minimize(j) => doca_windows::minimize(j),
+                Action::Nothing => {}
             },
             DockAction::NewWindow(id) => self.open(&id),
             DockAction::SwitchTo(j) => doca_windows::activate(j),

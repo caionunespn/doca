@@ -1039,14 +1039,14 @@ impl Scene {
         Ok(())
     }
     /// How much the clock adds to the icon bar's height.
-    fn floor_level(&self) -> f32 {
+    fn clock_extra(&self) -> f32 {
         self.status_rect.h - (4.0 * self.amb.scale).round()
     }
     /// The smallest `rises` of the icon bar, so the clock fits below it, and what it takes on top.
     pub fn stacks(&self) -> (i32, i32) {
         match self.joint {
-            Joint::Below => (self.floor_level() as i32, 0),
-            Joint::Above => (0, self.floor_level() as i32),
+            Joint::Below => (self.clock_extra() as i32, 0),
+            Joint::Above => (0, self.clock_extra() as i32),
             _ => (0, 0),
         }
     }
@@ -1059,13 +1059,13 @@ impl Scene {
     fn dress_island(&mut self, spring: Option<Spring>) -> Result<()> {
         let m = self.m;
         let h = m.background - self.island_top();
-        let (w, floor_level) = (self.status_rect.w, self.floor_level());
+        let (w, clock_extra) = (self.status_rect.w, self.clock_extra());
         let new_one = match self.joint {
             Joint::Absent => [m.background - h, h, 0.0, 0.0, 0.0, 0.0],
             Joint::Left => [m.background - h, h, w, 0.0, 0.0, 0.0],
             Joint::Right => [m.background - h, h, 0.0, w, 0.0, 0.0],
-            Joint::Above => [m.background - h - floor_level, h + floor_level, 0.0, 0.0, w, 1.0],
-            Joint::Below => [m.background - h, h + floor_level, 0.0, 0.0, w, 0.0],
+            Joint::Above => [m.background - h - clock_extra, h + clock_extra, 0.0, 0.0, w, 1.0],
+            Joint::Below => [m.background - h, h + clock_extra, 0.0, 0.0, w, 0.0],
         };
         let was = std::mem::replace(&mut self.plate, new_one);
         for (i, n) in [h!("y"), h!("h"), h!("e"), h!("d"), h!("p"), h!("v")].into_iter().enumerate() {
@@ -1202,8 +1202,8 @@ impl Scene {
         let (x, y) = match how_to {
             Joint::Left => (a - w, in_the_middle),
             Joint::Right => (b, in_the_middle),
-            Joint::Above => ((a + b - w) / 2.0, top_y - self.floor_level()),
-            _ => ((a + b - w) / 2.0, background - h + self.floor_level()),
+            Joint::Above => ((a + b - w) / 2.0, top_y - self.clock_extra()),
+            _ => ((a + b - w) / 2.0, background - h + self.clock_extra()),
         };
         rect(x, y, w, h)
     }
@@ -1222,7 +1222,7 @@ impl Scene {
         Ok(())
     }
     /// The stretch of the screen's bottom edge that calls the clock bar.
-    pub fn stretch_span(&self) -> (f32, f32) {
+    pub fn edge_span(&self) -> (f32, f32) {
         let (r, f) = (self.whole, self.m.gap + 1.0);
         (if r.x <= f { 0.0 } else { r.x }, if r.right() >= self.m.width - f { self.m.width } else { r.right() })
     }
@@ -1243,7 +1243,7 @@ impl Scene {
         if self.preview.owner_window.is_some() && self.preview.ret.contains(x, y) {
             return [true, false];
         }
-        let (de, until) = self.stretch_span();
+        let (de, until) = self.edge_span();
         let in_span = x >= de && x < until;
         if y >= self.m.height + self.amb.rises as f32 - strip {
             // One above the other, the same piece of edge belongs to both.
@@ -1271,6 +1271,11 @@ impl Scene {
     }
     pub fn grown_top(&self) -> f32 {
         self.m.ground - self.m.larger * self.fits
+    }
+    /// Where icon `i` rests.
+    pub fn elem_area(&self, i: usize) -> Rect {
+        let (e, y) = (&self.elems[i], self.island_top());
+        rect(e.c + self.dx - e.w / 2.0, y, e.w, self.m.background - y)
     }
     pub fn elem_at(&self, x: f32) -> Option<usize> {
         calc::adjustment(x - self.dx, self.elems.iter().map(|e| (e.c, e.w)))

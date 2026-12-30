@@ -19,6 +19,7 @@ mod time;
 mod wallpaper;
 mod wheel;
 
+use doca_access::{Kind as Heard, Part, View as Hears};
 use doca_i18n::{t, tf};
 use doca_types::{
     App, Appearance, Collapse, ControlCommand, DesktopRequest, DockAction, ItemDock, Joint, Music, OfApp, Opened, Options, PowerAction, Recent, Side, Snap, Status, Theme, Timer, TimerRequest,
@@ -420,6 +421,8 @@ impl Dock {
                 let _ = DestroyWindow(input_window);
             })?;
             SetWindowLongPtrW(input_window, GWLP_USERDATA, Rc::as_ptr(&dock.d) as isize);
+            let d = Rc::downgrade(&dock.d);
+            doca_access::attach(input_window, doca_access::Finger::Drags, move || d.upgrade()?.heard());
             // Without this the dock just doesn't receive files.
             let _ = OleInitialize(None).and_then(|_| RegisterDragDrop(input_window, &drop_on::Receives::fresh(&dock.d)));
             // At the size of the monitor, it would look like a full-screen program, and Windows would silence
@@ -564,7 +567,7 @@ impl Dock {
                 let _ = ShowWindow(d.input_window, SW_SHOWNOACTIVATE);
                 d.schedule_collapse();
             } else {
-                d.width_px();
+                d.let_go();
                 let _ = ShowWindow(d.input_window, SW_HIDE);
                 // Hidden for good, the window costs nothing and doesn't get in the way of a full-screen game.
                 d.clock(HIDE, 400);
@@ -574,7 +577,7 @@ impl Dock {
 
     /// The monitor, scale or theme changed: redo measurements, glass and painting.
     pub fn rebuild(&self) {
-        self.d.width_px();
+        self.d.let_go();
         self.drop_capture();
         self.d.gfx.recover();
         self.d.st.borrow_mut().scene.wallpaper = None;
@@ -1247,6 +1250,27 @@ impl Internal {
         let (x, y) = side::screen_point(a.side, a.height as f32, (x as f32, y as f32));
         (x, y - self.origin.get() as f32)
     }
+    /// For the screen reader.
+    fn heard(&self) -> Option<Hears> {
+        let (e, a) = (self.st.try_borrow().ok()?, self.amb.get());
+        let c = &e.scene;
+        let mut parts = c.preview.heard(c.amb.scale);
+        if !e.is_hidden[ICONS] {
+            parts.extend(c.elems.iter().enumerate().filter(|(_, el)| el.kind != Kind::Dash).filter_map(|(i, el)| {
+                let name = if el.key_id == scene::LAUNCHER { "Launchpad" } else { &e.items.iter().find(|i| i.app.id == el.key_id)?.app.name };
+                Some(Part::new(Heard::Button, name, c.elem_area(i)))
+            }));
+        }
+        if !e.is_hidden[CLOCK] {
+            let corner = Corner { s: &e.status, music: e.music.as_ref(), timer: e.timer.as_ref(), level: e.level, new_one: e.has_new_version() };
+            let r = c.status_rect;
+            parts.extend(c.pieces.iter().filter(|p| p.0 != Piece::Level).filter_map(|(p, b)| Some(Part::new(Heard::Button, painting::hint(*p, corner)?, rect(r.x + b.x, r.y, b.w, r.h)))));
+        }
+        for p in &mut parts {
+            p.area = side::to_screen(a.side, a.height as f32, p.area.offset(0.0, self.origin.get() as f32));
+        }
+        Some(Hears { title: "Doca".into(), parts, focus: None })
+    }
     /// The way back: a scene point, in screen pixels.
     fn on_screen(&self, x: f32, y: f32) -> (i32, i32) {
         let a = self.amb.get();
@@ -1608,7 +1632,7 @@ impl Internal {
             let r = 2.0 * c.amb.corner(22.0, 70.0);
             // Where the pointer at the screen edge calls each bar.
             let strip = |q: usize| {
-                let (de, until) = c.stretch_span();
+                let (de, until) = c.edge_span();
                 let spans = match q {
                     _ if c.joint != Joint::Absent => [(0.0, m.width), (0.0, 0.0)],
                     CLOCK => [(de, until), (0.0, 0.0)],
@@ -1786,7 +1810,7 @@ impl Internal {
     }
 
     /// Forgets the pointer: nothing under it, nothing pressed, nothing in hand.
-    fn width_px(&self) {
+    fn let_go(&self) {
         self.carried.take();
         let gives_up = {
             let e = &mut *self.st.borrow_mut();
@@ -1909,7 +1933,7 @@ impl Internal {
         wants
     }
     fn arrive(&self, files: Vec<PathBuf>) {
-        self.width_px();
+        self.let_go();
         self.dest(COLLAPSES);
         let folders = files.iter().all(|a| a.is_dir());
         self.st.borrow_mut().brought = (!files.is_empty()).then_some(Brought { files, folders });
@@ -1917,7 +1941,7 @@ impl Internal {
     fn go_away(&self) {
         self.dest(BRINGS);
         self.st.borrow_mut().brought = None;
-        self.width_px();
+        self.let_go();
     }
     fn receive_files(&self) {
         let actions = {
@@ -1996,7 +2020,7 @@ impl Internal {
             } else {
                 self.redo()
             }
-            self.width_px();
+            self.let_go();
             if changed {
                 (self.action)(DockAction::Options(options));
             }
@@ -2050,12 +2074,12 @@ impl Internal {
                 }
                 let closes = self.st.borrow().scene.preview.closes_on(j, id);
                 if closes {
-                    self.width_px();
+                    self.let_go();
                 }
                 DockAction::ThumbButton(j, id)
             }
             (WM_LBUTTONDOWN, Target::Thumbnail(j, Spot::Window)) => {
-                self.width_px();
+                self.let_go();
                 DockAction::SwitchTo(j)
             }
             (_, Target::Thumbnail(j, _)) => DockAction::CloseOneWindow(j),
@@ -2120,7 +2144,7 @@ impl Internal {
         };
         let choice = menu::open(self.input_window, rows, (x, y), self.amb.get().side, is_dark);
         self.st.borrow_mut().in_menu = false;
-        self.width_px();
+        self.let_go();
         match choice {
             Some(Choice::Action(a)) => (self.action)(a),
             Some(Choice::OtherTime) => self.ask_time(),
@@ -2230,7 +2254,7 @@ impl Internal {
                     let _ = self.st.borrow_mut().close_preview();
                     self.region();
                 } else {
-                    self.width_px();
+                    self.let_go();
                 }
             }
             REPAINT => {
@@ -2304,7 +2328,7 @@ impl Internal {
             !e.hearing_leave && !e.in_menu && e.under_pointer.is_some()
         };
         if outside {
-            self.width_px();
+            self.let_go();
         }
     }
 }
@@ -2358,13 +2382,13 @@ unsafe extern "system" fn receives(w: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> L
             if preview && !stays {
                 d.clock(CLOSE_PREVIEW, 200);
             } else if !stays {
-                d.width_px();
+                d.let_go();
             }
         }
         // Only arrives with something still held if someone else took the pointer midway.
         WM_CAPTURECHANGED => {
             if d.st.try_borrow().is_ok_and(|e| e.pressed.is_some()) {
-                d.width_px();
+                d.let_go();
             }
         }
         WM_MOUSEWHEEL => {

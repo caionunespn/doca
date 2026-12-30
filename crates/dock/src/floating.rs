@@ -4,6 +4,7 @@
 use crate::preview::Spot;
 use crate::scene::Ambience;
 use crate::{default_one, window, Dock, Dpi, Internal, Target};
+use doca_access::{Kind as Heard, Part, View as Hears};
 use doca_i18n::t;
 use doca_types::{DockAction, Window};
 use smooth_compose::{Align, Backdrop, Gfx, Glass, GlassStyle, Layer, Shape, TextStyle, Thumbs};
@@ -253,6 +254,8 @@ impl Floater {
         let f = Floater { d: Rc::new(Inside { action, window: j, input_window, st: RefCell::new(st) }) };
         unsafe {
             SetWindowLongPtrW(input_window, GWLP_USERDATA, Rc::as_ptr(&f.d) as isize);
+            let d = Rc::downgrade(&f.d);
+            doca_access::attach(input_window, doca_access::Finger::Drags, move || d.upgrade()?.heard());
             SetTimer(Some(input_window), CHECK, 400, None);
         }
         f.d.situate();
@@ -289,6 +292,14 @@ impl Drop for Floater {
 }
 
 impl Inside {
+    /// For the screen reader.
+    fn heard(&self) -> Option<Hears> {
+        let e = self.st.try_borrow().ok()?;
+        let (w, h) = metrics(e.width_px, e.prop).0;
+        let k = e.view.k;
+        let parts = vec![Part::new(Heard::Button, e.title.as_str(), rect(0.0, 0.0, w, h).scale(k)), Part::new(Heard::Button, t("Fechar"), close_box(w).scale(k))];
+        Some(Hears { title: e.title.clone(), parts, focus: None })
+    }
     fn situate(&self) {
         let _dpi = Dpi::fresh();
         let e = self.st.borrow();
@@ -543,7 +554,7 @@ impl Internal {
         let on_dock = self.st.borrow().target_at(x, y).is_some();
         let mut p = POINT::default();
         let knows = unsafe { GetCursorPos(&mut p) }.is_ok();
-        self.width_px();
+        self.let_go();
         if let Some(j) = j.filter(|_| knows && !on_dock) {
             (self.action)(DockAction::CarryWindow(j, p.x, p.y));
         }

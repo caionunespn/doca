@@ -5,6 +5,7 @@ use crate::background::Photo;
 use crate::gist::Gist;
 use crate::history::{has_some, Item, Kind, Model, Thumbnail};
 use crate::secret::{zero_out, zero_text};
+use doca_access::{Kind as Heard, Part, View as Hears};
 use doca_i18n::t;
 use smooth_compose::glass::{go, put};
 use smooth_compose::parts::Caret;
@@ -156,6 +157,27 @@ impl Scene {
     fn buttons(&self) -> [(Target, &'static str, Rect); 2] {
         let y = self.high - FOOT + 8.0;
         [(Target::Clear, t("Limpar tudo"), rect(10.0, y, 104.0, 34.0)), (Target::Erase, t("Apagar tudo, até os fixados"), rect(WIDTH - 10.0 - 206.0, y, 206.0, 34.0))]
+    }
+    /// For the screen reader.
+    pub fn heard(&self, m: &Model) -> Hears {
+        let mut parts = vec![Part::new(Heard::Field(m.query.text.clone()), t("Buscar no que copiei"), QUERY)];
+        let mut focus = Some(0);
+        for (i, r) in self.rows(m) {
+            if (TOP_Y..self.high - FOOT).contains(&r.cy()) {
+                if m.chosen == Some(i.id) {
+                    focus = Some(parts.len());
+                }
+                parts.push(Part::new(Heard::Button, i.digest().replace('\n', ", "), r));
+                if m.chosen == Some(i.id) && i.gist() == Some(Gist::Link) {
+                    parts.push(Part::new(Heard::Button, t("Abrir no celular"), qr_button(r)));
+                }
+            }
+        }
+        if !m.items.is_empty() {
+            parts.extend(self.buttons().map(|(_, name, r)| Part::new(Heard::Button, name, r)));
+        }
+        parts.iter_mut().for_each(|p| p.area = p.area.offset(MARGIN, MARGIN).scale(self.amb.scale));
+        Hears { title: t("Copiados").into(), parts, focus }
     }
     /// `x` and `y` in window pixels.
     pub fn at_place(&self, m: &Model, x: i32, y: i32) -> Target {

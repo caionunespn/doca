@@ -5,6 +5,8 @@ use crate::painting;
 use crate::pane::Pane;
 use crate::scene::{Ambience, Metrics, FOLLOWS};
 use crate::side;
+use doca_access::{Kind as Heard, Part};
+use doca_i18n::{t, tf};
 use doca_types::{Image, ItemDock, Side, ThumbButton, Window};
 use smooth_compose::glass::{fade, go};
 use smooth_compose::parts::Frame;
@@ -267,6 +269,23 @@ impl Preview {
             None => Spot::Window,
         };
         Some(Some((m.window, spot)))
+    }
+
+    /// What there is on the card, for the screen reader.
+    pub fn heard(&self, k: f32) -> Vec<Part> {
+        let mut v = vec![];
+        if self.owner_window.is_none() {
+            return v;
+        }
+        for (c, m) in self.cells.iter().zip(&self.mini_views) {
+            let mut put = |name: String, r: Rect| v.push(Part::new(Heard::Button, name, side::of_screen(self.side, self.ret.h, r).offset(self.ret.x, self.ret.y)));
+            put(m.title.clone(), *c);
+            for i in (0..m.buttons.len()).filter(|i| m.buttons[*i].clickable) {
+                put(tf("Botão {}", &[&(i + 1)]), Self::button_at(c, m, i, k));
+            }
+            put(format!("{}: {}", t("Fechar janela"), m.title), Self::close_box_at(c, k));
+        }
+        v
     }
 
     pub fn point_at(&mut self, under_pointer: Option<(Window, Spot)>, k: f32, motion: &Motion) -> Result<()> {
