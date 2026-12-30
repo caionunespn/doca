@@ -33,8 +33,7 @@ fn gist(s: &str) -> Option<Gist> {
     if let Some(c) = Color::read(s) {
         return Some(Gist::Color(c));
     }
-    let head = s.get(..8).unwrap_or_default().to_ascii_lowercase();
-    let rest = if head == "https://" { s.get(8..) } else { s.get(7..).filter(|_| head.starts_with("http://")) };
+    let rest = ["https://", "http://"].iter().find_map(|p| s.get(..p.len()).filter(|h| h.eq_ignore_ascii_case(p)).map(|_| &s[p.len()..]));
     rest.is_some_and(|r| !r.is_empty() && !r.contains(char::is_whitespace)).then_some(Gist::Link)
 }
 
@@ -45,7 +44,7 @@ mod tests {
     #[test]
     fn knows_a_link_and_a_color() {
         assert_eq!(gist(" https://exemplo.com/a?b=c \n"), Some(Gist::Link));
-        assert_eq!(gist("HTTP://a"), Some(Gist::Link));
+        assert!(["HTTP://a", "http://é.fr", "https://é.fr"].iter().all(|s| gist(s) == Some(Gist::Link)));
         for s in ["https://", "http://", "veja https://a.com", "https://a.com b", "ftp://a", "ação ação", "", "javascript:alert(1)"] {
             assert_eq!(gist(s), None, "{s}");
         }

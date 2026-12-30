@@ -92,9 +92,15 @@ impl Color {
         }
         let low = s.to_ascii_lowercase();
         let (name, rest) = low.strip_suffix(')')?.split_once('(')?;
-        let n: Vec<f32> = rest.split([',', ' ']).filter(|p| !p.is_empty()).map(|p| p.trim_end_matches('%').parse().ok()).collect::<Option<_>>()?;
+        let parts: Vec<&str> = rest.split([',', ' ']).filter(|p| !p.is_empty()).collect();
+        // `rgb(100%, 0%, 0%)`: all of them, or none.
+        let percent = name == "rgb" && parts.iter().any(|p| p.ends_with('%'));
+        if percent && !parts.iter().all(|p| p.ends_with('%')) {
+            return None;
+        }
+        let n: Vec<f32> = parts.iter().map(|p| Some(p.trim_end_matches('%').parse::<f32>().ok()? * if percent { 2.55 } else { 1.0 })).collect::<Option<_>>()?;
         match (name, &n[..]) {
-            ("rgb", [r, g, b]) if n.iter().all(|v| (0.0..=255.0).contains(v)) => Some(Color { r: r / 255.0, g: g / 255.0, b: b / 255.0, a: 1.0 }),
+            ("rgb", [r, g, b]) if n.iter().all(|v| (0.0..=255.01).contains(v)) => Some(Color { r: (r / 255.0).min(1.0), g: (g / 255.0).min(1.0), b: (b / 255.0).min(1.0), a: 1.0 }),
             ("hsl", [h, s, l]) if (0.0..=360.0).contains(h) && [s, l].iter().all(|v| (0.0..=100.0).contains(*v)) => Some(Color::from_hsl(*h, s / 100.0, l / 100.0)),
             _ => None,
         }
@@ -280,7 +286,8 @@ impl Palette {
     pub fn contrast(c: Contrast) -> Self {
         let (accent, on_accent) = c.accent();
         let warn = if c.link.contrast(c.window) >= 4.5 { c.link } else { c.text };
-        let track = c.window.mix(c.text, 0.25);
+        // On a theme with little contrast of its own, not even this fits under the text.
+        let track = Some(c.window.mix(c.text, 0.25)).filter(|t| c.text.contrast(*t) >= 4.5).unwrap_or(c.window);
         Self {
             dark: c.is_dark(),
             text: c.text,
@@ -351,6 +358,9 @@ mod tests {
         // One made by hand, with a highlight and links nobody could see.
         let p = Palette::contrast(theme([0x000000, 0xffffff, 0x101010, 0x202020, 0x000033]));
         assert_eq!((p.accent, p.on_accent, p.warn), (Color::WHITE, Color::BLACK, Color::WHITE));
+        // Gray on black: the background of the controls doesn't take what little contrast there is.
+        let p = Palette::contrast(theme([0x000000, 0x808080, 0xffffff, 0x000000, 0xffffff]));
+        assert!(p.text.contrast(p.track) >= 4.5 && p.text.contrast(p.raised) >= 4.5);
     }
     #[test]
     fn reads_a_written_color_and_writes_it_back() {
@@ -358,6 +368,8 @@ mod tests {
         assert_eq!((c.hex(), c.rgb_text(), c.hsl_text()), ("#3a7bff".into(), "rgb(58, 123, 255)".into(), "hsl(220, 100%, 61%)".into()));
         assert_eq!(Color::read("#f0a"), Some(rgb(0xff00aa)));
         assert_eq!(Color::read("rgb(58 123 255)").map(Color::hex), Some("#3a7bff".into()));
+        assert_eq!(Color::read("rgb(100%, 0%, 0%)").map(Color::hex), Some("#ff0000".into()));
+        assert_eq!(Color::read("rgb(100%, 0, 0)"), None);
         assert_eq!(Color::read("hsl(120, 100%, 50%)").map(Color::hex), Some("#00ff00".into()));
         for s in ["3a7bff", "#12", "#+12345", "#1234567", "rgb(1, 2)", "rgb(300, 0, 0)", "hsl(1, 2, 3", "calc(1, 2, 3)", "#ação", ""] {
             assert_eq!(Color::read(s), None, "{s}");

@@ -54,6 +54,10 @@ fn calc(text: &str, today: Date, month_first: bool) -> Option<Answer> {
                 return Some(Answer::Days(a.number() - b.number()));
             }
         }
+        // `simplify` would lose a second sign, and the answer would be the opposite one.
+        if !b.trim_start().starts_with(|c: char| c.is_ascii_digit()) {
+            return None;
+        }
         let b = simplify(b);
         let end = b.find(|c: char| !c.is_ascii_digit()).unwrap_or(b.len());
         let n: i64 = b[..end].parse().ok().filter(|n| *n <= 100_000)?;
@@ -151,7 +155,21 @@ mod tests {
             assert_eq!(calc(t, today, false), Some(r), "{t}");
         }
         assert_eq!(calc("12/25/2027 - today", today, true), Some(Answer::Days(361)));
-        for t in ["", "hoje", "hoje +", "2026-12-25", "31/02/2027 + 1", "10 - 5", "10/5/2 + 1", "hoje + 5 maçãs", "hoje + 99999999999", "hoje * 2", "13/13/2027 - hoje"] {
+        for t in [
+            "",
+            "hoje",
+            "hoje +",
+            "2026-12-25",
+            "31/02/2027 + 1",
+            "10 - 5",
+            "10/5/2 + 1",
+            "hoje + 5 maçãs",
+            "hoje + 99999999999",
+            "hoje * 2",
+            "2026-12-29 + -2",
+            "2026-12-29 - -2",
+            "13/13/2027 - hoje",
+        ] {
             assert_eq!(calc(t, today, false), None, "{t}");
         }
     }

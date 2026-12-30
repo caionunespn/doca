@@ -472,7 +472,8 @@ impl Internal {
             if e.focused.as_ref() == Some(&p.id) {
                 focus = Some(parts.len());
             }
-            parts.push(Part::new(kind, name, area.scale(k)));
+            let ends = if let plan::Drawing::Slider { fine, .. } = p.drawing { plan::button(fine) * k } else { 0.0 };
+            parts.push(Part::new(kind, name, area.scale(k)).ends(ends));
         }
         Some(Hears { title: t(if e.tab == Tab::Notices { "Avisos" } else { "Controles" }).into(), parts, focus })
     }

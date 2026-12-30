@@ -744,7 +744,7 @@ impl State {
                 Kind::JoinUp => one_of(&mut JOINT_NAMES.iter().map(|n| t(n).into())),
                 Kind::Slide(de, until, _, value) => {
                     let v = f32::from(value(&self.in_effect()).clamp(de, until) - de) / f32::from(until - de);
-                    parts.push(Part::new(Heard::Slider(v), name, c));
+                    parts.push(Part::new(Heard::Slider(v), name, c).ends(9.0));
                 }
                 Kind::TurnsOn => parts.push(Part::new(Heard::Switch(now == 1), name, c)),
                 Kind::Map => parts.push(Part::new(Heard::Picture, name, a)),

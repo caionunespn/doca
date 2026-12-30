@@ -227,7 +227,7 @@ mod tests {
         std::fs::remove_dir_all(folder).unwrap();
     }
 
-    /// `cargo test -p doca-atualizacao -- --ignored`: talks to the real GitHub.
+    /// `cargo test -p doca-update -- --ignored`: talks to the real GitHub.
     #[test]
     #[ignore]
     fn downloads_from_github_and_respects_the_limit() {

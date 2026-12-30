@@ -111,7 +111,7 @@ impl ChildProcess {
     fn send_to(&mut self, o: &str) -> String {
         _ = writeln!(self.0.stdin.as_mut().expect("input"), "{o}");
         let mut all_things = self.row();
-        while !all_things.contains("feito") && !all_things.contains("nada") {
+        while !all_things.contains("done") && !all_things.contains("nada") {
             all_things = format!("{all_things} | {}", self.row());
         }
         all_things
@@ -184,19 +184,19 @@ fn parent() {
     verify("NIM_ADD", r.contains("true"), r);
     verify("na nossa lista", wait_until(&|| mine().is_some()), mine().and_then(|i| i.icon).map(|i| (i.width, i.height, i.bgra.chunks(4).filter(|p| p[3] > 0).count())));
     let r = icon.send_to("rect");
-    verify("Shell_NotifyIconGetRect através de nós", r.contains("feito true"), &r);
+    verify("Shell_NotifyIconGetRect através de nós", r.contains("done true"), &r);
     if let Some(i) = mine() {
         b.click(&i.id, Button::LeftButton, 300, 400);
         let c = [icon.row(), icon.row()];
-        verify("clique na versão 0", c == ["clique 4d 201", "clique 4d 202"], c);
+        verify("clique na versão 0", c == ["click 4d 201", "click 4d 202"], c);
         let r = icon.send_to("versão");
         verify("NIM_SETVERSION", r.contains("true"), r);
         b.click(&i.id, Button::RightButton, 300, 400);
         let c = [icon.row(), icon.row(), icon.row()];
-        verify("direito na versão 4", c == ["clique 190012c 4d0204", "clique 190012c 4d0205", "clique 190012c 4d007b"], c);
+        verify("direito na versão 4", c == ["click 190012c 4d0204", "click 190012c 4d0205", "click 190012c 4d007b"], c);
         b.click(&i.id, Button::Double, 300, 400);
         let c = [icon.row(), icon.row(), icon.row()];
-        verify("duplo na versão 4", c == ["clique 190012c 4d0203", "clique 190012c 4d0202", "clique 190012c 4d0400"], c);
+        verify("duplo na versão 4", c == ["click 190012c 4d0203", "click 190012c 4d0202", "click 190012c 4d0400"], c);
         let r = icon.send_to("mudar");
         verify("NIM_MODIFY", r.contains("true"), r);
         verify("mudança de ícone", wait_until(&|| mine().is_some_and(|n| n.icon.is_some() && n.icon != i.icon)), ());
@@ -214,7 +214,7 @@ fn parent() {
     drop(b);
     verify("solta: a do Explorer volta a ser a achada", first_one() == real, closes.elapsed());
     let r = icon.send_to("rect");
-    verify("direto no Explorer, o ícone está lá", r.contains("feito true"), r);
+    verify("direto no Explorer, o ícone está lá", r.contains("done true"), r);
 
     let mut host = ChildProcess::fresh("hospedeiro");
     let r = host.row();
@@ -226,9 +226,9 @@ fn parent() {
     _ = host.0.wait();
     verify("morto: a do Explorer volta a ser a achada", first_one() == real, ());
     let r = [other.send_to("mudar"), other.send_to("rect"), other.send_to("deletar"), other.send_to("adicionar"), other.send_to("deletar")];
-    verify("Shell_NotifyIcon depois da morte", r.iter().all(|r| r.contains("feito true")), r);
+    verify("Shell_NotifyIcon depois da morte", r.iter().all(|r| r.contains("done true")), r);
     let after = system_bars();
     verify("SHAppBarMessage depois", before == after, ());
     let r = [icon.send_to("mudar"), icon.send_to("deletar")];
-    verify("o primeiro ícone segue valendo", r.iter().all(|r| r.contains("feito true")), r);
+    verify("o primeiro ícone segue valendo", r.iter().all(|r| r.contains("done true")), r);
 }

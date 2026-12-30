@@ -1,4 +1,4 @@
-//! `spaces` saves, scatters, closes and rebuilds three windows of its own and says what worked. `espacos dock [segundos]`
+//! `spaces` saves, scatters, closes and rebuilds three windows of its own and says what worked. `spaces dock [segundos]`
 //! shows a dock with a space of these windows, which responds to the mouse; nothing is saved.
 #![allow(dead_code, clippy::zombie_processes)]
 #[path = "../src/spaces.rs"]
@@ -175,7 +175,7 @@ fn dock(seconds: u64) -> Result<()> {
         let mut corner = POINT { x: dock.middle("espaco:1").unwrap_or_default().0, y: dock.middle("espaco:1").unwrap_or_default().1 };
         _ = ClientToScreen(HWND(dock.window() as _), &mut corner);
         println!("icon at {},{}", corner.x, corner.y);
-        // `espacos dock 10 nome`: with the little box already open.
+        // `spaces dock 10 nome`: with the little box already open.
         if std::env::args().nth(3).is_some() {
             dock.show_name(state.spaces[0].app(), (corner.x, corner.y - 60));
         }

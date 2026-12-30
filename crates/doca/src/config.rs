@@ -65,7 +65,8 @@ pub fn save(file: &Path, c: &Config) -> std::io::Result<()> {
     if let Some(folder) = file.parent() {
         std::fs::create_dir_all(folder)?;
     }
-    let fresh = file.with_extension("novo");
+    // The number is so that it doesn't take the place of a file of the person's when exporting.
+    let fresh = file.with_extension(format!("{}.novo", std::process::id()));
     std::fs::write(&fresh, serde_json::to_vec_pretty(c)?)?;
     std::fs::rename(fresh, file)
 }

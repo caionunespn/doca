@@ -90,7 +90,7 @@ cargo test --workspace --locked
 ```
 
 A few tests show something on the screen, such as a notification or another desktop, and only run on request:
-`cargo test -p <crate> -- --ignored`.
+`cargo test -p doca-notices -- --ignored` and `cargo test -p doca -- --ignored`.
 
 Then push a branch to your fork and open the pull request. The template asks what changes, how you checked it and a few safety questions; add a screenshot or video if it changes what people see. CodeRabbit comments automatically and can be wrong: answer it when you disagree. A person decides and merges.
 

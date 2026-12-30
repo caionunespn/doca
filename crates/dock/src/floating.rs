@@ -147,7 +147,11 @@ impl View {
             None => self.image.clear(),
             // Restarting on every pointer step would make the thumbnail flicker.
             Some(_) if self.image.any() && self.image.healthy() => self.image.stretch(placement, 8.0 * k),
-            Some(j) => self.image.show(&[(j, placement)], 8.0 * k),
+            Some(j) => {
+                // Without a picture, the last try failed: asking for the same again would do nothing.
+                self.image.clear();
+                self.image.show(&[(j, placement)], 8.0 * k);
+            }
         }
         Ok(())
     }

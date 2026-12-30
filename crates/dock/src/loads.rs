@@ -291,8 +291,17 @@ impl Internal {
         let e = self.st.try_borrow().ok()?;
         let e = e.as_ref()?;
         let mut parts = vec![Part::new(Heard::Button, t("Gerenciador de Tarefas"), MANAGER_APP)];
+        // What the arrows chose.
+        let mut focus = (e.under_pointer == Some(Piece::ManagerApp)).then_some(0);
         for (i, l) in e.rows.iter().enumerate() {
             let l = &l.load;
+            let first = parts.len();
+            focus = focus.or(match e.under_pointer {
+                Some(Piece::Row(r)) if r == i => Some(first),
+                Some(Piece::CalmDown(r)) if r == i && e.stirs(i) => Some(first + 1),
+                Some(Piece::Close(r)) if r == i && e.stirs(i) => Some(first + 2),
+                _ => None,
+            });
             let use_of = tf("Processador {}%, memória {}", &[&(l.processor * 100.0).round(), &format!("{} MB", l.memory >> 20)]);
             parts.push(Part::new(Heard::Text, format!("{}. {use_of}", l.name), rect(8.0, TOP_Y + ROW * i as f32, WIDTH - 16.0, ROW)));
             if e.stirs(i) {
@@ -300,7 +309,7 @@ impl Internal {
             }
         }
         parts.iter_mut().for_each(|p| p.area = p.area.offset(MARGIN, MARGIN).scale(e.k));
-        Some(Hears { title: t("Quem está pesando").into(), parts, focus: None })
+        Some(Hears { title: t("Quem está pesando").into(), parts, focus })
     }
     fn close(&self) {
         if !self.is_open.replace(false) {

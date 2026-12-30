@@ -29,7 +29,7 @@ use doca_update::NewOne;
 use smooth_compose::energy::is_saving;
 use smooth_compose::Gfx;
 use state::{Action, State};
-use std::cell::{OnceCell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -94,7 +94,8 @@ enum Event {
     CodeReader(std::result::Result<Notices, String>),
     Downloaded(std::path::PathBuf),
     /// Something was plugged in or left.
-    DrivesChanged,
+    /// With whether one went away.
+    DrivesChanged(bool),
     PickColor,
     Link(String),
     Import(Box<Config>),
@@ -159,7 +160,7 @@ unsafe extern "system" fn central_proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) ->
                     queue.put(Event::ScreenChanged);
                 }
             }
-            WM_DEVICECHANGE if is_drive(w, l) => queue.put(Event::DrivesChanged),
+            WM_DEVICECHANGE if is_drive(w, l) => queue.put(Event::DrivesChanged(w.0 as u32 == DBT_DEVICEREMOVECOMPLETE)),
             WM_CLOSE => queue.put(Event::Quit),
             // The session ends without returning to the loop.
             WM_ENDSESSION if w.0 != 0 => doca_taskbar::restore(),
@@ -227,6 +228,8 @@ struct Doca {
     downloads: Option<doca_apps::Downloads>,
     /// `None` until the first reading, which announces nothing.
     drives: Option<Vec<Drive>>,
+    /// The card showing is about a disk.
+    drive_tip: Cell<bool>,
     update: Update,
     new_one: Option<NewOne>,
     /// A space is being rebuilt; only one at a time.
@@ -355,7 +358,13 @@ impl Doca {
                     self.import(*c);
                     (dock, launchpad) = (true, true);
                 }
-                Event::DrivesChanged => self.read_drives(),
+                Event::DrivesChanged(went_away) => {
+                    // Its letter may go to another disk, and the card would eject that one.
+                    if went_away && self.drive_tip.take() {
+                        self.docks.iter().for_each(Dock::drop_tip);
+                    }
+                    self.read_drives();
+                }
                 Event::Drives(v) => self.show_drives(v),
                 Event::Shortcut(CLIPS) => self.open_clips(0),
                 Event::Shortcut(_) => self.toggle_launchpad(),
@@ -760,6 +769,7 @@ impl Doca {
     fn tip(&self, tip: Tip) {
         if !doca_windows::is_fullscreen() {
             self.docks.iter().for_each(Dock::drop_tip);
+            self.drive_tip.set(tip.buttons.iter().any(|b| matches!(b.1, TipAction::EjectDrive(_))));
             _ = self.dock_of_pointer().map(|d| d.tip(tip));
         }
     }
@@ -1357,6 +1367,7 @@ fn run(side_by_side: bool, seconds: Option<u32>, did_not_update: bool) -> Result
             codes: None,
             downloads: None,
             drives: None,
+            drive_tip: Cell::new(false),
             update: Update::default(),
             new_one: None,
             reassembling: Arc::default(),

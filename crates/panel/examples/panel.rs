@@ -196,7 +196,7 @@ fn steps_script(scene: &str) -> Vec<Step> {
             v.extend(on_click("Network(\"Escritório\")"));
             v.extend(on_click("Open(Bluetooth)"));
             v.extend([Delay(700), Print("bluetooth")]);
-            v.extend(on_click("Device(\"BoxRect da sala\")"));
+            v.extend(on_click("Device(\"Caixa da sala\")"));
             v.extend(on_click("TurnOn(Bluetooth)"));
             v.extend([Delay(700), Print("desligado")]);
         }
@@ -205,10 +205,10 @@ fn steps_script(scene: &str) -> Vec<Step> {
             Does(|p, _| p.tray(&tray(14))),
             controls_open(),
             Delay(900),
-            AtPlace(WM_MOUSEMOVE, 0, "Icone(\"b3\")", 0),
+            AtPlace(WM_MOUSEMOVE, 0, "Icon(\"b3\")", 0),
             Delay(400),
             Print("programas"),
-            AtPlace(WM_MOUSEWHEEL, (-240i16 as u16 as usize) << 16, "Programa(\"p1\")", -115),
+            AtPlace(WM_MOUSEWHEEL, (-240i16 as u16 as usize) << 16, "Program(\"p1\")", -115),
             Delay(700),
             Print("programas-rolado"),
         ]),
@@ -216,7 +216,7 @@ fn steps_script(scene: &str) -> Vec<Step> {
             v.extend([notices_open(), Delay(900), Print("avisos")]);
             v.extend(on_click("Remove(1)"));
             v.extend(on_click("MonthAfter"));
-            v.extend([AtPlace(WM_MOUSEWHEEL, (-360i16 as u16 as usize) << 16, "Grupo(\"Correio\")", 0), Delay(600), Print("avisos-rolado")]);
+            v.extend([AtPlace(WM_MOUSEWHEEL, (-360i16 as u16 as usize) << 16, "Group(\"Correio\")", 0), Delay(600), Print("avisos-rolado")]);
             v.extend(on_click("Month"));
             v.extend(on_click("Clear"));
             v.extend([Does(|p, _| p.notices(Some(&[]))), Delay(700), Print("avisos-vazio"), Does(|p, _| p.notices(None)), Delay(700), Print("avisos-negado")]);
@@ -254,8 +254,8 @@ fn steps_script(scene: &str) -> Vec<Step> {
                 }
             }
             v.extend([Print("arraste"), AtPlace(WM_LBUTTONUP, 0, "Ctl(Volume)", 59), Delay(1100)]);
-            v.extend([AtPlace(WM_LBUTTONDOWN, 0, "Ctl(Tempo)", 0), AtPlace(WM_MOUSEMOVE, 1, "Ctl(Tempo)", 40), Delay(50), AtPlace(WM_LBUTTONUP, 0, "Ctl(Tempo)", 40), Delay(300)]);
-            v.extend([AtPlace(WM_MOUSEWHEEL, 120 << 16, "Ctl(Brilho)", 0), Delay(300)]);
+            v.extend([AtPlace(WM_LBUTTONDOWN, 0, "Ctl(Time)", 0), AtPlace(WM_MOUSEMOVE, 1, "Ctl(Time)", 40), Delay(50), AtPlace(WM_LBUTTONUP, 0, "Ctl(Time)", 40), Delay(300)]);
+            v.extend([AtPlace(WM_MOUSEWHEEL, 120 << 16, "Ctl(Brightness)", 0), Delay(300)]);
         }
         "teclado" => {
             v.extend([controls_open(), Delay(500), Key(VK_TAB), Key(VK_TAB), Key(VK_DOWN), Key(VK_DOWN), Delay(300), Key(VK_DOWN), Delay(400), Print("teclado")]);
@@ -264,8 +264,8 @@ fn steps_script(scene: &str) -> Vec<Step> {
         "bandeja" => {
             v.extend([controls_open(), Delay(600)]);
             v.extend(on_click("Icon(\"b1\")"));
-            v.extend([AtPlace(WM_LBUTTONDBLCLK, 0, "Icone(\"b1\")", 0), AtPlace(WM_LBUTTONUP, 0, "Icone(\"b1\")", 0), Delay(100)]);
-            v.extend([AtPlace(WM_RBUTTONDOWN, 0, "Icone(\"b2\")", 0), AtPlace(WM_RBUTTONUP, 0, "Icone(\"b2\")", 0), Delay(300)]);
+            v.extend([AtPlace(WM_LBUTTONDBLCLK, 0, "Icon(\"b1\")", 0), AtPlace(WM_LBUTTONUP, 0, "Icon(\"b1\")", 0), Delay(100)]);
+            v.extend([AtPlace(WM_RBUTTONDOWN, 0, "Icon(\"b2\")", 0), AtPlace(WM_RBUTTONUP, 0, "Icon(\"b2\")", 0), Delay(300)]);
             v.extend(on_click("Shortcut(1)"));
             v.push(Delay(500));
         }
@@ -297,8 +297,8 @@ fn steps_script(scene: &str) -> Vec<Step> {
             controls_open(),
             Delay(500),
             Does(|p, _| println!("really in front: {}", unsafe { GetForegroundWindow() }.0 as isize == p.window().0)),
-            AtPlace(WM_RBUTTONDOWN, 0, "Icone(\"b1\")", 0),
-            AtPlace(WM_RBUTTONUP, 0, "Icone(\"b1\")", 0),
+            AtPlace(WM_RBUTTONDOWN, 0, "Icon(\"b1\")", 0),
+            AtPlace(WM_RBUTTONUP, 0, "Icon(\"b1\")", 0),
             Delay(400),
             Does(|p, _| println!("open after losing focus: {:?}", p.is_open())),
             controls_open(),
@@ -375,7 +375,7 @@ fn main() -> Result<()> {
                         free = Instant::now() + Duration::from_millis(5);
                     }
                     Wheel(d) => {
-                        let Some((x, y)) = panel.middle("Limpar") else { continue };
+                        let Some((x, y)) = panel.middle("Clear") else { continue };
                         let point = |x: i32, y: i32| LPARAM((x as u16 as isize) | (y as u16 as isize) << 16);
                         let (x, y) = (x - 60, y + 160);
                         if d == 0 {

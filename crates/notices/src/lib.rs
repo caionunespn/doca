@@ -63,6 +63,9 @@ impl Notices {
     /// Error if Windows won't let us read notifications. If the person hasn't decided yet, waits for their answer:
     /// don't call from the window thread.
     pub fn fresh(notice: impl Fn(Vec<Notice>) + Send + 'static) -> Result<Notices, String> {
+        Notices::up_to(MAXIMUM, notice)
+    }
+    fn up_to(maximum: usize, notice: impl Fn(Vec<Notice>) + Send + 'static) -> Result<Notices, String> {
         let wake = Arc::new(Event::fresh().map_err(|e| format!("Não deu para vigiar as notificações: {e}"))?);
         let wakes = wake.clone();
         let (requests, receives) = channel();
@@ -72,7 +75,7 @@ impl Notices {
             .spawn(move || match open() {
                 Ok(listener_iface) => {
                     let _ = answers.send(Ok(()));
-                    watch(&listener_iface, &receives, &wakes, notice);
+                    watch(&listener_iface, &receives, &wakes, maximum, notice);
                 }
                 Err(e) => {
                     let _ = answers.send(Err(e));
@@ -100,7 +103,8 @@ impl Notices {
 /// code. The notifications already there don't count. Errors and waits like `Notices::fresh`.
 pub fn watch_codes(notice: impl Fn(String, String) + Send + 'static) -> Result<Notices, String> {
     let seen = std::cell::RefCell::new(None);
-    Notices::fresh(move |all| {
+    // All of them: past a limit, an old one that comes back into the list would look new.
+    Notices::up_to(usize::MAX, move |all| {
         codes(&mut seen.borrow_mut(), &all).into_iter().for_each(|(who, code)| notice(who, code));
     })
 }
@@ -148,7 +152,7 @@ struct ReadOne {
     notice: Notice,
 }
 
-fn watch(listener_iface: &UserNotificationListener, requests: &Receiver<Request>, wake: &Event, notice: impl Fn(Vec<Notice>)) {
+fn watch(listener_iface: &UserNotificationListener, requests: &Receiver<Request>, wake: &Event, maximum: usize, notice: impl Fn(Vec<Notice>)) {
     let mut read_ones: Vec<ReadOne> = vec![];
     let mut previous_day = None;
     let file = std::env::var_os("LOCALAPPDATA").map(|p| PathBuf::from(p).join(r"Microsoft\Windows\Notifications\wpndatabase.db-wal"));
@@ -163,7 +167,7 @@ fn watch(listener_iface: &UserNotificationListener, requests: &Receiver<Request>
             // When the day rolls over, the time of older ones becomes a date.
             if changed || previous_day != Some(day) {
                 previous_day = Some(day);
-                notice(assemble(&read_ones, |created_at| local(created_at).map(|t| when(&t, &today, PCWSTR::null())).unwrap_or_default()));
+                notice(assemble(&read_ones, maximum, |created_at| local(created_at).map(|t| when(&t, &today, PCWSTR::null())).unwrap_or_default()));
             }
         }
         let since = Instant::now();
@@ -209,10 +213,10 @@ fn refresh<N>(read_ones: &mut Vec<ReadOne>, now: &[N], id: impl Fn(&N) -> u32, r
     have_left || read_ones.len() != stayed
 }
 
-fn assemble(read_ones: &[ReadOne], hour: impl Fn(i64) -> String) -> Vec<Notice> {
+fn assemble(read_ones: &[ReadOne], maximum: usize, hour: impl Fn(i64) -> String) -> Vec<Notice> {
     let mut order: Vec<&ReadOne> = read_ones.iter().collect();
     order.sort_by_key(|l| std::cmp::Reverse((l.created_at, l.notice.id)));
-    order.into_iter().take(MAXIMUM).map(|l| Notice { hour: hour(l.created_at), ..l.notice.clone() }).collect()
+    order.into_iter().take(maximum).map(|l| Notice { hour: hour(l.created_at), ..l.notice.clone() }).collect()
 }
 
 fn read(id: u32, n: &UserNotification) -> ReadOne {
@@ -278,7 +282,7 @@ mod tests {
     #[test]
     fn newest_first_and_at_most_fifty() {
         let read_ones: Vec<_> = (0..60).map(|i| read_one(i, (i as i64 * 7) % 60)).collect();
-        let r = assemble(&read_ones, |c| c.to_string());
+        let r = assemble(&read_ones, MAXIMUM, |c| c.to_string());
         assert_eq!(r.iter().map(|a| a.hour.clone()).collect::<Vec<_>>(), (10..60).rev().map(|c| c.to_string()).collect::<Vec<_>>());
     }
 

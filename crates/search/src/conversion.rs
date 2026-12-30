@@ -91,6 +91,8 @@ fn convert_with(text: &str, signs: Signs) -> Option<String> {
 
 fn from_to(de: &str, dest: &str, signs: Signs) -> Option<String> {
     let (signal, de) = de.strip_prefix(['-', '−']).map_or((1.0, de), |r| (-1.0, r.trim_start()));
+    let joined = if signs.0 == '\u{202f}' { join_groups(de) } else { de.to_string() };
+    let de = joined.as_str();
     let end = de.find(|c: char| !c.is_ascii_digit() && c != '.' && c != ',')?;
     let (de, value, dest) = (unit(&de[end..])?, signal * read(&de[..end], signs.1 == ',')?, unit(dest)?);
     if de.0 != dest.0 || (value < 0.0 && de.0 != Temperature) {
@@ -101,6 +103,14 @@ fn from_to(de: &str, dest: &str, signs: Signs) -> Option<String> {
     let homes = if v == 0.0 { 0 } else { (5 - v.abs().log10().floor() as i32).max(0) };
     let k = 10f64.powi(homes);
     Some(format!("{} {}", write_out((v * k).round() / k, signs), dest.1))
+}
+
+/// "1 500 m": where the space separates the thousands, it leaves.
+fn join_groups(s: &str) -> String {
+    let c: Vec<char> = s.chars().collect();
+    let digit = |i: usize| c.get(i).is_some_and(char::is_ascii_digit);
+    let thousand = |i: usize| i > 0 && matches!(c[i], ' ' | '\u{a0}' | '\u{202f}') && digit(i - 1) && (1..=3).all(|n| digit(i + n)) && !digit(i + 4);
+    (0..c.len()).filter(|i| !thousand(*i)).map(|i| c[i]).collect()
 }
 
 #[cfg(test)]
@@ -128,6 +138,9 @@ mod tests {
             assert_eq!(convert(t).as_deref(), Some(r), "{t}");
         }
         assert_eq!(convert_with("1,500.5 m to km", (',', '.')).as_deref(), Some("1.5005 km"));
+        for t in ["1 500 m to km", "1\u{202f}500 m to km", "1\u{a0}500 m to km", "1500 m to km"] {
+            assert_eq!(convert_with(t, ('\u{202f}', ',')).as_deref(), Some("1,5 km"), "{t}");
+        }
     }
 
     #[test]

@@ -1,4 +1,4 @@
-//! Checks everything on real Windows. Only prints counts: no names of programs, devices or songs. With `music`, checks
+//! Checks everything on real Windows. Only prints counts: no names of programs, devices or songs. With `musica`, checks
 //! only that, without asking anything of any player or touching sound and brightness. Changes master volume and
 //! brightness by 2 points and restores them; the rest only touches the example's own sound and music.
 #![allow(clippy::zombie_processes)]

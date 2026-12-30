@@ -70,6 +70,7 @@ struct Inside {
     on_link: RefCell<Option<Rc<dyn Fn(String)>>>,
     on_capture: RefCell<Option<Rc<dyn Fn(Capture)>>>,
     paste_state: RefCell<Option<PasteState>>,
+    qr_waits: Cell<bool>,
     is_open: Cell<bool>,
     background: Cell<i32>,
     /// Who was in front when it opened.
@@ -107,6 +108,7 @@ impl Clips {
             on_link: Default::default(),
             on_capture: Default::default(),
             paste_state: Default::default(),
+            qr_waits: Default::default(),
             is_open: Default::default(),
             background: Default::default(),
             owner: Default::default(),
@@ -329,6 +331,7 @@ impl Inside {
         if !self.is_open.replace(false) {
             return;
         }
+        self.qr_waits.set(false);
         self.clock(CLOCK, None);
         let time = self.scene.borrow().as_ref().and_then(|c| c.quit().ok()).unwrap_or_default();
         // A few extra frames, so the window doesn't vanish before the end.
@@ -503,12 +506,8 @@ impl Inside {
             VK_END => self.edit(|e| e.go_to(e.text.len(), mark_it)),
             // At the end of the search there is nothing to delete in it: it applies to the selected item.
             VK_DELETE if !at_the_end => self.edit(|e| e.erase(true, ctrl)),
-            VK_Q if ctrl && !repeated => {
-                let id = self.model.borrow().chosen;
-                if let Some(id) = id {
-                    self.show_qr(id);
-                }
-            }
+            // Shown when the key goes up: giving the focus back with it down would send Ctrl+Q to the other window.
+            VK_Q if ctrl => self.qr_waits.set(true),
             VK_ESCAPE => self.close(true),
             VK_UP | VK_DOWN => {
                 self.model.borrow_mut().move_by(if vk == VK_UP { -1 } else { 1 });
@@ -625,6 +624,12 @@ impl Inside {
             // While fading out, it no longer reacts to anything.
             _ if !self.is_open.get() => return None,
             WM_KEYDOWN => return self.key(VIRTUAL_KEY(w.0 as u16), l.0 >> 30 & 1 == 1).then_some(LRESULT(0)),
+            WM_KEYUP if w.0 as u16 == VK_Q.0 && self.qr_waits.take() => {
+                let id = self.model.borrow().chosen;
+                if let Some(id) = id {
+                    self.show_qr(id);
+                }
+            }
             WM_CHAR => self.write_out(w.0 as u16),
             WM_MOUSEMOVE => self.move_pointer(point),
             WM_MOUSELEAVE => self.point_to(None),

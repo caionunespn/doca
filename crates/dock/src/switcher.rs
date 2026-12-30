@@ -267,9 +267,10 @@ impl Internal {
     fn heard(&self) -> Option<Hears> {
         let e = self.st.try_borrow().ok()?;
         let k = e.amb?.scale;
-        let parts = e.seen_ones.iter().zip(&e.placements).map(|(i, r)| {
-            let o = &e.all_of[*i];
-            Part::new(Heard::Button, format!("{}, {}", o.title, o.app.name), r.offset(MARGIN, MARGIN).scale(k))
+        // Closing empties the list and leaves the places of the last time.
+        let parts = e.seen_ones.iter().zip(&e.placements).filter_map(|(i, r)| {
+            let o = e.all_of.get(*i)?;
+            Some(Part::new(Heard::Button, format!("{}, {}", o.title, o.app.name), r.offset(MARGIN, MARGIN).scale(k)))
         });
         Some(Hears { title: t("Trocar de janela").into(), parts: parts.collect(), focus: Some(e.chosen_one) })
     }
