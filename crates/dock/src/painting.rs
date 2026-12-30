@@ -1,6 +1,6 @@
 //! What is drawn inside the islands. Measurements in logical pixels.
 use doca_i18n::{t, tf};
-use doca_types::{App, Battery, Image, Mark, Music, Network, Progress, Script, Status, Timer, Usage, Volume, Who};
+use doca_types::{App, Battery, Desktops, Image, Mark, Music, Network, Progress, Script, Status, Timer, Usage, Volume, Who};
 use smooth_compose::painter::Shared;
 use smooth_compose::{Align, Bitmap, Painter, TextStyle};
 use smooth_shapes::color::{rgb, Color, Palette};
@@ -40,6 +40,8 @@ pub enum Piece {
     Timer,
     /// Only shows when there is a new version.
     NewOne,
+    /// Only with more than one.
+    Desktops,
     /// Only with some program using one.
     Mic,
     Camera,
@@ -80,6 +82,7 @@ pub fn pieces(Corner { s, music, timer, level, new_one }: Corner, letters: &Shar
         (Piece::NextOne, music, BUTTON - 4.0),
         (Piece::Timer, timer.is_some(), left_over),
         (Piece::NewOne, new_one, BUTTON),
+        (Piece::Desktops, s.desktops.is_some(), s.desktops.as_ref().map_or(0.0, |d| dots_length(d.names.len()) + 16.0)),
         (Piece::Mic, s.mic.is_some(), BUTTON - 4.0),
         (Piece::Camera, !s.camera.is_empty(), BUTTON - 4.0),
         (Piece::Usage, true, BUTTON),
@@ -130,6 +133,32 @@ pub fn hour_only(pieces: Vec<(Piece, Rect)>, held_one: bool) -> (Vec<(Piece, Rec
     (v, w)
 }
 
+pub fn desktop_name(d: &Desktops, i: usize) -> String {
+    d.names.get(i).filter(|n| !n.trim().is_empty()).cloned().unwrap_or_else(|| tf("Área de trabalho {}", &[&(i + 1)]))
+}
+
+/// The dot of a desktop, the longer one of the desktop in view, and between them.
+const DOTS: (f32, f32, f32) = (6.0, 15.0, 5.0);
+/// How many fit; the one in view is always among them.
+const MOST_DOTS: usize = 6;
+
+fn dots_length(n: usize) -> f32 {
+    let others = n.clamp(1, MOST_DOTS) as f32 - 1.0;
+    DOTS.1 + others * (DOTS.0 + DOTS.2)
+}
+
+fn desktops(q: &mut Painter, d: &Desktops, a: Rect, upright: bool, p: &Palette) {
+    let n = d.names.len().min(MOST_DOTS);
+    let current = d.current.min(n - 1);
+    let mut along = -dots_length(n) / 2.0;
+    for i in 0..n {
+        let w = if i == current { DOTS.1 } else { DOTS.0 };
+        let r = if upright { rect(a.cx() - DOTS.0 / 2.0, a.cy() + along, DOTS.0, w) } else { rect(a.cx() + along, a.cy() - DOTS.0 / 2.0, w, DOTS.0) };
+        q.fill(r, DOTS.0 / 2.0, p.text.alpha(if i == current { 1.0 } else { 0.4 }));
+        along += w + DOTS.2;
+    }
+}
+
 pub fn hint(p: Piece, Corner { s, music, timer, .. }: Corner) -> Option<String> {
     let hundred = |v: f32| (v * 100.0).round() as i32;
     let names = |v: &[Who]| v.iter().map(|q| q.name.as_str()).collect::<Vec<_>>().join(", ");
@@ -148,6 +177,7 @@ pub fn hint(p: Piece, Corner { s, music, timer, .. }: Corner) -> Option<String> 
             .into()
         }),
         Piece::NewOne => Some(t("Há uma versão nova da Doca").into()),
+        Piece::Desktops => s.desktops.as_ref().map(|d| desktop_name(d, d.current)),
         Piece::Mic => s.mic.as_ref().map(|m| tf(if m.muted { "Microfone calado: {}. Clique para devolver" } else { "Microfone em uso: {}. Clique para calar" }, &[&names(&m.who)])),
         Piece::Camera => Some(tf("Câmera em uso: {}", &[&names(&s.camera)])),
         Piece::Keyboard => script(s).map(|e| e.name.clone()),
@@ -211,6 +241,7 @@ pub fn status(q: &mut Painter, Corner { s, music, timer, .. }: Corner, pieces: &
                 q.text(&doca_types::format_time(t.left_over), rect(a.x + 29.0, a.y, a.w - 31.0, a.h), TextStyle { size: LEFT_OVER.0, weight: LEFT_OVER.1, align: Align::Left, color, wrap: false });
             }
             Piece::NewOne => q.icon('\u{E896}', *a, 15.0, p.accent),
+            Piece::Desktops => _ = s.desktops.as_ref().map(|d| desktops(q, d, *a, upright, p)),
             Piece::TableTop => table_top(q, *a, p),
             Piece::Mic => {
                 let muted = s.mic.as_ref().is_some_and(|m| m.muted);

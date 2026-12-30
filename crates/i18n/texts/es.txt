@@ -1439,3 +1439,18 @@ día días semana semanas mes meses año años
 
 > ontem hoje amanhã
 ayer hoy mañana
+
+> Área de trabalho {}
+Escritorio {}
+
+> Áreas de trabalho
+Escritorios
+
+> Nova área de trabalho
+Nuevo escritorio
+
+> Fechar esta área de trabalho
+Cerrar este escritorio
+
+> Visão de Tarefas
+Vista de tareas

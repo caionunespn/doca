@@ -1439,3 +1439,18 @@ to in
 
 > ontem hoje amanhã
 昨天 今天 明天
+
+> Área de trabalho {}
+桌面 {}
+
+> Áreas de trabalho
+虚拟桌面
+
+> Nova área de trabalho
+新建桌面
+
+> Fechar esta área de trabalho
+关闭此桌面
+
+> Visão de Tarefas
+任务视图

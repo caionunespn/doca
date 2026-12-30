@@ -20,8 +20,8 @@ mod wheel;
 
 use doca_i18n::{t, tf};
 use doca_types::{
-    App, Appearance, Collapse, ControlCommand, DockAction, ItemDock, Joint, Music, OfApp, Opened, Options, PowerAction, Recent, Side, Snap, Status, Theme, Timer, TimerRequest, Update, Volume, Window,
-    SIZES,
+    App, Appearance, Collapse, ControlCommand, DesktopRequest, DockAction, ItemDock, Joint, Music, OfApp, Opened, Options, PowerAction, Recent, Side, Snap, Status, Theme, Timer, TimerRequest, Update,
+    Volume, Window, SIZES,
 };
 pub use floating::Floater;
 use menu::Row;
@@ -222,6 +222,8 @@ struct State {
     hearing_leave: bool,
     /// The level already requested, while the status hasn't confirmed it.
     volume: Option<f32>,
+    /// What the wheel turned over the desktops and isn't a whole step yet.
+    turned: f32,
     /// The volume of a program that the wheel just changed, in its label.
     volume_app: Option<(String, Volume)>,
     /// The volume is open in the bar, to be dragged.
@@ -374,6 +376,7 @@ impl Dock {
                     in_menu: false,
                     hearing_leave: false,
                     volume: None,
+                    turned: 0.0,
                     volume_app: None,
                 };
                 Ok(Dock {
@@ -1059,6 +1062,9 @@ impl State {
             v.extend([Row::Dash, Row::MenuOption(t("Idioma e região").into(), DockAction::OpenSetting("ms-settings:regionlanguage"))]);
             return action(v);
         }
+        if let Target::Piece(Piece::Desktops) = over {
+            return action(self.of_desktops());
+        }
         let Target::Elem(id) = over else {
             let o = self.options;
             let mut out = vec![Row::MenuOption(t("Configurações…").into(), Choice::Settings), Row::Sub(t("Timer").into(), self.of_timer()), self.of_spaces()];
@@ -1067,6 +1073,7 @@ impl State {
             }
             v.push(Row::Dash);
             v.push(Row::MenuOption(t("Mostrar a área de trabalho").into(), DockAction::ShowDesktop));
+            v.push(Row::Sub(t("Áreas de trabalho").into(), self.of_desktops()));
             v.push(Row::Mark(t("Lixeira na dock").into(), self.items.iter().any(|i| i.app.trash()), DockAction::ToggleTrash));
             let downloads = self.items.iter().any(|i| i.app.folder().is_some_and(|p| p.ends_with("Downloads")));
             v.push(Row::Mark(t("Downloads na dock").into(), downloads, DockAction::ToggleDownloads));
@@ -1169,6 +1176,24 @@ impl State {
             }
         }
         action(v)
+    }
+}
+
+impl State {
+    fn of_desktops(&self) -> Vec<Row<DockAction>> {
+        let op = |name: &str, r| Row::MenuOption(name.into(), DockAction::Desktop(r));
+        let mut v = vec![];
+        if let Some(d) = &self.status.desktops {
+            let go = |i: usize| DockAction::Desktop(DesktopRequest::Move(i as i32 - d.current as i32));
+            v.extend((0..d.names.len()).map(|i| Row::Mark(painting::desktop_name(d, i), i == d.current, go(i))));
+            v.push(Row::Dash);
+        }
+        v.push(op(t("Nova área de trabalho"), DesktopRequest::Add));
+        if self.status.desktops.is_some() {
+            v.push(op(t("Fechar esta área de trabalho"), DesktopRequest::Close));
+        }
+        v.push(op(t("Visão de Tarefas"), DesktopRequest::Overview));
+        v
     }
 }
 
@@ -2022,6 +2047,7 @@ impl Internal {
             (WM_MBUTTONDOWN, Target::Piece(Piece::Sound)) => DockAction::ToggleMute,
             (WM_LBUTTONDOWN, Target::Piece(p)) => match p {
                 Piece::Grip | Piece::Level => return,
+                Piece::Desktops => return self.menu(Target::Piece(p), x),
                 Piece::Cover => DockAction::OpenPanel,
                 Piece::PlayIt => DockAction::Music(ControlCommand::PlayPause),
                 Piece::NextOne => DockAction::Music(ControlCommand::NextOne),
@@ -2112,7 +2138,7 @@ impl Internal {
     }
 
     fn wheel(&self, x: f32, y: f32, steps: f32) {
-        if self.wheel_on_app(x, y, steps) {
+        if self.wheel_on_app(x, y, steps) || self.wheel_on_desktops(x, y, steps) {
             return;
         }
         let level = {
@@ -2123,6 +2149,24 @@ impl Internal {
             level
         };
         (self.action)(DockAction::ChangeVolume(level));
+    }
+
+    /// Up goes to the desktop before, one for each step of the wheel.
+    fn wheel_on_desktops(&self, x: f32, y: f32, steps: f32) -> bool {
+        let by = {
+            let e = &mut *self.st.borrow_mut();
+            if !matches!(e.target_at(x, y), Some(Target::Piece(Piece::Desktops))) {
+                return false;
+            }
+            e.turned += steps;
+            let whole = e.turned.trunc();
+            e.turned -= whole;
+            -whole as i32
+        };
+        if by != 0 {
+            (self.action)(DockAction::Desktop(DesktopRequest::Move(by)));
+        }
+        true
     }
 
     fn time(&self, id: usize) {

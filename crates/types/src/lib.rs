@@ -204,10 +204,31 @@ pub struct Status {
     pub usage: Usage,
     /// Only with more than one installed.
     pub keyboard: Option<Keyboard>,
+    /// Only with more than one.
+    pub desktops: Option<Desktops>,
     /// Who is listening right now; `None` if nobody.
     pub mic: Option<Mic>,
     /// Who has the camera open.
     pub camera: Vec<Who>,
+}
+
+/// The virtual desktops, and which one is in view.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Desktops {
+    pub current: usize,
+    /// Empty for the ones the person didn't name.
+    pub names: Vec<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DesktopRequest {
+    /// This many to the right, or to the left when negative.
+    Move(i32),
+    Add,
+    /// The one in view; its windows go to the one next to it.
+    Close,
+    /// Windows' own Task View.
+    Overview,
 }
 
 /// The installed keyboards and the one in use in the foreground window.
@@ -818,6 +839,7 @@ pub enum DockAction {
     StopFloating(Window),
     /// Switches the foreground window to the keyboard with this number.
     UseKeyboard(isize),
+    Desktop(DesktopRequest),
     /// Mutes or unmutes all connected microphones.
     SilenceMic(bool),
     Loads(LoadRequest),

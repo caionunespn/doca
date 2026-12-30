@@ -219,6 +219,15 @@ fn switch(windows: VIRTUAL_KEY) -> bool {
     send_to(&[(KEY, KEYBD_EVENT_FLAGS(0)), (KEY, KEYEVENTF_KEYUP), (windows, KEYEVENTF_KEYUP | KEYEVENTF_EXTENDEDKEY)])
 }
 
+/// Types a Windows shortcut, like Win+Ctrl+Right, for what has no call. The program in front doesn't see it, except for
+/// an administrator's, which blocks it.
+pub fn type_shortcut(keys: &[VIRTUAL_KEY]) -> bool {
+    let of = |k: VIRTUAL_KEY| if [VK_LWIN, VK_LEFT, VK_RIGHT].contains(&k) { KEYEVENTF_EXTENDEDKEY } else { KEYBD_EVENT_FLAGS(0) };
+    let down = keys.iter().map(|&k| (k, of(k)));
+    let up = keys.iter().rev().map(|&k| (k, of(k) | KEYEVENTF_KEYUP));
+    send_to(&down.chain(up).collect::<Vec<_>>())
+}
+
 /// Windows doesn't see the swallowed number: with no other key in between, releasing the Windows key would open Start.
 fn make_dirty() -> bool {
     send_to(&[(NEUTRAL, KEYBD_EVENT_FLAGS(0)), (NEUTRAL, KEYEVENTF_KEYUP)])

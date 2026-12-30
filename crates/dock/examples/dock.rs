@@ -214,6 +214,7 @@ fn main() -> Result<()> {
             battery: Some(Battery { charge: 0.72, charging: false }),
             volume: Some(Volume { level: 0.5, muted: false }),
             usage: Usage { processor: 0.27, memory: 0.62 },
+            desktops: (scene == "areas" || scene == "areas-pe").then(|| Desktops { current: 1, names: vec!["".into(), "Trabalho".into(), "".into()] }),
             // `em-uso`: with someone on the microphone and camera.
             mic: (scene == "em-uso").then(|| Mic { who: who(), muted: false }),
             camera: if scene == "em-uso" { who() } else { vec![] },
@@ -304,6 +305,10 @@ fn main() -> Result<()> {
             let side = if scene == "cheia-pe" { Side::Left } else { Side::Bottom };
             dock.options(&Options { side, size: 130, ..Default::default() });
             dock.items(&list);
+        }
+        if scene == "areas-pe" {
+            dock.options(&Options { side: Side::Left, ..Default::default() });
+            dock.rebuild();
         }
         if scene == "separador" {
             dock.options(&Options { row: 1, clock_row: 1, ..Default::default() });

@@ -1,4 +1,5 @@
-//! Time, network, battery, volume, the keyboard and who is using the microphone and camera.
+//! Time, network, battery, volume, the keyboard, the virtual desktops and who is using the microphone and camera.
+mod desktops;
 mod in_use;
 mod keyboard;
 
@@ -117,6 +118,10 @@ pub fn watch(notice: impl Fn(Status) + Send + 'static) -> Watcher {
         let mut slow_reads = SlowReads::fresh();
         let _endpoints = EndpointWatch::fresh(for_events.clone());
         let _network = AvisoDaRede::fresh(for_events.clone());
+        let _desktops = desktops::watch({
+            let outbox = for_events.clone();
+            move || _ = outbox.send(Event::Desktops)
+        });
         let mut listener = Listener::fresh(for_events.clone());
         loop {
             let fresh = read_with(listener.as_ref().map(|o| &o.output), &mut slow_reads);
@@ -178,6 +183,7 @@ impl Drop for Watcher {
 enum Event {
     Volume,
     Network,
+    Desktops,
     Endpoint,
     End,
 }
@@ -197,7 +203,18 @@ fn until_the_minute(second: u16, millisecond: u16) -> Duration {
 fn read_with(output: Option<&IAudioEndpointVolume>, slow_reads: &mut SlowReads) -> Status {
     let now = unsafe { GetLocalTime() };
     let (mic, camera) = slow_reads.in_use.as_mut().map(in_use::Usage::read).unwrap_or_default();
-    Status { hour: hour(&now), date: date(&now), network: slow_reads.network(), battery: battery(), volume: output.and_then(read_volume), usage: usage(), keyboard: slow_reads.keyboard(), mic, camera }
+    Status {
+        hour: hour(&now),
+        date: date(&now),
+        network: slow_reads.network(),
+        battery: battery(),
+        volume: output.and_then(read_volume),
+        usage: usage(),
+        keyboard: slow_reads.keyboard(),
+        desktops: desktops::read(),
+        mic,
+        camera,
+    }
 }
 
 /// CPU since the previous reading, and memory now.

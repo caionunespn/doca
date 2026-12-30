@@ -1439,3 +1439,18 @@ jour jours semaine semaines mois mois an ans
 
 > ontem hoje amanhã
 hier aujourd’hui demain
+
+> Área de trabalho {}
+Bureau {}
+
+> Áreas de trabalho
+Bureaux
+
+> Nova área de trabalho
+Nouveau bureau
+
+> Fechar esta área de trabalho
+Fermer ce bureau
+
+> Visão de Tarefas
+Affichage des tâches

@@ -366,6 +366,7 @@ impl Doca {
                 | DockAction::ToggleMute
                 | DockAction::SilenceMic(_)
                 | DockAction::UseKeyboard(_)
+                | DockAction::Desktop(_)
                 | DockAction::StopFloating(_)
         ) {
             self.panel.close();
@@ -431,6 +432,7 @@ impl Doca {
             }
             DockAction::StopFloating(j) => self.floaters.retain(|f| f.window() != j),
             DockAction::UseKeyboard(id) => doca_status::use_keyboard(id),
+            DockAction::Desktop(d) => desktop(d),
             DockAction::SilenceMic(sim) => _ = self.age.send(ControlCommand::SilenceMics(sim)),
             DockAction::Loads(p) => self.request_load(p),
             DockAction::Released(id, files) => {
@@ -1043,6 +1045,19 @@ fn uninstall(app: &App) -> std::result::Result<(), String> {
         }
         Uninstaller::Page(uri) => doca_apps::open_address(&uri),
     }
+}
+
+/// Through Windows' own shortcuts, the only public way. In another thread, which each step may keep waiting.
+fn desktop(d: DesktopRequest) {
+    std::thread::spawn(move || {
+        let (keys, times) = match d {
+            DesktopRequest::Move(n) => ([VK_LWIN, VK_CONTROL, if n > 0 { VK_RIGHT } else { VK_LEFT }].to_vec(), n.unsigned_abs()),
+            DesktopRequest::Add => ([VK_LWIN, VK_CONTROL, VK_D].to_vec(), 1),
+            DesktopRequest::Close => ([VK_LWIN, VK_CONTROL, VK_F4].to_vec(), 1),
+            DesktopRequest::Overview => ([VK_LWIN, VK_TAB].to_vec(), 1),
+        };
+        (0..times).all(|_| doca_hotkeys::type_shortcut(&keys))
+    });
 }
 
 fn address(uri: &'static str) {

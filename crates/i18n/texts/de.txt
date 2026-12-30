@@ -1439,3 +1439,18 @@ Tag Tage Woche Wochen Monat Monate Jahr Jahre
 
 > ontem hoje amanhã
 gestern heute morgen
+
+> Área de trabalho {}
+Desktop {}
+
+> Áreas de trabalho
+Desktops
+
+> Nova área de trabalho
+Neuer Desktop
+
+> Fechar esta área de trabalho
+Diesen Desktop schließen
+
+> Visão de Tarefas
+Aktive Anwendungen

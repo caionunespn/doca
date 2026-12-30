@@ -1439,3 +1439,18 @@ to in
 
 > ontem hoje amanhã
 어제 오늘 내일
+
+> Área de trabalho {}
+데스크톱 {}
+
+> Áreas de trabalho
+가상 데스크톱
+
+> Nova área de trabalho
+새 데스크톱
+
+> Fechar esta área de trabalho
+이 데스크톱 닫기
+
+> Visão de Tarefas
+작업 보기

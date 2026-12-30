@@ -1439,3 +1439,18 @@ day days week weeks month months year years
 
 > ontem hoje amanhã
 yesterday today tomorrow
+
+> Área de trabalho {}
+Desktop {}
+
+> Áreas de trabalho
+Desktops
+
+> Nova área de trabalho
+New desktop
+
+> Fechar esta área de trabalho
+Close this desktop
+
+> Visão de Tarefas
+Task View

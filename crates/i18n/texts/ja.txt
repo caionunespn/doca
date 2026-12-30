@@ -1439,3 +1439,18 @@ to in
 
 > ontem hoje amanhã
 昨日 今日 明日
+
+> Área de trabalho {}
+デスクトップ {}
+
+> Áreas de trabalho
+仮想デスクトップ
+
+> Nova área de trabalho
+新しいデスクトップ
+
+> Fechar esta área de trabalho
+このデスクトップを閉じる
+
+> Visão de Tarefas
+タスク ビュー
