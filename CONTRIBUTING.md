@@ -15,7 +15,7 @@ Security problems go [here, in private](https://github.com/caionunespn/doca/secu
 - **Small fix:** just open a pull request.
 - **New feature or visual change:** open an issue first, so nobody spends a weekend on something that will not be merged.
 
-[Architecture](docs/ARCHITECTURE.md) explains how the parts fit together and what the Portuguese names mean.
+[Architecture](docs/ARCHITECTURE.md) explains how the parts fit together.
 
 ## Set up
 
@@ -37,7 +37,7 @@ Most parts have an example that opens only that part, with made-up data, and clo
 ```sh
 cargo run -p doca-dock --example dock -- 10
 cargo run -p doca-launchpad --example launchpad -- 10
-cargo run -p doca-painel --example painel
+cargo run -p doca-panel --example panel
 ```
 
 The comment at the top of each file in `crates/*/examples` lists its options.
@@ -54,14 +54,14 @@ cargo run -p doca -- --ao-lado --segundos 60
 
 - **The taskbar always comes back**, whatever fails.
 - **Private things stay private.** What people copy, type or receive as a notification never goes to disk, logs or the network. That includes test output.
-- **Only `atualizacao` uses the internet**, and only to talk to GitHub.
+- **Only `update` uses the internet**, and only to talk to GitHub.
 - **No admin rights and no code injected** into other programs.
 - **No GPL code**, not even adapted. Doca is MIT. Say in the pull request where any borrowed code came from.
 - **Never block the interface thread.** Anything slow, such as disk, COM calls to other programs or decoding, runs on another thread.
 
 ## Style
 
-- The code and its comments are in Portuguese. If you do not speak it, write in English and we will sort out the names in the review.
+- The code and its comments are in English. The names saved in `config.json` stay in Portuguese through `#[serde(rename)]`: changing one would lose settings people already have.
 - A comment says why, in one line, when the code cannot show it.
 - Do the smallest thing that fully works. No options or layers for later.
 - Logic with a decision in it gets a small test. What can only be seen gets an example.
@@ -69,13 +69,13 @@ cargo run -p doca -- --ao-lado --segundos 60
 
 ## Translate
 
-Texts live in the code in Portuguese, inside `t("…")` or `tf("… {}", …)`. Each file in `crates/idioma/textos` has the other languages: a line with `> ` and the Portuguese text, and the translation on the next line.
+Texts live in the code in Portuguese, inside `t("…")` or `tf("… {}", …)`. Each file in `crates/i18n/texts` has the other languages: a line with `> ` and the Portuguese text, and the translation on the next line.
 
 - To fix a translation, edit that line. You do not need to know Rust.
 - Keep every `{}`; it becomes a name or a number. If your language needs another order, number them all, as in `{2} {1}`. `\n` is a line break.
-- For a new text, add it to all the files. `cargo test -p doca-idioma` lists what is missing.
+- For a new text, add it to all the files. `cargo test -p doca-i18n` lists what is missing.
 - To see it, run an example with `DOCA_LINGUA` set. In PowerShell: `$env:DOCA_LINGUA = "de-DE"; cargo run -p doca-dock --example dock -- 10 ajustes`.
-- For a new language, also add it to `LINGUAS` and `da_lingua` in `crates/idioma/src/lib.rs`, `Idioma` in `crates/tipos` and `instalador/doca.iss`.
+- For a new language, also add it to `LANGUAGES` and `of_language` in `crates/i18n/src/lib.rs`, `Language` in `crates/types` and `instalador/doca.iss`.
 
 Most of these translations have not been reviewed by a native speaker yet, so corrections are very welcome.
 
@@ -88,6 +88,9 @@ cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked -- -D warnings -A clippy::type_complexity
 cargo test --workspace --locked
 ```
+
+A few tests show something on the screen, such as a notification or another desktop, and only run on request:
+`cargo test -p doca-notices -- --ignored` and `cargo test -p doca -- --ignored`.
 
 Then push a branch to your fork and open the pull request. The template asks what changes, how you checked it and a few safety questions; add a screenshot or video if it changes what people see. CodeRabbit comments automatically and can be wrong: answer it when you disagree. A person decides and merges.
 

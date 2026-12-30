@@ -66,6 +66,45 @@ impl Color {
         let q = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
         format!("#{:02x}{:02x}{:02x}", q(self.r), q(self.g), q(self.b))
     }
+    /// 0xRRGGBB.
+    pub fn number(self) -> u32 {
+        let q = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u32;
+        q(self.r) << 16 | q(self.g) << 8 | q(self.b)
+    }
+    pub fn rgb_text(self) -> String {
+        let q = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+        format!("rgb({}, {}, {})", q(self.r), q(self.g), q(self.b))
+    }
+    pub fn hsl_text(self) -> String {
+        let (h, s, l) = self.hsl();
+        // 359.6 rounds up to the start of the circle.
+        format!("hsl({}, {}%, {}%)", h.round() as u32 % 360, (s * 100.0).round(), (l * 100.0).round())
+    }
+    /// A color the way people write it: `#rgb`, `#rrggbb`, `rgb(…)` or `hsl(…)`, and nothing else around it.
+    pub fn read(s: &str) -> Option<Color> {
+        if let Some(h) = s.strip_prefix('#') {
+            let v = u32::from_str_radix(h, 16).ok().filter(|_| h.bytes().all(|b| b.is_ascii_hexdigit()))?;
+            return match h.len() {
+                3 => Some(rgb(((v >> 8 & 15) * 0x110000) | ((v >> 4 & 15) * 0x1100) | ((v & 15) * 0x11))),
+                6 => Some(rgb(v)),
+                _ => None,
+            };
+        }
+        let low = s.to_ascii_lowercase();
+        let (name, rest) = low.strip_suffix(')')?.split_once('(')?;
+        let parts: Vec<&str> = rest.split([',', ' ']).filter(|p| !p.is_empty()).collect();
+        // `rgb(100%, 0%, 0%)`: all of them, or none.
+        let percent = name == "rgb" && parts.iter().any(|p| p.ends_with('%'));
+        if percent && !parts.iter().all(|p| p.ends_with('%')) {
+            return None;
+        }
+        let n: Vec<f32> = parts.iter().map(|p| Some(p.trim_end_matches('%').parse::<f32>().ok()? * if percent { 2.55 } else { 1.0 })).collect::<Option<_>>()?;
+        match (name, &n[..]) {
+            ("rgb", [r, g, b]) if n.iter().all(|v| (0.0..=255.01).contains(v)) => Some(Color { r: (r / 255.0).min(1.0), g: (g / 255.0).min(1.0), b: (b / 255.0).min(1.0), a: 1.0 }),
+            ("hsl", [h, s, l]) if (0.0..=360.0).contains(h) && [s, l].iter().all(|v| (0.0..=100.0).contains(*v)) => Some(Color::from_hsl(*h, s / 100.0, l / 100.0)),
+            _ => None,
+        }
+    }
     pub fn parse(s: &str) -> Option<Color> {
         let h = s.trim().trim_start_matches('#');
         (h.len() == 6).then(|| u32::from_str_radix(h, 16).ok()).flatten().map(rgb)
@@ -126,6 +165,30 @@ pub fn vivid(c: Color) -> Color {
     out
 }
 
+/// The colors of a Windows contrast theme.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Contrast {
+    pub window: Color,
+    pub text: Color,
+    pub highlight: Color,
+    pub highlight_text: Color,
+    pub link: Color,
+}
+
+impl Contrast {
+    pub fn is_dark(&self) -> bool {
+        self.window.luminance() < self.text.luminance()
+    }
+    /// The highlight and what is written on it. Handmade themes can have one that disappears into the background.
+    pub fn accent(&self) -> (Color, Color) {
+        if self.highlight.contrast(self.window) >= 3.0 {
+            (self.highlight, self.highlight_text)
+        } else {
+            (self.text, self.window)
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Palette {
     pub dark: bool,
@@ -151,6 +214,8 @@ pub struct Palette {
     pub good: Color,
     pub warn: Color,
     pub bad: Color,
+    /// The colors come from a contrast theme: nothing else may color what must be read.
+    pub is_contrast: bool,
 }
 
 impl Palette {
@@ -180,6 +245,7 @@ impl Palette {
                 good: rgb(0x4ade80),
                 warn: rgb(0xfbbf24),
                 bad: rgb(0xf87171),
+                is_contrast: false,
             }
         } else {
             // White glass needs more body than black, or a dark wallpaper makes it look dirty.
@@ -208,7 +274,56 @@ impl Palette {
                 good: rgb(0x16a34a),
                 warn: rgb(0xb45309),
                 bad: rgb(0xdc2626),
+                is_contrast: false,
             }
+        }
+    }
+    /// The usual colors, or the contrast theme's when one is on.
+    pub fn under(theme: Option<Contrast>, dark: bool, accent: Color, strength: f32) -> Self {
+        theme.map_or_else(|| Self::new(dark, accent, strength), Self::contrast)
+    }
+    /// Only the theme's colors, and nothing that lets the desktop through.
+    pub fn contrast(c: Contrast) -> Self {
+        let (accent, on_accent) = c.accent();
+        let warn = if c.link.contrast(c.window) >= 4.5 { c.link } else { c.text };
+        // On a theme with little contrast of its own, not even this fits under the text.
+        let track = Some(c.window.mix(c.text, 0.25)).filter(|t| c.text.contrast(*t) >= 4.5).unwrap_or(c.window);
+        Self {
+            dark: c.is_dark(),
+            text: c.text,
+            dim: c.text,
+            faint: c.text,
+            card: c.window,
+            track,
+            well: c.window,
+            raised: track,
+            glow: accent.alpha(0.3),
+            line: c.text,
+            accent,
+            on_accent,
+            tint: (c.window, c.window),
+            solid: c.window,
+            rim: c.text,
+            good: c.text,
+            warn,
+            bad: warn,
+            is_contrast: true,
+        }
+    }
+    /// The text color, softer when no contrast theme is on.
+    pub fn soft(&self, a: f32) -> Color {
+        if self.is_contrast {
+            self.text
+        } else {
+            self.text.alpha(a)
+        }
+    }
+    /// The knob of a slider or switch, over the track.
+    pub fn knob(&self) -> Color {
+        if self.is_contrast {
+            self.text
+        } else {
+            Color::WHITE
         }
     }
 }
@@ -216,6 +331,51 @@ impl Palette {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_contrast_theme_stays_readable() {
+        let theme = |[window, text, highlight, highlight_text, link]: [u32; 5]| Contrast {
+            window: rgb(window),
+            text: rgb(text),
+            highlight: rgb(highlight),
+            highlight_text: rgb(highlight_text),
+            link: rgb(link),
+        };
+        // The four that come with Windows 11.
+        for t in [
+            [0x2d3236, 0xffffff, 0xa1bfde, 0x212d3b, 0x70ebde],
+            [0x000000, 0xffffff, 0xd6b4fd, 0x2b2b2b, 0x8080ff],
+            [0x202020, 0xffffff, 0x8ee3f0, 0x263b50, 0x75e9fc],
+            [0xfffaef, 0x3d3d3d, 0x903909, 0xfff5e3, 0x1c5e75],
+        ] {
+            let p = Palette::contrast(theme(t));
+            assert_eq!((p.text, p.solid, p.accent, p.dark), (rgb(t[1]), rgb(t[0]), rgb(t[2]), t[0] < 0x808080));
+            for ink in [p.text, p.dim, p.faint, p.good, p.warn, p.bad] {
+                assert!(ink.contrast(p.solid) >= 4.5, "{t:x?}: {}", ink.contrast(p.solid));
+            }
+            assert!(p.text.contrast(p.track) >= 4.5 && p.on_accent.contrast(p.accent) >= 4.5 && p.knob().contrast(p.track) >= 3.0, "{t:x?}");
+            assert!([p.tint.0, p.tint.1, p.rim, p.card, p.track].iter().all(|c| c.a == 1.0), "nothing shows through");
+        }
+        // One made by hand, with a highlight and links nobody could see.
+        let p = Palette::contrast(theme([0x000000, 0xffffff, 0x101010, 0x202020, 0x000033]));
+        assert_eq!((p.accent, p.on_accent, p.warn), (Color::WHITE, Color::BLACK, Color::WHITE));
+        // Gray on black: the background of the controls doesn't take what little contrast there is.
+        let p = Palette::contrast(theme([0x000000, 0x808080, 0xffffff, 0x000000, 0xffffff]));
+        assert!(p.text.contrast(p.track) >= 4.5 && p.text.contrast(p.raised) >= 4.5);
+    }
+    #[test]
+    fn reads_a_written_color_and_writes_it_back() {
+        let c = Color::read("#3A7BFF").unwrap();
+        assert_eq!((c.hex(), c.rgb_text(), c.hsl_text()), ("#3a7bff".into(), "rgb(58, 123, 255)".into(), "hsl(220, 100%, 61%)".into()));
+        assert_eq!(Color::read("#f0a"), Some(rgb(0xff00aa)));
+        assert_eq!(Color::read("rgb(58 123 255)").map(Color::hex), Some("#3a7bff".into()));
+        assert_eq!(Color::read("rgb(100%, 0%, 0%)").map(Color::hex), Some("#ff0000".into()));
+        assert_eq!(Color::read("rgb(100%, 0, 0)"), None);
+        assert_eq!(Color::read("hsl(120, 100%, 50%)").map(Color::hex), Some("#00ff00".into()));
+        for s in ["3a7bff", "#12", "#+12345", "#1234567", "rgb(1, 2)", "rgb(300, 0, 0)", "hsl(1, 2, 3", "calc(1, 2, 3)", "#ação", ""] {
+            assert_eq!(Color::read(s), None, "{s}");
+        }
+    }
+
     #[test]
     fn hsl_round_trip() {
         for c in [0x336699, 0xffcc00, 0x10ff80, 0x7f7f7f, 0xd76689] {

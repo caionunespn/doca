@@ -1,0 +1,1603 @@
+# English
+
+> A atualização não terminou. A Doca continua na versão de antes.
+The update did not finish. Doca is still on the previous version.
+
+> a barra do Windows não voltou
+the Windows taskbar did not come back
+
+> A criptografia do Windows falhou: {}
+Windows cryptography failed: {}
+
+> a Doca aberta não fechou
+the running Doca did not close
+
+> A Doca não conseguiu iniciar.\n{}
+Doca could not start.\n{}
+
+> a o as os de do da configurar configuracao configuracoes mudar
+a the of my to change set configure settings setting
+
+> A versão publicada não tem a assinatura certa
+The published version does not have the right signature
+
+> A versão {} está pronta para instalar
+Version {} is ready to install
+
+> Aberta
+Open
+
+> abril
+April
+
+> Abrir
+Open
+
+> Abrir com {}
+Open with {}
+
+> Abrir configurações
+Open settings
+
+> Abrir Launchpad
+Open Launchpad
+
+> Abrir todos
+Open all
+
+> Acabou. Clique para tirar
+Time's up. Click to dismiss
+
+> Acalmado
+Calmed
+
+> Acalmar
+Calm
+
+> Acessibilidade
+Accessibility
+
+> Acesso ao microfone
+Microphone access
+
+> acesso remoto, rdp
+remote access, rdp
+
+> Acesso à câmera
+Camera access
+
+> acoplar grudar unir separar barras acima abaixo esquerda direita
+attach stick merge separate bars above below left right
+
+> adaptadores, redefinir rede, placa de rede, uso de dados
+adapters, network reset, network card, data usage
+
+> agora
+just now
+
+> agosto
+August
+
+> Ainda não procurei hoje
+Not checked yet today
+
+> ajustar janelas, áreas de trabalho, alt tab, dividir a tela
+snap windows, desktops, alt tab, split screen
+
+> Alt+Tab da Doca
+Doca's Alt+Tab
+
+> alto contraste
+high contrast
+
+> ampliar, zoom, aumentar a tela
+zoom, enlarge, magnify screen
+
+> animações, transparência, barra de rolagem
+animations, transparency, scroll bar
+
+> antivírus, defender, firewall, vírus, proteção
+antivirus, defender, firewall, virus, protection
+
+> Apagar o espaço {}?\nAs janelas abertas continuam como estão.
+Delete the space {}?\nOpen windows stay as they are.
+
+> Apagar tudo, até os fixados
+Delete all, even pinned
+
+> Apagar…
+Delete…
+
+> Aparência
+Appearance
+
+> aparência, visual
+appearance, look
+
+> Aplicativos
+Apps
+
+> Aplicativos de inicialização
+Startup apps
+
+> Aplicativos instalados
+Installed apps
+
+> Aplicativos padrão
+Default apps
+
+> Armazenamento
+Storage
+
+> Arquivos demais de uma vez
+Too many files at once
+
+> Arraste uma barra, ou clique num ponto. Encoste uma na outra para juntar.
+Drag a bar, or click a spot. Touch one to the other to join them.
+
+> atalho launchpad iniciar teclado
+shortcut launchpad start keyboard
+
+> atalho trocar janelas teclado
+shortcut switch windows keyboard
+
+> Atalhos e sistema
+Shortcuts & system
+
+> Ativação
+Activation
+
+> Atualizar
+Update
+
+> Atualizar com o que está aberto
+Update with what's open
+
+> Atualizar para a {}
+Update to {}
+
+> Atualização
+Update
+
+> atualização automática sozinha versão nova internet github
+automatic update new version internet github
+
+> atualização, atualizar, atualizações, update
+update, updates
+
+> Até a dock
+Up to the dock
+
+> Automático
+Automatic
+
+> autoplay, pendrive, cartão de memória
+flash drive, memory card
+
+> Avisos
+Notifications
+
+> avisos, alertas
+alerts
+
+> Azul
+Blue
+
+> Baixando e conferindo. A Doca vai reabrir
+Downloading and checking. Doca will reopen
+
+> Barra de tarefas
+Taskbar
+
+> Barra do relógio
+Clock bar
+
+> Barra dos ícones
+Icon bar
+
+> Bateria {}%
+Battery {}%
+
+> Bateria {}%, carregando
+Battery {}%, charging
+
+> Bloquear
+Lock
+
+> bloquear, proteção de tela, descanso de tela
+lock, screen saver
+
+> Bluetooth e dispositivos
+Bluetooth & devices
+
+> bordas arredondadas
+rounded edges radius
+
+> busca do windows, indexação, índice
+windows search, indexing, index
+
+> Buscar
+Search
+
+> Buscar no que copiei
+Search what I copied
+
+> Buscar uma configuração
+Search settings
+
+> Cantos
+Corners
+
+> Capa da música
+Album art
+
+> Captura
+Capture
+
+> Capturas
+Captures
+
+> celular, telefone, vincular ao celular, android, iphone
+phone, phone link, android, iphone
+
+> chave do produto, licença, ativar windows
+product key, license, activate windows
+
+> Claro
+Light
+
+> Com senha
+Secured
+
+> compartilhar internet, rotear, roteador
+share internet, tethering, router
+
+> Comportamento
+Behavior
+
+> Conectada
+Connected
+
+> Conectado
+Connected
+
+> Conectando…
+Connecting…
+
+> Conectar
+Connect
+
+> conexão, internet
+connection, internet
+
+> configuração, ajustes, opções, painel de controle, preferências
+configuration, options, control panel, preferences
+
+> Configurações
+Settings
+
+> Configurações avançadas de rede
+Advanced network settings
+
+> Configurações da Doca
+Doca settings
+
+> Configurações iniciais
+Default settings
+
+> Configurações…
+Settings…
+
+> Conhecida
+Saved
+
+> consumo de bateria, bateria por aplicativo
+battery drain, battery by app
+
+> Contas
+Accounts
+
+> contas de email, outlook, gmail
+email accounts, mail, outlook, gmail
+
+> Continuar
+Resume
+
+> Continuar o timer
+Resume timer
+
+> Controles
+Controls
+
+> Copiados
+Clipboard
+
+> copiados área de transferência histórico
+clipboard history copied
+
+> copiar e colar, histórico de cópia, copiados
+copy and paste, clipboard history
+
+> Copiar o resultado
+Copy the result
+
+> Copiar texto
+Copy text
+
+> Cor
+Color
+
+> Cores
+Colors
+
+> Criada por {}
+Created by {}
+
+> Câmera em uso: {}
+Camera in use: {}
+
+> Câmeras
+Cameras
+
+> Código aberto
+Open source
+
+> Data e hora
+Date & time
+
+> deitada em pé lado posição
+sideways upright side position
+
+> Desafixar
+Unpin
+
+> Descanso. Clique para pausar
+Break. Click to pause
+
+> Desfazer pasta
+Ungroup folder
+
+> desinstalar atualização, atualizações instaladas
+uninstall update, installed updates
+
+> Desinstalar {}?
+Uninstall {}?
+
+> desinstalar, remover programa, programas, apps, adicionar ou remover
+uninstall, remove program, programs, add or remove
+
+> Desinstalar…
+Uninstall…
+
+> Desligado
+Off
+
+> Desligar o computador agora?
+Shut down the computer now?
+
+> desligar redes sem fio
+turn off wireless
+
+> Desligar…
+Shut down…
+
+> dezembro
+December
+
+> Digitação
+Typing
+
+> disco, espaço, hd, ssd, limpar disco, memória cheia, arquivos temporários
+disk, space, hard drive, ssd, clean disk, disk full, temporary files
+
+> Discos e volumes
+Disks & volumes
+
+> Dispositivos de som
+Sound devices
+
+> Dispositivos móveis
+Mobile devices
+
+> Do Windows
+Same as Windows
+
+> dom
+Sun
+
+> Downloads na dock
+Downloads in the dock
+
+> Efeitos visuais
+Visual effects
+
+> Elementos gráficos
+Graphics
+
+> Em onda
+Wave
+
+> Email e contas
+Email & accounts
+
+> Encaixar janela
+Snap window
+
+> Energia e bateria
+Power & battery
+
+> escala maior menor
+scale bigger smaller larger
+
+> Escolher a saída de som
+Choose sound output
+
+> Escolher o microfone
+Choose microphone
+
+> Esconder
+Hide
+
+> Escuro
+Dark
+
+> Espaço {}
+Space {}
+
+> Espaços
+Spaces
+
+> espelhar tela, miracast, transmitir
+mirror screen, miracast, cast
+
+> esquecer rede, senha do wifi, redes salvas
+forget network, wifi password, saved networks
+
+> esta janela é do próprio Windows
+this window belongs to Windows itself
+
+> Esta versão não tem um número válido
+This version does not have a valid number
+
+> Esta é a versão mais nova
+This is the latest version
+
+> Esvaziar Lixeira…
+Empty Recycle Bin…
+
+> Ethernet
+Ethernet
+
+> Ex: 12, 1h30, 90s
+E.g. 12, 1h30, 90s
+
+> Executar como administrador
+Run as administrator
+
+> Fala
+Speech
+
+> família, adicionar usuário, nova conta, criar conta
+family, add user, new account, create account
+
+> Fechado
+Closed
+
+> Fechar
+Close
+
+> Fechar janela
+Close window
+
+> Fechar janelas
+Close windows
+
+> fevereiro
+February
+
+> Fixar
+Pin
+
+> Fixar na Doca
+Pin to Doca
+
+> Fixar na dock
+Pin to the dock
+
+> Foco
+Focus
+
+> fone sem fio, parear, emparelhar, conectar dispositivo
+wireless headphones, pair, add device, earbuds
+
+> Fontes
+Fonts
+
+> Formato inválido
+Invalid format
+
+> Forçar fechamento…
+Force quit…
+
+> Forçar o fechamento de {}?\nO que não foi salvo se perde.
+Force {} to quit?\nAnything unsaved will be lost.
+
+> Fosco
+Frosted
+
+> Game Bar
+Game Bar
+
+> game mode, jogar
+play games, performance
+
+> Gerenciador de Tarefas
+Task Manager
+
+> gestos, painel de toque
+gestures, trackpad
+
+> github fonte projeto repositório
+github source project repository
+
+> gps, permissão de localização
+gps, location permission
+
+> Gratuita e de código aberto, sob a licença MIT
+Free and open source, under the MIT License
+
+> gravar tela, gravar jogo, clipes
+record screen, record game, clips
+
+> Guardar o que copio
+Keep what I copy
+
+> Guardar o que copio está desligado
+Keeping what I copy is off
+
+> Histórico de atualizações
+Update history
+
+> Hora e idioma
+Time & language
+
+> Horizontal
+Horizontal
+
+> Hotspot móvel
+Mobile hotspot
+
+> há 1 dia
+1 day ago
+
+> Há uma versão nova da Doca
+There is a new version of Doca
+
+> há {} dias
+{} days ago
+
+> há {} h
+{} h ago
+
+> há {} min
+{} min ago
+
+> Idioma
+Language
+
+> Idioma e região
+Language & region
+
+> Imagem
+Image
+
+> impressora, imprimir, digitalizar, escanear
+printer, print, scan
+
+> Impressoras e scanners
+Printers & scanners
+
+> Iniciar
+Start
+
+> Iniciar com o Windows
+Start with Windows
+
+> iniciar com o windows, abrir ao ligar, inicialização
+start with windows, open at login, startup
+
+> Iniciar timer
+Start timer
+
+> janeiro
+January
+
+> Janela flutuante
+Floating window
+
+> Janela maximizada
+Maximized window
+
+> Jogos
+Gaming
+
+> julho
+July
+
+> junho
+June
+
+> Juntar o relógio
+Join the clock
+
+> Já há {} espaços. Apague um para salvar outro.
+There are already {} spaces. Delete one to save another.
+
+> Laranja
+Orange
+
+> leitor de tela, ler em voz alta
+screen reader, read aloud
+
+> Lendo o texto…
+Reading the text…
+
+> Ler a licença
+Read the license
+
+> letra maior, aumentar letra, fonte grande, acessibilidade
+bigger text, larger font, accessibility
+
+> letras, tipografia, instalar fonte
+typeface, typography, install font
+
+> Licença MIT
+MIT License
+
+> Ligado
+On
+
+> ligar abrir junto
+boot login open startup
+
+> Limpar tudo
+Clear all
+
+> Lixeira
+Recycle Bin
+
+> Lixeira na dock
+Recycle Bin in the dock
+
+> Localização
+Location
+
+> lugar mover relógio ícones esquerda direita centro meio alto topo embaixo horizontal vertical tela
+place move clock icons left right center middle top bottom horizontal vertical screen
+
+> Lupa
+Magnifier
+
+> lupa aumentar ícone ampliar
+magnify enlarge icon zoom
+
+> lupa onda wave hover crescer
+magnify wave hover grow
+
+> luz azul, brilho, tela amarela, cor da tela
+blue light, brightness, yellow screen, screen color
+
+> Luz noturna
+Night light
+
+> língua tradução language idioma langue sprache 言語 语言 언어
+translation língua idioma langue sprache 言語 语言 언어
+
+> língua, português, inglês, teclado, traduzir o windows, layout do teclado
+language pack, english, keyboard, translate windows, keyboard layout
+
+> maio
+May
+
+> Mais opções
+More options
+
+> março
+March
+
+> Maximizar
+Maximize
+
+> maximizar tela cheia full screen reservar espaço por baixo acima
+maximize full screen reserve space below above
+
+> Medindo…
+Measuring…
+
+> menu iniciar
+start menu
+
+> Metade direita
+Right half
+
+> Metade esquerda
+Left half
+
+> Microfone calado: {}. Clique para devolver
+Microphone muted: {}. Click to unmute
+
+> Microfone em uso: {}. Clique para calar
+Microphone in use: {}. Click to mute
+
+> microfone, alto-falantes, todos os dispositivos
+microphone, speakers, all devices
+
+> minha conta, foto da conta, conta microsoft, usuário
+my account, account picture, microsoft account, user
+
+> Minimizada. Clique para abrir
+Minimized. Click to open
+
+> Mixer de volume
+Volume mixer
+
+> Modo avião
+Airplane mode
+
+> modo de desenvolvedor, programador, sudo
+developer mode, programmer, sudo
+
+> Modo de Jogo
+Game Mode
+
+> modo escuro, modo claro, tema escuro, cor de destaque, transparência
+dark mode, light mode, dark theme, accent color, transparency
+
+> modo noturno
+night dark mode
+
+> monitor, resolução, brilho, escala, orientação, segundo monitor, vídeo, hdr
+monitor, screen, resolution, brightness, scale, orientation, second monitor, video, hdr
+
+> Mostrar a captura de tela na dock
+Show screenshots in the dock
+
+> Mostrar a área de trabalho
+Show desktop
+
+> Mostrar na pasta
+Show in folder
+
+> Mouse
+Mouse
+
+> Mover para a Lixeira
+Move to Recycle Bin
+
+> Mover para {}
+Move to {}
+
+> Multitarefa
+Multitasking
+
+> Nada com esse nome
+Nothing with that name
+
+> Nada encontrado
+Nothing found
+
+> Narrador
+Narrator
+
+> navegador padrão, abrir com, programa padrão
+default browser, open with, default program
+
+> Nenhum texto na imagem
+No text in the image
+
+> Nenhuma
+None
+
+> Nenhuma janela com isso
+No matching windows
+
+> Nenhuma notificação
+No notifications
+
+> No lugar da barra do Windows
+Replace the Windows taskbar
+
+> nome do computador, versão do windows, processador, memória ram, especificações, este computador
+computer name, windows version, processor, ram, specifications, this pc
+
+> Nome do espaço
+Space name
+
+> Normais
+Normal
+
+> Normal
+Normal
+
+> Notificações
+Notifications
+
+> Nova janela
+New window
+
+> novembro
+November
+
+> Novidades
+What's new
+
+> novidades notas changelog
+release notes changelog new
+
+> não abriu {}: código {}
+could not open {}: code {}
+
+> Não abriu {}: {}
+Could not open {}: {}
+
+> não achei o processo da janela
+the window's process was not found
+
+> não bloqueou: {}
+could not lock: {}
+
+> Não consegui falar com o GitHub
+Could not reach GitHub
+
+> não copiou: {}
+could not copy: {}
+
+> não desligou: {}
+could not shut down: {}
+
+> Não deu para conferir o instalador: {}
+Could not check the installer: {}
+
+> Não deu para copiar. Tentar de novo
+Could not copy. Try again
+
+> Não deu para fechar {}: {}
+Could not close {}: {}
+
+> Não deu para guardar o instalador: {}
+Could not save the installer: {}
+
+> Não deu para guardar o que veio: {}
+Could not save what was dropped: {}
+
+> não deu para instalar: {}
+could not install: {}
+
+> Não deu para ler. Tentar de novo
+Could not read. Try again
+
+> não deu para mudar o início com o Windows: {}
+could not change starting with Windows: {}
+
+> não esvaziou a Lixeira: {}
+could not empty the Recycle Bin: {}
+
+> Não há nenhuma janela aberta para guardar.
+There are no open windows to save.
+
+> Não mandou para a Lixeira: {}
+Could not move to the Recycle Bin: {}
+
+> não mostrou a pasta de {}: {}
+could not show the folder of {}: {}
+
+> Não moveu para {}: {}
+Could not move to {}: {}
+
+> não perturbe, não incomodar, concentração, assistente de foco
+do not disturb, quiet, focus assist, concentration
+
+> O GitHub mandou mais do que devia
+GitHub sent more than it should
+
+> O GitHub oferece a {}, mais antiga que esta
+GitHub offers {}, older than this one
+
+> O GitHub respondeu {}
+GitHub replied {}
+
+> O instalador baixado não é o que foi publicado. Nada foi instalado.
+The downloaded installer is not the published one. Nothing was installed.
+
+> O instalador não abriu: {}
+The installer did not open: {}
+
+> O instalador não terminou. A Doca continua na versão de antes.
+The installer did not finish. Doca is still on the previous version.
+
+> O que mudou nesta versão
+What changed in this version
+
+> O que você copiar aparece aqui
+What you copy appears here
+
+> o Windows não deixa
+Windows does not allow it
+
+> O Windows não deixou ler as notificações
+Windows did not allow reading notifications
+
+> o Windows não suspendeu
+Windows did not go to sleep
+
+> O Windows não tem leitor de texto
+Windows has no text reader
+
+> Opções de entrada
+Sign-in options
+
+> Orientação
+Orientation
+
+> Outro monitor
+Other monitor
+
+> Outro tempo…
+Other time…
+
+> Outros usuários
+Other users
+
+> outubro
+October
+
+> papel de parede, plano de fundo, wallpaper, imagem de fundo
+wallpaper, background image, desktop picture
+
+> Para desenvolvedores
+For developers
+
+> Parar
+Stop
+
+> Pareado
+Paired
+
+> partição, formatar, gerenciar discos
+partition, format, manage disks
+
+> Pasta
+Folder
+
+> Pausar
+Pause
+
+> Pausar o timer
+Pause timer
+
+> permissão da câmera, webcam
+camera permission, webcam
+
+> permissão do microfone
+microphone permission
+
+> permissões, anúncios
+permissions, ads
+
+> Permitir ver as redes em volta
+Allow seeing nearby networks
+
+> Personalização
+Personalization
+
+> Pesquisa
+Search
+
+> placa de vídeo, gpu, desempenho gráfico
+graphics card, gpu, graphics performance
+
+> Pomodoro
+Pomodoro
+
+> Pomodoro (25 e 5)
+Pomodoro (25 and 5)
+
+> ponteiro, botão do mouse, rolagem, velocidade do mouse
+pointer, mouse button, scrolling, mouse speed, cursor speed
+
+> porta usb
+usb port
+
+> Posição
+Position
+
+> Posição das barras
+Bar positions
+
+> print printscreen recorte miniatura imagem copiar texto ocr
+print screen snip thumbnail image copy text ocr
+
+> Privacidade e segurança
+Privacy & security
+
+> Processador {}%, memória {}%
+Processor {}%, memory {}%
+
+> Procurando…
+Searching…
+
+> Procurar
+Check
+
+> Procurar atualização
+Check for updates
+
+> Procurar todo dia
+Check every day
+
+> Programas
+Apps
+
+> Projetar neste computador
+Projecting to this PC
+
+> Proxy
+Proxy
+
+> Próxima
+Next
+
+> Pôr na dock
+Add to the dock
+
+> qua
+Wed
+
+> Quem está pesando
+Heaviest apps
+
+> qui
+Thu
+
+> Recentes
+Recent
+
+> recolher esconder sozinha ocultar
+collapse auto hide shrink
+
+> Recuperação
+Recovery
+
+> recursos do windows, componentes
+windows features, components
+
+> Recursos opcionais
+Optional features
+
+> Rede cabeada
+Wired network
+
+> rede com fio, cabo de rede, lan, ip, dns
+wired network, network cable, lan, ip, dns
+
+> Rede e Internet
+Network & internet
+
+> rede privada
+private network
+
+> Redes conhecidas
+Known networks
+
+> Redondos
+Round
+
+> Reiniciar o computador agora?
+Restart the computer now?
+
+> Reiniciar…
+Restart…
+
+> relógio, fuso horário, horário, calendário
+clock, time zone, calendar
+
+> Renomear
+Rename
+
+> Renomear espaço
+Rename space
+
+> Renomear…
+Rename…
+
+> Reprodução automática
+AutoPlay
+
+> Restaurar
+Reset
+
+> Restaurar mesmo?
+Really reset?
+
+> restaurar o pc, formatar o computador, redefinir, resetar
+reset pc, restore, factory reset, reinstall
+
+> restaurar reset resetar padrão voltar redefinir
+restore reset default undo
+
+> Retos
+Square
+
+> Rosa
+Pink
+
+> Roxo
+Purple
+
+> Sair da Doca
+Quit Doca
+
+> Salvar o que está aberto
+Save what's open
+
+> seg
+Mon
+
+> Segundo plano
+Background
+
+> Segurança do Windows
+Windows Security
+
+> Sem conexão
+No connection
+
+> Sem som
+Muted
+
+> Sem título
+Untitled
+
+> senha, pin, windows hello, impressão digital, biometria, trocar senha, login
+password, pin, windows hello, fingerprint, biometrics, change password, login
+
+> servidor proxy
+proxy server
+
+> setembro
+September
+
+> sex
+Fri
+
+> Sistema
+System
+
+> Sobre
+About
+
+> Sobre a Doca
+About Doca
+
+> Soltar
+Release
+
+> solucionar, conserto, diagnóstico
+fix, repair, diagnostics
+
+> Solução de problemas
+Troubleshoot
+
+> Som
+Sound
+
+> Sons do sistema
+System sounds
+
+> Suas informações
+Your info
+
+> Suspender
+Sleep
+
+> suspender, suspensão, hibernar, economia de energia, desligar a tela, tempo de tela, bateria
+sleep, hibernate, energy saver, turn off screen, screen timeout, battery
+
+> sáb
+Sat
+
+> Só a hora
+Time only
+
+> Só o ícone
+Icon only
+
+> Tamanho
+Size
+
+> Tamanho do texto
+Text size
+
+> Tamanho do zoom
+Zoom size
+
+> tarefas substituir
+taskbar replace
+
+> Tecla Windows abre os aplicativos
+Windows key opens the apps
+
+> Teclado
+Keyboard
+
+> teclado, corretor, correção automática, sugestões de texto
+keyboard, spell check, autocorrect, text suggestions
+
+> teclas de aderência, teclado virtual, print screen
+sticky keys, on-screen keyboard, print screen
+
+> Tela
+Display
+
+> Tela de bloqueio
+Lock screen
+
+> Tela de fundo
+Background
+
+> Tela toda
+Full screen
+
+> Tema
+Theme
+
+> Temas
+Themes
+
+> Temas de contraste
+Contrast themes
+
+> temporizador cronometro cronômetro
+countdown stopwatch
+
+> ter
+Tue
+
+> termos direitos uso
+terms rights use
+
+> Texto copiado
+Text copied
+
+> Timer
+Timer
+
+> tinta capa da música azul roxo rosa vermelho laranja verde
+tint album art blue purple pink red orange green
+
+> Tirar da Doca
+Remove from Doca
+
+> Tirar da dock
+Remove from the dock
+
+> Tirar da pasta
+Remove from folder
+
+> Tocar
+Play
+
+> Touchpad
+Touchpad
+
+> Transparente
+Clear
+
+> transparência opacidade
+transparency opacity blur
+
+> Um ícone
+One icon
+
+> USB
+USB
+
+> Uso da bateria
+Battery usage
+
+> Ver no GitHub
+View on GitHub
+
+> Verde
+Green
+
+> Vermelho
+Red
+
+> versão criador autor quem fez caio nunes licença mit
+version creator author who made caio nunes mit license
+
+> versão nova procurar atualizar update instalar
+new version check upgrade install
+
+> Vertical
+Vertical
+
+> Vidro
+Glass
+
+> Voltar ao lugar normal
+Back to the usual place
+
+> volume dos aplicativos, som dos aplicativos
+app volume, app sound
+
+> Volume {}%
+Volume {}%
+
+> voz, reconhecimento de fala
+voice, speech recognition
+
+> VPN
+VPN
+
+> webcam
+webcam
+
+> Wi-Fi
+Wi-Fi
+
+> Wi-Fi, sinal {} de 4
+Wi-Fi, signal {} of 4
+
+> wifi, internet, rede sem fio, wireless
+wifi, internet, wireless
+
+> Windows Update
+Windows Update
+
+> xbox, barra de jogos, controle
+xbox, controller
+
+> Zoom ao passar o mouse
+Zoom on hover
+
+> {} aparelhos
+{} devices
+
+> {} arquivos
+{} files
+
+> {} de {}
+{} {}
+
+> {} minutos
+{} minutes
+
+> {} não abre {}
+{} does not open {}
+
+> {} não abriu: {}
+{} did not open: {}
+
+> {} não existe mais
+{} no longer exists
+
+> {} não recebe arquivos
+{} does not take files
+
+> {} não tem janela aberta. Encerrar mesmo assim?\nO que não foi salvo se perde.
+{} has no open window. End it anyway?\nAnything unsaved will be lost.
+
+> {} não tem um executável
+{} has no executable
+
+> {}, de {}
+{}, by {}
+
+> {}: não deu para pôr no lugar {}.
+{}: could not put in place {}.
+
+> {}: {}%
+{}: {}%
+
+> {}: {}% (mudo)
+{}: {}% (muted)
+
+> À vista
+Visible
+
+> Área de trabalho
+Desktop
+
+> Área de Trabalho Remota
+Remote Desktop
+
+> Área de transferência
+Clipboard
+
+> áudio, volume, alto-falante, microfone, fone de ouvido, caixa de som, saída de som
+audio, volume, speaker, microphone, headphones, sound output
+
+> ícones da barra, bandeja, relógio
+taskbar icons, system tray, clock
+
+> ícones da área de trabalho, cursor
+desktop icons, cursor
+
+> em para
+to in
+
+> 1 dia
+1 day
+
+> {} dias
+{} days
+
+> dia dias semana semanas mês meses ano anos
+day days week weeks month months year years
+
+> ontem hoje amanhã
+yesterday today tomorrow
+
+> Área de trabalho {}
+Desktop {}
+
+> Áreas de trabalho
+Desktops
+
+> Nova área de trabalho
+New desktop
+
+> Fechar esta área de trabalho
+Close this desktop
+
+> Visão de Tarefas
+Task View
+
+> Código de {}
+Code from {}
+
+> Código de acesso
+Sign-in code
+
+> Copiar
+Copy
+
+> Download concluído
+Download finished
+
+> Ejetar
+Eject
+
+> Disco conectado
+Drive connected
+
+> Disco removível
+Removable drive
+
+> Não deu para ejetar {}: algum programa ainda usa o que está nele.
+Couldn't eject {}: some program is still using what's on it.
+
+> Pendrive e disco externo
+Flash drives and external disks
+
+> copiar login senha verificação notificação dois fatores sms 2fa
+copy login password verification notification two factor sms 2fa otp
+
+> baixar arquivo navegador terminou pasta
+download file browser finished folder
+
+> ejetar remover usb hd
+eject remove usb drive disk
+
+> O Windows não deixa a Doca ler as notificações. O acesso fica em Configurações, Privacidade e segurança, Notificações.
+Windows doesn't let Doca read notifications. The access is in Settings, Privacy & security, Notifications.
+
+> Pegar uma cor da tela
+Pick a color from the screen
+
+> Exportar configurações
+Export settings
+
+> Importar configurações
+Import settings
+
+> Exportar
+Export
+
+> Importar
+Import
+
+> salvar cópia backup arquivo json
+save copy backup file json
+
+> trazer restaurar cópia backup arquivo json
+bring restore copy backup file json
+
+> Copiar RGB
+Copy RGB
+
+> Copiar HSL
+Copy HSL
+
+> Cor copiada
+Color copied
+
+> Abrir no celular
+Open on your phone
+
+> Não deu para salvar o arquivo: {}
+Couldn't save the file: {}
+
+> Este arquivo não tem configurações da Doca.
+This file doesn't have Doca settings.
+
+> Trocar as suas configurações, os fixados, as pastas e os espaços pelos do arquivo?\nOs de agora ficam guardados em config.antes.json.
+Replace your settings, pinned apps, folders and spaces with the ones in the file?\nThe current ones are kept in config.antes.json.
+
+> Cópia
+Backup
+
+> Volume
+Volume
+
+> Microfone
+Microphone
+
+> Brilho
+Brightness
+
+> Anterior
+Previous
+
+> Trocar de janela
+Switch windows
+
+> Captura de tela
+Screenshot
+
+> Página {}
+Page {}
+
+> Mês anterior
+Previous month
+
+> Próximo mês
+Next month
+
+> Nome da pasta
+Folder name
+
+> Botão {}
+Button {}
+
+> Calar {}
+Mute {}
+
+> Calar o microfone
+Mute the microphone
+
+> Posição da música
+Song position
+
+> Tirar a notificação
+Dismiss notification
+
+> Processador {}%, memória {}
+Processor {}%, memory {}
+
+> Separado
+Apart
+
+> Em cima
+Above
+
+> Embaixo
+Below
+
+> À esquerda
+On the left
+
+> À direita
+On the right

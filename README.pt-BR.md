@@ -91,10 +91,14 @@ Encoste a barra do relógio na dos ícones e as duas viram uma só, do lado que 
 - **Quem está ouvindo.** A barra do relógio mostra qual programa usa o microfone ou a câmera. Um clique cala o microfone.
 - **Direto à tarefa.** O botão direito num programa traz os atalhos dele, como uma nova janela anônima.
 - **Arraste a prévia.** Puxe uma janela da prévia para qualquer ponto, borda ou monitor.
+- **Toque pela prévia.** Os botões que o programa põe na miniatura, como tocar e pausar, também estão ali.
+- **Áreas de trabalho virtuais.** Com mais de uma, a barra do relógio mostra todas. Clique para escolher, criar ou fechar uma, ou gire a roda do mouse para trocar.
+- **Na hora certa.** Um cartão junto da dock oferece abrir o download que terminou, abrir ou ejetar o pendrive e copiar o código de acesso.
+- **Pequenas ferramentas.** Pegue uma cor da tela, ou transforme um link copiado em QR code para o celular.
 
-A Doca fala português, inglês, espanhol, francês, alemão, japonês, chinês simplificado e coreano. Ela segue o Windows, e dá para escolher outra língua nas configurações.
+A Doca fala português, inglês, espanhol, francês, alemão, japonês, chinês simplificado e coreano. Ela segue o Windows, e dá para escolher outra língua nas configurações. Também funciona com leitor de tela, com os temas de contraste do Windows e com toque.
 
-E mais: troca do idioma do teclado, histórico do que você copiou só na memória, timer e pomodoro, arquivos recentes, grupos de aplicativos, Lixeira e Downloads na dock, e barras que encolhem ou somem quando não estão em uso.
+E mais: troca do idioma do teclado, histórico do que você copiou só na memória, timer e pomodoro, arquivos recentes, grupos de aplicativos, Lixeira e Downloads na dock, cópia das suas configurações, e barras que encolhem ou somem quando não estão em uso.
 
 ## Instalar
 
@@ -159,6 +163,7 @@ Medido num Intel Core i5-11400H com 16 GB e Windows 11, com um monitor. Os dois 
 - **Sem telemetria, sem conta e sem anúncios.** A Doca só usa a internet para perguntar ao GitHub, ao abrir e uma vez por dia, se há versão nova. Dá para desligar. O GitHub vê o que toda conexão mostra, como o seu endereço IP.
 - **Atualizações assinadas.** A Doca recusa a que não tiver a assinatura de uma chave que fica fora do GitHub.
 - **Os copiados ficam só na memória.** Somem em 8 horas ou ao fechar, e o que os gerenciadores de senha marcam como secreto nunca é guardado. Quem lê o texto das capturas é o Windows, no seu computador.
+- **O aviso com o código de acesso vem desligado.** Ligado, a Doca lê o texto das notificações para achar o código, só na memória, e o copia apenas quando você clica.
 - **Ela não vê a senha do seu Wi-Fi:** uma rede nova abre a janela do Windows.
 - **Sem administrador** e sem código injetado em outros programas.
 

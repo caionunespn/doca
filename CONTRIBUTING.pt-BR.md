@@ -37,7 +37,7 @@ Quase toda parte tem um exemplo que abre só ela, com dados inventados, e fecha 
 ```sh
 cargo run -p doca-dock --example dock -- 10
 cargo run -p doca-launchpad --example launchpad -- 10
-cargo run -p doca-painel --example painel
+cargo run -p doca-panel --example panel
 ```
 
 O comentário no alto de cada arquivo em `crates/*/examples` lista as opções.
@@ -54,14 +54,14 @@ cargo run -p doca -- --ao-lado --segundos 60
 
 - **A barra do Windows sempre volta**, falhe o que falhar.
 - **O que é particular fica particular.** O que a pessoa copia, digita ou recebe de notificação nunca vai para disco, log ou rede. Isso vale para a saída dos testes.
-- **Só `atualizacao` usa a internet**, e só para falar com o GitHub.
+- **Só `update` usa a internet**, e só para falar com o GitHub.
 - **Sem administrador e sem código injetado** em outros programas.
 - **Nada de código GPL**, nem adaptado. A Doca é MIT. Diga no pull request de onde veio qualquer código emprestado.
 - **Nunca travar a thread da interface.** O que demora, como disco, chamadas COM a outros programas ou decodificar imagem, vai em outra thread.
 
 ## Estilo
 
-- Código e comentários em português.
+- Código e comentários em inglês. Os nomes gravados no `config.json` continuam em português, com `#[serde(rename)]`: mudar um perderia o que a pessoa já configurou.
 - O comentário diz o porquê, em uma linha, quando o código não consegue mostrar.
 - Faça o mínimo que funciona por inteiro. Nada de opção ou camada para depois.
 - Lógica com decisão ganha um teste pequeno. O que só dá para ver ganha um exemplo.
@@ -69,13 +69,13 @@ cargo run -p doca -- --ao-lado --segundos 60
 
 ## Traduzir
 
-Os textos ficam no código em português, dentro de `t("…")` ou `tf("… {}", …)`. Cada arquivo em `crates/idioma/textos` tem uma das outras línguas: uma linha com `> ` e o texto em português e, na de baixo, a tradução.
+Os textos ficam no código em português, dentro de `t("…")` ou `tf("… {}", …)`. Cada arquivo em `crates/i18n/texts` tem uma das outras línguas: uma linha com `> ` e o texto em português e, na de baixo, a tradução.
 
 - Para corrigir uma tradução, mude essa linha. Não precisa saber Rust.
 - Mantenha cada `{}`, que vira um nome ou número. Se a língua pedir outra ordem, numere todos, como em `{2} {1}`. `\n` é uma quebra de linha.
-- Texto novo entra em todos os arquivos. `cargo test -p doca-idioma` lista o que falta.
+- Texto novo entra em todos os arquivos. `cargo test -p doca-i18n` lista o que falta.
 - Para ver, rode um exemplo com `DOCA_LINGUA`. No PowerShell: `$env:DOCA_LINGUA = "de-DE"; cargo run -p doca-dock --example dock -- 10 ajustes`.
-- Língua nova entra também em `LINGUAS` e `da_lingua`, em `crates/idioma/src/lib.rs`, em `Idioma`, em `crates/tipos`, e em `instalador/doca.iss`.
+- Língua nova entra também em `LANGUAGES` e `of_language`, em `crates/i18n/src/lib.rs`, em `Language`, em `crates/types`, e em `instalador/doca.iss`.
 
 A maior parte dessas traduções ainda não foi revista por quem fala a língua, então correções são muito bem-vindas.
 
@@ -88,6 +88,9 @@ cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked -- -D warnings -A clippy::type_complexity
 cargo test --workspace --locked
 ```
+
+Alguns testes mostram algo na tela, como uma notificação ou outra área de trabalho, e só rodam a pedido:
+`cargo test -p doca-notices -- --ignored` e `cargo test -p doca -- --ignored`.
 
 Depois envie uma branch para o seu fork e abra o pull request. O modelo pergunta o que muda, como você conferiu e algumas coisas de segurança; ponha print ou vídeo se mudar o que se vê. O CodeRabbit comenta sozinho e pode errar: responda quando discordar. Quem decide e junta é uma pessoa.
 

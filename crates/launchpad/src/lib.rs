@@ -1,20 +1,22 @@
-//! A tela cheia de aplicativos, com busca.
-mod ambiente;
-mod cena;
-mod faixa;
-mod fundo;
-mod grade;
-mod modelo;
-mod pastas;
-mod roda;
+//! The full screen of apps, with search.
+mod ambience;
+mod background;
+mod folders;
+mod grid;
+mod model;
+mod scene;
+mod strip;
+mod wheel;
 
-use ambiente::{em_pixels, Ambiente};
-use cena::Cena;
-use doca_idioma::t;
-use doca_tipos::{AcaoLaunchpad, Achado, Edicao, ItemLaunchpad, PastaLaunchpad};
-use modelo::{Coisa, Modelo, Seta};
-use pastas::Pastas;
+use ambience::{in_pixels, Ambience};
+use doca_access::{Kind as Heard, Part, View as Hears};
+use doca_i18n::{t, tf};
+use doca_types::{Hit, ItemLaunchpad, LaunchpadAction, LaunchpadFolder, TextEdit};
+use folders::Folders;
+use model::{Arrow, Model, Thing};
+use scene::Scene;
 use smooth_compose::Gfx;
+use smooth_shapes::Rect;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use windows::core::*;
@@ -28,207 +30,209 @@ use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::UI::Composition::Desktop::DesktopWindowTarget;
 
-const CLASSE: PCWSTR = w!("DocaLaunchpad");
-const ESCONDER: usize = 1;
-const VARRER: usize = 2;
-const PARADO: usize = 3;
-const POUSAR: usize = 4;
-/// Segurar um app sobre outro, ou na beira da tela, em ms.
-const SEGURAR: u32 = 350;
-const VIRAR: u32 = 600;
-/// Em pixels lógicos: a mão treme num clique, e treme parada.
-const COMECA_ARRASTE: f32 = 10.0;
-const TREMIDA: f32 = 6.0;
-const BEIRA: f32 = 28.0;
-const AVISAR: u32 = WM_APP + 1;
+const CLASS_NAME: PCWSTR = w!("DocaLaunchpad");
+const HIDE: usize = 1;
+const SWEEP: usize = 2;
+const STOPPED: usize = 3;
+const LAND: usize = 4;
+/// Holding an app over another, or at the screen edge, in ms.
+const HOLD: u32 = 350;
+const TURN_OVER: u32 = 600;
+/// In logical pixels: the hand shakes on a click, and shakes while still.
+const DRAG_STARTS: f32 = 10.0;
+const JITTER: f32 = 6.0;
+const EDGE: f32 = 28.0;
+const WARN: u32 = WM_APP + 1;
 
 pub struct Launchpad {
-    dentro: Rc<Dentro>,
+    inside: Rc<Inside>,
 }
 
-/// O que há sob o ponteiro.
+/// What is under the pointer.
 #[derive(Clone, Debug, PartialEq)]
-enum Alvo {
+enum Target {
     App(String),
-    Pasta(String),
-    Achado(String),
-    Pagina(usize),
-    /// O nome da pasta aberta, o resto do cartão dela, e fora dele.
-    Nome,
-    Cartao,
-    Fora,
-    Busca,
-    Vazio,
+    Folder(String),
+    Hit(String),
+    Page(usize),
+    /// The open folder's name, the rest of its card, and outside it.
+    Name,
+    CardView,
+    Outside,
+    Query,
+    Blank,
 }
 
-/// Um app com o botão apertado em cima, e depois arrastado.
-struct Arraste {
+/// An app with the button pressed on it, and then dragged.
+struct DragState {
     id: String,
-    inicio: (i32, i32),
-    ponteiro: (i32, i32),
-    andando: bool,
-    sobre: Option<Sobre>,
-    /// Onde o ponteiro parou, e se já ficou lá o bastante.
-    parou: (i32, i32),
-    pronto: bool,
+    start: (i32, i32),
+    pointer: (i32, i32),
+    moving: bool,
+    over: Option<Over>,
+    /// Where the pointer stopped, and whether it has stayed there long enough.
+    has_stopped: (i32, i32),
+    ready: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
-enum Sobre {
-    /// Outro app ou uma pasta.
-    Coisa(String),
-    /// Uma beira que vira a página; verdadeiro para a frente.
-    Beira(bool),
-    ForaDoCartao,
+enum Over {
+    /// Another app or a folder.
+    Thing(String),
+    /// An edge that turns the page; true means forward.
+    Edge(bool),
+    OutsideCard,
 }
 
-struct Dentro {
+struct Inside {
     dock: Cell<(i32, i32)>,
     gfx: Rc<Gfx>,
-    acao: Rc<dyn Fn(AcaoLaunchpad)>,
-    janela: Cell<HWND>,
-    alvo: RefCell<Option<DesktopWindowTarget>>,
-    /// Nunca emprestados enquanto se chama o Windows ou `acao`: os dois podem voltar para cá.
-    cena: RefCell<Cena>,
-    modelo: RefCell<Modelo>,
-    aberto: Cell<bool>,
-    /// Falta mandar o `Fechou`.
-    avisar: Cell<bool>,
-    apertado: RefCell<Option<Alvo>>,
-    arraste: RefCell<Option<Arraste>>,
-    /// O ponteiro desceu na busca e, enquanto não sobe, estica a seleção.
-    marcando: Cell<bool>,
-    /// A primeira metade de um caractere que chega em duas mensagens.
-    metade: Cell<u16>,
-    roda: Cell<roda::Roda>,
-    /// Enter antes de os achados chegarem: abre o primeiro assim que vierem.
+    action: Rc<dyn Fn(LaunchpadAction)>,
+    window: Cell<HWND>,
+    target: RefCell<Option<DesktopWindowTarget>>,
+    /// Never borrowed while calling Windows or `action`: both can come back here.
+    scene: RefCell<Scene>,
+    model: RefCell<Model>,
+    is_open: Cell<bool>,
+    /// The `DidClose` still has to be sent.
+    warn: Cell<bool>,
+    pressed: RefCell<Option<Target>>,
+    drag_state: RefCell<Option<DragState>>,
+    /// The pointer went down on the search and, until it comes up, stretches the selection.
+    marking: Cell<bool>,
+    /// The first half of a character that arrives in two messages.
+    half: Cell<u16>,
+    wheel: Cell<wheel::Wheel>,
+    /// Enter before the results arrive: opens the first as soon as they come.
     enter: Cell<bool>,
 }
 
 impl Launchpad {
-    /// Na thread da interface. As ações saem por `acao`, que não pode chamar o launchpad de volta na hora.
-    pub fn novo(gfx: &Rc<Gfx>, acao: Rc<dyn Fn(AcaoLaunchpad)>) -> Result<Launchpad> {
-        let amb = Ambiente::ler(gfx.generation(), (0, 0));
-        let janela = criar_janela(&amb)?;
-        let feito = (|| -> Result<_> {
-            let alvo = unsafe { gfx.compositor.cast::<ICompositorDesktopInterop>()?.CreateDesktopWindowTarget(janela, true)? };
-            let cena = Cena::nova(gfx, &alvo, amb)?;
-            cena.pintar_busca(&Modelo::default())?;
-            Ok((alvo, cena))
+    /// On the UI thread. Actions go out through `action`, which can't call the launchpad back right away.
+    pub fn fresh(gfx: &Rc<Gfx>, action: Rc<dyn Fn(LaunchpadAction)>) -> Result<Launchpad> {
+        let amb = Ambience::read(gfx.generation(), (0, 0));
+        let window = create_window(&amb)?;
+        let made = (|| -> Result<_> {
+            let target = unsafe { gfx.compositor.cast::<ICompositorDesktopInterop>()?.CreateDesktopWindowTarget(window, true)? };
+            let scene = Scene::new_one(gfx, &target, amb)?;
+            scene.paint_query(&Model::default())?;
+            Ok((target, scene))
         })();
-        let (alvo, mut cena) = feito.inspect_err(|_| unsafe {
-            let _ = DestroyWindow(janela);
+        let (target, mut scene) = made.inspect_err(|_| unsafe {
+            let _ = DestroyWindow(window);
         })?;
-        cena.parar()?;
-        let dentro = Rc::new(Dentro {
+        scene.stop()?;
+        let inside = Rc::new(Inside {
             gfx: gfx.clone(),
-            acao,
-            janela: Cell::new(janela),
-            alvo: RefCell::new(Some(alvo)),
-            cena: RefCell::new(cena),
-            modelo: Default::default(),
-            aberto: Cell::new(false),
-            avisar: Cell::new(false),
-            apertado: Default::default(),
-            arraste: Default::default(),
-            marcando: Cell::new(false),
-            metade: Cell::new(0),
-            roda: Default::default(),
+            action,
+            window: Cell::new(window),
+            target: RefCell::new(Some(target)),
+            scene: RefCell::new(scene),
+            model: Default::default(),
+            is_open: Cell::new(false),
+            warn: Cell::new(false),
+            pressed: Default::default(),
+            drag_state: Default::default(),
+            marking: Cell::new(false),
+            half: Cell::new(0),
+            wheel: Default::default(),
             enter: Cell::new(false),
             dock: Cell::default(),
         });
-        unsafe { SetWindowLongPtrW(janela, GWLP_USERDATA, Rc::as_ptr(&dentro) as isize) };
-        Ok(Launchpad { dentro })
+        unsafe { SetWindowLongPtrW(window, GWLP_USERDATA, Rc::as_ptr(&inside) as isize) };
+        let d = Rc::downgrade(&inside);
+        doca_access::attach(window, doca_access::Finger::Pages, move || d.upgrade()?.heard());
+        Ok(Launchpad { inside })
     }
-    /// Pode chegar com ele aberto, por exemplo quando os ícones terminam de carregar.
-    pub fn itens(&self, itens: &[ItemLaunchpad]) {
-        let d = &self.dentro;
-        let mut cena = d.cena.borrow_mut();
-        d.modelo.borrow_mut().trocar_itens(itens, &cena.grade);
-        let _ = cena.arrumar(&d.modelo.borrow(), true, d.aberto.get());
-        drop(cena);
-        d.varrer_logo();
+    /// Can arrive with it open, for example when the icons finish loading.
+    pub fn items(&self, items: &[ItemLaunchpad]) {
+        let d = &self.inside;
+        let mut scene = d.scene.borrow_mut();
+        d.model.borrow_mut().replace_items(items, &scene.grid);
+        let _ = scene.arrange_all(&d.model.borrow(), true, d.is_open.get());
+        drop(scene);
+        d.sweep_soon();
     }
-    /// As pastas salvas, antes dos itens. Não emite ação, e as mesmas de novo não mudam nada.
-    pub fn pastas(&self, pastas: &[PastaLaunchpad]) {
-        let d = &self.dentro;
+    /// The saved folders, before the items. Emits no action, and the same ones again change nothing.
+    pub fn folders(&self, folders: &[LaunchpadFolder]) {
+        let d = &self.inside;
         {
-            let (mut m, mut c) = (d.modelo.borrow_mut(), d.cena.borrow_mut());
-            if !m.mudar_pastas(&c.grade, |p| p.trocar(pastas)) {
+            let (mut m, mut c) = (d.model.borrow_mut(), d.scene.borrow_mut());
+            if !m.change_folders(&c.grid, |p| p.switch(folders)) {
                 return;
             }
-            let _ = c.arrumar(&m, true, d.aberto.get());
+            let _ = c.arrange_all(&m, true, d.is_open.get());
         }
-        d.varrer_logo();
+        d.sweep_soon();
     }
-    /// Os achados para `texto`; ignora se a busca já é outra.
-    pub fn achados(&self, texto: &str, achados: &[Achado]) {
-        let d = &self.dentro;
+    /// The results for `text`; ignored if the search is already different.
+    pub fn hits(&self, text: &str, hits: &[Hit]) {
+        let d = &self.inside;
         {
-            let (mut m, mut c) = (d.modelo.borrow_mut(), d.cena.borrow_mut());
-            if !d.aberto.get() || !m.receber(texto, achados, &c.grade) {
+            let (mut m, mut c) = (d.model.borrow_mut(), d.scene.borrow_mut());
+            if !d.is_open.get() || !m.receive(text, hits, &c.grid) {
                 return;
             }
-            let _ = c.arrumar(&m, true, true);
+            let _ = c.arrange_all(&m, true, true);
         }
-        d.varrer_logo();
-        // Um arquivo só abre depois de ter aparecido: quem apertou Enter ainda não sabia qual seria.
-        let arquivo = {
-            let m = d.modelo.borrow();
-            m.achado.and_then(|a| m.achados.get(a)).is_some_and(|a| a.tipo == doca_tipos::TipoAchado::Arquivo)
+        d.sweep_soon();
+        // A file only opens after it has been shown: whoever pressed Enter didn't know yet which it would be.
+        let file = {
+            let m = d.model.borrow();
+            m.hit.and_then(|a| m.hits.get(a)).is_some_and(|a| a.kind == doca_types::HitKind::File)
         };
-        if d.enter.take() && !arquivo {
-            d.abrir_escolhido();
+        if d.enter.take() && !file {
+            d.open_chosen();
         }
     }
-    /// Deixa livres para a dock estes pixels, embaixo e no alto.
-    pub fn abrir(&self, dock: (i32, i32)) {
-        let d = &self.dentro;
-        if d.aberto.get() {
+    /// Leaves these pixels free for the dock, at the bottom and top.
+    pub fn open(&self, dock: (i32, i32)) {
+        let d = &self.inside;
+        if d.is_open.get() {
             return;
         }
         d.dock.set(dock);
-        if d.cena.borrow().amb != Ambiente::ler(d.gfx.generation(), d.dock.get()) {
-            self.refazer();
+        if d.scene.borrow().amb != Ambience::read(d.gfx.generation(), d.dock.get()) {
+            self.rebuild();
         }
-        d.zerar();
-        d.avisar.set(false);
-        d.metade.set(0);
-        d.aberto.set(true);
-        let h = d.janela.get();
-        // Ainda sumindo, ele mesmo sairia na foto; a que está lá serve.
+        d.zero_out();
+        d.warn.set(false);
+        d.half.set(0);
+        d.is_open.set(true);
+        let h = d.window.get();
+        // While still fading out, it would show up in the shot itself; the one already there will do.
         if !unsafe { IsWindowVisible(h) }.as_bool() {
-            let mut c = d.cena.borrow_mut();
-            let foto = fundo::fotografar(&c.amb);
-            let _ = c.pintar_fundo(foto);
+            let mut c = d.scene.borrow_mut();
+            let photo = background::take_photo(&c.amb);
+            let _ = c.paint_background(photo);
         }
         unsafe {
-            let _ = KillTimer(Some(h), ESCONDER);
+            let _ = KillTimer(Some(h), HIDE);
             let _ = ShowWindow(h, SW_SHOW);
             let _ = SetWindowPos(h, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
             let _ = SetForegroundWindow(h);
             let _ = SetFocus(Some(h));
         }
-        // Se o foco escapou enquanto a janela aparecia, ela já está fechando.
-        if d.aberto.get() {
-            let _ = d.cena.borrow().entrar();
+        // If focus escaped while the window was appearing, it is already closing.
+        if d.is_open.get() {
+            let _ = d.scene.borrow().go_in();
         }
     }
-    pub fn fechar(&self) {
-        self.dentro.fechar(None);
+    pub fn close(&self) {
+        self.inside.close(None);
     }
-    pub fn aberto(&self) -> bool {
-        self.dentro.aberto.get()
+    pub fn is_open(&self) -> bool {
+        self.inside.is_open.get()
     }
-    pub fn refazer(&self) {
-        let _ = self.dentro.refazer();
+    pub fn rebuild(&self) {
+        let _ = self.inside.rebuild();
     }
 }
 
 impl Drop for Launchpad {
     fn drop(&mut self) {
-        let h = self.dentro.janela.get();
-        self.dentro.alvo.take();
+        let h = self.inside.window.get();
+        self.inside.target.take();
         unsafe {
             SetWindowLongPtrW(h, GWLP_USERDATA, 0);
             let _ = DestroyWindow(h);
@@ -236,784 +240,831 @@ impl Drop for Launchpad {
     }
 }
 
-fn criar_janela(a: &Ambiente) -> Result<HWND> {
+fn create_window(a: &Ambience) -> Result<HWND> {
     unsafe {
-        let modulo = HINSTANCE::from(GetModuleHandleW(None)?);
-        let classe = WNDCLASSEXW {
+        let module = HINSTANCE::from(GetModuleHandleW(None)?);
+        let class_name = WNDCLASSEXW {
             cbSize: size_of::<WNDCLASSEXW>() as u32,
             style: CS_DBLCLKS,
-            lpfnWndProc: Some(processar),
-            hInstance: modulo,
+            lpfnWndProc: Some(process_it),
+            hInstance: module,
             hCursor: LoadCursorW(None, IDC_ARROW)?,
-            lpszClassName: CLASSE,
+            lpszClassName: CLASS_NAME,
             ..Default::default()
         };
-        // Zero na segunda vez, quando a classe já existe; se for outro erro, criar a janela falha.
-        RegisterClassExW(&classe);
-        let h = em_pixels(|| CreateWindowExW(WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOOLWINDOW | WS_EX_TOPMOST, CLASSE, w!("Aplicativos"), WS_POPUP, a.x, a.y, a.w, a.h, None, None, Some(modulo), None))?;
+        // Zero the second time, when the class already exists; if it is another error, creating the window fails.
+        RegisterClassExW(&class_name);
+        let h =
+            in_pixels(|| CreateWindowExW(WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOOLWINDOW | WS_EX_TOPMOST, CLASS_NAME, w!("Aplicativos"), WS_POPUP, a.x, a.y, a.w, a.h, None, None, Some(module), None))?;
         let sim = BOOL(1);
         let _ = DwmSetWindowAttribute(h, DWMWA_TRANSITIONS_FORCEDISABLED, &sim as *const BOOL as _, 4);
         Ok(h)
     }
 }
 
-impl Dentro {
-    fn refazer(&self) -> Result<()> {
-        self.largar();
-        let amb = Ambiente::ler(self.gfx.generation(), self.dock.get());
+impl Inside {
+    fn rebuild(&self) -> Result<()> {
+        self.let_go();
+        let amb = Ambience::read(self.gfx.generation(), self.dock.get());
         {
-            let alvo = self.alvo.borrow();
-            let Some(alvo) = alvo.as_ref() else { return Ok(()) };
-            let mut nova = Cena::nova(&self.gfx, alvo, amb)?;
-            let mut m = self.modelo.borrow_mut();
-            nova.medir(&m);
-            let pagina = m.pagina.min(nova.grade.paginas(m.lista.len()) - 1);
-            m.pagina = pagina;
-            nova.pintar_fundo(self.cena.borrow_mut().foto.take())?;
-            nova.pintar_busca(&m)?;
-            nova.arrumar(&m, true, false)?;
-            if self.aberto.get() {
-                nova.entrar()?;
+            let target = self.target.borrow();
+            let Some(target) = target.as_ref() else { return Ok(()) };
+            let mut new_one = Scene::new_one(&self.gfx, target, amb)?;
+            let mut m = self.model.borrow_mut();
+            new_one.measure(&m);
+            let page = m.page.min(new_one.grid.pages(m.list.len()) - 1);
+            m.page = page;
+            new_one.paint_background(self.scene.borrow_mut().photo.take())?;
+            new_one.paint_query(&m)?;
+            new_one.arrange_all(&m, true, false)?;
+            if self.is_open.get() {
+                new_one.go_in()?;
             } else {
-                nova.parar()?;
+                new_one.stop()?;
             }
-            *self.cena.borrow_mut() = nova;
+            *self.scene.borrow_mut() = new_one;
         }
-        unsafe { SetWindowPos(self.janela.get(), None, amb.x, amb.y, amb.w, amb.h, SWP_NOZORDER | SWP_NOACTIVATE) }
+        unsafe { SetWindowPos(self.window.get(), None, amb.x, amb.y, amb.w, amb.h, SWP_NOZORDER | SWP_NOACTIVATE) }
     }
-    /// Busca vazia e primeira página.
-    fn zerar(&self) {
-        let mut m = self.modelo.borrow_mut();
-        if m.busca.texto.is_empty() && m.pagina == 0 && m.escolhido.is_none() && m.aberta.is_none() {
+    /// Empty search and first page.
+    fn zero_out(&self) {
+        let mut m = self.model.borrow_mut();
+        if m.query.text.is_empty() && m.page == 0 && m.chosen.is_none() && m.opened.is_none() {
             return;
         }
-        m.limpar();
-        let mut c = self.cena.borrow_mut();
-        let _ = c.pintar_busca(&m).and_then(|_| c.arrumar(&m, true, false));
+        m.clear();
+        let mut c = self.scene.borrow_mut();
+        let _ = c.paint_query(&m).and_then(|_| c.arrange_all(&m, true, false));
     }
-    fn fechar(&self, abriu: Option<&str>) {
-        if !self.aberto.replace(false) {
+    fn close(&self, did_open: Option<&str>) {
+        if !self.is_open.replace(false) {
             return;
         }
-        self.avisar.set(true);
-        self.apertado.take();
-        self.parar_de_marcar();
-        self.largar();
+        self.warn.set(true);
+        self.pressed.take();
+        self.stop_marking();
+        self.let_go();
         self.enter.set(false);
-        let tempo = self.cena.borrow().sair(abriu).unwrap_or_default();
-        let h = self.janela.get();
+        let time = self.scene.borrow().quit(did_open).unwrap_or_default();
+        let h = self.window.get();
         unsafe {
-            // Uns quadros a mais, para a janela não sumir antes do fim.
-            SetTimer(Some(h), ESCONDER, tempo.as_millis() as u32 + 20, None);
-            // Pelo correio: quem chamou `fechar` pode estar com o próprio estado emprestado.
-            let _ = PostMessageW(Some(h), AVISAR, WPARAM(0), LPARAM(0));
+            // A few extra frames, so the window doesn't vanish before the end.
+            SetTimer(Some(h), HIDE, time.as_millis() as u32 + 20, None);
+            // Posted: whoever called `close` may have their own state borrowed.
+            let _ = PostMessageW(Some(h), WARN, WPARAM(0), LPARAM(0));
         }
     }
-    fn esconder(&self) {
-        let h = self.janela.get();
+    fn hide(&self) {
+        let h = self.window.get();
         unsafe {
-            let _ = KillTimer(Some(h), ESCONDER);
-            if self.aberto.get() {
+            let _ = KillTimer(Some(h), HIDE);
+            if self.is_open.get() {
                 return;
             }
             let _ = ShowWindow(h, SW_HIDE);
         }
-        let buscando = self.modelo.borrow().buscando();
-        self.zerar();
-        if buscando {
-            self.agir(AcaoLaunchpad::Buscar(String::new()));
+        let searching = self.model.borrow().searching();
+        self.zero_out();
+        if searching {
+            self.act(LaunchpadAction::Search(String::new()));
         }
         {
-            let mut c = self.cena.borrow_mut();
-            let _ = c.varrer().and_then(|_| c.parar());
+            let mut c = self.scene.borrow_mut();
+            let _ = c.sweep().and_then(|_| c.stop());
         }
         self.gfx.trim();
     }
-    fn varrer_logo(&self) {
-        unsafe { SetTimer(Some(self.janela.get()), VARRER, 700, None) };
+    fn sweep_soon(&self) {
+        unsafe { SetTimer(Some(self.window.get()), SWEEP, 700, None) };
     }
-    fn agir(&self, a: AcaoLaunchpad) {
-        (self.acao)(a)
+    fn act(&self, a: LaunchpadAction) {
+        (self.action)(a)
     }
-    fn abrir_app(&self, id: String) {
-        self.agir(AcaoLaunchpad::Abrir(id.clone()));
-        self.fechar(Some(&id));
+    fn open_app(&self, id: String) {
+        self.act(LaunchpadAction::Open(id.clone()));
+        self.close(Some(&id));
     }
-    fn abrir_achado(&self, a: Achado) {
+    fn open_hit(&self, a: Hit) {
         let id = a.id.clone();
-        self.agir(AcaoLaunchpad::AbrirAchado(a));
-        self.fechar(Some(&id));
+        self.act(LaunchpadAction::OpenHit(a));
+        self.close(Some(&id));
     }
-    fn abrir_escolhido(&self) {
-        let m = self.modelo.borrow();
-        let app = match &m.aberta {
-            Some(a) => a.escolhido.and_then(|e| m.instalados(&a.id).nth(e)).map(|i| i.app.id.clone()),
-            None => m.escolhido.and_then(|e| m.id(e)).map(Into::into),
+    fn open_chosen(&self) {
+        let m = self.model.borrow();
+        let app = match &m.opened {
+            Some(a) => a.chosen.and_then(|e| m.installed(&a.id).nth(e)).map(|i| i.app.id.clone()),
+            None => m.chosen.and_then(|e| m.id(e)).map(Into::into),
         };
-        let pasta = app.clone().filter(|id| m.pastas.uma(id).is_some());
-        // Um achado do texto anterior pode ser outra conta; espera o certo.
-        let achado = m.achado.filter(|_| m.em_dia).and_then(|a| m.achados.get(a)).cloned();
-        let esperar = m.buscando() && !m.em_dia;
+        let folder = app.clone().filter(|id| m.folders.a_single(id).is_some());
+        // A result from the previous text may be a different calculation; wait for the right one.
+        let hit = m.hit.filter(|_| m.up_to_date).and_then(|a| m.hits.get(a)).cloned();
+        let wait_until = m.searching() && !m.up_to_date;
         drop(m);
-        if let Some(id) = pasta {
-            return self.abrir_pasta(&id, true, false);
+        if let Some(id) = folder {
+            return self.open_folder(&id, true, false);
         }
-        match (app, achado) {
-            (Some(id), _) => self.abrir_app(id),
-            (_, Some(a)) => self.abrir_achado(a),
-            _ => self.enter.set(esperar),
+        match (app, hit) {
+            (Some(id), _) => self.open_app(id),
+            (_, Some(a)) => self.open_hit(a),
+            _ => self.enter.set(wait_until),
         }
     }
-    /// Depois de mexer na página ou na escolha.
-    fn mostrar(&self) {
-        let mut c = self.cena.borrow_mut();
-        let _ = c.apontar(None).and_then(|_| c.arrumar(&self.modelo.borrow(), false, true));
+    /// After changing the page or the selection.
+    fn show(&self) {
+        let mut c = self.scene.borrow_mut();
+        let _ = c.point_to(None).and_then(|_| c.arrange_all(&self.model.borrow(), false, true));
         drop(c);
-        self.varrer_logo();
+        self.sweep_soon();
     }
-    fn ir_para(&self, pagina: Option<usize>) {
-        let atual = self.modelo.borrow().pagina_atual();
-        let foi = pagina.is_some_and(|p| self.modelo.borrow_mut().ir_para(p, &self.cena.borrow().grade));
-        if foi {
-            self.mostrar();
-            self.seguir_ponteiro();
-        } else if pagina != Some(atual) {
-            let _ = self.cena.borrow().ceder(pagina.is_some());
+    fn switch_to(&self, page: Option<usize>) {
+        let current = self.model.borrow().current_page();
+        let went = page.is_some_and(|p| self.model.borrow_mut().switch_to(p, &self.scene.borrow().grid));
+        if went {
+            self.show();
+            self.follow_pointer();
+        } else if page != Some(current) {
+            let _ = self.scene.borrow().yield_to(page.is_some());
         }
     }
-    fn andar(&self, frente: bool) {
-        let p = self.modelo.borrow().pagina_atual();
-        self.ir_para(if frente { Some(p + 1) } else { p.checked_sub(1) });
+    fn turn_page(&self, front: bool) {
+        let p = self.model.borrow().current_page();
+        self.switch_to(if front { Some(p + 1) } else { p.checked_sub(1) });
     }
 
-    fn abrir_pasta(&self, id: &str, escolher: bool, renomear: bool) {
-        let abriu = self.modelo.borrow_mut().abrir_pasta(id, escolher);
-        if abriu {
-            self.mostrar();
+    fn open_folder(&self, id: &str, choose: bool, rename: bool) {
+        let did_open = self.model.borrow_mut().open_folder(id, choose);
+        if did_open {
+            self.show();
         }
-        if abriu && renomear {
-            self.renomear();
+        if did_open && rename {
+            self.rename();
         }
     }
-    fn fechar_pasta(&self) {
-        self.modelo.borrow_mut().aberta = None;
-        self.mostrar();
+    fn close_folder(&self) {
+        self.model.borrow_mut().opened = None;
+        self.show();
     }
-    fn renomear(&self) {
+    fn rename(&self) {
         {
-            let mut m = self.modelo.borrow_mut();
-            let nome = m.aberta.as_ref().and_then(|a| m.pastas.uma(&a.id)).map(|p| p.dados.nome.clone());
-            let (Some(a), Some(texto)) = (&mut m.aberta, nome) else { return };
-            a.edicao.get_or_insert_with(|| {
-                let mut e = Edicao::nova(texto);
-                e.selecionar_tudo();
+            let mut m = self.model.borrow_mut();
+            let name = m.opened.as_ref().and_then(|a| m.folders.a_single(&a.id)).map(|p| p.info_data.name.clone());
+            let (Some(a), Some(text)) = (&mut m.opened, name) else { return };
+            a.text_edit.get_or_insert_with(|| {
+                let mut e = TextEdit::new_one(text);
+                e.select_all();
                 e
             });
         }
-        self.mostrar();
+        self.show();
     }
-    fn renomeando(&self) -> bool {
-        self.modelo.borrow().aberta.as_ref().is_some_and(|a| a.edicao.is_some())
+    fn renaming(&self) -> bool {
+        self.model.borrow().opened.as_ref().is_some_and(|a| a.text_edit.is_some())
     }
-    fn terminar_nome(&self, vale: bool) {
-        let feito = self.modelo.borrow_mut().aberta.as_mut().and_then(|a| Some((a.id.clone(), a.edicao.take()?.texto.clone())));
-        let Some((id, nome)) = feito else { return };
-        if !vale || !self.mudar_pastas(|p| p.renomear(&id, &nome)) {
-            self.mostrar();
+    fn finish_name(&self, counts: bool) {
+        let made = self.model.borrow_mut().opened.as_mut().and_then(|a| Some((a.id.clone(), a.text_edit.take()?.text.clone())));
+        let Some((id, name)) = made else { return };
+        if !counts || !self.change_folders(|p| p.rename(&id, &name)) {
+            self.show();
         }
     }
-    /// Muda as pastas, mostra e avisa.
-    fn mudar_pastas(&self, f: impl FnOnce(&mut Pastas) -> bool) -> bool {
-        let conjunto = {
-            let (mut m, mut c) = (self.modelo.borrow_mut(), self.cena.borrow_mut());
-            if !m.mudar_pastas(&c.grade, f) {
+    /// Changes the folders, shows it and notifies.
+    fn change_folders(&self, f: impl FnOnce(&mut Folders) -> bool) -> bool {
+        let set_of = {
+            let (mut m, mut c) = (self.model.borrow_mut(), self.scene.borrow_mut());
+            if !m.change_folders(&c.grid, f) {
                 return false;
             }
-            let _ = c.arrumar(&m, true, true);
-            m.pastas.conjunto()
+            let _ = c.arrange_all(&m, true, true);
+            m.folders.set_of()
         };
-        self.varrer_logo();
-        self.agir(AcaoLaunchpad::Pastas(conjunto));
+        self.sweep_soon();
+        self.act(LaunchpadAction::Folders(set_of));
         true
     }
 
-    /// A ordem é alfabética: quem mudou de lugar pode ter ido parar longe. Vai até lá e o realça.
-    fn ir_ate(&self, id: &str) {
-        self.modelo.borrow_mut().mostrar(id, &self.cena.borrow().grade);
-        self.mostrar();
+    /// The order is alphabetical: whatever changed places may have ended up far away. Go there and highlight it.
+    fn go_until(&self, id: &str) {
+        self.model.borrow_mut().show(id, &self.scene.borrow().grid);
+        self.show();
     }
 
-    /// Verdadeiro enquanto um app segue o ponteiro.
-    fn arrastando(&self) -> bool {
-        self.arraste.borrow().as_ref().is_some_and(|a| a.andando)
+    /// True while an app follows the pointer.
+    fn dragging(&self) -> bool {
+        self.drag_state.borrow().as_ref().is_some_and(|a| a.moving)
     }
-    fn longe(&self, a: (i32, i32), b: (i32, i32), limite: f32) -> bool {
-        ((a.0 - b.0) as f32).hypot((a.1 - b.1) as f32) > limite * self.cena.borrow().amb.escala
+    fn far(&self, a: (i32, i32), b: (i32, i32), limit: f32) -> bool {
+        ((a.0 - b.0) as f32).hypot((a.1 - b.1) as f32) > limit * self.scene.borrow().amb.scale
     }
-    fn pegar(&self, id: &str, inicio: (i32, i32)) {
-        self.pousar();
-        self.apertado.take();
+    fn take_hold(&self, id: &str, start: (i32, i32)) {
+        self.land();
+        self.pressed.take();
         {
-            let m = self.modelo.borrow();
-            let Some(item) = m.itens.iter().find(|i| i.app.id == id) else { return };
-            let _ = self.cena.borrow_mut().pegar(&Coisa::app(item), (inicio.0 as f32, inicio.1 as f32));
+            let m = self.model.borrow();
+            let Some(item) = m.items.iter().find(|i| i.app.id == id) else { return };
+            let _ = self.scene.borrow_mut().take_hold(&Thing::app(item), (start.0 as f32, start.1 as f32));
         }
-        // Para soltar fora da janela, em outro monitor, também chegar aqui.
-        unsafe { SetCapture(self.janela.get()) };
+        // So that releasing outside the window, on another monitor, also gets here.
+        unsafe { SetCapture(self.window.get()) };
     }
-    fn sobre(&self, id: &str, p: (i32, i32)) -> Option<Sobre> {
-        let alvo = self.em(p);
-        let (c, m) = (self.cena.borrow(), self.modelo.borrow());
-        if m.aberta.is_some() {
-            return (alvo == Alvo::Fora).then_some(Sobre::ForaDoCartao);
+    fn over(&self, id: &str, p: (i32, i32)) -> Option<Over> {
+        let target = self.at_place(p);
+        let (c, m) = (self.scene.borrow(), self.model.borrow());
+        if m.opened.is_some() {
+            return (target == Target::Outside).then_some(Over::OutsideCard);
         }
-        let x = p.0 as f32 / c.amb.escala;
-        match alvo {
-            _ if x < BEIRA => (m.pagina > 0).then_some(Sobre::Beira(false)),
-            _ if x > c.grade.w - BEIRA => (m.pagina + 1 < c.grade.paginas(m.lista.len())).then_some(Sobre::Beira(true)),
-            Alvo::App(outro) | Alvo::Pasta(outro) if outro != id => Some(Sobre::Coisa(outro)),
+        let x = p.0 as f32 / c.amb.scale;
+        match target {
+            _ if x < EDGE => (m.page > 0).then_some(Over::Edge(false)),
+            _ if x > c.grid.w - EDGE => (m.page + 1 < c.grid.pages(m.list.len())).then_some(Over::Edge(true)),
+            Target::App(other) | Target::Folder(other) if other != id => Some(Over::Thing(other)),
             _ => None,
         }
     }
-    fn levar(&self, p: (i32, i32)) {
-        let Some((id, antes, parou, pronto)) = self.arraste.borrow_mut().as_mut().map(|a| {
-            a.ponteiro = p;
-            (a.id.clone(), a.sobre.clone(), a.parou, a.pronto)
+    fn carry(&self, p: (i32, i32)) {
+        let Some((id, before, has_stopped, ready)) = self.drag_state.borrow_mut().as_mut().map(|a| {
+            a.pointer = p;
+            (a.id.clone(), a.over.clone(), a.has_stopped, a.ready)
         }) else {
             return;
         };
-        let _ = self.cena.borrow().levar((p.0 as f32, p.1 as f32));
-        let sobre = self.sobre(&id, p);
-        let mudou = sobre != antes;
-        if !mudou && (pronto || !self.longe(parou, p, TREMIDA)) {
+        let _ = self.scene.borrow().carry((p.0 as f32, p.1 as f32));
+        let over = self.over(&id, p);
+        let changed = over != before;
+        if !changed && (ready || !self.far(has_stopped, p, JITTER)) {
             return;
         }
-        if mudou {
-            let mut c = self.cena.borrow_mut();
-            let _ = c.mirar(None);
-            let fora = Some(Sobre::ForaDoCartao);
-            if sobre == fora || antes == fora {
-                let _ = c.sair_do_cartao(sobre == fora);
+        if changed {
+            let mut c = self.scene.borrow_mut();
+            let _ = c.aim(None);
+            let outside = Some(Over::OutsideCard);
+            if over == outside || before == outside {
+                let _ = c.leave_card(over == outside);
             }
         }
-        let espera = match sobre {
-            Some(Sobre::Coisa(_)) => Some(SEGURAR),
-            Some(Sobre::Beira(_)) => Some(VIRAR),
+        let delay = match over {
+            Some(Over::Thing(_)) => Some(HOLD),
+            Some(Over::Edge(_)) => Some(TURN_OVER),
             _ => None,
         };
-        if let Some(a) = self.arraste.borrow_mut().as_mut() {
-            (a.sobre, a.parou, a.pronto) = (sobre, p, false);
+        if let Some(a) = self.drag_state.borrow_mut().as_mut() {
+            (a.over, a.has_stopped, a.ready) = (over, p, false);
         }
         unsafe {
-            match espera {
-                Some(ms) => _ = SetTimer(Some(self.janela.get()), PARADO, ms, None),
-                None => _ = KillTimer(Some(self.janela.get()), PARADO),
+            match delay {
+                Some(ms) => _ = SetTimer(Some(self.window.get()), STOPPED, ms, None),
+                None => _ = KillTimer(Some(self.window.get()), STOPPED),
             }
         }
     }
-    /// A página virou debaixo do app arrastado: sob o ponteiro há outra coisa.
-    fn seguir_ponteiro(&self) {
-        let p = self.arraste.borrow_mut().as_mut().filter(|a| a.andando).map(|a| {
-            a.sobre = None;
-            a.ponteiro
+    /// The page turned under the dragged app: there's something else under the pointer.
+    fn follow_pointer(&self) {
+        let p = self.drag_state.borrow_mut().as_mut().filter(|a| a.moving).map(|a| {
+            a.over = None;
+            a.pointer
         });
         if let Some(p) = p {
-            let _ = self.cena.borrow_mut().mirar(None);
-            self.levar(p);
+            let _ = self.scene.borrow_mut().aim(None);
+            self.carry(p);
         }
     }
-    fn parado(&self) {
+    fn stopped(&self) {
         unsafe {
-            let _ = KillTimer(Some(self.janela.get()), PARADO);
+            let _ = KillTimer(Some(self.window.get()), STOPPED);
         }
-        let sobre = self.arraste.borrow_mut().as_mut().and_then(|a| {
-            a.pronto = true;
-            a.sobre.clone()
+        let over = self.drag_state.borrow_mut().as_mut().and_then(|a| {
+            a.ready = true;
+            a.over.clone()
         });
-        match sobre {
-            Some(Sobre::Coisa(id)) => _ = self.cena.borrow_mut().mirar(Some(&id)),
-            Some(Sobre::Beira(frente)) => self.andar(frente),
+        match over {
+            Some(Over::Thing(id)) => _ = self.scene.borrow_mut().aim(Some(&id)),
+            Some(Over::Edge(front)) => self.turn_page(front),
             _ => {}
         }
     }
-    fn soltar(&self, p: (i32, i32)) {
-        self.levar(p);
-        let Some(a) = self.parar_arraste() else { return };
-        match a.sobre {
-            Some(Sobre::Coisa(alvo)) if a.pronto => {
-                let mut pasta = None;
-                self.mudar_pastas(|p| {
-                    pasta = p.juntar(&a.id, &alvo);
-                    pasta.is_some()
+    fn drop_on(&self, p: (i32, i32)) {
+        self.carry(p);
+        let Some(a) = self.stop_drag() else { return };
+        match a.over {
+            Some(Over::Thing(target)) if a.ready => {
+                let mut folder = None;
+                self.change_folders(|p| {
+                    folder = p.join_up(&a.id, &target);
+                    folder.is_some()
                 });
-                let Some(pasta) = pasta else { return self.devolver() };
-                self.ir_ate(&pasta);
-                let _ = self.cena.borrow_mut().engolir(&pasta);
+                let Some(folder) = folder else { return self.give_back() };
+                self.go_until(&folder);
+                let _ = self.scene.borrow_mut().swallow(&folder);
             }
-            Some(Sobre::ForaDoCartao) => {
-                self.modelo.borrow_mut().aberta = None;
-                self.mudar_pastas(|p| p.tirar(&a.id));
-                self.ir_ate(&a.id);
-                self.devolver();
+            Some(Over::OutsideCard) => {
+                self.model.borrow_mut().opened = None;
+                self.change_folders(|p| p.remove(&a.id));
+                self.go_until(&a.id);
+                self.give_back();
             }
-            _ => self.devolver(),
+            _ => self.give_back(),
         }
     }
-    /// Tira o arraste do ar; o app solto continua onde estava.
-    fn parar_arraste(&self) -> Option<Arraste> {
-        // Antes de soltar o ponteiro, que avisa com `WM_CAPTURECHANGED` na hora.
-        let a = self.arraste.take().filter(|a| a.andando)?;
+    /// Cancels the drag; the dropped app stays where it was.
+    fn stop_drag(&self) -> Option<DragState> {
+        // Before releasing the pointer, which notifies with `WM_CAPTURECHANGED` right away.
+        let a = self.drag_state.take().filter(|a| a.moving)?;
         unsafe {
-            let _ = KillTimer(Some(self.janela.get()), PARADO);
+            let _ = KillTimer(Some(self.window.get()), STOPPED);
             let _ = ReleaseCapture();
         }
-        let _ = self.cena.borrow_mut().mirar(None);
+        let _ = self.scene.borrow_mut().aim(None);
         Some(a)
     }
-    fn devolver(&self) {
-        let c = self.cena.borrow();
-        let _ = c.devolver();
-        let parado = c.amb.movimento.reduced;
+    fn give_back(&self) {
+        let c = self.scene.borrow();
+        let _ = c.give_back();
+        let stopped = c.amb.movement.reduced;
         drop(c);
-        if parado {
-            self.pousar();
+        if stopped {
+            self.land();
         } else {
-            unsafe { SetTimer(Some(self.janela.get()), POUSAR, 320, None) };
+            unsafe { SetTimer(Some(self.window.get()), LAND, 320, None) };
         }
     }
-    fn pousar(&self) {
+    fn land(&self) {
         unsafe {
-            let _ = KillTimer(Some(self.janela.get()), POUSAR);
+            let _ = KillTimer(Some(self.window.get()), LAND);
         }
-        let _ = self.cena.borrow_mut().pousar();
+        let _ = self.scene.borrow_mut().land();
     }
-    fn desistir(&self) {
-        if self.parar_arraste().is_some() {
-            let _ = self.cena.borrow().sair_do_cartao(false);
-            self.devolver();
+    fn give_up(&self) {
+        if self.stop_drag().is_some() {
+            let _ = self.scene.borrow().leave_card(false);
+            self.give_back();
         }
     }
-    /// Desiste sem animar.
-    fn largar(&self) {
-        self.parar_arraste();
-        self.pousar();
+    /// Gives up without animating.
+    fn let_go(&self) {
+        self.stop_drag();
+        self.land();
     }
 
-    /// Mexe no nome da pasta, se está sendo escrito, ou na busca. `f` recebe também o máximo de letras.
-    fn editar(&self, f: impl FnOnce(&mut Edicao, usize) -> bool) {
-        let renomeando = self.renomeando();
-        let mut m = self.modelo.borrow_mut();
-        let antes = m.busca.texto.clone();
-        let mudou = match m.aberta.as_mut().and_then(|a| a.edicao.as_mut()) {
+    /// Edits the folder name, if it's being typed, or the search. `f` also gets the maximum number of letters.
+    fn edit(&self, f: impl FnOnce(&mut TextEdit, usize) -> bool) {
+        let renaming = self.renaming();
+        let mut m = self.model.borrow_mut();
+        let before = m.query.text.clone();
+        let changed = match m.opened.as_mut().and_then(|a| a.text_edit.as_mut()) {
             Some(e) => f(e, 40),
-            // 64 letras já não cabem em nome nenhum.
-            None => m.editar(|e| f(e, 64)),
+            // 64 letters no longer fit in any name.
+            None => m.edit(|e| f(e, 64)),
         };
-        if !mudou {
+        if !changed {
             return;
         }
-        if renomeando {
+        if renaming {
             drop(m);
-            return self.mostrar();
+            return self.show();
         }
-        let mut c = self.cena.borrow_mut();
-        let _ = c.pintar_busca(&m);
-        if m.busca.texto == antes {
+        let mut c = self.scene.borrow_mut();
+        let _ = c.paint_query(&m);
+        if m.query.text == before {
             return;
         }
-        let _ = c.apontar(None).and_then(|_| c.arrumar(&m, true, true));
-        let texto = m.texto().to_string();
+        let _ = c.point_to(None).and_then(|_| c.arrange_all(&m, true, true));
+        let text = m.text().to_string();
         drop((m, c));
-        self.varrer_logo();
+        self.sweep_soon();
         self.enter.set(false);
-        if texto != antes.trim() {
-            self.agir(AcaoLaunchpad::Buscar(texto));
+        if text != before.trim() {
+            self.act(LaunchpadAction::Search(text));
         }
     }
-    /// O texto que está sendo escrito.
-    fn escrito<T>(&self, f: impl FnOnce(&Edicao) -> T) -> T {
-        let m = self.modelo.borrow();
-        f(m.aberta.as_ref().and_then(|a| a.edicao.as_ref()).unwrap_or(&m.busca))
+    /// The text being typed.
+    fn written<T>(&self, f: impl FnOnce(&TextEdit) -> T) -> T {
+        let m = self.model.borrow();
+        f(m.opened.as_ref().and_then(|a| a.text_edit.as_ref()).unwrap_or(&m.query))
     }
-    fn escrever(&self, unidade: u16) {
-        // O Windows já traduz Ctrl+letra, e AltGr não se confunde com ele.
+    fn write_out(&self, unit: u16) {
+        // Windows already translates Ctrl+letter, and AltGr isn't confused with it.
         const CTRL_A: u16 = 1;
         const CTRL_C: u16 = 3;
-        const APAGAR: u16 = 8;
+        const ERASE: u16 = 8;
         const CTRL_V: u16 = 22;
         const CTRL_X: u16 = 24;
         const CTRL_Z: u16 = 26;
-        const APAGAR_PALAVRA: u16 = 127;
-        if self.arrastando() {
+        const ERASE_WORD: u16 = 127;
+        if self.dragging() {
             return;
         }
-        match unidade {
-            CTRL_A => self.editar(|e, _| e.selecionar_tudo()),
-            CTRL_Z => self.editar(|e, _| e.desfazer()),
+        match unit {
+            CTRL_A => self.edit(|e, _| e.select_all()),
+            CTRL_Z => self.edit(|e, _| e.undo()),
             CTRL_C | CTRL_X => {
-                let s = self.escrito(|e| e.selecionado().to_string());
-                if !s.is_empty() && doca_busca::copiar(&s).is_ok() && unidade == CTRL_X {
-                    self.editar(|e, _| e.apagar(false, false));
+                let s = self.written(|e| e.selected().to_string());
+                if !s.is_empty() && doca_search::copy_out(&s).is_ok() && unit == CTRL_X {
+                    self.edit(|e, _| e.erase(false, false));
                 }
             }
             CTRL_V => {
-                if let Some(s) = doca_busca::copiado() {
-                    self.editar(|e, maximo| e.colar(s, maximo));
+                if let Some(s) = doca_search::clip_item() {
+                    self.edit(|e, maximum| e.paste(s, maximum));
                 }
             }
-            APAGAR | APAGAR_PALAVRA => self.editar(|e, _| e.apagar(false, unidade == APAGAR_PALAVRA)),
-            0xD800..=0xDBFF => self.metade.set(unidade),
+            ERASE | ERASE_WORD => self.edit(|e, _| e.erase(false, unit == ERASE_WORD)),
+            0xD800..=0xDBFF => self.half.set(unit),
             _ => {
-                let antes = self.metade.take();
-                let par = [antes, unidade];
-                let c = char::decode_utf16(par.into_iter().skip((antes == 0) as usize)).next();
+                let before = self.half.take();
+                let pair = [before, unit];
+                let c = char::decode_utf16(pair.into_iter().skip((before == 0) as usize)).next();
                 if let Some(Ok(c)) = c {
-                    self.editar(|e, maximo| e.inserir(c.encode_utf8(&mut [0; 4]), maximo));
+                    self.edit(|e, maximum| e.insert(c.encode_utf8(&mut [0; 4]), maximum));
                 }
             }
         }
     }
-    /// As teclas que andam pelo texto. Falso deixa a tecla para a grade.
-    fn tecla_de_texto(&self, vk: VIRTUAL_KEY) -> bool {
-        let apertada = |k: VIRTUAL_KEY| unsafe { GetKeyState(k.0 as i32) } < 0;
-        let (ctrl, marcar) = (apertada(VK_CONTROL), apertada(VK_SHIFT));
-        let (vazio, no_fim) = self.escrito(|e| (e.texto.is_empty(), e.no_fim()));
+    /// The keys that move through the text. False leaves the key to the grid.
+    fn text_key(&self, vk: VIRTUAL_KEY) -> bool {
+        let pressed_one = |k: VIRTUAL_KEY| unsafe { GetKeyState(k.0 as i32) } < 0;
+        let (ctrl, mark_it) = (pressed_one(VK_CONTROL), pressed_one(VK_SHIFT));
+        let (blank, at_the_end) = self.written(|e| (e.text.is_empty(), e.at_the_end()));
         match vk {
-            _ if vazio => return false,
-            // Com o cursor no fim da busca, os lados escolhem na grade.
-            VK_LEFT | VK_RIGHT if no_fim && !ctrl && !marcar && !self.renomeando() => return false,
-            VK_LEFT | VK_RIGHT => self.editar(|e, _| e.andar(vk == VK_RIGHT, ctrl, marcar)),
-            VK_HOME => self.editar(|e, _| e.ir(0, marcar)),
-            VK_END => self.editar(|e, _| e.ir(e.texto.len(), marcar)),
-            VK_DELETE => self.editar(|e, _| e.apagar(true, ctrl)),
+            _ if blank => return false,
+            // With the cursor at the end of the search, left and right select in the grid.
+            VK_LEFT | VK_RIGHT if at_the_end && !ctrl && !mark_it && !self.renaming() => return false,
+            VK_LEFT | VK_RIGHT => self.edit(|e, _| e.step(vk == VK_RIGHT, ctrl, mark_it)),
+            VK_HOME => self.edit(|e, _| e.go_to(0, mark_it)),
+            VK_END => self.edit(|e, _| e.go_to(e.text.len(), mark_it)),
+            VK_DELETE => self.edit(|e, _| e.erase(true, ctrl)),
             _ => return false,
         }
         true
     }
-    /// Põe o cursor da busca sob o ponteiro.
-    fn cursor_em(&self, p: (i32, i32), marcar: bool) {
+    /// Puts the search cursor under the pointer.
+    fn cursor_at(&self, p: (i32, i32), mark_it: bool) {
         let i = {
-            let c = self.cena.borrow();
-            c.letra_em(&self.modelo.borrow(), p.0 as f32 / c.amb.escala)
+            let c = self.scene.borrow();
+            c.letter_at(&self.model.borrow(), p.0 as f32 / c.amb.scale)
         };
-        self.editar(|e, _| e.ir(i, marcar));
+        self.edit(|e, _| e.go_to(i, mark_it));
     }
-    fn tecla(&self, vk: VIRTUAL_KEY) -> bool {
-        if self.arrastando() {
+    fn key(&self, vk: VIRTUAL_KEY) -> bool {
+        if self.dragging() {
             if vk == VK_ESCAPE {
-                self.desistir();
+                self.give_up();
             }
             return true;
         }
-        if self.renomeando() {
+        if self.renaming() {
             match vk {
-                VK_ESCAPE | VK_RETURN => self.terminar_nome(vk == VK_RETURN),
-                _ => return self.tecla_de_texto(vk),
+                VK_ESCAPE | VK_RETURN => self.finish_name(vk == VK_RETURN),
+                _ => return self.text_key(vk),
             }
             return true;
         }
-        if self.tecla_de_texto(vk) {
+        if self.text_key(vk) {
             return true;
         }
-        let seta = match vk {
-            VK_LEFT => Seta::Esquerda,
-            VK_RIGHT => Seta::Direita,
-            VK_UP => Seta::Cima,
-            VK_DOWN => Seta::Baixo,
+        let arrow = match vk {
+            VK_LEFT => Arrow::Left,
+            VK_RIGHT => Arrow::Right,
+            VK_UP => Arrow::Top,
+            VK_DOWN => Arrow::Low,
             VK_ESCAPE => {
-                let pasta = self.modelo.borrow().aberta.is_some();
-                if pasta {
-                    self.fechar_pasta();
+                let folder = self.model.borrow().opened.is_some();
+                if folder {
+                    self.close_folder();
                 } else {
-                    self.fechar(None);
+                    self.close(None);
                 }
                 return true;
             }
             VK_RETURN => {
-                self.abrir_escolhido();
+                self.open_chosen();
                 return true;
             }
             VK_PRIOR | VK_NEXT => {
-                self.andar(vk == VK_NEXT);
+                self.turn_page(vk == VK_NEXT);
                 return true;
             }
             _ => return false,
         };
         self.enter.set(false);
-        // Quem foi para a grade segue nela com as setas dos lados.
-        self.editar(|e, _| e.ir(e.texto.len(), false));
-        self.modelo.borrow_mut().mover(seta, &self.cena.borrow().grade);
-        self.mostrar();
+        // Whoever moved into the grid stays in it with the left and right arrows.
+        self.edit(|e, _| e.go_to(e.text.len(), false));
+        self.model.borrow_mut().move_by(arrow, &self.scene.borrow().grid);
+        self.show();
         true
     }
-    fn rolar(&self, delta: i32) {
-        let mut roda = self.roda.get();
-        // A hora da mensagem, e não a de agora: virar a página pode atrasar as seguintes.
-        let vira = roda.girar(delta, unsafe { GetMessageTime() } as u32);
-        self.roda.set(roda);
-        if let Some(lado) = vira {
-            self.andar(lado > 0);
+    fn scroll_by(&self, delta: i32) {
+        let mut wheel = self.wheel.get();
+        // The message's time, not the current one: turning the page can delay the following ones.
+        let turns_into = wheel.spin(delta, unsafe { GetMessageTime() } as u32);
+        self.wheel.set(wheel);
+        if let Some(side) = turns_into {
+            self.turn_page(side > 0);
         }
     }
-    fn em(&self, p: (i32, i32)) -> Alvo {
-        let (c, m) = (self.cena.borrow(), self.modelo.borrow());
-        let (x, y) = (p.0 as f32 / c.amb.escala, p.1 as f32 / c.amb.escala);
-        if let Some(a) = &m.aberta {
-            let apps = m.instalados(&a.id).count();
-            let (r, g) = c.grade.pasta(apps);
+    /// For the screen reader.
+    fn heard(&self) -> Option<Hears> {
+        let (c, m) = (self.scene.try_borrow().ok()?, self.model.try_borrow().ok()?);
+        let mut parts = vec![];
+        let mut focus = Some(0);
+        let dots = |g: &grid::Grid, n: usize, page: usize, r: Rect, parts: &mut Vec<Part>| {
+            let pages = g.pages(n);
+            parts.extend((0..pages).filter(|_| pages > 1).map(|i| Part::new(Heard::Tab(i == page), tf("Página {}", &[&(i + 1)]), g.point(i, pages).offset(r.x, r.y))));
+        };
+        if let Some(a) = &m.opened {
+            let n = m.installed(&a.id).count();
+            let (r, g) = c.grid.folder(n);
+            let title = grid::Grid::title(r.w).offset(r.x, r.y);
+            let name = m.list.iter().enumerate().find_map(|(i, _)| m.thing(i).filter(|t| t.id == a.id)).map_or(String::new(), |t| t.name.into());
+            parts.push(match &a.text_edit {
+                Some(e) => Part::new(Heard::Field(e.text.clone()), t("Nome da pasta"), title),
+                None => Part::new(Heard::Button, name, title),
+            });
+            for (l, i) in m.installed(&a.id).skip(a.page * g.per_page()).take(g.per_page()).enumerate() {
+                if a.text_edit.is_none() && a.chosen == Some(a.page * g.per_page() + l) {
+                    focus = Some(parts.len());
+                }
+                parts.push(Part::new(Heard::Button, i.app.name.as_str(), g.box_rect(l).offset(r.x, r.y)));
+            }
+            dots(&g, n, a.page, r, &mut parts);
+        } else {
+            parts.push(Part::new(Heard::Field(m.query.text.clone()), t("Buscar"), c.grid.query()));
+            let first = m.page * c.grid.per_page();
+            for l in 0..c.grid.per_page() {
+                let Some(i) = m.thing(first + l) else { break };
+                if m.chosen == Some(first + l) {
+                    focus = Some(parts.len());
+                }
+                parts.push(Part::new(Heard::Button, if i.folder { format!("{}, {}", i.name, t("Pasta")) } else { i.name.into() }, c.grid.box_rect(l)));
+            }
+            for (i, (h, r)) in m.hits.iter().zip(m.cards(&c.grid)).enumerate() {
+                if m.hit == Some(i) {
+                    focus = Some(parts.len());
+                }
+                parts.push(Part::new(Heard::Button, if h.detail.is_empty() { h.title.clone() } else { format!("{}, {}", h.title, h.detail) }, r));
+            }
+            dots(&c.grid, m.list.len(), m.page, Rect::default(), &mut parts);
+        }
+        parts.iter_mut().for_each(|p| p.area = p.area.scale(c.amb.scale));
+        Some(Hears { title: "Launchpad".into(), parts, focus })
+    }
+    fn at_place(&self, p: (i32, i32)) -> Target {
+        let (c, m) = (self.scene.borrow(), self.model.borrow());
+        let (x, y) = (p.0 as f32 / c.amb.scale, p.1 as f32 / c.amb.scale);
+        if let Some(a) = &m.opened {
+            let apps = m.installed(&a.id).count();
+            let (r, g) = c.grid.folder(apps);
             if !r.contains(x, y) {
-                return Alvo::Fora;
+                return Target::Outside;
             }
             let (x, y) = (x - r.x, y - r.y);
-            let app = g.lugar_em(x, y).and_then(|l| m.instalados(&a.id).nth(a.pagina * g.por_pagina() + l));
+            let app = g.place_at(x, y).and_then(|l| m.installed(&a.id).nth(a.page * g.per_page() + l));
             return if let Some(i) = app {
-                Alvo::App(i.app.id.clone())
-            } else if let Some(p) = g.ponto_em(x, y, g.paginas(apps)) {
-                Alvo::Pagina(p)
-            } else if grade::Grade::titulo(r.w).contains(x, y) {
-                Alvo::Nome
+                Target::App(i.app.id.clone())
+            } else if let Some(p) = g.point_at_px(x, y, g.pages(apps)) {
+                Target::Page(p)
+            } else if grid::Grid::title(r.w).contains(x, y) {
+                Target::Name
             } else {
-                Alvo::Cartao
+                Target::CardView
             };
         }
-        if let Some(i) = c.grade.lugar_em(x, y).and_then(|l| m.coisa(m.pagina * c.grade.por_pagina() + l)) {
-            if i.pasta {
-                Alvo::Pasta(i.id.into())
+        if let Some(i) = c.grid.place_at(x, y).and_then(|l| m.thing(m.page * c.grid.per_page() + l)) {
+            if i.folder {
+                Target::Folder(i.id.into())
             } else {
-                Alvo::App(i.id.into())
+                Target::App(i.id.into())
             }
-        } else if let Some(i) = m.cartoes(&c.grade).iter().position(|r| r.contains(x, y)) {
-            Alvo::Achado(m.achados[i].id.clone())
-        } else if let Some(p) = c.grade.ponto_em(x, y, c.grade.paginas(m.lista.len())) {
-            Alvo::Pagina(p)
-        } else if c.grade.busca().contains(x, y) {
-            Alvo::Busca
+        } else if let Some(i) = m.cards(&c.grid).iter().position(|r| r.contains(x, y)) {
+            Target::Hit(m.hits[i].id.clone())
+        } else if let Some(p) = c.grid.point_at_px(x, y, c.grid.pages(m.list.len())) {
+            Target::Page(p)
+        } else if c.grid.query().contains(x, y) {
+            Target::Query
         } else {
-            Alvo::Vazio
+            Target::Blank
         }
     }
-    fn apontar(&self, alvo: &Alvo) {
-        let id = match alvo {
-            Alvo::App(id) | Alvo::Pasta(id) | Alvo::Achado(id) => Some(id.as_str()),
+    fn point_to(&self, target: &Target) {
+        let id = match target {
+            Target::App(id) | Target::Folder(id) | Target::Hit(id) => Some(id.as_str()),
             _ => None,
         };
-        let _ = self.cena.borrow_mut().apontar(id);
+        let _ = self.scene.borrow_mut().point_to(id);
     }
-    fn parar_de_marcar(&self) {
-        if self.marcando.replace(false) {
+    fn stop_marking(&self) {
+        if self.marking.replace(false) {
             unsafe {
                 let _ = ReleaseCapture();
             }
         }
     }
-    fn mover_ponteiro(&self, p: (i32, i32)) {
-        if self.marcando.get() {
-            return self.cursor_em(p, true);
+    fn move_pointer(&self, p: (i32, i32)) {
+        if self.marking.get() {
+            return self.cursor_at(p, true);
         }
-        let pronto = self.arraste.borrow().as_ref().filter(|a| !a.andando).map(|a| (a.id.clone(), a.inicio));
-        if let Some((id, inicio)) = pronto.filter(|(_, inicio)| self.longe(*inicio, p, COMECA_ARRASTE)) {
-            if let Some(a) = self.arraste.borrow_mut().as_mut() {
-                a.andando = true;
+        let ready = self.drag_state.borrow().as_ref().filter(|a| !a.moving).map(|a| (a.id.clone(), a.start));
+        if let Some((id, start)) = ready.filter(|(_, start)| self.far(*start, p, DRAG_STARTS)) {
+            if let Some(a) = self.drag_state.borrow_mut().as_mut() {
+                a.moving = true;
             }
-            self.pegar(&id, inicio);
+            self.take_hold(&id, start);
         }
-        if self.arrastando() {
-            return self.levar(p);
+        if self.dragging() {
+            return self.carry(p);
         }
-        self.apontar(&self.em(p));
-        let mut t = TRACKMOUSEEVENT { cbSize: size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: self.janela.get(), dwHoverTime: 0 };
+        self.point_to(&self.at_place(p));
+        let mut t = TRACKMOUSEEVENT { cbSize: size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: self.window.get(), dwHoverTime: 0 };
         unsafe {
             let _ = TrackMouseEvent(&mut t);
         }
     }
-    fn descer(&self, p: (i32, i32)) {
-        let alvo = self.em(p);
-        if alvo != Alvo::Nome {
-            self.terminar_nome(true);
+    fn go_down(&self, p: (i32, i32)) {
+        let target = self.at_place(p);
+        if target != Target::Name {
+            self.finish_name(true);
         }
-        if let Alvo::App(id) | Alvo::Pasta(id) | Alvo::Achado(id) = &alvo {
-            let _ = self.cena.borrow_mut().apertar(Some(id));
+        if let Target::App(id) | Target::Folder(id) | Target::Hit(id) = &target {
+            let _ = self.scene.borrow_mut().press(Some(id));
         }
-        if let Alvo::App(id) = &alvo {
-            // Na busca não há pastas onde soltar.
-            let pode = !self.modelo.borrow().buscando();
-            self.arraste.replace(pode.then(|| Arraste { id: id.clone(), inicio: p, ponteiro: p, andando: false, sobre: None, parou: p, pronto: false }));
+        if let Target::App(id) = &target {
+            // During a search there are no folders to drop into.
+            let can = !self.model.borrow().searching();
+            self.drag_state.replace(can.then(|| DragState { id: id.clone(), start: p, pointer: p, moving: false, over: None, has_stopped: p, ready: false }));
         }
-        if alvo == Alvo::Busca {
-            self.cursor_em(p, unsafe { GetKeyState(VK_SHIFT.0 as i32) } < 0);
-            self.marcando.set(true);
-            unsafe { SetCapture(self.janela.get()) };
+        if target == Target::Query {
+            self.cursor_at(p, unsafe { GetKeyState(VK_SHIFT.0 as i32) } < 0);
+            self.marking.set(true);
+            unsafe { SetCapture(self.window.get()) };
         }
-        self.apertado.replace(Some(alvo));
+        self.pressed.replace(Some(target));
     }
-    fn subir(&self, p: (i32, i32)) {
-        self.parar_de_marcar();
-        if self.arrastando() {
-            return self.soltar(p);
+    fn go_up(&self, p: (i32, i32)) {
+        self.stop_marking();
+        if self.dragging() {
+            return self.drop_on(p);
         }
-        self.arraste.take();
-        let _ = self.cena.borrow_mut().apertar(None);
-        let antes = self.apertado.take();
-        let alvo = self.em(p);
-        if antes.as_ref() != Some(&alvo) {
+        self.drag_state.take();
+        let _ = self.scene.borrow_mut().press(None);
+        let before = self.pressed.take();
+        let target = self.at_place(p);
+        if before.as_ref() != Some(&target) {
             return;
         }
-        match alvo {
-            Alvo::App(id) => self.abrir_app(id),
-            Alvo::Pasta(id) => self.abrir_pasta(&id, false, false),
-            Alvo::Fora => self.fechar_pasta(),
-            Alvo::Nome => self.renomear(),
-            Alvo::Achado(id) => {
-                let achado = self.modelo.borrow().achados.iter().find(|a| a.id == id).cloned();
-                if let Some(a) = achado {
-                    self.abrir_achado(a);
+        match target {
+            Target::App(id) => self.open_app(id),
+            Target::Folder(id) => self.open_folder(&id, false, false),
+            Target::Outside => self.close_folder(),
+            Target::Name => self.rename(),
+            Target::Hit(id) => {
+                let hit = self.model.borrow().hits.iter().find(|a| a.id == id).cloned();
+                if let Some(a) = hit {
+                    self.open_hit(a);
                 }
             }
-            Alvo::Pagina(p) => self.ir_para(Some(p)),
-            Alvo::Vazio => self.fechar(None),
-            Alvo::Busca | Alvo::Cartao => {}
+            Target::Page(p) => self.switch_to(Some(p)),
+            Target::Blank => self.close(None),
+            Target::Query | Target::CardView => {}
         }
     }
     fn menu(&self, p: (i32, i32)) -> Result<()> {
-        const ABRIR: usize = 1;
-        const FIXAR: usize = 2;
-        const ADMINISTRADOR: usize = 3;
-        const PASTA: usize = 4;
-        const DESINSTALAR: usize = 5;
-        const TIRAR: usize = 6;
-        if self.arrastando() {
+        const OPEN: usize = 1;
+        const PIN_APP: usize = 2;
+        const ADMINISTRATOR: usize = 3;
+        const FOLDER: usize = 4;
+        const UNINSTALL: usize = 5;
+        const REMOVE: usize = 6;
+        if self.dragging() {
             return Ok(());
         }
-        let id = match self.em(p) {
-            Alvo::App(id) => id,
-            Alvo::Pasta(id) => return self.menu_da_pasta(&id, p),
+        let id = match self.at_place(p) {
+            Target::App(id) => id,
+            Target::Folder(id) => return self.folder_menu(&id, p),
             _ => return Ok(()),
         };
-        self.terminar_nome(true);
-        let na_pasta = self.modelo.borrow().aberta.is_some();
-        let (fixado, tem_exe, do_windows) = self.modelo.borrow().itens.iter().find(|i| i.app.id == id).map_or((false, false, true), |i| (i.fixado, i.app.exe.is_some(), i.app.do_windows()));
-        // Zero separa.
-        let mut opcoes = vec![(ABRIR, t("Abrir")), (FIXAR, if fixado { t("Tirar da Doca") } else { t("Fixar na Doca") })];
-        if na_pasta {
-            opcoes.push((TIRAR, t("Tirar da pasta")));
+        self.finish_name(true);
+        let in_a_folder = self.model.borrow().opened.is_some();
+        let (pinned, has_exe, of_windows_ui) = self.model.borrow().items.iter().find(|i| i.app.id == id).map_or((false, false, true), |i| (i.pinned, i.app.exe.is_some(), i.app.of_windows_ui()));
+        // Zero is a separator.
+        let mut options = vec![(OPEN, t("Abrir")), (PIN_APP, if pinned { t("Tirar da Doca") } else { t("Fixar na Doca") })];
+        if in_a_folder {
+            options.push((REMOVE, t("Tirar da pasta")));
         }
-        if tem_exe {
-            opcoes.extend([(0, ""), (ADMINISTRADOR, t("Executar como administrador")), (PASTA, t("Mostrar na pasta"))]);
+        if has_exe {
+            options.extend([(0, ""), (ADMINISTRATOR, t("Executar como administrador")), (FOLDER, t("Mostrar na pasta"))]);
         }
-        if !do_windows {
-            opcoes.extend([(0, ""), (DESINSTALAR, t("Desinstalar…"))]);
+        if !of_windows_ui {
+            options.extend([(0, ""), (UNINSTALL, t("Desinstalar…"))]);
         }
-        let escolha = self.escolher(p, &opcoes)?;
-        match escolha {
-            ABRIR => self.abrir_app(id),
-            FIXAR if fixado => self.agir(AcaoLaunchpad::Desafixar(id)),
-            FIXAR => self.agir(AcaoLaunchpad::Fixar(id)),
-            // A tela cheia ficaria na frente do pedido do Windows e da pasta.
-            ADMINISTRADOR => {
-                self.agir(AcaoLaunchpad::ComoAdministrador(id.clone()));
-                self.fechar(Some(&id));
+        let choice = self.choose(p, &options)?;
+        match choice {
+            OPEN => self.open_app(id),
+            PIN_APP if pinned => self.act(LaunchpadAction::Unpin(id)),
+            PIN_APP => self.act(LaunchpadAction::PinApp(id)),
+            // The full screen would sit in front of the Windows prompt and the folder.
+            ADMINISTRATOR => {
+                self.act(LaunchpadAction::AsAdmin(id.clone()));
+                self.close(Some(&id));
             }
-            PASTA => {
-                self.agir(AcaoLaunchpad::MostrarPasta(id));
-                self.fechar(None);
+            FOLDER => {
+                self.act(LaunchpadAction::ShowFolder(id));
+                self.close(None);
             }
-            DESINSTALAR => {
-                self.agir(AcaoLaunchpad::Desinstalar(id));
-                self.fechar(None);
+            UNINSTALL => {
+                self.act(LaunchpadAction::Uninstall(id));
+                self.close(None);
             }
-            TIRAR => _ = self.mudar_pastas(|p| p.tirar(&id)),
+            REMOVE => _ = self.change_folders(|p| p.remove(&id)),
             _ => {}
         }
         Ok(())
     }
-    fn menu_da_pasta(&self, id: &str, p: (i32, i32)) -> Result<()> {
-        match self.escolher(p, &[(1, t("Abrir")), (2, t("Renomear")), (4, t("Fixar na Doca")), (0, ""), (3, t("Desfazer pasta"))])? {
-            1 => self.abrir_pasta(id, false, false),
-            2 => self.abrir_pasta(id, false, true),
-            3 => _ = self.mudar_pastas(|p| p.desfazer(id)),
+    fn folder_menu(&self, id: &str, p: (i32, i32)) -> Result<()> {
+        match self.choose(p, &[(1, t("Abrir")), (2, t("Renomear")), (4, t("Fixar na Doca")), (0, ""), (3, t("Desfazer pasta"))])? {
+            1 => self.open_folder(id, false, false),
+            2 => self.open_folder(id, false, true),
+            3 => _ = self.change_folders(|p| p.undo(id)),
             4 => {
-                let nome = self.modelo.borrow().pastas.uma(id).map(|p| p.dados.nome.clone());
-                if let Some(n) = nome {
-                    self.agir(AcaoLaunchpad::FixarGrupo(n));
+                let name = self.model.borrow().folders.a_single(id).map(|p| p.info_data.name.clone());
+                if let Some(n) = name {
+                    self.act(LaunchpadAction::PinGroup(n));
                 }
             }
             _ => {}
         }
         Ok(())
     }
-    /// Um menu com a primeira opção em negrito. Zero se nada foi escolhido.
-    fn escolher(&self, p: (i32, i32), opcoes: &[(usize, &str)]) -> Result<usize> {
+    /// A menu with the first option in bold. Zero if nothing was chosen.
+    fn choose(&self, p: (i32, i32), options: &[(usize, &str)]) -> Result<usize> {
         unsafe {
             let m = CreatePopupMenu()?;
-            let montado = opcoes.iter().try_for_each(|&(id, nome)| if id == 0 { AppendMenuW(m, MF_SEPARATOR, 0, None) } else { AppendMenuW(m, MF_STRING, id, &HSTRING::from(nome)) });
+            let assembled = options.iter().try_for_each(|&(id, name)| if id == 0 { AppendMenuW(m, MF_SEPARATOR, 0, None) } else { AppendMenuW(m, MF_STRING, id, &HSTRING::from(name)) });
             let _ = SetMenuDefaultItem(m, 0, 1);
             let mut t = POINT { x: p.0, y: p.1 };
-            let _ = ClientToScreen(self.janela.get(), &mut t);
-            let e = if montado.is_ok() { TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, t.x, t.y, None, self.janela.get(), None).0 } else { 0 };
+            let _ = ClientToScreen(self.window.get(), &mut t);
+            let e = if assembled.is_ok() { TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, t.x, t.y, None, self.window.get(), None).0 } else { 0 };
             let _ = DestroyMenu(m);
             Ok(e as usize)
         }
     }
 
-    fn mensagem(&self, msg: u32, w: WPARAM, l: LPARAM) -> Option<LRESULT> {
-        let ponto = (l.0 as i16 as i32, (l.0 >> 16) as i16 as i32);
+    fn message(&self, msg: u32, w: WPARAM, l: LPARAM) -> Option<LRESULT> {
+        let point = (l.0 as i16 as i32, (l.0 >> 16) as i16 as i32);
         match msg {
-            WM_TIMER if w.0 == ESCONDER => self.esconder(),
-            WM_TIMER if w.0 == VARRER => {
+            WM_TIMER if w.0 == HIDE => self.hide(),
+            WM_TIMER if w.0 == SWEEP => {
                 unsafe {
-                    let _ = KillTimer(Some(self.janela.get()), VARRER);
+                    let _ = KillTimer(Some(self.window.get()), SWEEP);
                 }
-                let _ = self.cena.borrow_mut().varrer();
+                let _ = self.scene.borrow_mut().sweep();
             }
-            WM_TIMER if w.0 == PARADO => self.parado(),
-            WM_TIMER if w.0 == POUSAR => self.pousar(),
+            WM_TIMER if w.0 == STOPPED => self.stopped(),
+            WM_TIMER if w.0 == LAND => self.land(),
             WM_CAPTURECHANGED => {
-                self.marcando.set(false);
-                self.desistir();
+                self.marking.set(false);
+                self.give_up();
             }
-            AVISAR => {
-                if self.avisar.replace(false) {
-                    self.agir(AcaoLaunchpad::Fechou);
+            WARN => {
+                if self.warn.replace(false) {
+                    self.act(LaunchpadAction::DidClose);
                 }
             }
             WM_ERASEBKGND => return Some(LRESULT(1)),
-            WM_CLOSE => self.fechar(None),
-            WM_ACTIVATE if w.0 as u32 & 0xffff == WA_INACTIVE => self.fechar(None),
-            // Enquanto some, não reage a mais nada.
-            _ if !self.aberto.get() => return None,
-            WM_KEYDOWN => return self.tecla(VIRTUAL_KEY(w.0 as u16)).then_some(LRESULT(0)),
-            WM_CHAR => self.escrever(w.0 as u16),
-            WM_MOUSEMOVE => self.mover_ponteiro(ponto),
-            WM_MOUSELEAVE => self.apontar(&Alvo::Vazio),
-            WM_LBUTTONDOWN => self.descer(ponto),
+            WM_CLOSE => self.close(None),
+            WM_ACTIVATE if w.0 as u32 & 0xffff == WA_INACTIVE => self.close(None),
+            // While fading out, it no longer reacts to anything.
+            _ if !self.is_open.get() => return None,
+            WM_KEYDOWN => return self.key(VIRTUAL_KEY(w.0 as u16)).then_some(LRESULT(0)),
+            WM_CHAR => self.write_out(w.0 as u16),
+            WM_MOUSEMOVE => self.move_pointer(point),
+            WM_MOUSELEAVE => self.point_to(&Target::Blank),
+            WM_LBUTTONDOWN => self.go_down(point),
             WM_LBUTTONDBLCLK => {
-                self.descer(ponto);
-                // Sem esticar: o próximo tremor do ponteiro desfaria a seleção.
-                if self.marcando.get() {
-                    self.parar_de_marcar();
-                    self.editar(|e, _| e.selecionar_tudo());
+                self.go_down(point);
+                // Without stretching: the pointer's next tremor would undo the selection.
+                if self.marking.get() {
+                    self.stop_marking();
+                    self.edit(|e, _| e.select_all());
                 }
             }
-            WM_LBUTTONUP => self.subir(ponto),
+            WM_LBUTTONUP => self.go_up(point),
             WM_RBUTTONUP => {
-                let _ = self.menu(ponto);
+                let _ = self.menu(point);
             }
-            WM_MOUSEWHEEL => self.rolar((w.0 >> 16) as i16 as i32),
-            // Na horizontal, positivo é para a direita.
-            WM_MOUSEHWHEEL => self.rolar(-((w.0 >> 16) as i16 as i32)),
+            WM_MOUSEWHEEL => self.scroll_by((w.0 >> 16) as i16 as i32),
+            // Horizontally, positive is to the right.
+            WM_MOUSEHWHEEL => self.scroll_by(-((w.0 >> 16) as i16 as i32)),
             _ => return None,
         }
         Some(LRESULT(0))
     }
 }
 
-unsafe extern "system" fn processar(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
-    let p = GetWindowLongPtrW(h, GWLP_USERDATA) as *const Dentro;
+unsafe extern "system" fn process_it(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    let p = GetWindowLongPtrW(h, GWLP_USERDATA) as *const Inside;
     if !p.is_null() {
-        // Uma cópia, para o conteúdo durar até o fim mesmo se o launchpad for solto no caminho.
+        // A copy, so the content lasts to the end even if the launchpad is dropped along the way.
         Rc::increment_strong_count(p);
         let d = Rc::from_raw(p);
-        if let Some(r) = d.mensagem(msg, w, l) {
+        if let Some(r) = d.message(msg, w, l) {
             return r;
         }
     }

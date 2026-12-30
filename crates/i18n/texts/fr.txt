@@ -1,0 +1,1603 @@
+# Français
+
+> A atualização não terminou. A Doca continua na versão de antes.
+La mise à jour n'a pas abouti. Doca reste à la version précédente.
+
+> a barra do Windows não voltou
+la barre de Windows n'est pas revenue
+
+> A criptografia do Windows falhou: {}
+Le chiffrement de Windows a échoué : {}
+
+> a Doca aberta não fechou
+la Doca ouverte ne s'est pas fermée
+
+> A Doca não conseguiu iniciar.\n{}
+Doca n'a pas pu démarrer.\n{}
+
+> a o as os de do da configurar configuracao configuracoes mudar
+le la les un une de du des l d mon ma changer configurer modifier parametre parametres
+
+> A versão publicada não tem a assinatura certa
+La version publiée n'a pas la bonne signature
+
+> A versão {} está pronta para instalar
+La version {} est prête à installer
+
+> Aberta
+Ouvert
+
+> abril
+avril
+
+> Abrir
+Ouvrir
+
+> Abrir com {}
+Ouvrir avec {}
+
+> Abrir configurações
+Ouvrir les paramètres
+
+> Abrir Launchpad
+Ouvrir Launchpad
+
+> Abrir todos
+Tout ouvrir
+
+> Acabou. Clique para tirar
+Terminé. Cliquez pour l'enlever
+
+> Acalmado
+Calmé
+
+> Acalmar
+Calmer
+
+> Acessibilidade
+Accessibilité
+
+> Acesso ao microfone
+Accès au microphone
+
+> acesso remoto, rdp
+accès à distance, rdp
+
+> Acesso à câmera
+Accès à la caméra
+
+> acoplar grudar unir separar barras acima abaixo esquerda direita
+coller réunir séparer barres dessus dessous gauche droite
+
+> adaptadores, redefinir rede, placa de rede, uso de dados
+cartes réseau, réinitialiser le réseau, adaptateurs, consommation des données
+
+> agora
+à l'instant
+
+> agosto
+août
+
+> Ainda não procurei hoje
+Pas encore vérifié aujourd'hui
+
+> ajustar janelas, áreas de trabalho, alt tab, dividir a tela
+ancrer les fenêtres, bureaux, alt tab, partager l'écran
+
+> Alt+Tab da Doca
+Alt+Tab de Doca
+
+> alto contraste
+contraste élevé
+
+> ampliar, zoom, aumentar a tela
+agrandir, zoom, grossir l'écran
+
+> animações, transparência, barra de rolagem
+animations, transparence, barre de défilement
+
+> antivírus, defender, firewall, vírus, proteção
+antivirus, defender, pare-feu, virus, protection
+
+> Apagar o espaço {}?\nAs janelas abertas continuam como estão.
+Supprimer l'espace {} ?\nLes fenêtres ouvertes restent telles quelles.
+
+> Apagar tudo, até os fixados
+Tout effacer, même l'épinglé
+
+> Apagar…
+Supprimer…
+
+> Aparência
+Apparence
+
+> aparência, visual
+apparence, aspect
+
+> Aplicativos
+Applications
+
+> Aplicativos de inicialização
+Applications de démarrage
+
+> Aplicativos instalados
+Applications installées
+
+> Aplicativos padrão
+Applications par défaut
+
+> Armazenamento
+Stockage
+
+> Arquivos demais de uma vez
+Trop de fichiers à la fois
+
+> Arraste uma barra, ou clique num ponto. Encoste uma na outra para juntar.
+Glissez une barre ou cliquez sur un point. Collez-les pour les réunir.
+
+> atalho launchpad iniciar teclado
+raccourci launchpad démarrer clavier
+
+> atalho trocar janelas teclado
+raccourci changer fenêtre clavier
+
+> Atalhos e sistema
+Raccourcis, système
+
+> Ativação
+Activation
+
+> Atualizar
+Mettre à jour
+
+> Atualizar com o que está aberto
+Mettre à jour avec ce qui est ouvert
+
+> Atualizar para a {}
+Passer à la {}
+
+> Atualização
+Mise à jour
+
+> atualização automática sozinha versão nova internet github
+mise à jour automatique nouvelle version internet github
+
+> atualização, atualizar, atualizações, update
+mise à jour, mettre à jour, mises à jour, update
+
+> Até a dock
+Jusqu'au dock
+
+> Automático
+Auto
+
+> autoplay, pendrive, cartão de memória
+autoplay, clé usb, carte mémoire
+
+> Avisos
+Notifications
+
+> avisos, alertas
+alertes, avis
+
+> Azul
+Bleu
+
+> Baixando e conferindo. A Doca vai reabrir
+Téléchargement et contrôle. Doca va rouvrir
+
+> Barra de tarefas
+Barre des tâches
+
+> Barra do relógio
+Barre de l'horloge
+
+> Barra dos ícones
+Barre des icônes
+
+> Bateria {}%
+Batterie {} %
+
+> Bateria {}%, carregando
+Batterie {} %, en charge
+
+> Bloquear
+Verrouiller
+
+> bloquear, proteção de tela, descanso de tela
+verrouiller, écran de veille
+
+> Bluetooth e dispositivos
+Bluetooth et appareils
+
+> bordas arredondadas
+bords arrondis
+
+> busca do windows, indexação, índice
+recherche windows, indexation, index
+
+> Buscar
+Rechercher
+
+> Buscar no que copiei
+Rechercher dans mes copies
+
+> Buscar uma configuração
+Rechercher un paramètre
+
+> Cantos
+Coins
+
+> Capa da música
+Pochette
+
+> Captura
+Capture
+
+> Capturas
+Captures
+
+> celular, telefone, vincular ao celular, android, iphone
+téléphone, mobile connecté, android, iphone
+
+> chave do produto, licença, ativar windows
+clé de produit, licence, activer windows
+
+> Claro
+Clair
+
+> Com senha
+Sécurisé
+
+> compartilhar internet, rotear, roteador
+partager internet, partage de connexion, routeur, hotspot
+
+> Comportamento
+Comportement
+
+> Conectada
+Connecté
+
+> Conectado
+Connecté
+
+> Conectando…
+Connexion…
+
+> Conectar
+Connecter
+
+> conexão, internet
+connexion, internet
+
+> configuração, ajustes, opções, painel de controle, preferências
+réglages, configuration, options, panneau de configuration, préférences
+
+> Configurações
+Paramètres
+
+> Configurações avançadas de rede
+Paramètres réseau avancés
+
+> Configurações da Doca
+Paramètres de Doca
+
+> Configurações iniciais
+Paramètres par défaut
+
+> Configurações…
+Paramètres…
+
+> Conhecida
+Connu
+
+> consumo de bateria, bateria por aplicativo
+consommation de la batterie, batterie par application
+
+> Contas
+Comptes
+
+> contas de email, outlook, gmail
+comptes de messagerie, courriel, outlook, gmail
+
+> Continuar
+Reprendre
+
+> Continuar o timer
+Reprendre le minuteur
+
+> Controles
+Contrôles
+
+> Copiados
+Copiés
+
+> copiados área de transferência histórico
+copiés presse-papiers historique
+
+> copiar e colar, histórico de cópia, copiados
+copier coller, historique du presse-papiers
+
+> Copiar o resultado
+Copier le résultat
+
+> Copiar texto
+Copier le texte
+
+> Cor
+Couleur
+
+> Cores
+Couleurs
+
+> Criada por {}
+Créée par {}
+
+> Câmera em uso: {}
+Caméra utilisée : {}
+
+> Câmeras
+Caméras
+
+> Código aberto
+Code source ouvert
+
+> Data e hora
+Date et heure
+
+> deitada em pé lado posição
+couchée debout côté position
+
+> Desafixar
+Détacher
+
+> Descanso. Clique para pausar
+Pause. Cliquez pour suspendre
+
+> Desfazer pasta
+Dissoudre le dossier
+
+> desinstalar atualização, atualizações instaladas
+désinstaller une mise à jour, mises à jour installées
+
+> Desinstalar {}?
+Désinstaller {} ?
+
+> desinstalar, remover programa, programas, apps, adicionar ou remover
+désinstaller, supprimer un programme, programmes, ajouter ou supprimer
+
+> Desinstalar…
+Désinstaller…
+
+> Desligado
+Désactivé
+
+> Desligar o computador agora?
+Arrêter l'ordinateur maintenant ?
+
+> desligar redes sem fio
+couper le sans fil
+
+> Desligar…
+Arrêter…
+
+> dezembro
+décembre
+
+> Digitação
+Saisie
+
+> disco, espaço, hd, ssd, limpar disco, memória cheia, arquivos temporários
+disque, espace, disque dur, ssd, nettoyer le disque, disque plein, fichiers temporaires
+
+> Discos e volumes
+Disques et volumes
+
+> Dispositivos de som
+Périphériques audio
+
+> Dispositivos móveis
+Appareils mobiles
+
+> Do Windows
+Celle de Windows
+
+> dom
+dim
+
+> Downloads na dock
+Téléchargements dans le dock
+
+> Efeitos visuais
+Effets visuels
+
+> Elementos gráficos
+Graphismes
+
+> Em onda
+En vague
+
+> Email e contas
+E-mail et comptes
+
+> Encaixar janela
+Ancrer la fenêtre
+
+> Energia e bateria
+Alimentation et batterie
+
+> escala maior menor
+échelle plus grand petit
+
+> Escolher a saída de som
+Choisir la sortie audio
+
+> Escolher o microfone
+Choisir le microphone
+
+> Esconder
+Masquer
+
+> Escuro
+Sombre
+
+> Espaço {}
+Espace {}
+
+> Espaços
+Espaces
+
+> espelhar tela, miracast, transmitir
+recopie d'écran, miracast, diffuser
+
+> esquecer rede, senha do wifi, redes salvas
+oublier un réseau, mot de passe wifi, réseaux enregistrés
+
+> esta janela é do próprio Windows
+cette fenêtre appartient à Windows
+
+> Esta versão não tem um número válido
+Cette version n'a pas de numéro valide
+
+> Esta é a versão mais nova
+C'est la version la plus récente
+
+> Esvaziar Lixeira…
+Vider la corbeille…
+
+> Ethernet
+Ethernet
+
+> Ex: 12, 1h30, 90s
+Ex. : 12, 1h30, 90s
+
+> Executar como administrador
+Exécuter en tant qu'administrateur
+
+> Fala
+Voix
+
+> família, adicionar usuário, nova conta, criar conta
+famille, ajouter un utilisateur, nouveau compte, créer un compte
+
+> Fechado
+Fermé
+
+> Fechar
+Fermer
+
+> Fechar janela
+Fermer la fenêtre
+
+> Fechar janelas
+Fermer les fenêtres
+
+> fevereiro
+février
+
+> Fixar
+Épingler
+
+> Fixar na Doca
+Épingler à Doca
+
+> Fixar na dock
+Épingler au dock
+
+> Foco
+Concentration
+
+> fone sem fio, parear, emparelhar, conectar dispositivo
+écouteurs sans fil, casque, jumeler, appairer, connecter un appareil
+
+> Fontes
+Polices
+
+> Formato inválido
+Format non valide
+
+> Forçar fechamento…
+Forcer la fermeture…
+
+> Forçar o fechamento de {}?\nO que não foi salvo se perde.
+Forcer la fermeture de {} ?\nCe qui n'est pas enregistré sera perdu.
+
+> Fosco
+Dépoli
+
+> Game Bar
+Game Bar
+
+> game mode, jogar
+game mode, jouer
+
+> Gerenciador de Tarefas
+Gestionnaire des tâches
+
+> gestos, painel de toque
+gestes, touchpad, trackpad
+
+> github fonte projeto repositório
+github source projet dépôt
+
+> gps, permissão de localização
+gps, position, autorisation de localisation
+
+> Gratuita e de código aberto, sob a licença MIT
+Gratuite et open source, sous licence MIT
+
+> gravar tela, gravar jogo, clipes
+enregistrer l'écran, enregistrer un jeu, clips
+
+> Guardar o que copio
+Garder ce que je copie
+
+> Guardar o que copio está desligado
+La conservation des copies est désactivée
+
+> Histórico de atualizações
+Historique des mises à jour
+
+> Hora e idioma
+Heure et langue
+
+> Horizontal
+Horizontale
+
+> Hotspot móvel
+Point d'accès sans fil mobile
+
+> há 1 dia
+il y a 1 jour
+
+> Há uma versão nova da Doca
+Une nouvelle version de Doca est disponible
+
+> há {} dias
+il y a {} jours
+
+> há {} h
+il y a {} h
+
+> há {} min
+il y a {} min
+
+> Idioma
+Langue
+
+> Idioma e região
+Langue et région
+
+> Imagem
+Image
+
+> impressora, imprimir, digitalizar, escanear
+imprimante, imprimer, numériser, scanner
+
+> Impressoras e scanners
+Imprimantes et scanners
+
+> Iniciar
+Démarrer
+
+> Iniciar com o Windows
+Démarrer avec Windows
+
+> iniciar com o windows, abrir ao ligar, inicialização
+démarrer avec windows, ouvrir au démarrage, démarrage
+
+> Iniciar timer
+Lancer un minuteur
+
+> janeiro
+janvier
+
+> Janela flutuante
+Fenêtre flottante
+
+> Janela maximizada
+Fenêtre agrandie
+
+> Jogos
+Jeux
+
+> julho
+juillet
+
+> junho
+juin
+
+> Juntar o relógio
+Joindre l'horloge
+
+> Já há {} espaços. Apague um para salvar outro.
+Il y a déjà {} espaces. Supprimez-en un pour en enregistrer un autre.
+
+> Laranja
+Orange
+
+> leitor de tela, ler em voz alta
+lecteur d'écran, lire à voix haute
+
+> Lendo o texto…
+Lecture du texte…
+
+> Ler a licença
+Lire la licence
+
+> letra maior, aumentar letra, fonte grande, acessibilidade
+texte plus grand, agrandir le texte, grande police, accessibilité
+
+> letras, tipografia, instalar fonte
+caractères, typographie, installer une police
+
+> Licença MIT
+Licence MIT
+
+> Ligado
+Activé
+
+> ligar abrir junto
+allumer ouvrir démarrage
+
+> Limpar tudo
+Tout effacer
+
+> Lixeira
+Corbeille
+
+> Lixeira na dock
+Corbeille dans le dock
+
+> Localização
+Localisation
+
+> lugar mover relógio ícones esquerda direita centro meio alto topo embaixo horizontal vertical tela
+place déplacer horloge icônes gauche droite centre milieu haut bas horizontal vertical écran
+
+> Lupa
+Loupe
+
+> lupa aumentar ícone ampliar
+loupe agrandir icône
+
+> lupa onda wave hover crescer
+loupe vague hover grossir
+
+> luz azul, brilho, tela amarela, cor da tela
+lumière bleue, luminosité, écran jaune, couleur de l'écran
+
+> Luz noturna
+Éclairage nocturne
+
+> língua tradução language idioma langue sprache 言語 语言 언어
+traduction language idioma língua sprache 言語 语言 언어
+
+> língua, português, inglês, teclado, traduzir o windows, layout do teclado
+français, anglais, clavier, traduire windows, disposition du clavier
+
+> maio
+mai
+
+> Mais opções
+Plus d'options
+
+> março
+mars
+
+> Maximizar
+Agrandir
+
+> maximizar tela cheia full screen reservar espaço por baixo acima
+agrandir plein écran réserver espace dessous dessus
+
+> Medindo…
+Mesure en cours…
+
+> menu iniciar
+menu démarrer
+
+> Metade direita
+Moitié droite
+
+> Metade esquerda
+Moitié gauche
+
+> Microfone calado: {}. Clique para devolver
+Micro coupé : {}. Cliquez pour le rétablir
+
+> Microfone em uso: {}. Clique para calar
+Micro utilisé : {}. Cliquez pour le couper
+
+> microfone, alto-falantes, todos os dispositivos
+microphone, haut-parleurs, tous les périphériques
+
+> minha conta, foto da conta, conta microsoft, usuário
+mon compte, photo du compte, compte microsoft, utilisateur
+
+> Minimizada. Clique para abrir
+Réduite. Cliquez pour ouvrir
+
+> Mixer de volume
+Mélangeur de volume
+
+> Modo avião
+Mode avion
+
+> modo de desenvolvedor, programador, sudo
+mode développeur, programmeur, sudo
+
+> Modo de Jogo
+Mode Jeu
+
+> modo escuro, modo claro, tema escuro, cor de destaque, transparência
+mode sombre, mode clair, thème sombre, couleur d'accentuation, transparence
+
+> modo noturno
+mode nuit
+
+> monitor, resolução, brilho, escala, orientação, segundo monitor, vídeo, hdr
+écran, moniteur, résolution, luminosité, mise à l'échelle, orientation, deuxième écran, vidéo, hdr
+
+> Mostrar a captura de tela na dock
+Montrer les captures d'écran dans le dock
+
+> Mostrar a área de trabalho
+Afficher le bureau
+
+> Mostrar na pasta
+Afficher dans le dossier
+
+> Mouse
+Souris
+
+> Mover para a Lixeira
+Mettre à la corbeille
+
+> Mover para {}
+Déplacer vers {}
+
+> Multitarefa
+Multitâche
+
+> Nada com esse nome
+Rien à ce nom
+
+> Nada encontrado
+Aucun résultat
+
+> Narrador
+Narrateur
+
+> navegador padrão, abrir com, programa padrão
+navigateur par défaut, ouvrir avec, programme par défaut
+
+> Nenhum texto na imagem
+Aucun texte dans l'image
+
+> Nenhuma
+Aucune
+
+> Nenhuma janela com isso
+Aucune fenêtre ne correspond
+
+> Nenhuma notificação
+Aucune notification
+
+> No lugar da barra do Windows
+À la place de la barre de Windows
+
+> nome do computador, versão do windows, processador, memória ram, especificações, este computador
+nom de l'ordinateur, version de windows, processeur, mémoire ram, spécifications, ce pc
+
+> Nome do espaço
+Nom de l'espace
+
+> Normais
+Normaux
+
+> Normal
+Normal
+
+> Notificações
+Notifications
+
+> Nova janela
+Nouvelle fenêtre
+
+> novembro
+novembre
+
+> Novidades
+Nouveautés
+
+> novidades notas changelog
+notes changements changelog
+
+> não abriu {}: código {}
+impossible d'ouvrir {} : code {}
+
+> Não abriu {}: {}
+Impossible d'ouvrir {} : {}
+
+> não achei o processo da janela
+le processus de la fenêtre est introuvable
+
+> não bloqueou: {}
+verrouillage impossible : {}
+
+> Não consegui falar com o GitHub
+Impossible de joindre GitHub
+
+> não copiou: {}
+copie impossible : {}
+
+> não desligou: {}
+arrêt impossible : {}
+
+> Não deu para conferir o instalador: {}
+Impossible de vérifier le programme d'installation : {}
+
+> Não deu para copiar. Tentar de novo
+Copie impossible. Réessayer
+
+> Não deu para fechar {}: {}
+Impossible de fermer {} : {}
+
+> Não deu para guardar o instalador: {}
+Impossible d'enregistrer le programme d'installation : {}
+
+> Não deu para guardar o que veio: {}
+Impossible d'enregistrer ce qui a été déposé : {}
+
+> não deu para instalar: {}
+installation impossible : {}
+
+> Não deu para ler. Tentar de novo
+Lecture impossible. Réessayer
+
+> não deu para mudar o início com o Windows: {}
+impossible de modifier le démarrage avec Windows : {}
+
+> não esvaziou a Lixeira: {}
+impossible de vider la corbeille : {}
+
+> Não há nenhuma janela aberta para guardar.
+Il n'y a aucune fenêtre ouverte à enregistrer.
+
+> Não mandou para a Lixeira: {}
+Impossible de mettre à la corbeille : {}
+
+> não mostrou a pasta de {}: {}
+impossible d'afficher le dossier de {} : {}
+
+> Não moveu para {}: {}
+Impossible de déplacer vers {} : {}
+
+> não perturbe, não incomodar, concentração, assistente de foco
+ne pas déranger, focus, assistant de concentration
+
+> O GitHub mandou mais do que devia
+GitHub a envoyé plus que prévu
+
+> O GitHub oferece a {}, mais antiga que esta
+GitHub propose la {}, plus ancienne que celle-ci
+
+> O GitHub respondeu {}
+GitHub a répondu {}
+
+> O instalador baixado não é o que foi publicado. Nada foi instalado.
+Le programme téléchargé n'est pas celui qui a été publié. Rien n'a été installé.
+
+> O instalador não abriu: {}
+Le programme d'installation ne s'est pas ouvert : {}
+
+> O instalador não terminou. A Doca continua na versão de antes.
+L'installation n'a pas abouti. Doca reste à la version précédente.
+
+> O que mudou nesta versão
+Ce qui change dans cette version
+
+> O que você copiar aparece aqui
+Ce que vous copiez apparaît ici
+
+> o Windows não deixa
+Windows ne le permet pas
+
+> O Windows não deixou ler as notificações
+Windows n'a pas permis de lire les notifications
+
+> o Windows não suspendeu
+Windows ne s'est pas mis en veille
+
+> O Windows não tem leitor de texto
+Windows n'a pas de lecteur de texte
+
+> Opções de entrada
+Options de connexion
+
+> Orientação
+Orientation
+
+> Outro monitor
+Autre écran
+
+> Outro tempo…
+Autre durée…
+
+> Outros usuários
+Autres utilisateurs
+
+> outubro
+octobre
+
+> papel de parede, plano de fundo, wallpaper, imagem de fundo
+fond d'écran, wallpaper, image de fond
+
+> Para desenvolvedores
+Espace développeurs
+
+> Parar
+Arrêter
+
+> Pareado
+Jumelé
+
+> partição, formatar, gerenciar discos
+partition, formater, gérer les disques
+
+> Pasta
+Dossier
+
+> Pausar
+Pause
+
+> Pausar o timer
+Suspendre le minuteur
+
+> permissão da câmera, webcam
+autorisation de la caméra, webcam
+
+> permissão do microfone
+autorisation du microphone
+
+> permissões, anúncios
+autorisations, publicité
+
+> Permitir ver as redes em volta
+Autoriser à voir les réseaux proches
+
+> Personalização
+Personnalisation
+
+> Pesquisa
+Recherche
+
+> placa de vídeo, gpu, desempenho gráfico
+carte graphique, gpu, performances graphiques
+
+> Pomodoro
+Pomodoro
+
+> Pomodoro (25 e 5)
+Pomodoro (25 et 5)
+
+> ponteiro, botão do mouse, rolagem, velocidade do mouse
+pointeur, bouton de la souris, défilement, vitesse de la souris
+
+> porta usb
+port usb
+
+> Posição
+Position
+
+> Posição das barras
+Position des barres
+
+> print printscreen recorte miniatura imagem copiar texto ocr
+impr écran capture miniature image copier texte ocr
+
+> Privacidade e segurança
+Confidentialité et sécurité
+
+> Processador {}%, memória {}%
+Processeur {} %, mémoire {} %
+
+> Procurando…
+Recherche…
+
+> Procurar
+Rechercher
+
+> Procurar atualização
+Rechercher une mise à jour
+
+> Procurar todo dia
+Vérifier chaque jour
+
+> Programas
+Programmes
+
+> Projetar neste computador
+Projection sur ce PC
+
+> Proxy
+Proxy
+
+> Próxima
+Suivant
+
+> Pôr na dock
+Mettre dans le dock
+
+> qua
+mer
+
+> Quem está pesando
+Les plus gourmands
+
+> qui
+jeu
+
+> Recentes
+Récents
+
+> recolher esconder sozinha ocultar
+replier cacher masquer automatiquement
+
+> Recuperação
+Récupération
+
+> recursos do windows, componentes
+fonctionnalités de windows, composants
+
+> Recursos opcionais
+Fonctionnalités facultatives
+
+> Rede cabeada
+Réseau filaire
+
+> rede com fio, cabo de rede, lan, ip, dns
+réseau filaire, câble réseau, lan, ip, dns
+
+> Rede e Internet
+Réseau et Internet
+
+> rede privada
+réseau privé
+
+> Redes conhecidas
+Réseaux connus
+
+> Redondos
+Ronds
+
+> Reiniciar o computador agora?
+Redémarrer l'ordinateur maintenant ?
+
+> Reiniciar…
+Redémarrer…
+
+> relógio, fuso horário, horário, calendário
+horloge, fuseau horaire, calendrier
+
+> Renomear
+Renommer
+
+> Renomear espaço
+Renommer l'espace
+
+> Renomear…
+Renommer…
+
+> Reprodução automática
+Exécution automatique
+
+> Restaurar
+Réinitialiser
+
+> Restaurar mesmo?
+Vraiment ?
+
+> restaurar o pc, formatar o computador, redefinir, resetar
+réinitialiser le pc, restaurer, formater l'ordinateur, réinstaller
+
+> restaurar reset resetar padrão voltar redefinir
+restaurer reset défaut rétablir
+
+> Retos
+Droits
+
+> Rosa
+Rose
+
+> Roxo
+Violet
+
+> Sair da Doca
+Quitter Doca
+
+> Salvar o que está aberto
+Enregistrer ce qui est ouvert
+
+> seg
+lun
+
+> Segundo plano
+Arrière-plan
+
+> Segurança do Windows
+Sécurité Windows
+
+> Sem conexão
+Pas de connexion
+
+> Sem som
+Son coupé
+
+> Sem título
+Sans titre
+
+> senha, pin, windows hello, impressão digital, biometria, trocar senha, login
+mot de passe, pin, code pin, windows hello, empreinte digitale, biométrie, changer le mot de passe
+
+> servidor proxy
+serveur proxy
+
+> setembro
+septembre
+
+> sex
+ven
+
+> Sistema
+Système
+
+> Sobre
+À propos
+
+> Sobre a Doca
+À propos de Doca
+
+> Soltar
+Libérer
+
+> solucionar, conserto, diagnóstico
+dépannage, réparer, diagnostic
+
+> Solução de problemas
+Résolution des problèmes
+
+> Som
+Son
+
+> Sons do sistema
+Sons système
+
+> Suas informações
+Vos informations
+
+> Suspender
+Mettre en veille
+
+> suspender, suspensão, hibernar, economia de energia, desligar a tela, tempo de tela, bateria
+veille, mise en veille, veille prolongée, économiseur d'énergie, éteindre l'écran, batterie
+
+> sáb
+sam
+
+> Só a hora
+L'heure seule
+
+> Só o ícone
+L'icône seule
+
+> Tamanho
+Taille
+
+> Tamanho do texto
+Taille du texte
+
+> Tamanho do zoom
+Taille du zoom
+
+> tarefas substituir
+tâches remplacer
+
+> Tecla Windows abre os aplicativos
+La touche Windows ouvre les applications
+
+> Teclado
+Clavier
+
+> teclado, corretor, correção automática, sugestões de texto
+clavier, correcteur, correction automatique, suggestions de texte
+
+> teclas de aderência, teclado virtual, print screen
+touches rémanentes, clavier visuel, impr écran
+
+> Tela
+Affichage
+
+> Tela de bloqueio
+Écran de verrouillage
+
+> Tela de fundo
+Arrière-plan
+
+> Tela toda
+Tout l'écran
+
+> Tema
+Thème
+
+> Temas
+Thèmes
+
+> Temas de contraste
+Thèmes de contraste
+
+> temporizador cronometro cronômetro
+minuteur minuterie chronometre chronomètre
+
+> ter
+mar
+
+> termos direitos uso
+conditions droits utilisation
+
+> Texto copiado
+Texte copié
+
+> Timer
+Minuteur
+
+> tinta capa da música azul roxo rosa vermelho laranja verde
+teinte pochette bleu violet rose rouge orange vert
+
+> Tirar da Doca
+Retirer de Doca
+
+> Tirar da dock
+Retirer du dock
+
+> Tirar da pasta
+Sortir du dossier
+
+> Tocar
+Lire
+
+> Touchpad
+Pavé tactile
+
+> Transparente
+Transparent
+
+> transparência opacidade
+transparence opacité flou
+
+> Um ícone
+Une icône
+
+> USB
+USB
+
+> Uso da bateria
+Utilisation de la batterie
+
+> Ver no GitHub
+Voir sur GitHub
+
+> Verde
+Vert
+
+> Vermelho
+Rouge
+
+> versão criador autor quem fez caio nunes licença mit
+version créateur auteur caio nunes licence mit
+
+> versão nova procurar atualizar update instalar
+nouvelle version rechercher mettre à jour installer
+
+> Vertical
+Verticale
+
+> Vidro
+Verre
+
+> Voltar ao lugar normal
+Revenir à la place habituelle
+
+> volume dos aplicativos, som dos aplicativos
+volume des applications, son des applications
+
+> Volume {}%
+Volume {} %
+
+> voz, reconhecimento de fala
+parole, reconnaissance vocale
+
+> VPN
+VPN
+
+> webcam
+webcam
+
+> Wi-Fi
+Wi-Fi
+
+> Wi-Fi, sinal {} de 4
+Wi-Fi, signal {} sur 4
+
+> wifi, internet, rede sem fio, wireless
+wifi, internet, réseau sans fil
+
+> Windows Update
+Windows Update
+
+> xbox, barra de jogos, controle
+xbox, barre de jeu, manette
+
+> Zoom ao passar o mouse
+Zoom au survol
+
+> {} aparelhos
+{} appareils
+
+> {} arquivos
+{} fichiers
+
+> {} de {}
+{} {}
+
+> {} minutos
+{} minutes
+
+> {} não abre {}
+{} n'ouvre pas {}
+
+> {} não abriu: {}
+{} ne s'est pas ouvert : {}
+
+> {} não existe mais
+{} n'existe plus
+
+> {} não recebe arquivos
+{} n'accepte pas de fichiers
+
+> {} não tem janela aberta. Encerrar mesmo assim?\nO que não foi salvo se perde.
+{} n'a aucune fenêtre ouverte. L'arrêter quand même ?\nCe qui n'est pas enregistré sera perdu.
+
+> {} não tem um executável
+{} n'a pas d'exécutable
+
+> {}, de {}
+{}, de {}
+
+> {}: não deu para pôr no lugar {}.
+{} : impossible de remettre en place {}.
+
+> {}: {}%
+{} : {} %
+
+> {}: {}% (mudo)
+{} : {} % (muet)
+
+> À vista
+Visible
+
+> Área de trabalho
+Bureau
+
+> Área de Trabalho Remota
+Bureau à distance
+
+> Área de transferência
+Presse-papiers
+
+> áudio, volume, alto-falante, microfone, fone de ouvido, caixa de som, saída de som
+audio, volume, haut-parleur, microphone, casque, enceinte, sortie audio
+
+> ícones da barra, bandeja, relógio
+icônes de la barre, zone de notification, horloge
+
+> ícones da área de trabalho, cursor
+icônes du bureau, curseur
+
+> em para
+en vers
+
+> 1 dia
+1 jour
+
+> {} dias
+{} jours
+
+> dia dias semana semanas mês meses ano anos
+jour jours semaine semaines mois mois an ans
+
+> ontem hoje amanhã
+hier aujourd’hui demain
+
+> Área de trabalho {}
+Bureau {}
+
+> Áreas de trabalho
+Bureaux
+
+> Nova área de trabalho
+Nouveau bureau
+
+> Fechar esta área de trabalho
+Fermer ce bureau
+
+> Visão de Tarefas
+Affichage des tâches
+
+> Código de {}
+Code de {}
+
+> Código de acesso
+Code de connexion
+
+> Copiar
+Copier
+
+> Download concluído
+Téléchargement terminé
+
+> Ejetar
+Éjecter
+
+> Disco conectado
+Disque connecté
+
+> Disco removível
+Disque amovible
+
+> Não deu para ejetar {}: algum programa ainda usa o que está nele.
+Impossible d'éjecter {} : un programme utilise encore son contenu.
+
+> Pendrive e disco externo
+Clés USB et disques externes
+
+> copiar login senha verificação notificação dois fatores sms 2fa
+copier connexion mot de passe vérification notification deux facteurs sms 2fa
+
+> baixar arquivo navegador terminou pasta
+télécharger fichier navigateur terminé dossier
+
+> ejetar remover usb hd
+éjecter retirer usb disque clé
+
+> O Windows não deixa a Doca ler as notificações. O acesso fica em Configurações, Privacidade e segurança, Notificações.
+Windows ne permet pas à Doca de lire les notifications. L'accès se trouve dans Paramètres, Confidentialité et sécurité, Notifications.
+
+> Pegar uma cor da tela
+Prendre une couleur à l'écran
+
+> Exportar configurações
+Exporter les paramètres
+
+> Importar configurações
+Importer les paramètres
+
+> Exportar
+Exporter
+
+> Importar
+Importer
+
+> salvar cópia backup arquivo json
+enregistrer copie sauvegarde fichier json
+
+> trazer restaurar cópia backup arquivo json
+apporter restaurer copie sauvegarde fichier json
+
+> Copiar RGB
+Copier en RGB
+
+> Copiar HSL
+Copier en HSL
+
+> Cor copiada
+Couleur copiée
+
+> Abrir no celular
+Ouvrir sur le téléphone
+
+> Não deu para salvar o arquivo: {}
+Impossible d'enregistrer le fichier : {}
+
+> Este arquivo não tem configurações da Doca.
+Ce fichier ne contient pas de paramètres de Doca.
+
+> Trocar as suas configurações, os fixados, as pastas e os espaços pelos do arquivo?\nOs de agora ficam guardados em config.antes.json.
+Remplacer vos paramètres, les éléments épinglés, les dossiers et les espaces par ceux du fichier ?\nLes actuels restent dans config.antes.json.
+
+> Cópia
+Sauvegarde
+
+> Volume
+Volume
+
+> Microfone
+Micro
+
+> Brilho
+Luminosité
+
+> Anterior
+Précédent
+
+> Trocar de janela
+Changer de fenêtre
+
+> Captura de tela
+Capture d’écran
+
+> Página {}
+Page {}
+
+> Mês anterior
+Mois précédent
+
+> Próximo mês
+Mois suivant
+
+> Nome da pasta
+Nom du dossier
+
+> Botão {}
+Bouton {}
+
+> Calar {}
+Couper le son de {}
+
+> Calar o microfone
+Couper le micro
+
+> Posição da música
+Position dans le morceau
+
+> Tirar a notificação
+Supprimer la notification
+
+> Processador {}%, memória {}
+Processeur {} %, mémoire {}
+
+> Separado
+Séparé
+
+> Em cima
+Au-dessus
+
+> Embaixo
+En dessous
+
+> À esquerda
+À gauche
+
+> À direita
+À droite

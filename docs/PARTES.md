@@ -6,16 +6,16 @@ rede, volume e bateria, e um launchpad próprio (tela cheia de aplicativos com b
 rodando; a barra dele fica escondida e a nossa ocupa o lugar.
 
 ## Regras
-- Mexa só na pasta da sua crate. Não edite o `Cargo.toml` da raiz, `tipos`, nem as crates dos outros.
+- Mexa só na pasta da sua crate. Não edite o `Cargo.toml` da raiz, `types`, nem as crates dos outros.
   O `Cargo.toml` da sua crate pode ganhar dependências que já estejam em `[workspace.dependencies]`.
 - As assinaturas públicas são o contrato: não mude. Se faltar algo, diga no relatório.
-- Nomes em português, como no esqueleto. Comentário só para o porquê que o código não mostra, em uma linha.
-- Texto que a pessoa lê passa por `doca_idioma::{t, tf}` e entra nas traduções.
+- Nomes e comentários em inglês; os gravados no `config.json` não mudam. Comentário só para o porquê que o código não mostra, em uma linha.
+- Texto que a pessoa lê passa por `doca_i18n::{t, tf}` e entra nas traduções.
 - O mínimo que funciona por inteiro. Sem opção, camada ou recurso que ninguém pediu.
 - `compose`, `motion` e `shapes` vêm do Smooth (MIT/Apache) e podem ser usadas e lidas. O resto do Smooth é
   GPL: não abra, não procure e não copie, nem do GitHub nem da pasta temporária.
-- Rede só em `atualizacao`, sem injetar em outros processos, sem admin. Gancho de teclado só em `teclas`; área de transferência
-  só em `copiados`; notificações só em `avisos`; cada um com o consentimento da pessoa. Nada disso vai para
+- Rede só em `update`, sem injetar em outros processos, sem admin. Gancho de teclado só em `hotkeys`; área de transferência
+  só em `clipboard`; notificações só em `notices`; cada um com o consentimento da pessoa. Nada disso vai para
   log, saída, print ou relatório: teste com dados que você mesmo criou.
 - Nunca esconda a barra de tarefas real, nunca encerre processo que você não iniciou, nunca feche, minimize ou
   mova janelas do usuário: há alguém usando o computador. Teste só com janelas que você criou.
@@ -30,8 +30,8 @@ rodando; a barra dele fica escondida e a nossa ocupa o lugar.
 ## O que já existe para reaproveitar
 - `dock` e `launchpad` já resolvem janela sem cópia, DPI, tema, vidro com os "Efeitos de transparência"
   desligados (que é o caso desta máquina: o desfoque ao vivo sai preto), menu nativo escuro e molas. Veja como
-  fazem e siga o mesmo desenho visual: `crates/dock/src/{vidro,pintura,papel,menu}.rs`,
-  `crates/launchpad/src/{fundo,ambiente}.rs`. Precisando do mesmo código, copie o mínimo para a sua crate.
+  fazem e siga o mesmo desenho visual: `crates/dock/src/{pane,painting,wallpaper,menu}.rs`,
+  `crates/launchpad/src/{background,ambience}.rs`. Precisando do mesmo código, copie o mínimo para a sua crate.
 - Prints das telas prontas em `%TEMP%/doca-dock/*.png` e `%TEMP%/doca-launchpad/*.png`.
 - `crates/doca` é o programa que junta tudo; é de quem coordena.
 

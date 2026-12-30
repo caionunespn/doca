@@ -91,10 +91,14 @@ Drag the clock bar next to the icons and the two become one, on whichever side y
 - **Who is listening.** The clock bar shows which app is using the microphone or camera. One click mutes the microphone.
 - **Straight to the task.** Right-click an app for its own shortcuts, such as a new private window.
 - **Drag the preview.** Pull a window out of its preview to any spot, edge or monitor.
+- **Play from the preview.** The buttons an app puts under its thumbnail, such as play and pause, are there too.
+- **Virtual desktops.** With more than one, the clock bar shows them. Click to pick, add or close one, or roll the mouse wheel to switch.
+- **Right when you need it.** A card by the dock offers to open a finished download, open or eject a flash drive, and copy a sign-in code.
+- **Small tools.** Pick a color from the screen, or turn a copied link into a QR code for your phone.
 
-Doca speaks English, Spanish, French, German, Japanese, Simplified Chinese, Korean and Portuguese. It follows Windows, and you can pick another in the settings.
+Doca speaks English, Spanish, French, German, Japanese, Simplified Chinese, Korean and Portuguese. It follows Windows, and you can pick another in the settings. It also works with screen readers, Windows contrast themes and touch.
 
-And also: a keyboard language switcher, clipboard history kept only in memory, timer and pomodoro, recent files, app groups, Recycle Bin and Downloads on the dock, and bars that shrink or hide when you are not using them.
+And also: a keyboard language switcher, clipboard history kept only in memory, timer and pomodoro, recent files, app groups, Recycle Bin and Downloads on the dock, a backup of your settings, and bars that shrink or hide when you are not using them.
 
 ## Install
 
@@ -159,6 +163,7 @@ Measured on an Intel Core i5-11400H with 16 GB and Windows 11, one monitor. The 
 - **No telemetry, no account, no ads.** Doca only goes online to ask GitHub, when it opens and once a day, whether there is a new version. You can turn that off. GitHub sees what any connection shows, such as your IP address.
 - **Signed updates.** Doca refuses any update not signed with a key that is kept off GitHub.
 - **Clipboard history stays in memory.** It is gone in 8 hours or when Doca closes, and what password managers mark as secret is never kept. Text in screenshots is read by Windows, on your PC.
+- **The sign-in code card is off by default.** When on, Doca reads notification text to find the code, in memory only, and copies it only when you click.
 - **It does not see your Wi-Fi passwords:** new networks open the Windows dialog.
 - **No admin rights** and no code injected into other programs.
 
@@ -180,7 +185,7 @@ ISCC instalador\doca.iss
 
 The installer goes to `target\instalador`. Ideas and bugs are welcome in [Issues](https://github.com/caionunespn/doca/issues).
 
-Want to help with the code? Start with [Contributing](CONTRIBUTING.md) and [How Doca works](docs/ARCHITECTURE.md). The code and its comments are in Portuguese, and there is a glossary.
+Want to help with the code? Start with [Contributing](CONTRIBUTING.md) and [How Doca works](docs/ARCHITECTURE.md). The code and its comments are in English.
 
 ## Credits
 

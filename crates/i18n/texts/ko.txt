@@ -1,0 +1,1603 @@
+# 한국어
+
+> A atualização não terminou. A Doca continua na versão de antes.
+업데이트가 완료되지 않았습니다. Doca는 이전 버전 그대로입니다.
+
+> a barra do Windows não voltou
+Windows 작업 표시줄이 복원되지 않았습니다
+
+> A criptografia do Windows falhou: {}
+Windows 암호화에 실패했습니다: {}
+
+> a Doca aberta não fechou
+실행 중인 Doca가 닫히지 않았습니다
+
+> A Doca não conseguiu iniciar.\n{}
+Doca를 시작할 수 없습니다.\n{}
+
+> a o as os de do da configurar configuracao configuracoes mudar
+설정 변경 바꾸기
+
+> A versão publicada não tem a assinatura certa
+게시된 버전의 서명이 올바르지 않습니다
+
+> A versão {} está pronta para instalar
+버전 {} 설치 준비 완료
+
+> Aberta
+개방형
+
+> abril
+4월
+
+> Abrir
+열기
+
+> Abrir com {}
+{}(으)로 열기
+
+> Abrir configurações
+설정 열기
+
+> Abrir Launchpad
+Launchpad 열기
+
+> Abrir todos
+모두 열기
+
+> Acabou. Clique para tirar
+끝났습니다. 클릭하면 사라집니다
+
+> Acalmado
+진정됨
+
+> Acalmar
+진정
+
+> Acessibilidade
+접근성
+
+> Acesso ao microfone
+마이크 액세스
+
+> acesso remoto, rdp
+원격 액세스, rdp
+
+> Acesso à câmera
+카메라 액세스
+
+> acoplar grudar unir separar barras acima abaixo esquerda direita
+붙이기 분리 바 위 아래 왼쪽 오른쪽
+
+> adaptadores, redefinir rede, placa de rede, uso de dados
+어댑터, 네트워크 초기화, 랜카드, 데이터 사용량
+
+> agora
+방금
+
+> agosto
+8월
+
+> Ainda não procurei hoje
+오늘은 아직 확인하지 않았습니다
+
+> ajustar janelas, áreas de trabalho, alt tab, dividir a tela
+창 맞춤, 가상 데스크톱, alt tab, 화면 분할
+
+> Alt+Tab da Doca
+Doca의 Alt+Tab
+
+> alto contraste
+고대비
+
+> ampliar, zoom, aumentar a tela
+확대, 줌
+
+> animações, transparência, barra de rolagem
+애니메이션, 투명, 스크롤 막대
+
+> antivírus, defender, firewall, vírus, proteção
+백신, 바이러스, defender, 방화벽, 보호
+
+> Apagar o espaço {}?\nAs janelas abertas continuam como estão.
+{} 공간을 삭제할까요?\n열려 있는 창은 그대로 유지됩니다.
+
+> Apagar tudo, até os fixados
+고정 항목까지 모두 삭제
+
+> Apagar…
+삭제…
+
+> Aparência
+모양
+
+> aparência, visual
+모양, 꾸미기
+
+> Aplicativos
+앱
+
+> Aplicativos de inicialização
+시작 앱
+
+> Aplicativos instalados
+설치된 앱
+
+> Aplicativos padrão
+기본 앱
+
+> Armazenamento
+저장소
+
+> Arquivos demais de uma vez
+한 번에 처리할 파일이 너무 많습니다
+
+> Arraste uma barra, ou clique num ponto. Encoste uma na outra para juntar.
+바를 끌거나 점을 클릭하세요. 서로 붙이면 합쳐집니다.
+
+> atalho launchpad iniciar teclado
+단축키 launchpad 시작 키보드
+
+> atalho trocar janelas teclado
+단축키 창 전환 키보드
+
+> Atalhos e sistema
+단축키 및 시스템
+
+> Ativação
+정품 인증
+
+> Atualizar
+업데이트
+
+> Atualizar com o que está aberto
+현재 열린 항목으로 업데이트
+
+> Atualizar para a {}
+{}(으)로 업데이트
+
+> Atualização
+업데이트
+
+> atualização automática sozinha versão nova internet github
+자동 업데이트 새 버전 인터넷 github
+
+> atualização, atualizar, atualizações, update
+업데이트, 윈도우 업데이트, update
+
+> Até a dock
+독까지
+
+> Automático
+자동
+
+> autoplay, pendrive, cartão de memória
+usb 메모리, 메모리 카드
+
+> Avisos
+알림
+
+> avisos, alertas
+경고, 공지
+
+> Azul
+파랑
+
+> Baixando e conferindo. A Doca vai reabrir
+다운로드 및 확인 중. Doca가 다시 열립니다
+
+> Barra de tarefas
+작업 표시줄
+
+> Barra do relógio
+시계 바
+
+> Barra dos ícones
+아이콘 바
+
+> Bateria {}%
+배터리 {}%
+
+> Bateria {}%, carregando
+배터리 {}%, 충전 중
+
+> Bloquear
+잠금
+
+> bloquear, proteção de tela, descanso de tela
+잠금, 화면 보호기
+
+> Bluetooth e dispositivos
+Bluetooth 및 장치
+
+> bordas arredondadas
+둥근 테두리
+
+> busca do windows, indexação, índice
+windows 검색, 색인, 인덱싱
+
+> Buscar
+검색
+
+> Buscar no que copiei
+복사한 항목 검색
+
+> Buscar uma configuração
+설정 검색
+
+> Cantos
+모서리
+
+> Capa da música
+앨범 아트
+
+> Captura
+캡처
+
+> Capturas
+캡처
+
+> celular, telefone, vincular ao celular, android, iphone
+휴대폰, 휴대폰과 연결, 안드로이드, 아이폰, android, iphone
+
+> chave do produto, licença, ativar windows
+제품 키, 라이선스, windows 인증
+
+> Claro
+밝게
+
+> Com senha
+보안
+
+> compartilhar internet, rotear, roteador
+인터넷 공유, 테더링, 공유기
+
+> Comportamento
+동작
+
+> Conectada
+연결됨
+
+> Conectado
+연결됨
+
+> Conectando…
+연결 중…
+
+> Conectar
+연결
+
+> conexão, internet
+연결, 인터넷
+
+> configuração, ajustes, opções, painel de controle, preferências
+환경 설정, 옵션, 제어판
+
+> Configurações
+설정
+
+> Configurações avançadas de rede
+고급 네트워크 설정
+
+> Configurações da Doca
+Doca 설정
+
+> Configurações iniciais
+기본 설정
+
+> Configurações…
+설정…
+
+> Conhecida
+저장됨
+
+> consumo de bateria, bateria por aplicativo
+배터리 소모, 앱별 배터리
+
+> Contas
+계정
+
+> contas de email, outlook, gmail
+메일 계정, outlook, gmail
+
+> Continuar
+계속
+
+> Continuar o timer
+타이머 계속
+
+> Controles
+제어
+
+> Copiados
+복사한 항목
+
+> copiados área de transferência histórico
+클립보드 기록
+
+> copiar e colar, histórico de cópia, copiados
+복사 붙여넣기, 클립보드 기록
+
+> Copiar o resultado
+결과 복사
+
+> Copiar texto
+텍스트 복사
+
+> Cor
+색
+
+> Cores
+색
+
+> Criada por {}
+제작: {}
+
+> Câmera em uso: {}
+카메라 사용 중: {}
+
+> Câmeras
+카메라
+
+> Código aberto
+오픈 소스
+
+> Data e hora
+날짜 및 시간
+
+> deitada em pé lado posição
+눕힘 세움 옆 위치
+
+> Desafixar
+고정 해제
+
+> Descanso. Clique para pausar
+휴식. 클릭하면 일시 정지
+
+> Desfazer pasta
+폴더 해제
+
+> desinstalar atualização, atualizações instaladas
+업데이트 제거, 설치된 업데이트
+
+> Desinstalar {}?
+{}을(를) 제거할까요?
+
+> desinstalar, remover programa, programas, apps, adicionar ou remover
+제거, 프로그램 삭제, 프로그램, 추가 제거
+
+> Desinstalar…
+제거…
+
+> Desligado
+꺼짐
+
+> Desligar o computador agora?
+지금 컴퓨터를 종료할까요?
+
+> desligar redes sem fio
+무선 끄기
+
+> Desligar…
+종료…
+
+> dezembro
+12월
+
+> Digitação
+입력
+
+> disco, espaço, hd, ssd, limpar disco, memória cheia, arquivos temporários
+디스크, 용량, 하드, ssd, 디스크 정리, 임시 파일
+
+> Discos e volumes
+디스크 및 볼륨
+
+> Dispositivos de som
+소리 장치
+
+> Dispositivos móveis
+모바일 장치
+
+> Do Windows
+Windows와 동일
+
+> dom
+일
+
+> Downloads na dock
+독에 다운로드 표시
+
+> Efeitos visuais
+시각 효과
+
+> Elementos gráficos
+그래픽
+
+> Em onda
+물결
+
+> Email e contas
+이메일 및 계정
+
+> Encaixar janela
+창 맞추기
+
+> Energia e bateria
+전원 및 배터리
+
+> escala maior menor
+배율 크게 작게
+
+> Escolher a saída de som
+소리 출력 선택
+
+> Escolher o microfone
+마이크 선택
+
+> Esconder
+숨기기
+
+> Escuro
+어둡게
+
+> Espaço {}
+공간 {}
+
+> Espaços
+공간
+
+> espelhar tela, miracast, transmitir
+화면 미러링, miracast, 캐스트
+
+> esquecer rede, senha do wifi, redes salvas
+네트워크 저장 안 함, wifi 비밀번호, 저장된 네트워크
+
+> esta janela é do próprio Windows
+이 창은 Windows 자체의 창입니다
+
+> Esta versão não tem um número válido
+이 버전의 번호가 올바르지 않습니다
+
+> Esta é a versão mais nova
+최신 버전입니다
+
+> Esvaziar Lixeira…
+휴지통 비우기…
+
+> Ethernet
+이더넷
+
+> Ex: 12, 1h30, 90s
+예: 12, 1h30, 90s
+
+> Executar como administrador
+관리자 권한으로 실행
+
+> Fala
+음성 명령
+
+> família, adicionar usuário, nova conta, criar conta
+가족, 사용자 추가, 새 계정, 계정 만들기
+
+> Fechado
+닫힘
+
+> Fechar
+닫기
+
+> Fechar janela
+창 닫기
+
+> Fechar janelas
+창 모두 닫기
+
+> fevereiro
+2월
+
+> Fixar
+고정
+
+> Fixar na Doca
+Doca에 고정
+
+> Fixar na dock
+독에 고정
+
+> Foco
+집중
+
+> fone sem fio, parear, emparelhar, conectar dispositivo
+블루투스, 무선 이어폰, 페어링, 장치 추가
+
+> Fontes
+글꼴
+
+> Formato inválido
+잘못된 형식
+
+> Forçar fechamento…
+강제 종료…
+
+> Forçar o fechamento de {}?\nO que não foi salvo se perde.
+{}을(를) 강제 종료할까요?\n저장하지 않은 내용은 사라집니다.
+
+> Fosco
+불투명
+
+> Game Bar
+Game Bar
+
+> game mode, jogar
+게임하기, game mode
+
+> Gerenciador de Tarefas
+작업 관리자
+
+> gestos, painel de toque
+제스처, 트랙패드
+
+> github fonte projeto repositório
+github 소스 프로젝트 저장소
+
+> gps, permissão de localização
+gps, 위치 권한
+
+> Gratuita e de código aberto, sob a licença MIT
+무료 오픈 소스, MIT 라이선스
+
+> gravar tela, gravar jogo, clipes
+화면 녹화, 게임 녹화, 클립
+
+> Guardar o que copio
+복사한 항목 보관
+
+> Guardar o que copio está desligado
+복사한 항목 보관이 꺼져 있습니다
+
+> Histórico de atualizações
+업데이트 기록
+
+> Hora e idioma
+시간 및 언어
+
+> Horizontal
+가로
+
+> Hotspot móvel
+모바일 핫스팟
+
+> há 1 dia
+1일 전
+
+> Há uma versão nova da Doca
+Doca의 새 버전이 있습니다
+
+> há {} dias
+{}일 전
+
+> há {} h
+{}시간 전
+
+> há {} min
+{}분 전
+
+> Idioma
+언어
+
+> Idioma e região
+언어 및 지역
+
+> Imagem
+이미지
+
+> impressora, imprimir, digitalizar, escanear
+인쇄, 스캔, 프린트
+
+> Impressoras e scanners
+프린터 및 스캐너
+
+> Iniciar
+시작
+
+> Iniciar com o Windows
+Windows와 함께 시작
+
+> iniciar com o windows, abrir ao ligar, inicialização
+자동 시작, windows 시작 시 실행, 시작 프로그램
+
+> Iniciar timer
+타이머 시작
+
+> janeiro
+1월
+
+> Janela flutuante
+떠 있는 창
+
+> Janela maximizada
+최대화된 창
+
+> Jogos
+게임
+
+> julho
+7월
+
+> junho
+6월
+
+> Juntar o relógio
+시계 합치기
+
+> Já há {} espaços. Apague um para salvar outro.
+이미 공간이 {}개 있습니다. 하나를 삭제한 후 저장하세요.
+
+> Laranja
+주황
+
+> leitor de tela, ler em voz alta
+화면 읽기 프로그램, 소리 내어 읽기
+
+> Lendo o texto…
+텍스트 읽는 중…
+
+> Ler a licença
+라이선스 보기
+
+> letra maior, aumentar letra, fonte grande, acessibilidade
+글자 크게, 큰 글꼴, 글자 크기, 접근성
+
+> letras, tipografia, instalar fonte
+서체, 폰트, 글꼴 설치
+
+> Licença MIT
+MIT 라이선스
+
+> Ligado
+켜짐
+
+> ligar abrir junto
+부팅 자동 시작
+
+> Limpar tudo
+모두 지우기
+
+> Lixeira
+휴지통
+
+> Lixeira na dock
+독에 휴지통 표시
+
+> Localização
+위치
+
+> lugar mover relógio ícones esquerda direita centro meio alto topo embaixo horizontal vertical tela
+이동 시계 아이콘 왼쪽 오른쪽 가운데 위 아래 화면
+
+> Lupa
+돋보기
+
+> lupa aumentar ícone ampliar
+돋보기 아이콘 확대
+
+> lupa onda wave hover crescer
+돋보기 물결 호버
+
+> luz azul, brilho, tela amarela, cor da tela
+블루라이트, 밝기, 화면 색
+
+> Luz noturna
+야간 모드
+
+> língua tradução language idioma langue sprache 言語 语言 언어
+번역 language idioma langue sprache 言語 语言
+
+> língua, português, inglês, teclado, traduzir o windows, layout do teclado
+한국어, 영어, 언어 팩, 키보드 레이아웃, 표시 언어
+
+> maio
+5월
+
+> Mais opções
+추가 옵션
+
+> março
+3월
+
+> Maximizar
+최대화
+
+> maximizar tela cheia full screen reservar espaço por baixo acima
+최대화 전체 화면 공간 확보 아래 위
+
+> Medindo…
+측정 중…
+
+> menu iniciar
+시작 메뉴
+
+> Metade direita
+오른쪽 절반
+
+> Metade esquerda
+왼쪽 절반
+
+> Microfone calado: {}. Clique para devolver
+마이크 음소거됨: {}. 클릭하면 해제
+
+> Microfone em uso: {}. Clique para calar
+마이크 사용 중: {}. 클릭하면 음소거
+
+> microfone, alto-falantes, todos os dispositivos
+마이크, 스피커, 모든 장치
+
+> minha conta, foto da conta, conta microsoft, usuário
+내 계정, 계정 사진, microsoft 계정, 사용자
+
+> Minimizada. Clique para abrir
+최소화됨. 클릭하면 열기
+
+> Mixer de volume
+볼륨 믹서
+
+> Modo avião
+비행기 모드
+
+> modo de desenvolvedor, programador, sudo
+개발자 모드, 프로그래머, sudo
+
+> Modo de Jogo
+게임 모드
+
+> modo escuro, modo claro, tema escuro, cor de destaque, transparência
+다크 모드, 라이트 모드, 어두운 테마, 강조 색, 투명 효과
+
+> modo noturno
+야간 모드
+
+> monitor, resolução, brilho, escala, orientação, segundo monitor, vídeo, hdr
+화면, 모니터, 해상도, 밝기, 배율, 방향, 두 번째 모니터, hdr
+
+> Mostrar a captura de tela na dock
+독에 스크린샷 표시
+
+> Mostrar a área de trabalho
+바탕 화면 표시
+
+> Mostrar na pasta
+폴더에서 보기
+
+> Mouse
+마우스
+
+> Mover para a Lixeira
+휴지통으로 이동
+
+> Mover para {}
+{}(으)로 이동
+
+> Multitarefa
+멀티태스킹
+
+> Nada com esse nome
+일치하는 항목 없음
+
+> Nada encontrado
+결과 없음
+
+> Narrador
+내레이터
+
+> navegador padrão, abrir com, programa padrão
+기본 브라우저, 연결 프로그램, 기본 프로그램
+
+> Nenhum texto na imagem
+이미지에 텍스트 없음
+
+> Nenhuma
+없음
+
+> Nenhuma janela com isso
+일치하는 창 없음
+
+> Nenhuma notificação
+알림 없음
+
+> No lugar da barra do Windows
+Windows 작업 표시줄 대신 사용
+
+> nome do computador, versão do windows, processador, memória ram, especificações, este computador
+컴퓨터 이름, windows 버전, 프로세서, 메모리, ram, 사양, 내 pc
+
+> Nome do espaço
+공간 이름
+
+> Normais
+보통
+
+> Normal
+보통
+
+> Notificações
+알림
+
+> Nova janela
+새 창
+
+> novembro
+11월
+
+> Novidades
+새로운 기능
+
+> novidades notas changelog
+릴리스 노트 변경 내역 changelog
+
+> não abriu {}: código {}
+{}을(를) 열지 못했습니다: 코드 {}
+
+> Não abriu {}: {}
+{}을(를) 열지 못했습니다: {}
+
+> não achei o processo da janela
+창의 프로세스를 찾을 수 없습니다
+
+> não bloqueou: {}
+잠그지 못했습니다: {}
+
+> Não consegui falar com o GitHub
+GitHub에 연결할 수 없습니다
+
+> não copiou: {}
+복사하지 못했습니다: {}
+
+> não desligou: {}
+종료하지 못했습니다: {}
+
+> Não deu para conferir o instalador: {}
+설치 프로그램을 확인할 수 없습니다: {}
+
+> Não deu para copiar. Tentar de novo
+복사하지 못했습니다. 다시 시도
+
+> Não deu para fechar {}: {}
+{}을(를) 닫지 못했습니다: {}
+
+> Não deu para guardar o instalador: {}
+설치 프로그램을 저장할 수 없습니다: {}
+
+> Não deu para guardar o que veio: {}
+놓은 항목을 저장할 수 없습니다: {}
+
+> não deu para instalar: {}
+설치하지 못했습니다: {}
+
+> Não deu para ler. Tentar de novo
+읽지 못했습니다. 다시 시도
+
+> não deu para mudar o início com o Windows: {}
+Windows 시작 시 실행 설정을 변경하지 못했습니다: {}
+
+> não esvaziou a Lixeira: {}
+휴지통을 비우지 못했습니다: {}
+
+> Não há nenhuma janela aberta para guardar.
+저장할 열린 창이 없습니다.
+
+> Não mandou para a Lixeira: {}
+휴지통으로 이동하지 못했습니다: {}
+
+> não mostrou a pasta de {}: {}
+{}의 폴더를 표시하지 못했습니다: {}
+
+> Não moveu para {}: {}
+{}(으)로 이동하지 못했습니다: {}
+
+> não perturbe, não incomodar, concentração, assistente de foco
+방해 금지, 방해 금지 모드, 집중 지원
+
+> O GitHub mandou mais do que devia
+GitHub에서 예상보다 많은 데이터를 보냈습니다
+
+> O GitHub oferece a {}, mais antiga que esta
+GitHub의 버전은 {}(으)로 현재보다 오래되었습니다
+
+> O GitHub respondeu {}
+GitHub 응답: {}
+
+> O instalador baixado não é o que foi publicado. Nada foi instalado.
+다운로드한 설치 프로그램이 게시된 것과 다릅니다. 아무것도 설치하지 않았습니다.
+
+> O instalador não abriu: {}
+설치 프로그램을 열지 못했습니다: {}
+
+> O instalador não terminou. A Doca continua na versão de antes.
+설치가 완료되지 않았습니다. Doca는 이전 버전 그대로입니다.
+
+> O que mudou nesta versão
+이 버전의 변경 사항
+
+> O que você copiar aparece aqui
+복사한 내용이 여기에 표시됩니다
+
+> o Windows não deixa
+Windows에서 허용하지 않습니다
+
+> O Windows não deixou ler as notificações
+Windows에서 알림 읽기를 허용하지 않았습니다
+
+> o Windows não suspendeu
+Windows가 절전 모드로 전환되지 않았습니다
+
+> O Windows não tem leitor de texto
+Windows에 텍스트 인식 기능이 없습니다
+
+> Opções de entrada
+로그인 옵션
+
+> Orientação
+방향
+
+> Outro monitor
+다른 모니터
+
+> Outro tempo…
+다른 시간…
+
+> Outros usuários
+다른 사용자
+
+> outubro
+10월
+
+> papel de parede, plano de fundo, wallpaper, imagem de fundo
+배경 화면, 바탕 화면 배경, 배경 그림
+
+> Para desenvolvedores
+개발자용
+
+> Parar
+중지
+
+> Pareado
+페어링됨
+
+> partição, formatar, gerenciar discos
+파티션, 포맷, 디스크 관리
+
+> Pasta
+폴더
+
+> Pausar
+일시 정지
+
+> Pausar o timer
+타이머 일시 정지
+
+> permissão da câmera, webcam
+카메라 권한, 웹캠
+
+> permissão do microfone
+마이크 권한
+
+> permissões, anúncios
+권한, 광고
+
+> Permitir ver as redes em volta
+주변 네트워크 보기 허용
+
+> Personalização
+개인 설정
+
+> Pesquisa
+검색
+
+> placa de vídeo, gpu, desempenho gráfico
+그래픽 카드, gpu, 그래픽 성능
+
+> Pomodoro
+포모도로
+
+> Pomodoro (25 e 5)
+포모도로 (25분, 5분)
+
+> ponteiro, botão do mouse, rolagem, velocidade do mouse
+포인터, 마우스 단추, 스크롤, 마우스 속도
+
+> porta usb
+usb 포트
+
+> Posição
+위치
+
+> Posição das barras
+바 위치
+
+> print printscreen recorte miniatura imagem copiar texto ocr
+print screen 캡처 미리 보기 이미지 텍스트 복사 ocr
+
+> Privacidade e segurança
+개인 정보 및 보안
+
+> Processador {}%, memória {}%
+프로세서 {}%, 메모리 {}%
+
+> Procurando…
+찾는 중…
+
+> Procurar
+확인
+
+> Procurar atualização
+업데이트 확인
+
+> Procurar todo dia
+매일 확인
+
+> Programas
+프로그램
+
+> Projetar neste computador
+이 PC로 화면 표시
+
+> Proxy
+프록시
+
+> Próxima
+다음
+
+> Pôr na dock
+독에 추가
+
+> qua
+수
+
+> Quem está pesando
+부하가 큰 프로그램
+
+> qui
+목
+
+> Recentes
+최근 항목
+
+> recolher esconder sozinha ocultar
+접기 자동 숨기기
+
+> Recuperação
+복구
+
+> recursos do windows, componentes
+windows 기능, 구성 요소
+
+> Recursos opcionais
+선택적 기능
+
+> Rede cabeada
+유선 네트워크
+
+> rede com fio, cabo de rede, lan, ip, dns
+유선, 랜선, lan, ip, dns
+
+> Rede e Internet
+네트워크 및 인터넷
+
+> rede privada
+사설망, 가상 사설망
+
+> Redes conhecidas
+알려진 네트워크
+
+> Redondos
+둥글게
+
+> Reiniciar o computador agora?
+지금 컴퓨터를 다시 시작할까요?
+
+> Reiniciar…
+다시 시작…
+
+> relógio, fuso horário, horário, calendário
+시계, 표준 시간대, 시간대, 달력
+
+> Renomear
+이름 바꾸기
+
+> Renomear espaço
+공간 이름 바꾸기
+
+> Renomear…
+이름 바꾸기…
+
+> Reprodução automática
+자동 실행
+
+> Restaurar
+초기화
+
+> Restaurar mesmo?
+정말 초기화?
+
+> restaurar o pc, formatar o computador, redefinir, resetar
+pc 초기화, 복원, 공장 초기화, 재설치
+
+> restaurar reset resetar padrão voltar redefinir
+복원 리셋 기본값
+
+> Retos
+각지게
+
+> Rosa
+분홍
+
+> Roxo
+보라
+
+> Sair da Doca
+Doca 종료
+
+> Salvar o que está aberto
+현재 열린 항목 저장
+
+> seg
+월
+
+> Segundo plano
+백그라운드
+
+> Segurança do Windows
+Windows 보안
+
+> Sem conexão
+연결 없음
+
+> Sem som
+음소거
+
+> Sem título
+제목 없음
+
+> senha, pin, windows hello, impressão digital, biometria, trocar senha, login
+비밀번호, 암호, pin, windows hello, 지문, 생체 인식, 비밀번호 변경
+
+> servidor proxy
+프록시 서버, proxy
+
+> setembro
+9월
+
+> sex
+금
+
+> Sistema
+시스템
+
+> Sobre
+정보
+
+> Sobre a Doca
+Doca 정보
+
+> Soltar
+해제
+
+> solucionar, conserto, diagnóstico
+수리, 진단, 복원
+
+> Solução de problemas
+문제 해결
+
+> Som
+소리
+
+> Sons do sistema
+시스템 소리
+
+> Suas informações
+사용자 정보
+
+> Suspender
+절전
+
+> suspender, suspensão, hibernar, economia de energia, desligar a tela, tempo de tela, bateria
+절전, 최대 절전, 에너지 절약, 화면 끄기, 배터리
+
+> sáb
+토
+
+> Só a hora
+시간만
+
+> Só o ícone
+아이콘만
+
+> Tamanho
+크기
+
+> Tamanho do texto
+텍스트 크기
+
+> Tamanho do zoom
+확대 크기
+
+> tarefas substituir
+작업 표시줄 교체
+
+> Tecla Windows abre os aplicativos
+Windows 키로 앱 열기
+
+> Teclado
+키보드
+
+> teclado, corretor, correção automática, sugestões de texto
+키보드, 맞춤법, 자동 고침, 텍스트 제안
+
+> teclas de aderência, teclado virtual, print screen
+고정 키, 화면 키보드, print screen
+
+> Tela
+디스플레이
+
+> Tela de bloqueio
+잠금 화면
+
+> Tela de fundo
+배경
+
+> Tela toda
+전체 화면
+
+> Tema
+테마
+
+> Temas
+테마
+
+> Temas de contraste
+고대비 테마
+
+> temporizador cronometro cronômetro
+타이머
+
+> ter
+화
+
+> termos direitos uso
+약관 권리 사용
+
+> Texto copiado
+텍스트 복사됨
+
+> Timer
+타이머
+
+> tinta capa da música azul roxo rosa vermelho laranja verde
+색조 앨범 아트 파랑 보라 분홍 빨강 주황 초록
+
+> Tirar da Doca
+Doca에서 제거
+
+> Tirar da dock
+독에서 제거
+
+> Tirar da pasta
+폴더에서 꺼내기
+
+> Tocar
+재생
+
+> Touchpad
+터치 패드
+
+> Transparente
+투명
+
+> transparência opacidade
+투명도 불투명도 흐림
+
+> Um ícone
+아이콘 하나
+
+> USB
+USB
+
+> Uso da bateria
+배터리 사용량
+
+> Ver no GitHub
+GitHub에서 보기
+
+> Verde
+초록
+
+> Vermelho
+빨강
+
+> versão criador autor quem fez caio nunes licença mit
+버전 제작자 만든 사람 caio nunes mit 라이선스
+
+> versão nova procurar atualizar update instalar
+새 버전 확인 업그레이드 설치
+
+> Vertical
+세로
+
+> Vidro
+유리
+
+> Voltar ao lugar normal
+기본 위치로 되돌리기
+
+> volume dos aplicativos, som dos aplicativos
+앱 볼륨, 앱 소리
+
+> Volume {}%
+볼륨 {}%
+
+> voz, reconhecimento de fala
+음성, 음성 인식
+
+> VPN
+VPN
+
+> webcam
+웹캠, webcam
+
+> Wi-Fi
+Wi-Fi
+
+> Wi-Fi, sinal {} de 4
+Wi-Fi, 신호 {}/4
+
+> wifi, internet, rede sem fio, wireless
+wifi, 와이파이, 무선, 인터넷
+
+> Windows Update
+Windows 업데이트
+
+> xbox, barra de jogos, controle
+xbox, 게임 바, 컨트롤러
+
+> Zoom ao passar o mouse
+마우스를 올리면 확대
+
+> {} aparelhos
+장치 {}개
+
+> {} arquivos
+파일 {}개
+
+> {} de {}
+{2}년 {1}
+
+> {} minutos
+{}분
+
+> {} não abre {}
+{}에서 {}을(를) 열 수 없습니다
+
+> {} não abriu: {}
+{}을(를) 열지 못했습니다: {}
+
+> {} não existe mais
+{}이(가) 더 이상 없습니다
+
+> {} não recebe arquivos
+{}은(는) 파일을 받지 않습니다
+
+> {} não tem janela aberta. Encerrar mesmo assim?\nO que não foi salvo se perde.
+{}에 열린 창이 없습니다. 그래도 종료할까요?\n저장하지 않은 내용은 사라집니다.
+
+> {} não tem um executável
+{}에 실행 파일이 없습니다
+
+> {}, de {}
+{}, {}
+
+> {}: não deu para pôr no lugar {}.
+{}: 제자리에 놓지 못했습니다: {}.
+
+> {}: {}%
+{}: {}%
+
+> {}: {}% (mudo)
+{}: {}% (음소거)
+
+> À vista
+표시
+
+> Área de trabalho
+바탕 화면
+
+> Área de Trabalho Remota
+원격 데스크톱
+
+> Área de transferência
+클립보드
+
+> áudio, volume, alto-falante, microfone, fone de ouvido, caixa de som, saída de som
+오디오, 사운드, 볼륨, 스피커, 마이크, 헤드폰, 소리 출력
+
+> ícones da barra, bandeja, relógio
+작업 표시줄 아이콘, 트레이, 시계
+
+> ícones da área de trabalho, cursor
+바탕 화면 아이콘, 커서
+
+> em para
+to in
+
+> 1 dia
+1일
+
+> {} dias
+{}일
+
+> dia dias semana semanas mês meses ano anos
+일 일간 주 주간 월 개월 년 년간
+
+> ontem hoje amanhã
+어제 오늘 내일
+
+> Área de trabalho {}
+데스크톱 {}
+
+> Áreas de trabalho
+가상 데스크톱
+
+> Nova área de trabalho
+새 데스크톱
+
+> Fechar esta área de trabalho
+이 데스크톱 닫기
+
+> Visão de Tarefas
+작업 보기
+
+> Código de {}
+{}의 코드
+
+> Código de acesso
+로그인 코드
+
+> Copiar
+복사
+
+> Download concluído
+다운로드 완료
+
+> Ejetar
+꺼내기
+
+> Disco conectado
+드라이브 연결됨
+
+> Disco removível
+이동식 드라이브
+
+> Não deu para ejetar {}: algum programa ainda usa o que está nele.
+{}을(를) 꺼낼 수 없습니다. 아직 사용 중인 프로그램이 있습니다.
+
+> Pendrive e disco externo
+USB 메모리와 외장 드라이브
+
+> copiar login senha verificação notificação dois fatores sms 2fa
+복사 로그인 비밀번호 인증 알림 2단계 sms 2fa
+
+> baixar arquivo navegador terminou pasta
+다운로드 파일 브라우저 완료 폴더
+
+> ejetar remover usb hd
+꺼내기 제거 usb 디스크
+
+> O Windows não deixa a Doca ler as notificações. O acesso fica em Configurações, Privacidade e segurança, Notificações.
+Windows에서 Doca의 알림 읽기를 허용하지 않습니다. 설정, 개인 정보 및 보안, 알림에서 변경할 수 있습니다.
+
+> Pegar uma cor da tela
+화면에서 색 가져오기
+
+> Exportar configurações
+설정 내보내기
+
+> Importar configurações
+설정 가져오기
+
+> Exportar
+내보내기
+
+> Importar
+가져오기
+
+> salvar cópia backup arquivo json
+저장 복사 백업 파일 json
+
+> trazer restaurar cópia backup arquivo json
+복원 복사 백업 파일 json
+
+> Copiar RGB
+RGB 복사
+
+> Copiar HSL
+HSL 복사
+
+> Cor copiada
+색 복사됨
+
+> Abrir no celular
+휴대폰에서 열기
+
+> Não deu para salvar o arquivo: {}
+파일을 저장할 수 없습니다: {}
+
+> Este arquivo não tem configurações da Doca.
+이 파일에는 Doca 설정이 없습니다.
+
+> Trocar as suas configurações, os fixados, as pastas e os espaços pelos do arquivo?\nOs de agora ficam guardados em config.antes.json.
+설정, 고정된 앱, 폴더, 스페이스를 파일의 내용으로 바꿀까요?\n현재 내용은 config.antes.json에 보관됩니다.
+
+> Cópia
+백업
+
+> Volume
+음량
+
+> Microfone
+마이크
+
+> Brilho
+밝기
+
+> Anterior
+이전
+
+> Trocar de janela
+창 전환
+
+> Captura de tela
+스크린샷
+
+> Página {}
+{}페이지
+
+> Mês anterior
+이전 달
+
+> Próximo mês
+다음 달
+
+> Nome da pasta
+폴더 이름
+
+> Botão {}
+버튼 {}
+
+> Calar {}
+{} 음소거
+
+> Calar o microfone
+마이크 음소거
+
+> Posição da música
+재생 위치
+
+> Tirar a notificação
+알림 지우기
+
+> Processador {}%, memória {}
+프로세서 {}%, 메모리 {}
+
+> Separado
+따로
+
+> Em cima
+위
+
+> Embaixo
+아래
+
+> À esquerda
+왼쪽
+
+> À direita
+오른쪽

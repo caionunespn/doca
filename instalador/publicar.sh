@@ -35,6 +35,6 @@ gh release download "v$versao" -R "$repo" -p "$nome" -D "$pasta"
 # Só passa o que o nosso workflow compilou, no GitHub, a partir exatamente deste commit da main.
 gh attestation verify "$pasta/$nome" -R "$repo" --signer-workflow "$repo/.github/workflows/instalador.yml" \
   --source-ref refs/heads/main --source-digest "$commit" --deny-self-hosted-runners
-cargo run -q --locked -p doca-atualizacao --example assina -- publicar "$(cygpath -m "$chave")" "$versao" "$(cygpath -m "$pasta/$nome")" > "$pasta/atualizacao.txt"
+cargo run -q --locked -p doca-update --example sign -- publicar "$(cygpath -m "$chave")" "$versao" "$(cygpath -m "$pasta/$nome")" > "$pasta/atualizacao.txt"
 gh release upload "v$versao" "$pasta/atualizacao.txt" -R "$repo" --clobber
 gh release edit "v$versao" -R "$repo" --notes-file "$pedido" --draft=false --latest
