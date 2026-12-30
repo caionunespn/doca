@@ -99,7 +99,8 @@ enum Event {
     PickColor,
     Link(String),
     Import(Box<Config>),
-    Drives(Vec<Drive>),
+    /// With the turn of the reading.
+    Drives(u32, Vec<Drive>),
     ScreenChanged,
     TimeToCheck,
     DidCheck(std::result::Result<Option<NewOne>, String>),
@@ -230,6 +231,7 @@ struct Doca {
     drives: Option<Vec<Drive>>,
     /// The card showing is about a disk.
     drive_tip: Cell<bool>,
+    drive_turn: Cell<u32>,
     update: Update,
     new_one: Option<NewOne>,
     /// A space is being rebuilt; only one at a time.
@@ -341,7 +343,11 @@ impl Doca {
                 Event::Capture(_) => {}
                 Event::Code(who, code) if self.options.tell_code => self.tip(tips::code(&who, code)),
                 Event::Code(..) => {}
-                Event::CodeReader(Ok(n)) => self.codes = self.options.tell_code.then_some(n),
+                Event::CodeReader(Ok(n)) => {
+                    // Dropping one waits for its thread; the UI doesn't.
+                    let unwanted = if self.options.tell_code { self.codes.replace(n) } else { Some(n) };
+                    std::thread::spawn(move || drop(unwanted));
+                }
                 Event::CodeReader(Err(e)) => {
                     eprintln!("doca: {e}");
                     if e == doca_notices::DENIED {
@@ -365,7 +371,12 @@ impl Doca {
                     }
                     self.read_drives();
                 }
-                Event::Drives(v) => self.show_drives(v),
+                // One that started before the last change may still have the disk that left.
+                Event::Drives(turn, v) => {
+                    if turn == self.drive_turn.get() {
+                        self.show_drives(v);
+                    }
+                }
                 Event::Shortcut(CLIPS) => self.open_clips(0),
                 Event::Shortcut(_) => self.toggle_launchpad(),
                 Event::ScreenChanged => screen = true,
@@ -735,7 +746,9 @@ impl Doca {
 
     fn read_drives(&self) {
         let f = self.queue.clone();
-        std::thread::spawn(move || f.put(Event::Drives(doca_controls::drives())));
+        let turn = self.drive_turn.get().wrapping_add(1);
+        self.drive_turn.set(turn);
+        std::thread::spawn(move || f.put(Event::Drives(turn, doca_controls::drives())));
     }
     fn show_drives(&mut self, now: Vec<Drive>) {
         let before = self.drives.replace(now.clone());
@@ -1368,6 +1381,7 @@ fn run(side_by_side: bool, seconds: Option<u32>, did_not_update: bool) -> Result
             downloads: None,
             drives: None,
             drive_tip: Cell::new(false),
+            drive_turn: Cell::new(0),
             update: Update::default(),
             new_one: None,
             reassembling: Arc::default(),

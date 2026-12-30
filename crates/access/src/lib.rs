@@ -134,7 +134,7 @@ fn tree(v: &View) -> TreeUpdate {
 fn press_at(p: &Part, value: Option<f32>) -> Option<(f32, f32)> {
     let a = p.area;
     match (&p.kind, value) {
-        (Kind::Slider(_), Some(v)) => Some((a.x + p.ends + (a.w - 2.0 * p.ends - 1.0) * v.clamp(0.0, 1.0), a.cy())),
+        (Kind::Slider(_), Some(v)) => Some((a.x + p.ends + (a.w - (2.0 * p.ends).max(1.0)) * v.clamp(0.0, 1.0), a.cy())),
         (Kind::Text | Kind::Title | Kind::Picture | Kind::Slider(_), _) | (_, Some(_)) => None,
         _ => Some((a.cx(), a.cy())),
     }
@@ -198,7 +198,7 @@ impl Host {
     /// The window hears it as the pointer. A part that left in the meantime, or that is another one now, isn't pressed.
     fn press(&self, node: NodeId, value: Option<f32>) {
         let Some((x, y)) = self.now().and_then(|v| press_at(&v.parts[ids(&v).iter().position(|i| *i == node)?], value)) else { return };
-        let at = LPARAM((y as i32 as isize) << 16 | (x as i32 as isize & 0xffff));
+        let at = LPARAM((y as i32 as isize) << 16 | (x.round() as i32 as isize & 0xffff));
         for (m, keys) in [(WM_MOUSEMOVE, 0), (WM_LBUTTONDOWN, 1), (WM_LBUTTONUP, 0)] {
             unsafe { SendMessageW(self.window, m, Some(WPARAM(keys)), Some(at)) };
         }
@@ -327,6 +327,7 @@ mod tests {
         assert_eq!(press_at(&p(Kind::Slider(0.2)), Some(0.5)), Some((200.0, 25.0)));
         assert_eq!(press_at(&p(Kind::Slider(0.2)), Some(9.0)), Some((300.0, 25.0)));
         assert_eq!(press_at(&p(Kind::Slider(0.2)).ends(10.0), Some(0.0)), Some((110.0, 25.0)), "the knob stops before the end");
+        assert_eq!(press_at(&p(Kind::Slider(0.2)).ends(10.0), Some(1.0)), Some((291.0, 25.0)));
         assert_eq!((press_at(&p(Kind::Slider(0.2)), None), press_at(&p(Kind::Text), None), press_at(&p(Kind::Button), Some(0.5))), (None, None, None));
     }
 }

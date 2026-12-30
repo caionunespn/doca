@@ -276,7 +276,14 @@ impl Plan {
             Id::NextOne => return button(t("Próxima")),
             Id::MonthFirst => return button(t("Mês anterior")),
             Id::MonthAfter => return button(t("Próximo mês")),
-            Id::Remove(_) => return button(t("Tirar a notificação")),
+            // With whose it is: that is also how the reader's request finds the right one.
+            Id::Remove(n) => {
+                let title = match self.chunk(&Id::Notice(*n)).map(|c| &c.drawing) {
+                    Some(Drawing::Notice { title, .. }) => title.as_str(),
+                    _ => "",
+                };
+                return button(&format!("{}: {title}", t("Tirar a notificação")));
+            }
             Id::Muted => return Some((Heard::Switch(muted(Ctl::Volume)), t("Sem som").into())),
             Id::MicMuted => return Some((Heard::Switch(muted(Ctl::Mic)), t("Calar o microfone").into())),
             Id::ProgramMuted(id) => return Some((Heard::Switch(muted(Ctl::Program(id.clone()))), tf("Calar {}", &[&program(id)?]))),

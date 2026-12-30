@@ -759,7 +759,7 @@ impl State {
         }
         parts.push(Part::new(Heard::Button, t(if self.certainty { "Restaurar mesmo?" } else { "Restaurar" }), RESTORES));
         parts.push(Part::new(Heard::Button, t("Fechar"), X));
-        parts.iter_mut().for_each(|p| p.area = p.area.offset(MARGIN, MARGIN).scale(self.scale));
+        parts.iter_mut().for_each(|p| (p.area, p.ends) = (p.area.offset(MARGIN, MARGIN).scale(self.scale), p.ends * self.scale));
         Hears { title: t("Configurações da Doca").into(), parts, focus }
     }
     /// Where the update stands.

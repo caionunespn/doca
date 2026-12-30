@@ -48,7 +48,7 @@ pub fn login_code(text: &str) -> Option<String> {
         return None;
     }
     let far = |i: usize| words.iter().map(|w| w.abs_diff(i)).min().unwrap_or(usize::MAX);
-    let ends = |c: &char| matches!(c, '.' | '!' | '?' | ';' | '\n' | '。' | '！' | '？' | '；');
+    let ends = |c: &char| matches!(c, '.' | '!' | '?' | ';' | '。' | '！' | '？' | '；');
     let apart = |i: usize| !words.iter().any(|&w| !c[w.min(i)..w.max(i)].iter().any(ends));
     // The sentence that speaks of the code counts first: the other may have a phone or a reference. Six digits is what
     // nearly everyone sends; among equals, the one closest to the word.
@@ -115,6 +115,7 @@ mod tests {
             ("Seu código é 1234. Não compartilhe.", "1234"),
             ("Your verification code is 1234. Reference: 987654", "1234"),
             ("Your code for order 1234 is 482913", "482913"),
+            ("Account 1234 verification code\n482913", "482913"),
             ("Código de acesso\nUse 482913 em até 5 minutos", "482913"),
             ("Your WhatsApp code: 123-456", "123456"),
             ("Use 987 654 as your verification code", "987654"),
