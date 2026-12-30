@@ -92,7 +92,7 @@ Drag the clock bar next to the icons and the two become one, on whichever side y
 - **Straight to the task.** Right-click an app for its own shortcuts, such as a new private window.
 - **Drag the preview.** Pull a window out of its preview to any spot, edge or monitor.
 - **Play from the preview.** The buttons an app puts under its thumbnail, such as play and pause, are there too.
-- **Virtual desktops.** With more than one, the clock bar shows them: click to switch, or roll the mouse wheel.
+- **Virtual desktops.** With more than one, the clock bar shows them. Click to pick, add or close one, or roll the mouse wheel to switch.
 - **Right when you need it.** A card by the dock offers to open a finished download, open or eject a flash drive, and copy a sign-in code.
 - **Small tools.** Pick a color from the screen, or turn a copied link into a QR code for your phone.
 

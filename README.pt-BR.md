@@ -92,7 +92,7 @@ Encoste a barra do relógio na dos ícones e as duas viram uma só, do lado que 
 - **Direto à tarefa.** O botão direito num programa traz os atalhos dele, como uma nova janela anônima.
 - **Arraste a prévia.** Puxe uma janela da prévia para qualquer ponto, borda ou monitor.
 - **Toque pela prévia.** Os botões que o programa põe na miniatura, como tocar e pausar, também estão ali.
-- **Áreas de trabalho virtuais.** Com mais de uma, a barra do relógio mostra todas: clique para trocar ou gire a roda do mouse.
+- **Áreas de trabalho virtuais.** Com mais de uma, a barra do relógio mostra todas. Clique para escolher, criar ou fechar uma, ou gire a roda do mouse para trocar.
 - **Na hora certa.** Um cartão junto da dock oferece abrir o download que terminou, abrir ou ejetar o pendrive e copiar o código de acesso.
 - **Pequenas ferramentas.** Pegue uma cor da tela, ou transforme um link copiado em QR code para o celular.
 
