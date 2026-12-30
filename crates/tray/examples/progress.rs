@@ -132,6 +132,7 @@ fn client() {
                 "tirar" => list.SetOverlayIcon(j, HICON::default(), None),
                 "dica" => list.SetThumbnailTooltip(j, w!("dica")),
                 "recorte" => list.SetThumbnailClip(j, &RECT { left: 1, top: 2, right: 3, bottom: 4 }),
+                "apagar" => list.ThumbBarUpdateButtons(j, &[THUMBBUTTON { dwMask: THB_FLAGS, iId: 5, dwFlags: THBF_DISABLED, ..Default::default() }]),
                 _ => list.ThumbBarAddButtons(j, &[THUMBBUTTON { dwMask: THB_ICON, iId: 5, hIcon: icon, ..Default::default() }]),
             };
             println!("done {} {}", r.is_ok(), start.elapsed().as_millis());
@@ -213,10 +214,13 @@ fn sample() {
     verify("selo", r.contains("true") && x == "msg 79 1" && y.ends_with("\"três avisos\"") && worked, format!("{r} | {x} | {y} | {:?}", mark().and_then(|m| m.badge).map(|i| (i.width, i.height))));
     let (r, x, y) = (c.send_to("tirar"), bar.row(), bar.row());
     verify("tirar o selo", r.contains("true") && x == "msg 79 0" && y == "msg 85 0" && wait_until(&|m| m.is_none()), format!("{r} | {x} | {y}"));
-    for (order, end) in [("dica", "\"dica\""), ("recorte", "RECT { left: 1, top: 2, right: 3, bottom: 4 }"), ("botoes", "n=1")] {
+    for (order, end) in [("dica", "\"dica\""), ("recorte", "RECT { left: 1, top: 2, right: 3, bottom: 4 }"), ("botoes", "n=1"), ("apagar", "n=1")] {
         let (r, x) = (c.send_to(order), bar.row());
         verify(order, r.contains("true") && x.ends_with(end), format!("{r} | {x}"));
     }
+
+    let drawn = wait_until(&|m| m.is_some_and(|m| matches!(&m.buttons[..], [b] if b.id == 5 && !b.enabled && b.icon.bgra.chunks(4).any(|p| p[3] > 0))));
+    verify("botão lido e depois apagado", drawn, format!("{:?}", mark().map(|m| m.buttons.iter().map(|b| (b.id, b.enabled, b.icon.width)).collect::<Vec<_>>())));
 
     // Bar frozen for 4 s.
     let ms = |r: &str| r.rsplit(' ').next().and_then(|n| n.parse::<u32>().ok()).unwrap_or(9999);

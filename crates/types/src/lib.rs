@@ -108,6 +108,7 @@ pub struct ItemDock {
     pub is_active: bool,
     pub icon: Option<Arc<Image>>,
     pub mark: Mark,
+    pub buttons: Vec<(Window, Vec<ThumbButton>)>,
 }
 
 /// What a program puts over its own icon on the taskbar.
@@ -118,6 +119,19 @@ pub struct Mark {
     /// The small picture the program sent.
     pub badge: Option<Arc<Image>>,
     pub progress: Option<Progress>,
+    /// Only in what comes for one window; an icon has them in `ItemDock::buttons`.
+    pub buttons: Vec<ThumbButton>,
+}
+
+/// A button the program puts under its thumbnail, such as pause.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ThumbButton {
+    pub id: u32,
+    pub icon: Arc<Image>,
+    pub enabled: bool,
+    pub clickable: bool,
+    /// The click also closes the thumbnails.
+    pub closes: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -838,6 +852,8 @@ pub enum DockAction {
     PowerAction(PowerAction),
     /// The X on a window preview.
     CloseOneWindow(Window),
+    /// A button the program itself put under the preview.
+    ThumbButton(Window, u32),
     /// An option changed; the whole set comes, already with the change.
     Options(Options),
     ChangeVolume(f32),
@@ -1032,7 +1048,8 @@ pub fn format_time(seconds: u32) -> String {
 /// Merges pinned items and open windows into the dock icons: first the pinned ones, in their order, then the open
 /// ones, in the order they appeared.
 pub fn group_up(pinned_apps: &[App], installed: &[App], windows: &[WindowInfo]) -> Vec<ItemDock> {
-    let mut items: Vec<ItemDock> = pinned_apps.iter().map(|a| ItemDock { app: a.clone(), pinned: true, windows: vec![], is_active: false, icon: None, mark: Mark::default() }).collect();
+    let mut items: Vec<ItemDock> =
+        pinned_apps.iter().map(|a| ItemDock { app: a.clone(), pinned: true, windows: vec![], is_active: false, icon: None, mark: Mark::default(), buttons: vec![] }).collect();
     for j in windows {
         let i = match items.iter().position(|i| belongs(j, &i.app)) {
             Some(i) => i,
@@ -1043,7 +1060,7 @@ pub fn group_up(pinned_apps: &[App], installed: &[App], windows: &[WindowInfo]) 
                     Some(App { id: exe.to_string_lossy().into_owned(), name, exe: Some(exe) })
                 });
                 let Some(app) = app else { continue };
-                items.push(ItemDock { app, pinned: false, windows: vec![], is_active: false, icon: None, mark: Mark::default() });
+                items.push(ItemDock { app, pinned: false, windows: vec![], is_active: false, icon: None, mark: Mark::default(), buttons: vec![] });
                 items.len() - 1
             }
         };

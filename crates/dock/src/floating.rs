@@ -1,6 +1,7 @@
 //! A small live window on top of everything: the one that stays in the screen corner and the one that follows the
 //! pointer while dragging a preview out. Two windows, like the dock: the one that shows has the shadow around it and
 //! the one that takes the pointer doesn't.
+use crate::preview::Spot;
 use crate::scene::Ambience;
 use crate::{default_one, window, Dock, Dpi, Internal, Target};
 use doca_i18n::t;
@@ -509,11 +510,11 @@ impl Internal {
         }
         let j = {
             let e = &mut *self.st.borrow_mut();
-            let Some((Target::Thumbnail(j, false), (x0, y0), WM_LBUTTONDOWN)) = e.pressed else { return false };
+            let Some((Target::Thumbnail(j, Spot::Window), (x0, y0), WM_LBUTTONDOWN)) = e.pressed else { return false };
             if (x - x0).hypot(y - y0) <= 6.0 * e.scene.amb.scale {
                 return false;
             }
-            let _ = e.press_down(&Target::Thumbnail(j, false), false);
+            let _ = e.press_down(&Target::Thumbnail(j, Spot::Window), false);
             let _ = e.close_preview();
             let _ = e.point_at(None, 0.0);
             j

@@ -9,6 +9,7 @@ use windows::Win32::Storage::{EnhancedStorage::PKEY_AppUserModel_ID, Packaging::
 use windows::Win32::System::Threading::*;
 use windows::Win32::UI::Accessibility::*;
 use windows::Win32::UI::Shell::PropertiesSystem::{IPropertyStore, SHGetPropertyStoreForWindow};
+use windows::Win32::UI::Shell::THBN_CLICKED;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 mod space;
@@ -215,6 +216,13 @@ pub fn minimize(j: Window) {
 pub fn close(j: Window) {
     // SC_CLOSE, not WM_CLOSE: respects a window disabled by a modal dialog. SAFETY: only queues the request.
     let _ = unsafe { PostMessageW(Some(hwnd(j)), WM_SYSCOMMAND, WPARAM(SC_CLOSE as usize), LPARAM(0)) };
+}
+
+/// The click on a button the program put under its thumbnail, told the way the taskbar tells it.
+pub fn thumb_button(j: Window, id: u32) {
+    let w = (THBN_CLICKED << 16) | (id & 0xffff);
+    // SAFETY: only queues the message.
+    let _ = unsafe { PostMessageW(Some(hwnd(j)), WM_COMMAND, WPARAM(w as usize), LPARAM(0)) };
 }
 
 /// Puts the window on one half of its monitor's free area, maximizes it or moves it to the next monitor. Waits for it:

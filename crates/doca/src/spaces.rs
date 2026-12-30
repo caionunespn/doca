@@ -333,7 +333,15 @@ mod tests {
 
     #[test]
     fn the_program_by_id_or_else_by_executable() {
-        let item = |id: &str, exe: &str, j| ItemDock { app: App { exe: Some(exe.into()), ..app(id) }, pinned: false, windows: vec![j], is_active: false, icon: None, mark: Default::default() };
+        let item = |id: &str, exe: &str, j| ItemDock {
+            app: App { exe: Some(exe.into()), ..app(id) },
+            pinned: false,
+            windows: vec![j],
+            is_active: false,
+            icon: None,
+            mark: Default::default(),
+            buttons: vec![],
+        };
         let g = [item("site", r"C:\n.exe", 1), item("navegador", r"C:\n.exe", 2)];
         assert_eq!(of_program(&g, &g[1].app), [2]);
         assert_eq!(of_program(&g, &App { exe: Some(r"c:\N.EXE".into()), ..app("antigo") }), [1]);

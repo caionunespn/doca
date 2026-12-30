@@ -62,7 +62,8 @@ impl State {
             }
             let marks = || i.windows.iter().filter_map(|j| self.marks.get(j));
             let titles = self.windows.iter().filter(|j| i.windows.contains(&j.id)).map(|j| j.title.as_str());
-            i.mark = Mark { countdown: titles.filter_map(countdown).max(), badge: marks().find_map(|m| m.badge.clone()), progress: marks().find_map(|m| m.progress) };
+            i.mark = Mark { countdown: titles.filter_map(countdown).max(), badge: marks().find_map(|m| m.badge.clone()), progress: marks().find_map(|m| m.progress), buttons: vec![] };
+            i.buttons = i.windows.iter().filter_map(|j| Some((*j, self.marks.get(j).filter(|m| !m.buttons.is_empty())?.buttons.clone()))).collect();
         }
         &self.items
     }
@@ -275,7 +276,7 @@ mod tests {
         e.windows(vec![win_of(1, "a", false), WindowInfo { title: "(2) x".into(), ..win_of(2, "a", false) }]);
         e.marks.insert(1, Mark { progress: Some(doca_types::Progress::Normal(0.5)), ..Default::default() });
         let marks: Vec<Mark> = e.dock().iter().map(|i| i.mark.clone()).collect();
-        assert_eq!(marks, [Mark { countdown: Some(2), badge: None, progress: Some(doca_types::Progress::Normal(0.5)) }, Mark::default()]);
+        assert_eq!(marks, [Mark { countdown: Some(2), progress: Some(doca_types::Progress::Normal(0.5)), ..Default::default() }, Mark::default()]);
         assert_eq!((e.number(2).as_deref(), e.number(3), e.number(0)), (Some("b"), None, None));
     }
 

@@ -401,6 +401,7 @@ impl Doca {
             DockAction::NewWindow(id) => self.open(&id),
             DockAction::SwitchTo(j) => doca_windows::activate(j),
             DockAction::CloseOneWindow(j) => doca_windows::close(j),
+            DockAction::ThumbButton(j, id) => doca_windows::thumb_button(j, id),
             DockAction::CloseWindows(id) => self.state.windows_of(&id).into_iter().for_each(doca_windows::close),
             DockAction::PinApp(id) => self.state.pin_app(&id),
             DockAction::Unpin(id) => self.state.unpin(&id),

@@ -1,6 +1,7 @@
 //! What programs send through ITaskbarList3, stored per window. No Windows calls. The message numbers are
 //! ManagedShell's (Apache-2.0, github.com/cairoshell/ManagedShell), checked in explorerframe.dll of Windows 11 26300
 //! and with `examples/progresso.rs`.
+use crate::buttons::{self, Said, Stored};
 use doca_types::{Image, Mark, Progress, Window};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -13,9 +14,14 @@ pub const PROGRESS: u32 = WM_USER + 64;
 pub const STATE: u32 = WM_USER + 65;
 /// lParam is an HICON that is only valid while the sender waits.
 pub const BADGE: u32 = WM_USER + 79;
+/// The buttons under the thumbnail, the first time and later.
+pub const ADD_BUTTONS: u32 = WM_USER + 76;
+pub const UPDATE_BUTTONS: u32 = WM_USER + 77;
+/// The images they point at.
+pub const BUTTON_IMAGES: u32 = WM_USER + 78;
 /// The ones that carry shared memory in lParam: thumbnail buttons (add, update, images), tooltip, clip and badge
 /// description.
-pub const WITH_MEMORY: [u32; 6] = [WM_USER + 76, WM_USER + 77, WM_USER + 78, WM_USER + 80, WM_USER + 81, WM_USER + 85];
+pub const WITH_MEMORY: [u32; 6] = [ADD_BUTTONS, UPDATE_BUTTONS, BUTTON_IMAGES, WM_USER + 80, WM_USER + 81, WM_USER + 85];
 /// What explorerframe sends when it is done.
 const FILLED: f32 = 0xfffe as f32;
 
@@ -28,13 +34,15 @@ struct State {
     kind: i32,
     value: f32,
     badge: Option<Arc<Image>>,
+    buttons: Vec<Stored>,
+    images: Vec<Option<Arc<Image>>>,
 }
 
 impl Marks {
     fn change(&mut self, window: Window, f: impl FnOnce(&mut State)) {
         let e = self.0.entry(window).or_default();
         f(e);
-        if e.kind == 0 && e.badge.is_none() {
+        if e.kind == 0 && e.badge.is_none() && e.buttons.is_empty() && e.images.is_empty() {
             self.0.remove(&window);
         }
     }
@@ -62,6 +70,20 @@ impl Marks {
         self.change(window, |e| e.badge = badge);
     }
 
+    /// `anew` is the first call, which puts all of them.
+    pub fn buttons(&mut self, window: Window, said: Vec<Said>, anew: bool) {
+        self.change(window, |e| {
+            if anew {
+                e.buttons.clear();
+            }
+            buttons::merge(&mut e.buttons, said);
+        });
+    }
+
+    pub fn images(&mut self, window: Window, images: Vec<Option<Arc<Image>>>) {
+        self.change(window, |e| e.images = images);
+    }
+
     pub fn remove_dead(&mut self, is_alive: impl Fn(Window) -> bool) -> bool {
         let before = self.0.len();
         self.0.retain(|j, _| is_alive(*j));
@@ -79,7 +101,7 @@ impl Marks {
                     t if t & TBPF_NORMAL.0 != 0 => Some(Progress::Normal(e.value)),
                     _ => Some(Progress::Lacking),
                 };
-                (*j, Mark { countdown: None, badge: e.badge.clone(), progress })
+                (*j, Mark { countdown: None, badge: e.badge.clone(), progress, buttons: buttons::shown(&e.buttons, &e.images) })
             })
             .collect()
     }
@@ -108,7 +130,7 @@ mod tests {
         let badge = Some(Arc::new(Image { width: 1, height: 1, bgra: vec![1, 2, 3, 255] }));
         m.badge(1, badge.clone());
         m.state(1, 0);
-        assert_eq!(m.map(), HashMap::from([(1, Mark { countdown: None, badge, progress: None })]));
+        assert_eq!(m.map(), HashMap::from([(1, Mark { badge, ..Default::default() })]));
         m.badge(1, None);
         assert!(m.0.is_empty(), "empty mark goes away");
         m.state(2, 2);

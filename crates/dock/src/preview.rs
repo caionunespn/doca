@@ -5,10 +5,10 @@ use crate::painting;
 use crate::pane::Pane;
 use crate::scene::{Ambience, Metrics, FOLLOWS};
 use crate::side;
-use doca_types::{ItemDock, Side, Window};
+use doca_types::{Image, ItemDock, Side, ThumbButton, Window};
 use smooth_compose::glass::{fade, go};
 use smooth_compose::parts::Frame;
-use smooth_compose::{Align, Gfx, GlassStyle, Layer, TextStyle};
+use smooth_compose::{Align, Bitmap, Gfx, GlassStyle, Layer, TextStyle};
 use smooth_motion::Motion;
 use smooth_shapes::color::{Color, Palette};
 use smooth_shapes::{rect, Rect};
@@ -26,6 +26,17 @@ const CLOSE_BOX: f32 = 20.0;
 const LARGER: (f32, f32) = (236.0, 132.0);
 const SMALLER: f32 = 128.0;
 pub const CORNER: f32 = 6.0;
+/// The strip with the program's own buttons, and each one of them.
+const BUTTONS: f32 = 32.0;
+const BUTTON: (f32, f32) = (32.0, 26.0);
+
+/// What is under the pointer in the piece of one window.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Spot {
+    Window,
+    CloseBox,
+    Button(u32),
+}
 
 #[derive(Clone, PartialEq)]
 pub struct Mini {
@@ -33,6 +44,7 @@ pub struct Mini {
     pub title: String,
     /// `None` when there is no thumbnail, as with minimized ones.
     pub size: Option<(f32, f32)>,
+    pub buttons: Vec<ThumbButton>,
 }
 
 pub struct Preview {
@@ -41,6 +53,7 @@ pub struct Preview {
     /// Stands upright what is on the card; inside it the math is the screen's.
     foot: ContainerVisual,
     highlighter: Frame,
+    button_light: Frame,
     close_box: Layer,
     p: Palette,
     /// The app the windows belong to; `None` with the card closed.
@@ -50,7 +63,7 @@ pub struct Preview {
     pub ret: Rect,
     /// From the card's corner, as seen on screen.
     cells: Vec<Rect>,
-    under_pointer: Option<(Window, bool)>,
+    under_pointer: Option<(Window, Spot)>,
     side: Side,
 }
 
@@ -60,15 +73,31 @@ impl Preview {
         pane.props.InsertScalar(h!("r"), amb.corner(18.0, 100.0))?;
         pane.root.SetOpacity(0.0)?;
         let highlighter = Frame::new(gfx, (m.width, m.height), 0.0, p.text.alpha(0.11))?;
+        let button_light = Frame::new(gfx, (m.width, m.height), 0.0, p.text.alpha(0.13))?;
         let (layer_view, close_box) = (gfx.layer()?, gfx.layer()?);
         close_box.visual.SetOpacity(0.0)?;
         let foot = gfx.compositor.CreateContainerVisual()?;
         foot.Children()?.InsertAtTop(&highlighter.visual)?;
+        foot.Children()?.InsertAtTop(&button_light.visual)?;
         for l in [&layer_view, &close_box] {
             foot.Children()?.InsertAtTop(&l.visual)?;
         }
         pane.contents.Children()?.InsertAtTop(&foot)?;
-        Ok(Preview { pane, layer_view, foot, highlighter, close_box, p, owner_window: None, mini_views: vec![], ret: Rect::default(), cells: vec![], under_pointer: None, side: amb.side })
+        Ok(Preview {
+            pane,
+            layer_view,
+            foot,
+            highlighter,
+            button_light,
+            close_box,
+            p,
+            owner_window: None,
+            mini_views: vec![],
+            ret: Rect::default(),
+            cells: vec![],
+            under_pointer: None,
+            side: amb.side,
+        })
     }
     pub fn root(&self) -> &windows::UI::Composition::ContainerVisual {
         &self.pane.root
@@ -83,7 +112,7 @@ impl Preview {
     pub fn opens(&mut self, m: &Metrics, amb: &Ambience, motion: &Motion, (middle_point, base): (f32, f32), item: &ItemDock, mini_views: Vec<Mini>) -> Result<Option<Vec<(isize, Rect)>>> {
         let k = amb.scale;
         let q = |v: f32| (v * k).round();
-        let (border, indent, title) = (q(BORDER), q(INDENT), q(TITLE));
+        let (border, indent, title, strip) = (q(BORDER), q(INDENT), q(TITLE), q(Self::strip(&mini_views)));
         let n = mini_views.len() as f32;
         let sizes: Vec<_> = mini_views.iter().map(|m| m.size).collect();
         if amb.upright() {
@@ -91,7 +120,7 @@ impl Preview {
         }
         let free = m.width - 2.0 * (m.gap + border) - 2.0 * indent * n;
         let (widths, tall) = calc::thumbnails(&sizes, free, (q(LARGER.0), q(LARGER.1)), q(SMALLER));
-        let (w, h) = (2.0 * border + widths.iter().sum::<f32>() + 2.0 * indent * n, 2.0 * border + title + tall + indent);
+        let (w, h) = (2.0 * border + widths.iter().sum::<f32>() + 2.0 * indent * n, 2.0 * border + title + tall + indent + strip);
         let x = (middle_point - w / 2.0).round().min(m.width - m.gap - w).max(m.gap);
         let ret = rect(x, (base - h).round(), w, h);
         if self.owner_window.as_ref() == Some(&item.app.id) && self.mini_views == mini_views && self.ret == ret {
@@ -101,7 +130,7 @@ impl Preview {
         let cells = widths
             .iter()
             .map(|l| {
-                let c = rect(cx, border, l + 2.0 * indent, title + tall + indent);
+                let c = rect(cx, border, l + 2.0 * indent, title + tall + indent + strip);
                 cx += c.w;
                 c
             })
@@ -113,13 +142,13 @@ impl Preview {
     fn opens_upright(&mut self, m: &Metrics, amb: &Ambience, motion: &Motion, (middle_point, base): (f32, f32), item: &ItemDock, mini_views: Vec<Mini>) -> Result<Option<Vec<(isize, Rect)>>> {
         let k = amb.scale;
         let q = |v: f32| (v * k).round();
-        let (border, indent, title) = (q(BORDER), q(INDENT), q(TITLE));
+        let (border, indent, title, strip) = (q(BORDER), q(INDENT), q(TITLE), q(Self::strip(&mini_views)));
         let n = mini_views.len() as f32;
-        let free = m.width - 2.0 * (m.gap + border) - (title + indent) * n;
+        let free = m.width - 2.0 * (m.gap + border) - (title + indent + strip) * n;
         let sizes: Vec<_> = mini_views.iter().map(|m| m.size.map(|(w, h)| (h, w))).collect();
         // Same math as the side-by-side ones, with height in place of width.
         let (tall_ones, width_px) = calc::thumbnails(&sizes, free, (q(LARGER.1), q(LARGER.0) * 0.8), q(80.0));
-        let (cw, ch) = (2.0 * border + width_px + 2.0 * indent, 2.0 * border + tall_ones.iter().sum::<f32>() + (title + indent) * n);
+        let (cw, ch) = (2.0 * border + width_px + 2.0 * indent, 2.0 * border + tall_ones.iter().sum::<f32>() + (title + indent + strip) * n);
         let x = (middle_point - ch / 2.0).round().min(m.width - m.gap - ch).max(m.gap);
         let ret = rect(x, (base - cw).round(), ch, cw);
         if self.owner_window.as_ref() == Some(&item.app.id) && self.mini_views == mini_views && self.ret == ret {
@@ -129,7 +158,7 @@ impl Preview {
         let cells = tall_ones
             .iter()
             .map(|a| {
-                let c = rect(border, cy, width_px + 2.0 * indent, title + a + indent);
+                let c = rect(border, cy, width_px + 2.0 * indent, title + a + indent + strip);
                 cy += c.h;
                 c
             })
@@ -142,17 +171,23 @@ impl Preview {
     fn shows(&mut self, amb: &Ambience, motion: &Motion, ret: Rect, cells: Vec<Rect>, item: &ItemDock, mini_views: Vec<Mini>) -> Result<Vec<(isize, Rect)>> {
         let k = amb.scale;
         let q = |v: f32| (v * k).round();
-        let (indent, title) = (q(INDENT), q(TITLE));
+        let (indent, title, strip) = (q(INDENT), q(TITLE), q(Self::strip(&mini_views)));
         let opened = self.owner_window.is_some();
         (self.side, self.cells) = (amb.side, cells);
         self.foot.SetTransformMatrix(side::unflip(amb.side, ret.h))?;
         let (w, h) = if amb.upright() { (ret.h, ret.w) } else { (ret.w, ret.h) };
-        let placement = |c: &Rect| rect(c.x + indent, c.y + title, c.w - 2.0 * indent, c.h - title - indent);
+        let placement = |c: &Rect| rect(c.x + indent, c.y + title, c.w - 2.0 * indent, c.h - title - indent - strip);
         self.layer_view.paint(w / k, h / k, k, |q| {
             for (c, m) in self.cells.iter().zip(&mini_views) {
                 let a = c.scale(1.0 / k);
                 let name = if m.title.trim().is_empty() { &item.app.name } else { m.title.trim() };
                 q.text(name, rect(a.x + INDENT + 3.0, a.y, a.w - 2.0 * INDENT - CLOSE_BOX - 5.0, TITLE), TextStyle { size: 12.0, weight: 500, align: Align::Left, color: self.p.text, wrap: false });
+                for (i, b) in m.buttons.iter().enumerate() {
+                    let r = Self::button_at(c, m, i, k).scale(1.0 / k);
+                    if let Some(image) = drawing(&b.icon, self.p.dark) {
+                        q.image_fit(&image, r.center(16.0, 16.0), if b.enabled { 1.0 } else { 0.35 });
+                    }
+                }
                 if m.size.is_none() {
                     let b = placement(c).scale(1.0 / k);
                     q.fill(b, CORNER, self.p.text.alpha(0.07));
@@ -173,6 +208,7 @@ impl Preview {
         // The cells moved under the highlight.
         self.under_pointer = None;
         self.highlighter.hide(Duration::ZERO)?;
+        self.button_light.hide(Duration::ZERO)?;
         self.close_box.visual.SetOpacity(0.0)?;
         fade(&self.close_box.visual, None, 0.0, Duration::ZERO, Duration::ZERO)?;
         Ok(placements)
@@ -194,31 +230,63 @@ impl Preview {
         rect(c.right() - (INDENT * k).round() - l, c.y + ((TITLE * k - l) / 2.0).round(), l, l)
     }
 
+    /// Height of the strip with the buttons, the same for all when any window has them.
+    fn strip(mini_views: &[Mini]) -> f32 {
+        if mini_views.iter().any(|m| !m.buttons.is_empty()) {
+            BUTTONS
+        } else {
+            0.0
+        }
+    }
+    /// Button `i` of this window, centered at the foot of its cell. Many in a narrow cell get closer together.
+    fn button_at(c: &Rect, m: &Mini, i: usize, k: f32) -> Rect {
+        let n = m.buttons.len() as f32;
+        let w = (BUTTON.0 * k).min((c.w - 2.0 * INDENT * k) / n);
+        let y = c.bottom() - (BUTTONS + BUTTON.1) / 2.0 * k;
+        rect((c.cx() - w * n / 2.0 + w * i as f32).round(), y.round(), w, (BUTTON.1 * k).round())
+    }
+
     /// The window size, if there is a thumbnail of it on the card.
     pub fn has(&self, j: Window) -> bool {
         self.mini_views.iter().any(|m| m.window == j && m.size.is_some())
     }
 
-    /// The window under the point, and whether it's on its X; `Some(None)` on the card's edge, `None` outside it.
-    pub fn at_place(&self, x: f32, y: f32, k: f32) -> Option<Option<(Window, bool)>> {
+    /// The window under the point and what of it; `Some(None)` on the card's edge or on a button that does nothing now,
+    /// `None` outside it.
+    pub fn at_place(&self, x: f32, y: f32, k: f32) -> Option<Option<(Window, Spot)>> {
         if self.owner_window.is_none() || !self.ret.contains(x, y) {
             return None;
         }
         let p = side::to_screen(self.side, self.ret.h, rect(x - self.ret.x, y - self.ret.y, 0.0, 0.0));
         let (x, y) = (p.x, p.y);
-        let i = self.cells.iter().position(|c| c.contains(x, y));
-        Some(i.map(|i| (self.mini_views[i].window, Self::close_box_at(&self.cells[i], k).contains(x, y))))
+        let Some((c, m)) = self.cells.iter().zip(&self.mini_views).find(|(c, _)| c.contains(x, y)) else { return Some(None) };
+        let spot = match (0..m.buttons.len()).find(|i| Self::button_at(c, m, *i, k).contains(x, y)) {
+            Some(i) if m.buttons[i].clickable => Spot::Button(m.buttons[i].id),
+            Some(_) => return Some(None),
+            None if Self::close_box_at(c, k).contains(x, y) => Spot::CloseBox,
+            None => Spot::Window,
+        };
+        Some(Some((m.window, spot)))
     }
 
-    pub fn point_at(&mut self, under_pointer: Option<(Window, bool)>, k: f32, motion: &Motion) -> Result<()> {
+    pub fn point_at(&mut self, under_pointer: Option<(Window, Spot)>, k: f32, motion: &Motion) -> Result<()> {
         // The caller may not yet know the window closed.
         let under_pointer = under_pointer.filter(|(j, _)| self.mini_views.iter().any(|m| m.window == *j));
         if self.under_pointer == under_pointer {
             return Ok(());
         }
         let was = std::mem::replace(&mut self.under_pointer, under_pointer);
-        let placement = under_pointer.and_then(|(j, on_x)| Some((self.cells[self.mini_views.iter().position(|m| m.window == j)?], on_x)));
-        let Some((c, on_x)) = placement else {
+        let placement = under_pointer.and_then(|(j, spot)| Some((self.mini_views.iter().position(|m| m.window == j)?, spot)));
+        let button = placement.and_then(|(i, spot)| {
+            let m = &self.mini_views[i];
+            let b = m.buttons.iter().position(|b| spot == Spot::Button(b.id))?;
+            Some(Self::button_at(&self.cells[i], m, b, k))
+        });
+        match button {
+            Some(r) => self.button_light.go(r, 7.0 * k, motion.follow(), motion.content_out())?,
+            None => self.button_light.hide(motion.content_out())?,
+        }
+        let Some((c, on_x)) = placement.map(|(i, spot)| (self.cells[i], spot == Spot::CloseBox)) else {
             self.highlighter.hide(motion.content_out())?;
             return fade(&self.close_box.visual, None, 0.0, motion.content_out(), Duration::ZERO);
         };
@@ -235,7 +303,21 @@ impl Preview {
         }
         Ok(())
     }
+    /// Whether the click on this button also closes the card.
+    pub fn closes_on(&self, j: Window, id: u32) -> bool {
+        self.mini_views.iter().any(|m| m.window == j && m.buttons.iter().any(|b| b.id == id && b.closes))
+    }
+
     pub fn press_down(&self, sim: bool, k: f32, motion: &Motion) -> Result<()> {
         self.highlighter.squeeze(if sim { 2.5 * k } else { 0.0 }, motion.feedback())
     }
+}
+
+/// White figures, which is what nearly every program sends, vanish on light glass: there they become dark.
+fn drawing(i: &Image, is_dark: bool) -> Option<Rc<Bitmap>> {
+    if is_dark || !painting::almost_white(i) {
+        return painting::bitmap(i);
+    }
+    let bgra = i.bgra.as_chunks::<4>().0.iter().flat_map(|p| [0, 0, 0, (p[3] as u32 * 85 / 100) as u8]).collect();
+    painting::bitmap(&Image { width: i.width, height: i.height, bgra })
 }

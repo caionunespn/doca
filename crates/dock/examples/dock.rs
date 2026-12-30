@@ -135,6 +135,7 @@ fn items(j: &[Window]) -> Vec<ItemDock> {
             is_active: i == 2,
             icon: if i == 7 { Some(white_figure()) } else { palette_colors.get(i).filter(|_| i != 4).map(|c| figure(*c, i)) },
             mark: Default::default(),
+            buttons: vec![],
         })
         .collect()
 }
@@ -289,7 +290,15 @@ fn main() -> Result<()> {
         // Many icons, upright and lying down: the requested size doesn't fit and gives way.
         if scene.starts_with("cheia") {
             let more: Vec<_> = (0..12)
-                .map(|i| ItemDock { app: App { id: format!("m{i}"), name: format!("M{i}"), exe: None }, pinned: false, windows: vec![1], is_active: false, icon: None, mark: Default::default() })
+                .map(|i| ItemDock {
+                    app: App { id: format!("m{i}"), name: format!("M{i}"), exe: None },
+                    pinned: false,
+                    windows: vec![1],
+                    is_active: false,
+                    icon: None,
+                    mark: Default::default(),
+                    buttons: vec![],
+                })
                 .collect();
             list.extend(more);
             let side = if scene == "cheia-pe" { Side::Left } else { Side::Bottom };
@@ -319,6 +328,12 @@ fn main() -> Result<()> {
                 ..Default::default()
             });
             dock.rebuild();
+        }
+        // The card with the buttons a player puts under its thumbnail; the last one is off.
+        if scene == "previa-botoes" {
+            let button = |id: u32| ThumbButton { id, icon: white_figure(), enabled: id != 3, clickable: id != 3, closes: false };
+            list[0].buttons = vec![(fake_ones[0], (1..=3).map(button).collect())];
+            dock.items(&list);
         }
         if scene == "marcas" {
             for (i, m) in [
@@ -480,6 +495,7 @@ fn main() -> Result<()> {
                             is_active: false,
                             icon: None,
                             mark: Default::default(),
+                            buttons: vec![],
                         })));
                         dock.items(&list);
                     }
@@ -511,6 +527,7 @@ fn main() -> Result<()> {
                                 is_active: false,
                                 icon: None,
                                 mark: Default::default(),
+                                buttons: vec![],
                             })
                             .collect::<Vec<_>>(),
                     ),
@@ -644,6 +661,11 @@ fn steps_script(scene: &str, window: HWND, middle: impl Fn(&str) -> (i32, i32)) 
         }
         // Stops on a two-window app; goes to a four-window one; enters the card; points at the X.
         "previa" => v.extend(goes(middle(""), middle("app0"), 20)),
+        "previa-botoes" => {
+            v.extend(goes(middle(""), middle("app0"), 20));
+            // The middle button of the first window, and the one that is off.
+            v.extend([(1500, COMMAND, 21, 250, 890), (700, COMMAND, 21, 320, 890)]);
+        }
         "previas" | "xis" | "fecha" => {
             v.extend(goes(middle(""), middle("app0"), 20));
             v.push((800, WM_NULL, 0, 0, 0));

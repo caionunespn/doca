@@ -27,7 +27,7 @@ pub use floating::Floater;
 use menu::Row;
 use painting::{Corner, Piece};
 use peeker::Peeker;
-use preview::Mini;
+use preview::{Mini, Spot};
 use scene::{same_icon, Ambience, Kind, Scene, WhereTo};
 use settings::Settings;
 use smooth_compose::{Gfx, Thumbs};
@@ -145,8 +145,8 @@ enum Target {
     /// What is being pulled: -1 and 1 are the ends of the island and 0 the separator, which change the size; `GRIP` and
     /// `CLOCK_GRIP` move each bar.
     Border(i8),
-    /// A window in the preview, and whether it's on its X.
-    Thumbnail(Window, bool),
+    /// A window in the preview, and what of it.
+    Thumbnail(Window, Spot),
     /// The glass around the thumbnails.
     CardView,
 }
@@ -725,7 +725,8 @@ impl Drop for Dock {
 }
 
 fn equal(a: &[ItemDock], b: &[ItemDock]) -> bool {
-    a.len() == b.len() && a.iter().zip(b).all(|(a, b)| a.app == b.app && a.pinned == b.pinned && a.windows == b.windows && a.is_active == b.is_active && a.mark == b.mark && same_icon(a, b))
+    a.len() == b.len()
+        && a.iter().zip(b).all(|(a, b)| a.app == b.app && a.pinned == b.pinned && a.windows == b.windows && a.is_active == b.is_active && a.mark == b.mark && a.buttons == b.buttons && same_icon(a, b))
 }
 
 fn order_of(items: &[ItemDock]) -> Vec<String> {
@@ -848,7 +849,8 @@ impl State {
         let fits = self.scene.amb.rises + self.scene.m.height as i32 + above <= self.scene.amb.height;
         let (Some(i), Some(middle_point)) = (item.filter(|_| fits), self.scene.middle_point(key_id)) else { return self.close_preview() };
         let title = |j: Window| self.titles.iter().find(|t| t.0 == j).map(|t| t.1.clone()).unwrap_or_default();
-        let mini_views = i.windows.iter().map(|j| Mini { window: *j, title: title(*j), size: size(view, *j) }).collect();
+        let mini_views =
+            i.windows.iter().map(|j| Mini { window: *j, title: title(*j), size: size(view, *j), buttons: i.buttons.iter().find(|b| b.0 == *j).map(|b| b.1.clone()).unwrap_or_default() }).collect();
         let c = &mut self.scene;
         let base = c.grown_top() - above as f32 - 9.0 * c.amb.scale;
         if let Some(placements) = c.preview.opens(&c.m, &c.amb, &c.motion, (middle_point, base), i, mini_views)? {
@@ -1998,7 +2000,17 @@ impl Internal {
         let action = match (button, target) {
             (_, Target::CardView) => return,
             (WM_RBUTTONDOWN, a @ Target::Thumbnail(..)) => return self.menu(a, x),
-            (WM_LBUTTONDOWN, Target::Thumbnail(j, false)) => {
+            (_, Target::Thumbnail(j, Spot::Button(id))) => {
+                if button != WM_LBUTTONDOWN {
+                    return;
+                }
+                let closes = self.st.borrow().scene.preview.closes_on(j, id);
+                if closes {
+                    self.width_px();
+                }
+                DockAction::ThumbButton(j, id)
+            }
+            (WM_LBUTTONDOWN, Target::Thumbnail(j, Spot::Window)) => {
                 self.width_px();
                 DockAction::SwitchTo(j)
             }
@@ -2308,12 +2320,15 @@ unsafe extern "system" fn receives(w: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> L
 mod tests {
     use super::*;
     fn item(id: &str, pinned: bool) -> ItemDock {
-        ItemDock { app: doca_types::App { id: id.into(), name: id.into(), exe: None }, pinned, windows: vec![], is_active: false, icon: None, mark: Default::default() }
+        ItemDock { app: doca_types::App { id: id.into(), name: id.into(), exe: None }, pinned, windows: vec![], is_active: false, icon: None, mark: Default::default(), buttons: vec![] }
     }
     #[test]
     fn order_matters() {
         let v = vec![item("a", true), item("b", true), item("x", false)];
         assert_eq!(order_of(&v), ["a", "b"]);
         assert!(equal(&v, &v.clone()) && !equal(&v, &v[1..]));
+        let mut paused = v.clone();
+        paused[0].buttons = vec![(1, vec![])];
+        assert!(!equal(&v, &paused), "a button that changed reaches the open preview");
     }
 }

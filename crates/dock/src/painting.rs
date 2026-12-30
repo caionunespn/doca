@@ -430,7 +430,7 @@ pub fn bitmap(i: &Image) -> Option<std::rc::Rc<Bitmap>> {
 }
 
 /// If almost everything visible in the image is white, it vanishes on light glass.
-fn almost_white(i: &Image) -> bool {
+pub fn almost_white(i: &Image) -> bool {
     let (mut seen, mut blanks) = (0u32, 0u32);
     for p in i.bgra.as_chunks::<4>().0.iter().filter(|p| p[3] > 128) {
         seen += 1;

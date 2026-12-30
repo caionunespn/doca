@@ -7,6 +7,7 @@
 //! The same goes for ITaskbarList3: explorerframe, inside each program, sends the messages to the window
 //! stored in the `TaskbandHWND` property of the first `Shell_TrayWnd`. Ours points to a child of it, which
 //! reads and forwards to Explorer's. The program keeps the window it found and only looks for another when it dies.
+mod buttons;
 mod icon;
 mod marks;
 mod model;
@@ -335,24 +336,32 @@ unsafe fn with_copy(ours_one: *mut c_void, size: usize, explorer: u32, f: impl F
 /// The program created the shared memory for the owner of the window it found, which is us: Explorer needs one of its
 /// own. The size doesn't come along, so everything up to the end of the mapped region goes.
 fn relay_memory(bar: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
-    let memory = HANDLE(l.0 as _);
+    if bar.is_invalid() {
+        return LRESULT(0);
+    }
+    // SAFETY: the memory is mapped while `with_shared` calls.
+    let copy = |b: *mut [u8]| unsafe { with_copy(b as *mut c_void, b.len(), process_of(bar), |its_own| relay(bar, msg, w, LPARAM(its_own.0 as isize))) };
+    with_shared(l, copy).flatten().unwrap_or_default()
+}
+
+/// What a program put in the shared memory of `l`, up to the end of the mapped region. Valid only during the call.
+fn with_shared<T>(l: LPARAM, f: impl FnOnce(*mut [u8]) -> T) -> Option<T> {
+    // Between processes today's shcore sends an atom; any other number it would follow as a pointer.
+    // shortcut: on a Windows that sends a handle, the thumbnail tooltip and buttons are lost.
+    if !(0xc000..=0xffff).contains(&l.0) {
+        return None;
+    }
     unsafe {
-        // Between processes today's shcore sends an atom; any other number it would follow as a pointer. shortcut: on
-        // a Windows that sends a handle, the thumbnail tooltip and buttons don't reach Explorer.
-        if bar.is_invalid() || !(0xc000..=0xffff).contains(&l.0) {
-            return LRESULT(0);
-        }
-        let ours_one = SHLockShared(memory, GetCurrentProcessId());
+        let ours_one = SHLockShared(HANDLE(l.0 as _), GetCurrentProcessId());
         if ours_one.is_null() {
-            return LRESULT(0);
+            return None;
         }
-        let mut stretch_span = MEMORY_BASIC_INFORMATION::default();
-        let answer = (VirtualQuery(Some(ours_one), &mut stretch_span, size_of::<MEMORY_BASIC_INFORMATION>()) != 0).then(|| {
-            let size = stretch_span.BaseAddress as usize + stretch_span.RegionSize - ours_one as usize;
-            with_copy(ours_one, size, process_of(bar), |its_own| relay(bar, msg, w, LPARAM(its_own.0 as isize)))
-        });
+        let mut region = MEMORY_BASIC_INFORMATION::default();
+        let known = VirtualQuery(Some(ours_one), &mut region, size_of::<MEMORY_BASIC_INFORMATION>()) != 0;
+        let size = (region.BaseAddress as usize + region.RegionSize).saturating_sub(ours_one as usize);
+        let r = known.then(|| f(std::ptr::slice_from_raw_parts_mut(ours_one as *mut u8, size)));
         _ = SHUnlockShared(ours_one);
-        answer.flatten().unwrap_or_default()
+        r
     }
 }
 
@@ -371,6 +380,15 @@ unsafe extern "system" fn handle_tasks(window: HWND, msg: u32, w: WPARAM, l: LPA
                 // Before forwarding: the sender destroys the icon when it stops waiting.
                 let badge = (l.0 != 0).then(|| icon::copy_out(l.0)).flatten().map(Arc::new);
                 change_marks(|m| (m.badge(owner_window, badge), true).1);
+            }
+            marks::ADD_BUTTONS | marks::UPDATE_BUTTONS => {
+                let said = with_shared(l, |b| buttons::parse(unsafe { &*b }, icon::copy_out)).unwrap_or_default();
+                change_marks(|m| (m.buttons(owner_window, said, msg == marks::ADD_BUTTONS), true).1);
+            }
+            marks::BUTTON_IMAGES => {
+                if let Some(images) = with_shared(l, |b| buttons::images(unsafe { &*b })).flatten() {
+                    change_marks(|m| (m.images(owner_window, images), true).1);
+                }
             }
             _ => {}
         }
