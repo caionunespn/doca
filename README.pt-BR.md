@@ -91,10 +91,14 @@ Encoste a barra do relógio na dos ícones e as duas viram uma só, do lado que 
 - **Quem está ouvindo.** A barra do relógio mostra qual programa usa o microfone ou a câmera. Um clique cala o microfone.
 - **Direto à tarefa.** O botão direito num programa traz os atalhos dele, como uma nova janela anônima.
 - **Arraste a prévia.** Puxe uma janela da prévia para qualquer ponto, borda ou monitor.
+- **Toque pela prévia.** Os botões que o programa põe na miniatura, como tocar e pausar, também estão ali.
+- **Áreas de trabalho virtuais.** Com mais de uma, a barra do relógio mostra todas: clique para trocar ou gire a roda do mouse.
+- **Na hora certa.** Um cartão junto da dock oferece abrir o download que terminou, abrir ou ejetar o pendrive e copiar o código de acesso.
+- **Pequenas ferramentas.** Pegue uma cor da tela, ou transforme um link copiado em QR code para o celular.
 
-A Doca fala português, inglês, espanhol, francês, alemão, japonês, chinês simplificado e coreano. Ela segue o Windows, e dá para escolher outra língua nas configurações.
+A Doca fala português, inglês, espanhol, francês, alemão, japonês, chinês simplificado e coreano. Ela segue o Windows, e dá para escolher outra língua nas configurações. Também funciona com leitor de tela, com os temas de contraste do Windows e com toque.
 
-E mais: troca do idioma do teclado, histórico do que você copiou só na memória, timer e pomodoro, arquivos recentes, grupos de aplicativos, Lixeira e Downloads na dock, e barras que encolhem ou somem quando não estão em uso.
+E mais: troca do idioma do teclado, histórico do que você copiou só na memória, timer e pomodoro, arquivos recentes, grupos de aplicativos, Lixeira e Downloads na dock, cópia das suas configurações, e barras que encolhem ou somem quando não estão em uso.
 
 ## Instalar
 

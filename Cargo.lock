@@ -37,7 +37,7 @@ dependencies = [
 
 [[package]]
 name = "doca"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "doca-apps",
  "doca-clipboard",
@@ -66,7 +66,7 @@ dependencies = [
 
 [[package]]
 name = "doca-access"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "accesskit",
  "accesskit_windows",
@@ -76,7 +76,7 @@ dependencies = [
 
 [[package]]
 name = "doca-apps"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "doca-i18n",
  "doca-types",
@@ -86,7 +86,7 @@ dependencies = [
 
 [[package]]
 name = "doca-clipboard"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "doca-access",
  "doca-i18n",
@@ -102,7 +102,7 @@ dependencies = [
 
 [[package]]
 name = "doca-controls"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "doca-apps",
  "doca-i18n",
@@ -115,7 +115,7 @@ dependencies = [
 
 [[package]]
 name = "doca-dock"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "doca-access",
  "doca-clipboard",
@@ -133,7 +133,7 @@ dependencies = [
 
 [[package]]
 name = "doca-hotkeys"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "windows",
  "windows-core",
@@ -141,7 +141,7 @@ dependencies = [
 
 [[package]]
 name = "doca-i18n"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "doca-types",
  "windows",
@@ -149,7 +149,7 @@ dependencies = [
 
 [[package]]
 name = "doca-launchpad"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "doca-access",
  "doca-i18n",
@@ -165,7 +165,7 @@ dependencies = [
 
 [[package]]
 name = "doca-notices"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "doca-types",
  "windows",
@@ -174,7 +174,7 @@ dependencies = [
 
 [[package]]
 name = "doca-panel"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "doca-access",
  "doca-i18n",
@@ -189,7 +189,7 @@ dependencies = [
 
 [[package]]
 name = "doca-search"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "doca-apps",
  "doca-i18n",
@@ -200,7 +200,7 @@ dependencies = [
 
 [[package]]
 name = "doca-status"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "doca-i18n",
  "doca-types",
@@ -210,7 +210,7 @@ dependencies = [
 
 [[package]]
 name = "doca-taskbar"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "doca-types",
  "serde_json",
@@ -220,7 +220,7 @@ dependencies = [
 
 [[package]]
 name = "doca-tray"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "doca-types",
  "windows",
@@ -229,14 +229,14 @@ dependencies = [
 
 [[package]]
 name = "doca-types"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "doca-update"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "doca-i18n",
  "windows",
@@ -245,7 +245,7 @@ dependencies = [
 
 [[package]]
 name = "doca-windows"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "doca-i18n",
  "doca-types",
@@ -349,7 +349,7 @@ dependencies = [
 
 [[package]]
 name = "smooth-compose"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "smooth-motion",
  "smooth-shapes",
@@ -360,11 +360,11 @@ dependencies = [
 
 [[package]]
 name = "smooth-motion"
-version = "0.13.0"
+version = "0.14.0"
 
 [[package]]
 name = "smooth-shapes"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "serde",
 ]
