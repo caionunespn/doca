@@ -139,7 +139,14 @@ unsafe extern "system" fn central_proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) ->
             WM_HOTKEY => queue.put(Event::Shortcut(w.0 as i32)),
             WM_DISPLAYCHANGE | WM_DPICHANGED | WM_DWMCOLORIZATIONCOLORCHANGED => queue.put(Event::ScreenChanged),
             // The work area change, which the dock itself causes, also lands here and doesn't matter.
-            WM_SETTINGCHANGE if w.0 as u32 == SPI_SETDESKWALLPAPER.0 || (l.0 != 0 && unsafe { PCWSTR(l.0 as _).as_wide() } == w!("ImmersiveColorSet").as_wide()) => queue.put(Event::ScreenChanged),
+            // A contrast theme came, left or changed colors.
+            WM_SYSCOLORCHANGE => queue.put(Event::ScreenChanged),
+            WM_SETTINGCHANGE
+                if matches!(SYSTEM_PARAMETERS_INFO_ACTION(w.0 as u32), SPI_SETDESKWALLPAPER | SPI_SETHIGHCONTRAST)
+                    || (l.0 != 0 && unsafe { PCWSTR(l.0 as _).as_wide() } == w!("ImmersiveColorSet").as_wide()) =>
+            {
+                queue.put(Event::ScreenChanged)
+            }
             WM_POWERBROADCAST if w.0 as u32 == PBT_POWERSETTINGCHANGE => {
                 let now = is_saving();
                 if SAVING.swap(now, Ordering::Relaxed) != now {

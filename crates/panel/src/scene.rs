@@ -112,8 +112,10 @@ impl Scene {
         let (c, k) = (&gfx.compositor, amb.scale);
         let motion = Motion { reduced: amb.is_calm, ..Default::default() };
         // Denser than the dock: there is small text here.
-        let mut p = Palette::new(amb.is_dark, amb.highlight_text, if amb.is_dark { 0.60 } else { 0.52 });
-        p.rim = p.rim.alpha(if amb.is_dark { 0.30 } else { 0.95 });
+        let mut p = Palette::under(amb.contrast, amb.is_dark, amb.highlight_text, if amb.is_dark { 0.60 } else { 0.52 });
+        if !p.is_contrast {
+            p.rim = p.rim.alpha(if amb.is_dark { 0.30 } else { 0.95 });
+        }
         let wallpaper = if amb.transparent { None } else { wallpaper::blurred(gfx, amb.width as f32, amb.height as f32).ok() };
         let background = || -> Result<Backdrop> {
             Ok(match &wallpaper {
@@ -151,7 +153,7 @@ impl Scene {
 
         let tag = Glass::new(gfx, area)?;
         tag.over()?;
-        tag.style(&styles[1], &Palette::new(amb.is_dark, amb.highlight_text, 0.80))?;
+        tag.style(&styles[1], &Palette::under(amb.contrast, amb.is_dark, amb.highlight_text, 0.80))?;
         tag.show()?;
         tag.root.SetOpacity(0.0)?;
         let tag_sheet = gfx.layer()?;

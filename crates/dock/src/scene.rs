@@ -12,7 +12,7 @@ use smooth_compose::parts::{glide, Frame};
 use smooth_compose::play::hop;
 use smooth_compose::{Align, Backdrop, Gfx, GlassStyle, Layer, TextStyle};
 use smooth_motion::{Motion, Spring};
-use smooth_shapes::color::{accent_bgra, rgb, Color, Palette};
+use smooth_shapes::color::{accent_bgra, rgb, Color, Contrast, Palette};
 use smooth_shapes::{rect, Rect};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -48,6 +48,8 @@ pub struct Ambience {
     pub is_dark: bool,
     pub transparent: bool,
     pub highlight_text: Color,
+    /// The Windows contrast theme, which rules over the rest.
+    pub contrast: Option<Contrast>,
     pub is_calm: bool,
     /// How far the dock is above its normal place, in pixels.
     pub rises: i32,
@@ -108,9 +110,12 @@ impl Ambience {
             Manner::Normal => 0.44,
             Manner::Frosted => 0.82,
         } + if self.is_dark { 0.02 } else { -0.02 };
-        let mut p = Palette::new(self.is_dark, self.highlight_text, strength + more);
+        let mut p = Palette::under(self.contrast, self.is_dark, self.highlight_text, strength + more);
         let which = if self.manner.color == ColorChoice::Cover { cover } else { tone(self.manner.color) };
         let Some(color) = which else { return p };
+        if p.is_contrast {
+            return p;
+        }
         // Little in light and only up to halfway in dark, so text stays readable.
         let tints = |c: Color| c.mix(color.alpha(c.a), if self.is_dark { 0.42 } else { 0.28 });
         p.tint = (tints(p.tint.0), tints(p.tint.1));
@@ -467,7 +472,7 @@ impl Scene {
         }
         right_side.props.InsertScalar(h!("i"), grip_w)?;
         let boundary = c.CreateSpriteVisual()?;
-        boundary.SetBrush(&c.CreateColorBrushWithColor(ui_color(p.text.alpha(0.20)))?)?;
+        boundary.SetBrush(&c.CreateColorBrushWithColor(ui_color(p.soft(0.20)))?)?;
         boundary.SetOpacity(0.0)?;
         right_side.contents.Children()?.InsertAtTop(&boundary)?;
         tag_foot.Children()?.InsertAtTop(&tag_sheet.visual)?;
@@ -635,7 +640,7 @@ impl Scene {
             let (w, h) = ((1.0 * self.amb.scale).round(), (34.0 * self.amb.scale).round());
             let v = c.CreateSpriteVisual()?;
             v.SetSize(Vector2 { X: w, Y: h })?;
-            v.SetBrush(&c.CreateColorBrushWithColor(ui_color(self.p.text.alpha(0.20)))?)?;
+            v.SetBrush(&c.CreateColorBrushWithColor(ui_color(self.p.soft(0.20)))?)?;
             inside.Children()?.InsertAtTop(&v)?;
             turns_on(&home.cast()?, h!("Offset"), &format!("Vector3((e.i + e.j) / 2 - {}, {} - l.z / 2, 0)", (w / 2.0).floor(), m.ground - (h / 2.0).round()))?;
             home.SetCenterPoint(v3(0.0, h / 2.0))?;
@@ -1506,6 +1511,7 @@ mod tests {
                 is_dark: true,
                 transparent: false,
                 highlight_text: Color::WHITE,
+                contrast: None,
                 is_calm: false,
                 rises: 0,
                 manner: Appearance::default(),
@@ -1533,6 +1539,7 @@ mod tests {
                     is_dark,
                     transparent: false,
                     highlight_text: Color::WHITE,
+                    contrast: None,
                     is_calm: false,
                     rises: 0,
                     manner,
@@ -1560,6 +1567,7 @@ mod tests {
                 is_dark: true,
                 transparent: false,
                 highlight_text: Color::WHITE,
+                contrast: None,
                 is_calm: false,
                 rises: 0,
                 manner: Appearance::default(),

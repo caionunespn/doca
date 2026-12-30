@@ -673,7 +673,7 @@ impl Settings {
         }
         let e = &mut *self.d.st.borrow_mut();
         (e.o, e.maximum) = (o, maximum);
-        let same_as = e.amb.is_some_and(|a| (a.manner, a.is_dark, a.transparent, a.highlight_text) == (amb.manner, amb.is_dark, amb.transparent, amb.highlight_text));
+        let same_as = e.amb.is_some_and(|a| (a.manner, a.is_dark, a.transparent, a.highlight_text, a.contrast) == (amb.manner, amb.is_dark, amb.transparent, amb.highlight_text, amb.contrast));
         let _ = if same_as { e.paint() } else { e.dress(&self.d, amb, p) };
     }
 }
@@ -937,7 +937,7 @@ impl State {
                 q.fill(rail, 2.5, p.text.alpha(if p.dark { 0.17 } else { 0.13 }));
                 q.fill(rect(c.x, rail.y, x - c.x, rail.h), 2.5, p.accent);
                 q.circle(x, c.cy(), 9.0, Color::BLACK.alpha(if p.dark { 0.30 } else { 0.22 }));
-                q.circle(x, c.cy(), 8.0, Color::WHITE);
+                q.circle(x, c.cy(), 8.0, p.knob());
                 q.text(&format!("{v}%"), rect(c.right(), c.y, a.right() - c.right(), c.h), letter(12.0, 400, Align::Right, p.dim));
             }
             Kind::Map | Kind::Over => {}
@@ -1007,7 +1007,7 @@ impl State {
                 if under_pointer.is_some() {
                     q.fill(c, 11.0, p.glow);
                 }
-                q.circle(if enabled { c.right() - 11.0 } else { c.x + 11.0 }, c.cy(), 8.0, if enabled { p.on_accent } else { Color::WHITE });
+                q.circle(if enabled { c.right() - 11.0 } else { c.x + 11.0 }, c.cy(), 8.0, if enabled { p.on_accent } else { p.knob() });
             }
         }
     }

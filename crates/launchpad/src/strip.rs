@@ -85,10 +85,10 @@ impl Strip {
         let a = grid.box_rect(0);
         highlighter.paint(a.w, a.h, k, |p| {
             let r = p.area();
-            p.fill(r, 20.0, amb.highlight_text.mix(Color::WHITE, 0.7).alpha(0.17));
-            p.stroke(r, 20.0, 1.0, Color::WHITE.alpha(0.20));
+            p.fill(r, 20.0, amb.highlight_text.mix(amb.ink(), 0.7).alpha(0.17));
+            p.stroke(r, 20.0, 1.0, amb.soft(0.20));
         })?;
-        point.paint(8.0, 8.0, k, |p| p.circle(4.0, 4.0, 4.0, Color::WHITE.alpha(0.95)))?;
+        point.paint(8.0, 8.0, k, |p| p.circle(4.0, 4.0, 4.0, amb.soft(0.95)))?;
         let (cells, leaving) = Default::default();
         Ok(Strip { gfx: gfx.clone(), amb, root, rail, highlighter, highlighted: None, dots, point, little_dots: Default::default(), cells, leaving, grid, page: 0, x: 0.0 })
     }
@@ -154,7 +154,7 @@ impl Strip {
             let p = *p;
             let (x, y) = self.placement(p);
             if let Some(c) = self.cells.get_mut(thing.id) {
-                c.paint(self.amb.scale, thing)?;
+                c.paint(self.amb, thing)?;
                 c.position = p;
                 if c.where_to != (x, y) {
                     let near = c.page(width) == v.page && p / n == v.page;
@@ -191,7 +191,7 @@ impl Strip {
         root.Children()?.InsertAtTop(&icon.visual)?;
         root.Children()?.InsertAtTop(&name.visual)?;
         let mut c = CellSize { root, icon, name, where_to, position, painted: String::new(), icons: vec![] };
-        c.paint(self.amb.scale, thing)?;
+        c.paint(self.amb, thing)?;
         Ok(c)
     }
 
@@ -229,7 +229,7 @@ impl Strip {
             self.little_dots = (n, a);
             self.dots.paint(a.w * n as f32, a.h, self.amb.scale, |p| {
                 for i in 0..n {
-                    p.circle((i as f32 + 0.5) * a.w, a.h / 2.0, 3.5, Color::WHITE.alpha(0.34));
+                    p.circle((i as f32 + 0.5) * a.w, a.h / 2.0, 3.5, self.amb.ink().alpha(0.34));
                 }
             })?;
             self.dots.visual.SetOffset(v3(self.px(a.x), self.px(a.y)))?;
@@ -273,7 +273,8 @@ impl CellSize {
     fn page(&self, width: f32) -> usize {
         (self.where_to.0 / width) as usize
     }
-    fn paint(&mut self, k: f32, c: &Thing) -> Result<()> {
+    fn paint(&mut self, amb: Ambience, c: &Thing) -> Result<()> {
+        let k = amb.scale;
         // Without an image, the icon is the name's initial.
         let same_as = self.icons.len() == c.apps.len()
             && self.icons.iter().zip(&c.apps).all(|((name, icon), b)| match (icon, &b.icon) {
@@ -282,14 +283,16 @@ impl CellSize {
                 _ => false,
             });
         if !same_as {
-            self.icon.paint(ICON, ICON, k, |p| paint_icon(p, c))?;
+            self.icon.paint(ICON, ICON, k, |p| paint_icon(p, c, amb.ink()))?;
             self.icons = c.apps.iter().map(|i| (i.app.name.clone(), i.icon.clone())).collect();
         }
         if self.painted != c.name {
             self.name.paint(NAME.0, NAME.1, k, |p| {
                 let t = |color| text(13.0, 500, Align::Center, color);
-                p.text(c.name, p.area().offset(0.0, 1.0), t(Color::BLACK.alpha(0.45)));
-                p.text(c.name, p.area(), t(Color::WHITE));
+                if amb.contrast.is_none() {
+                    p.text(c.name, p.area().offset(0.0, 1.0), t(Color::BLACK.alpha(0.45)));
+                }
+                p.text(c.name, p.area(), t(amb.ink()));
             })?;
             self.painted = c.name.into();
         }
@@ -298,9 +301,9 @@ impl CellSize {
 }
 
 /// The app's icon, or the glass frame with the folder's thumbnails.
-pub fn paint_icon(p: &mut Painter, c: &Thing) {
+pub fn paint_icon(p: &mut Painter, c: &Thing, ink: Color) {
     if c.folder {
-        quad(p);
+        quad(p, ink);
     }
     for (i, item) in c.apps.iter().enumerate() {
         let r = if c.folder { rect(10.0 + (i % 3) as f32 * 18.0, 10.0 + (i / 3) as f32 * 18.0, 16.0, 16.0) } else { p.area() };
@@ -312,9 +315,9 @@ pub fn paint_icon(p: &mut Painter, c: &Thing) {
 }
 
 /// Glass the size of the whole area.
-pub fn quad(p: &mut Painter) {
+pub fn quad(p: &mut Painter, ink: Color) {
     let r = p.area().inset(2.0, 2.0);
     let radius = r.w * 0.24;
-    p.fill_gradient(r, radius, &[(0.0, Color::WHITE.alpha(0.30)), (1.0, Color::WHITE.alpha(0.18))], false);
-    p.stroke(r, radius, 1.0, Color::WHITE.alpha(0.30));
+    p.fill_gradient(r, radius, &[(0.0, ink.alpha(0.30)), (1.0, ink.alpha(0.18))], false);
+    p.stroke(r, radius, 1.0, ink.alpha(0.30));
 }

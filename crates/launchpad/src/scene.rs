@@ -28,7 +28,6 @@ const BEFORE_NOTHING: Duration = Duration::from_millis(350);
 const CORNER: f32 = 16.0;
 /// The frame around an app that is about to become a folder.
 const FRAME: f32 = 92.0;
-const NIGHT: Color = rgb(0x0b0d14);
 
 pub fn v3(x: f32, y: f32) -> Vector3 {
     Vector3 { X: x, Y: y, Z: 0.0 }
@@ -115,7 +114,7 @@ impl Scene {
         g.SetStartPoint(Vector2 { X: 0.0, Y: 0.0 })?;
         g.SetEndPoint(Vector2 { X: 0.0, Y: 1.0 })?;
         for (at_place, a) in [(0.0, 0.64), (0.35, 0.56), (0.75, 0.58), (1.0, 0.70)] {
-            g.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(at_place, ui_color(NIGHT.alpha(a)))?)?;
+            g.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(at_place, ui_color(amb.night(a)))?)?;
         }
         ink.SetBrush(&g)?;
 
@@ -128,7 +127,7 @@ impl Scene {
         behind.SetCenterPoint(v3(w / 2.0, h / 2.0))?;
         let strip = Strip::new_one(gfx, amb, grid)?;
         let frame = gfx.layer()?;
-        frame.paint(FRAME, FRAME, k, quad)?;
+        frame.paint(FRAME, FRAME, k, |p| quad(p, amb.ink()))?;
         frame.visual.SetOpacity(0.0)?;
         frame.visual.SetCenterPoint(v3(FRAME * k / 2.0, FRAME * k / 2.0))?;
         strip.root.Children()?.InsertAtBottom(&frame.visual)?;
@@ -136,7 +135,7 @@ impl Scene {
         let (list, hit_highlighter) = (c.CreateContainerVisual()?, gfx.layer()?);
         hit_highlighter.visual.SetOpacity(0.0)?;
         list.Children()?.InsertAtTop(&hit_highlighter.visual)?;
-        let cursor = Caret::new(gfx, amb.highlight_text.mix(Color::WHITE, 0.35))?;
+        let cursor = Caret::new(gfx, amb.highlight_text.mix(amb.ink(), 0.35))?;
         let children = behind.Children()?;
         children.InsertAtTop(&strip.root)?;
         children.InsertAtTop(&list)?;
@@ -195,7 +194,7 @@ impl Scene {
                 let b = Bitmap::new(f.w, f.h, f.bgra.clone());
                 self.background.paint(f.w as f32, f.h as f32, 1.0, |p| p.image(&b, p.area(), 0.0, 1.0))?;
             }
-            None => self.background.paint(1.0, 1.0, 1.0, |p| p.fill(p.area(), 0.0, NIGHT))?,
+            None => self.background.paint(1.0, 1.0, 1.0, |p| p.fill(p.area(), 0.0, self.amb.night(1.0)))?,
         }
         // `paint` sizes the visual to the painting; here it gets stretched.
         self.background.stretch()?;
@@ -209,7 +208,8 @@ impl Scene {
         self.cursor_at(None)?;
         fade(&self.background.visual, None, 1.0, t, Duration::ZERO)?;
         // An already dark screen needs less shading, and its colors show through.
-        let shade = self.photo.as_ref().map_or(1.0, |f| ((1.0 - 0.46 / f.light.max(0.01)) / 0.56).clamp(0.5, 1.0));
+        let photo = self.photo.as_ref().filter(|_| self.amb.contrast.is_none());
+        let shade = photo.map_or(1.0, |f| ((1.0 - 0.46 / f.light.max(0.01)) / 0.56).clamp(0.5, 1.0));
         fade(&self.ink, None, shade, t, Duration::ZERO)?;
         fade(&self.contents, None, 1.0, t, Duration::ZERO)?;
         zoom(&self.contents, (!t.is_zero()).then_some(1.09), 1.0, t * 3 / 2)
@@ -254,18 +254,18 @@ impl Scene {
         self.spare.set(spare);
         self.query.paint(a.w, a.h, k, |p| {
             let r = p.area();
-            p.fill(r, r.h / 2.0, Color::WHITE.alpha(0.13));
-            p.stroke(r, r.h / 2.0, 1.0, Color::WHITE.alpha(0.22));
-            p.icon('\u{e721}', rect(14.0, 0.0, 20.0, r.h), 15.0, Color::WHITE.alpha(0.78));
+            p.fill(r, r.h / 2.0, self.amb.ink().alpha(0.13));
+            p.stroke(r, r.h / 2.0, 1.0, self.amb.soft(0.22));
+            p.icon('\u{e721}', rect(14.0, 0.0, 20.0, r.h), 15.0, self.amb.soft(0.78));
             if m.query.text.is_empty() {
-                p.text(t("Buscar"), field.offset(5.0, 0.0), text(15.0, 400, Align::Left, Color::WHITE.alpha(0.66)));
+                p.text(t("Buscar"), field.offset(5.0, 0.0), text(15.0, 400, Align::Left, self.amb.soft(0.66)));
             } else {
                 p.clip(field);
                 if !marked.is_empty() {
                     let x = until(marked.start);
-                    p.fill(rect(field.x - spare + x, 8.0, until(marked.end) - x, r.h - 16.0), 4.0, Color::WHITE.alpha(0.28));
+                    p.fill(rect(field.x - spare + x, 8.0, until(marked.end) - x, r.h - 16.0), 4.0, self.amb.ink().alpha(0.28));
                 }
-                p.text(&m.query.text, rect(field.x - spare, 0.0, width + 8.0, r.h), text(15.0, 400, Align::Left, Color::WHITE));
+                p.text(&m.query.text, rect(field.x - spare, 0.0, width + 8.0, r.h), text(15.0, 400, Align::Left, self.amb.ink()));
                 p.unclip();
             }
         })?;
@@ -327,16 +327,19 @@ impl Scene {
         let d = &mut self.inside;
         if (where_to.w, where_to.h) != (r.w, r.h) {
             d.pane.paint(r.w, r.h, k, |p| {
-                let white = |a| Color::WHITE.alpha(a);
+                let (white, amb) = (|a| self.amb.ink().alpha(a), self.amb);
+                if amb.contrast.is_some() {
+                    p.fill(p.area(), 30.0, amb.night(1.0));
+                }
                 p.fill_gradient(p.area(), 30.0, &[(0.0, white(0.17)), (1.0, white(0.10))], false);
-                p.stroke(p.area(), 30.0, 1.0, white(0.24));
+                p.stroke(p.area(), 30.0, 1.0, amb.soft(0.24));
             })?;
             for v in [&d.root, &d.strip.root] {
                 v.SetSize(Vector2 { X: r.w * k, Y: r.h * k })?;
             }
             d.root.SetCenterPoint(v3(r.w * k / 2.0, r.h * k / 2.0))?;
         }
-        d.paint_name(&self.gfx, k, r.w, &folder.info_data.name, &a.text_edit)?;
+        d.paint_name(&self.gfx, self.amb, r.w, &folder.info_data.name, &a.text_edit)?;
         let v = View::new_one(g, apps.len(), a.page, a.chosen, |p| apps.get(p).map(|i| Thing::app(i)));
         d.strip.arrange_all(&v, self.loose.app.as_deref(), new_listing || !same, animate_it && same)?;
         if same {
@@ -388,7 +391,7 @@ impl Scene {
         self.press(None)?;
         let Some((x, y)) = self.app_place(app.id) else { return Ok(()) };
         let v = &self.loose.layer_view;
-        v.paint(ICON, ICON, self.amb.scale, |p| paint_icon(p, app))?;
+        v.paint(ICON, ICON, self.amb.scale, |p| paint_icon(p, app, self.amb.ink()))?;
         self.loose.grabbed = (x - pointer.0, y - pointer.1);
         self.loose.app = Some(app.id.into());
         glide(&v.visual, x, y, None)?;
@@ -489,7 +492,7 @@ impl Scene {
             let (x, y) = (self.px(r.x), self.px(r.y));
             if let Some(c) = self.cards.get_mut(&a.id) {
                 if c.painted != *a || (c.where_to.w, c.where_to.h) != (r.w, r.h) {
-                    c.paint(k, r, a)?;
+                    c.paint(self.amb, r, a)?;
                 }
                 if c.where_to != r {
                     c.where_to = r;
@@ -499,7 +502,7 @@ impl Scene {
                 let mut c = CardView { root: self.gfx.compositor.CreateContainerVisual()?, pane: self.gfx.layer()?, icon: self.gfx.layer()?, where_to: r, painted: a.clone() };
                 c.root.Children()?.InsertAtTop(&c.pane.visual)?;
                 c.root.Children()?.InsertAtTop(&c.icon.visual)?;
-                c.paint(k, r, a)?;
+                c.paint(self.amb, r, a)?;
                 c.root.SetOffset(v3(x, y))?;
                 self.list.Children()?.InsertAtTop(&c.root)?;
                 if animate_it {
@@ -517,7 +520,7 @@ impl Scene {
         };
         let same_as = self.highlighted_hit == Some((r.w, r.h));
         if !same_as {
-            let color = self.amb.highlight_text.mix(Color::WHITE, 0.7);
+            let color = self.amb.highlight_text.mix(self.amb.ink(), 0.7);
             self.hit_highlighter.paint(r.w, r.h, k, |p| {
                 p.fill(p.area(), CORNER, color.alpha(0.10));
                 p.stroke(p.area(), CORNER, 2.0, color.alpha(0.70));
@@ -539,7 +542,7 @@ impl Scene {
             return fade(v, None, 0.0, Duration::ZERO, Duration::ZERO);
         }
         let k = self.amb.scale;
-        self.blank.paint(520.0, 40.0, k, |p| p.text("Nada encontrado", p.area(), text(22.0, 400, Align::Center, Color::WHITE.alpha(0.82))))?;
+        self.blank.paint(520.0, 40.0, k, |p| p.text(t("Nada encontrado"), p.area(), text(22.0, 400, Align::Center, self.amb.soft(0.82))))?;
         v.SetOffset(v3(self.px((self.grid.w - 520.0) / 2.0), self.px(self.grid.h * 0.42)))?;
         fade(v, Some(0.0), 1.0, self.amb.movement.content_in(), if animate_it { BEFORE_NOTHING } else { Duration::ZERO })
     }
@@ -592,7 +595,7 @@ impl Inside {
         let strip = Strip::new_one(gfx, amb, grid.folder(1).1)?;
         // Neighbor pages stay outside the card.
         strip.root.SetClip(&c.CreateInsetClip()?)?;
-        let cursor = Caret::new(gfx, amb.highlight_text.mix(Color::WHITE, 0.35))?;
+        let cursor = Caret::new(gfx, amb.highlight_text.mix(amb.ink(), 0.35))?;
         cursor.visual.SetIsVisible(false)?;
         for v in [&pane.visual, &name.visual, &cursor.visual] {
             root.Children()?.InsertAtTop(v)?;
@@ -601,8 +604,8 @@ impl Inside {
         root.SetIsVisible(false)?;
         Ok(Inside { root, pane, name, painted: None, cursor, strip, opened: None, where_to: Rect::default() })
     }
-    fn paint_name(&mut self, gfx: &Gfx, k: f32, width: f32, name: &str, text_edit: &Option<TextEdit>) -> Result<()> {
-        let a = Grid::title(width);
+    fn paint_name(&mut self, gfx: &Gfx, amb: Ambience, width: f32, name: &str, text_edit: &Option<TextEdit>) -> Result<()> {
+        let (a, k) = (Grid::title(width), amb.scale);
         self.name.visual.SetOffset(v3((a.x * k).round(), (a.y * k).round()))?;
         let wants = (name.to_string(), text_edit.clone());
         if self.painted.as_ref() == Some(&wants) {
@@ -617,16 +620,16 @@ impl Inside {
         let x = if w > field.w { (field.right() - w).max(field.x - cursor) } else { field.cx() - w / 2.0 };
         self.name.paint(a.w, a.h, k, |p| {
             let Some(e) = text_edit else {
-                return p.text(name, field, text(22.0, 600, Align::Center, Color::WHITE));
+                return p.text(name, field, text(22.0, 600, Align::Center, amb.ink()));
             };
-            p.fill(p.area(), 12.0, Color::WHITE.alpha(0.13));
-            p.stroke(p.area(), 12.0, 1.0, Color::WHITE.alpha(0.26));
+            p.fill(p.area(), 12.0, amb.ink().alpha(0.13));
+            p.stroke(p.area(), 12.0, 1.0, amb.soft(0.26));
             p.clip(field.inset(-4.0, 0.0));
             let s = e.selection();
             if !s.is_empty() {
-                p.fill(rect(x + until(s.start) - 3.0, 5.0, until(s.end) - until(s.start) + 6.0, a.h - 10.0), 6.0, Color::WHITE.alpha(0.28));
+                p.fill(rect(x + until(s.start) - 3.0, 5.0, until(s.end) - until(s.start) + 6.0, a.h - 10.0), 6.0, amb.ink().alpha(0.28));
             }
-            p.text(written, rect(x, 0.0, w + 8.0, a.h), text(22.0, 600, Align::Left, Color::WHITE));
+            p.text(written, rect(x, 0.0, w + 8.0, a.h), text(22.0, 600, Align::Left, amb.ink()));
             p.unclip();
         })?;
         let writes = text_edit.as_ref().is_some_and(|e| e.selection().is_empty());
@@ -644,32 +647,32 @@ pub fn text(size: f32, weight: u16, align: Align, color: Color) -> TextStyle {
 }
 
 impl CardView {
-    fn paint(&mut self, k: f32, r: Rect, a: &Hit) -> Result<()> {
-        let white = |alpha| Color::WHITE.alpha(alpha);
+    fn paint(&mut self, amb: Ambience, r: Rect, a: &Hit) -> Result<()> {
+        let k = amb.scale;
         let large = matches!(a.kind, HitKind::Calc | HitKind::Timer);
         let side = if large { 48.0 } else { HIT_ICON };
         let margin = if large { 24.0 } else { 14.0 };
         let x = margin + side + if large { 20.0 } else { 12.0 };
         self.pane.paint(r.w, r.h, k, |p| {
-            p.fill(p.area(), CORNER, white(0.08));
-            p.stroke(p.area(), CORNER, 1.0, white(0.16));
+            p.fill(p.area(), CORNER, amb.ink().alpha(0.08));
+            p.stroke(p.area(), CORNER, 1.0, amb.soft(0.16));
             let w = r.w - x - 14.0;
             if large {
                 let upper = if a.kind == HitKind::Calc { format!("{} =", a.detail) } else { a.detail.clone() };
                 let hint = if a.kind == HitKind::Calc { t("Copiar o resultado") } else { t("Iniciar timer") };
-                p.text(&upper, rect(x, 14.0, w, 20.0), text(14.0, 400, Align::Left, white(0.78)));
+                p.text(&upper, rect(x, 14.0, w, 20.0), text(14.0, 400, Align::Left, amb.soft(0.78)));
                 // A spelled-out date on a narrow screen shrinks instead of losing the end.
                 let size = 34.0 * ((w - 120.0) / p.measure(&a.title, 34.0, 600).max(1.0)).clamp(0.5, 1.0);
-                p.text(&a.title, rect(x, 34.0, w - 120.0, 46.0), text(size, 600, Align::Left, Color::WHITE));
-                p.text(hint, rect(r.w - 164.0, 0.0, 140.0, r.h), text(12.0, 400, Align::Right, white(0.60)));
+                p.text(&a.title, rect(x, 34.0, w - 120.0, 46.0), text(size, 600, Align::Left, amb.ink()));
+                p.text(hint, rect(r.w - 164.0, 0.0, 140.0, r.h), text(12.0, 400, Align::Right, amb.soft(0.60)));
             } else {
                 let mut title = a.title.clone();
                 if a.kind == HitKind::File {
                     let mut short_ones = (12..=120).rev().map(|n| doca_types::file_label(&a.title, n));
                     title = short_ones.find(|t| p.measure(t, 14.0, 600) <= w).unwrap_or_else(|| doca_types::file_label(&a.title, 12));
                 }
-                p.text(&title, rect(x, 10.0, w, 20.0), text(14.0, 600, Align::Left, Color::WHITE));
-                p.text(&detail(a), rect(x, 30.0, w, 18.0), text(12.0, 400, Align::Left, white(0.78)));
+                p.text(&title, rect(x, 10.0, w, 20.0), text(14.0, 600, Align::Left, amb.ink()));
+                p.text(&detail(a), rect(x, 30.0, w, 18.0), text(12.0, 400, Align::Left, amb.soft(0.78)));
             }
         })?;
         self.icon.paint(side, side, k, |p| match (a.icon.as_deref().and_then(bitmap), a.kind) {

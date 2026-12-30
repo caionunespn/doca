@@ -1,8 +1,8 @@
 //! What is read from Windows: monitor, scale, color and animation preference.
 use crate::grid;
-use smooth_compose::energy::is_saving;
+use smooth_compose::{contrast, energy::is_saving};
 use smooth_motion::Motion;
-use smooth_shapes::color::{rgb, vivid, Color};
+use smooth_shapes::color::{rgb, vivid, Color, Contrast};
 use windows::core::*;
 use windows::Win32::Foundation::POINT;
 use windows::Win32::Graphics::Gdi::*;
@@ -21,6 +21,8 @@ pub struct Ambience {
     /// Pixels per logical pixel, already including the grid's enlargement.
     pub scale: f32,
     pub highlight_text: Color,
+    /// The Windows contrast theme, which rules over the rest.
+    pub contrast: Option<Contrast>,
     pub movement: Motion,
     /// Changes when the graphics card is swapped and everything has to be repainted.
     pub generation: u64,
@@ -64,6 +66,7 @@ impl Ambience {
         }
         // Comes as ABGR.
         let color = number(w!(r"Software\Microsoft\Windows\DWM"), w!("AccentColor")).map_or(0x4c9ffe, |c| (c & 0xff) << 16 | c & 0xff00 | c >> 16 & 0xff);
+        let contrast = contrast();
         Ambience {
             x: r.left,
             y: r.top,
@@ -71,9 +74,22 @@ impl Ambience {
             h,
             dock,
             scale: dpi * grid::zoom(w as f32 / dpi, h as f32 / dpi),
-            highlight_text: vivid(rgb(color)),
+            highlight_text: contrast.map_or_else(|| vivid(rgb(color)), |c| c.accent().0),
+            contrast,
             movement: Motion { reduced: !animate.as_bool() || is_saving(), ..Default::default() },
             generation,
         }
+    }
+    /// What is written: white over the night, or the contrast theme's text.
+    pub fn ink(&self) -> Color {
+        self.contrast.map_or(Color::WHITE, |c| c.text)
+    }
+    /// Texts and outlines, softer when no contrast theme is on.
+    pub fn soft(&self, a: f32) -> Color {
+        self.contrast.map_or(Color::WHITE.alpha(a), |c| c.text)
+    }
+    /// What covers the wallpaper.
+    pub fn night(&self, a: f32) -> Color {
+        self.contrast.map_or(rgb(0x0b0d14).alpha(a), |c| c.window)
     }
 }

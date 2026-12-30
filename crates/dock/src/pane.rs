@@ -107,7 +107,7 @@ impl Pane {
         let dash = c.CreateSpriteShapeWithGeometry(&outline(0.5)?)?;
         dash.SetStrokeThickness(1.0)?;
         let light_value = if p.dark { 0.30 } else { 0.95 };
-        dash.SetStrokeBrush(&gradient(c, [p.rim.alpha(light_value), p.rim.alpha(light_value * 0.35)])?)?;
+        dash.SetStrokeBrush(&gradient(c, if p.is_contrast { [p.rim; 2] } else { [p.rim.alpha(light_value), p.rim.alpha(light_value * 0.35)] })?)?;
         border.Shapes()?.Append(&dash)?;
 
         let contents = c.CreateContainerVisual()?;

@@ -254,13 +254,13 @@ pub fn status(q: &mut Painter, Corner { s, music, timer, .. }: Corner, pieces: &
             Piece::TableTop => table_top(q, *a, p),
             Piece::Mic => {
                 let muted = s.mic.as_ref().is_some_and(|m| m.muted);
-                in_use(q, if muted { '\u{EC54}' } else { '\u{E720}' }, *a, if muted { p.text.alpha(0.6) } else { p.text }, (!muted).then_some(rgb(0xff9f0a)));
+                in_use(q, if muted { '\u{EC54}' } else { '\u{E720}' }, *a, if muted { p.soft(0.6) } else { p.text }, (!muted).then_some(rgb(0xff9f0a)));
             }
             Piece::Camera => in_use(q, '\u{E722}', *a, p.text, Some(rgb(0x34c759))),
             Piece::Keyboard => {
                 let Some(e) = script(s) else { continue };
                 let c = a.center(25.0, 19.0);
-                q.stroke(c, 5.0, 1.3, p.text.alpha(0.5));
+                q.stroke(c, 5.0, 1.3, p.soft(0.5));
                 q.text(&e.abbreviation, c, TextStyle { size: 11.0, weight: 600, align: Align::Center, color: p.text, wrap: false });
             }
             Piece::Usage => usage(q, s.usage, *a, p),
@@ -274,7 +274,7 @@ pub fn status(q: &mut Painter, Corner { s, music, timer, .. }: Corner, pieces: &
                 q.fill(t, 2.5, p.text.alpha(0.18));
                 q.fill(filled, 2.5, if v.muted { p.text.alpha(0.4) } else { p.accent });
                 q.circle(x, y, 7.5, Color::BLACK.alpha(0.18));
-                q.circle(x, y, 6.5, Color::WHITE);
+                q.circle(x, y, 6.5, p.knob());
             }
             Piece::Battery => {
                 if let Some(b) = s.battery {
@@ -311,7 +311,7 @@ pub fn grip(q: &Painter, a: Rect, upright: bool, p: &Palette) {
     for i in 0..6 {
         let (x, y) = ((i % 2) as f32 * 5.0 - 2.5, (i / 2) as f32 * 6.0 - 6.0);
         let (x, y) = if upright { (y, x) } else { (x, y) };
-        q.circle(a.cx() + x, a.cy() + y, 1.25, p.text.alpha(0.45));
+        q.circle(a.cx() + x, a.cy() + y, 1.25, p.soft(0.45));
     }
 }
 
@@ -333,7 +333,7 @@ fn table_top(q: &Painter, a: Rect, p: &Palette) {
 
 /// The outer ring is the processor, the inner one the memory.
 fn usage(q: &Painter, u: Usage, a: Rect, p: &Palette) {
-    for (radius, v, color) in [(9.3, u.processor, p.text), (5.4, u.memory, p.text.alpha(0.62))] {
+    for (radius, v, color) in [(9.3, u.processor, p.text), (5.4, u.memory, p.soft(0.62))] {
         q.ring(a.cx(), a.cy(), radius, 2.2, v, color, p.text.alpha(0.18));
     }
 }
@@ -384,8 +384,8 @@ fn sound(q: &Painter, v: Volume, a: Rect, p: &Palette) {
 
 fn battery(q: &Painter, b: Battery, a: Rect, p: &Palette) {
     let c = rect(a.cx() - 14.0, a.cy() - 6.5, 25.0, 13.0);
-    q.stroke(c, 4.2, 1.3, p.text.alpha(0.5));
-    q.fill(rect(c.right() + 1.2, c.cy() - 2.2, 1.9, 4.4), 0.95, p.text.alpha(0.5));
+    q.stroke(c, 4.2, 1.3, p.soft(0.5));
+    q.fill(rect(c.right() + 1.2, c.cy() - 2.2, 1.9, 4.4), 0.95, p.soft(0.5));
     let color = match b {
         Battery { charging: true, .. } => p.good,
         Battery { charge, .. } if charge <= 0.2 => p.bad,

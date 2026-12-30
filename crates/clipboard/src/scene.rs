@@ -92,7 +92,7 @@ impl Scene {
         let (m, w, h) = (q(MARGIN), q(WIDTH), q(high));
         let placement = (amb.x + (amb.w - w as i32) / 2 - m as i32, background - h as i32 - m as i32, (w + 2.0 * m) as i32, (h + 2.0 * m) as i32);
         let area = (w + 2.0 * m, h + 2.0 * m);
-        let p = Palette::new(amb.is_dark, amb.highlight_text, if amb.is_dark { 0.70 } else { 0.62 });
+        let p = Palette::under(amb.contrast, amb.is_dark, amb.highlight_text, if amb.is_dark { 0.70 } else { 0.62 });
 
         let pane = Glass::new(gfx, area)?;
         pane.move_to(Shape { rect: rect(m, m, w, h), radius: q(CORNER) }, None)?;

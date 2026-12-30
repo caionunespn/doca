@@ -31,7 +31,7 @@ use peeker::Peeker;
 use preview::{Mini, Spot};
 use scene::{same_icon, Ambience, Kind, Scene, WhereTo};
 use settings::Settings;
-use smooth_compose::energy::is_saving;
+use smooth_compose::{contrast, energy::is_saving};
 use smooth_compose::{Gfx, Thumbs};
 use smooth_motion::Spring;
 use smooth_shapes::color::{rgb, vivid, Palette};
@@ -282,6 +282,7 @@ fn ambience(theme: Option<bool>, manner: Appearance, side: Side, monitor: Option
         let _ = SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, Some(&mut animate as *mut _ as _), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0));
         // ABGR.
         let c = number(h!(r"Software\Microsoft\Windows\DWM"), h!("AccentColor")).unwrap_or(0xffd47800);
+        let contrast = contrast();
         let r = i.rcMonitor;
         let screen = (r.left, r.top, r.right - r.left, r.bottom - r.top);
         let (x, background, width, height) = if side.upright() { (0, screen.2, screen.3, screen.2) } else { (r.left, r.bottom, screen.2, screen.3) };
@@ -295,11 +296,13 @@ fn ambience(theme: Option<bool>, manner: Appearance, side: Side, monitor: Option
             scale: dpi as f32 / 96.0,
             is_dark: match (theme, manner.theme) {
                 (Some(t), _) => t,
+                _ if contrast.is_some() => contrast.is_some_and(|c| c.is_dark()),
                 (_, Theme::Automatic) => number(palette_colors, h!("SystemUsesLightTheme")) == Some(0),
                 (_, t) => t == Theme::IsDark,
             },
-            transparent: number(palette_colors, h!("EnableTransparency")) != Some(0) && !is_saving(),
+            transparent: number(palette_colors, h!("EnableTransparency")) != Some(0) && !is_saving() && contrast.is_none(),
             highlight_text: vivid(rgb((c & 0xff) << 16 | (c & 0xff00) | (c >> 16 & 0xff))),
+            contrast,
             is_calm: !animate.as_bool() || is_saving(),
             rises: 0,
             manner,

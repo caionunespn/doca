@@ -1,7 +1,7 @@
 //! What is read from Windows: monitor, scale, theme, color and animation preference.
-use smooth_compose::energy::is_saving;
+use smooth_compose::{contrast, energy::is_saving};
 use smooth_motion::Motion;
-use smooth_shapes::color::{rgb, vivid, Color};
+use smooth_shapes::color::{rgb, vivid, Color, Contrast};
 use windows::core::*;
 use windows::Win32::Foundation::POINT;
 use windows::Win32::Graphics::Gdi::*;
@@ -18,6 +18,8 @@ pub struct Ambience {
     pub scale: f32,
     pub is_dark: bool,
     pub highlight_text: Color,
+    /// The Windows contrast theme, which rules over the rest.
+    pub contrast: Option<Contrast>,
     pub movement: Motion,
 }
 
@@ -68,14 +70,16 @@ impl Ambience {
         }
         // Comes as ABGR.
         let color = number(w!(r"Software\Microsoft\Windows\DWM"), w!("AccentColor")).map_or(0x4c9ffe, |c| (c & 0xff) << 16 | c & 0xff00 | c >> 16 & 0xff);
+        let contrast = contrast();
         Ambience {
             x: r.left,
             y: r.top,
             w: r.right - r.left,
             h: r.bottom - r.top,
             scale: dpi as f32 / 96.0,
-            is_dark: theme.unwrap_or_else(|| number(w!(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"), w!("SystemUsesLightTheme")) == Some(0)),
+            is_dark: theme.or(contrast.map(|c| c.is_dark())).unwrap_or_else(|| number(w!(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"), w!("SystemUsesLightTheme")) == Some(0)),
             highlight_text: vivid(rgb(color)),
+            contrast,
             movement: Motion { reduced: !animate.as_bool() || is_saving(), ..Default::default() },
         }
     }

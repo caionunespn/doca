@@ -159,6 +159,30 @@ pub fn vivid(c: Color) -> Color {
     out
 }
 
+/// The colors of a Windows contrast theme.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Contrast {
+    pub window: Color,
+    pub text: Color,
+    pub highlight: Color,
+    pub highlight_text: Color,
+    pub link: Color,
+}
+
+impl Contrast {
+    pub fn is_dark(&self) -> bool {
+        self.window.luminance() < self.text.luminance()
+    }
+    /// The highlight and what is written on it. Handmade themes can have one that disappears into the background.
+    pub fn accent(&self) -> (Color, Color) {
+        if self.highlight.contrast(self.window) >= 3.0 {
+            (self.highlight, self.highlight_text)
+        } else {
+            (self.text, self.window)
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Palette {
     pub dark: bool,
@@ -184,6 +208,8 @@ pub struct Palette {
     pub good: Color,
     pub warn: Color,
     pub bad: Color,
+    /// The colors come from a contrast theme: nothing else may color what must be read.
+    pub is_contrast: bool,
 }
 
 impl Palette {
@@ -213,6 +239,7 @@ impl Palette {
                 good: rgb(0x4ade80),
                 warn: rgb(0xfbbf24),
                 bad: rgb(0xf87171),
+                is_contrast: false,
             }
         } else {
             // White glass needs more body than black, or a dark wallpaper makes it look dirty.
@@ -241,7 +268,55 @@ impl Palette {
                 good: rgb(0x16a34a),
                 warn: rgb(0xb45309),
                 bad: rgb(0xdc2626),
+                is_contrast: false,
             }
+        }
+    }
+    /// The usual colors, or the contrast theme's when one is on.
+    pub fn under(theme: Option<Contrast>, dark: bool, accent: Color, strength: f32) -> Self {
+        theme.map_or_else(|| Self::new(dark, accent, strength), Self::contrast)
+    }
+    /// Only the theme's colors, and nothing that lets the desktop through.
+    pub fn contrast(c: Contrast) -> Self {
+        let (accent, on_accent) = c.accent();
+        let warn = if c.link.contrast(c.window) >= 4.5 { c.link } else { c.text };
+        let track = c.window.mix(c.text, 0.25);
+        Self {
+            dark: c.is_dark(),
+            text: c.text,
+            dim: c.text,
+            faint: c.text,
+            card: c.window,
+            track,
+            well: c.window,
+            raised: track,
+            glow: accent.alpha(0.3),
+            line: c.text,
+            accent,
+            on_accent,
+            tint: (c.window, c.window),
+            solid: c.window,
+            rim: c.text,
+            good: c.text,
+            warn,
+            bad: warn,
+            is_contrast: true,
+        }
+    }
+    /// The text color, softer when no contrast theme is on.
+    pub fn soft(&self, a: f32) -> Color {
+        if self.is_contrast {
+            self.text
+        } else {
+            self.text.alpha(a)
+        }
+    }
+    /// The knob of a slider or switch, over the track.
+    pub fn knob(&self) -> Color {
+        if self.is_contrast {
+            self.text
+        } else {
+            Color::WHITE
         }
     }
 }
@@ -249,6 +324,34 @@ impl Palette {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_contrast_theme_stays_readable() {
+        let theme = |[window, text, highlight, highlight_text, link]: [u32; 5]| Contrast {
+            window: rgb(window),
+            text: rgb(text),
+            highlight: rgb(highlight),
+            highlight_text: rgb(highlight_text),
+            link: rgb(link),
+        };
+        // The four that come with Windows 11.
+        for t in [
+            [0x2d3236, 0xffffff, 0xa1bfde, 0x212d3b, 0x70ebde],
+            [0x000000, 0xffffff, 0xd6b4fd, 0x2b2b2b, 0x8080ff],
+            [0x202020, 0xffffff, 0x8ee3f0, 0x263b50, 0x75e9fc],
+            [0xfffaef, 0x3d3d3d, 0x903909, 0xfff5e3, 0x1c5e75],
+        ] {
+            let p = Palette::contrast(theme(t));
+            assert_eq!((p.text, p.solid, p.accent, p.dark), (rgb(t[1]), rgb(t[0]), rgb(t[2]), t[0] < 0x808080));
+            for ink in [p.text, p.dim, p.faint, p.good, p.warn, p.bad] {
+                assert!(ink.contrast(p.solid) >= 4.5, "{t:x?}: {}", ink.contrast(p.solid));
+            }
+            assert!(p.text.contrast(p.track) >= 4.5 && p.on_accent.contrast(p.accent) >= 4.5 && p.knob().contrast(p.track) >= 3.0, "{t:x?}");
+            assert!([p.tint.0, p.tint.1, p.rim, p.card, p.track].iter().all(|c| c.a == 1.0), "nothing shows through");
+        }
+        // One made by hand, with a highlight and links nobody could see.
+        let p = Palette::contrast(theme([0x000000, 0xffffff, 0x101010, 0x202020, 0x000033]));
+        assert_eq!((p.accent, p.on_accent, p.warn), (Color::WHITE, Color::BLACK, Color::WHITE));
+    }
     #[test]
     fn reads_a_written_color_and_writes_it_back() {
         let c = Color::read("#3A7BFF").unwrap();

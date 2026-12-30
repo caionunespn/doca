@@ -1,6 +1,6 @@
 //! What is read from Windows: monitor, scale, colors and animation preference.
-use smooth_compose::energy::is_saving;
-use smooth_shapes::color::{rgb, vivid, Color};
+use smooth_compose::{contrast, energy::is_saving};
+use smooth_shapes::color::{rgb, vivid, Color, Contrast};
 use windows::core::*;
 use windows::Win32::Foundation::POINT;
 use windows::Win32::Graphics::Gdi::*;
@@ -19,6 +19,8 @@ pub struct Ambience {
     pub is_dark: bool,
     pub transparent: bool,
     pub highlight_text: Color,
+    /// The Windows contrast theme, which rules over the rest.
+    pub contrast: Option<Contrast>,
     pub is_calm: bool,
     /// Changes when the graphics card is swapped and everything has to be repainted.
     pub generation: u64,
@@ -59,6 +61,7 @@ impl Ambience {
             let _ = SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, Some(&mut animate as *mut _ as _), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0));
             // ABGR.
             let c = number(h!(r"Software\Microsoft\Windows\DWM"), h!("AccentColor")).unwrap_or(0xffd47800);
+            let contrast = contrast();
             let r = i.rcMonitor;
             Ok(Ambience {
                 x: r.left,
@@ -66,9 +69,10 @@ impl Ambience {
                 width: r.right - r.left,
                 height: r.bottom - r.top,
                 scale: dpi as f32 / 96.0,
-                is_dark: theme.unwrap_or_else(|| number(palette_colors, h!("SystemUsesLightTheme")) == Some(0)),
-                transparent: number(palette_colors, h!("EnableTransparency")) != Some(0) && !is_saving(),
+                is_dark: theme.or(contrast.map(|c| c.is_dark())).unwrap_or_else(|| number(palette_colors, h!("SystemUsesLightTheme")) == Some(0)),
+                transparent: number(palette_colors, h!("EnableTransparency")) != Some(0) && !is_saving() && contrast.is_none(),
                 highlight_text: vivid(rgb((c & 0xff) << 16 | (c & 0xff00) | (c >> 16 & 0xff))),
+                contrast,
                 is_calm: !animate.as_bool() || is_saving(),
                 generation,
             })
