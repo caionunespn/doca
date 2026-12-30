@@ -297,8 +297,9 @@ impl Inside {
         let e = self.st.try_borrow().ok()?;
         let (w, h) = metrics(e.width_px, e.prop).0;
         let k = e.view.k;
-        let parts = vec![Part::new(Heard::Button, e.title.as_str(), rect(0.0, 0.0, w, h).scale(k)), Part::new(Heard::Button, t("Fechar"), close_box(w).scale(k))];
-        Some(Hears { title: e.title.clone(), parts, focus: None })
+        let title = if e.title.is_empty() { t("Sem título") } else { &e.title };
+        let parts = vec![Part::new(Heard::Button, title, rect(0.0, 0.0, w, h).scale(k)), Part::new(Heard::Button, t("Fechar"), close_box(w).scale(k))];
+        Some(Hears { title: title.into(), parts, focus: None })
     }
     fn situate(&self) {
         let _dpi = Dpi::fresh();
