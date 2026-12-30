@@ -703,4 +703,17 @@ mod tests {
         assert!(!covers_all(r(0, 0, 1920, 1079), m, false, false));
         assert!(!covers_all(r(1920, 0, 3840, 1080), m, false, false), "other monitor");
     }
+
+    /// The program hears the click as if the taskbar had told it.
+    #[test]
+    fn the_click_on_a_thumbnail_button_reaches_the_window() {
+        unsafe {
+            let h = CreateWindowExW(Default::default(), w!("STATIC"), None, Default::default(), 0, 0, 0, 0, Some(HWND_MESSAGE), None, None, None).unwrap();
+            thumb_button(h.0 as Window, 0x1_0007);
+            let mut m = MSG::default();
+            let came = PeekMessageW(&mut m, Some(h), WM_COMMAND, WM_COMMAND, PM_REMOVE).as_bool();
+            let _ = DestroyWindow(h);
+            assert!(came && (m.wParam.0 >> 16) as u32 == THBN_CLICKED && m.wParam.0 & 0xffff == 7);
+        }
+    }
 }

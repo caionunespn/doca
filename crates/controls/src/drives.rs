@@ -141,4 +141,14 @@ mod tests {
         assert!(interfaces().iter().any(|p| number(p) == Some(disk)), "its interface");
         assert_eq!(several(&[65, 66, 0, 67, 0, 0]), ["AB", "C"]);
     }
+
+    #[test]
+    fn a_letter_with_nothing_is_refused_right_away() {
+        let there = unsafe { GetLogicalDrives() };
+        let free = (0..26u8).rev().find(|i| there >> i & 1 == 0).map(|i| char::from(b'A' + i)).unwrap();
+        let since = std::time::Instant::now();
+        assert!(eject(free).is_err_and(|e| e.contains(&format!("{free}:"))));
+        assert!(since.elapsed().as_millis() < 400, "without trying again");
+        assert_eq!(drive(free), None);
+    }
 }

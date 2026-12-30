@@ -122,6 +122,7 @@ dependencies = [
  "doca-i18n",
  "doca-search",
  "doca-types",
+ "qrcodegen",
  "smooth-compose",
  "smooth-motion",
  "smooth-shapes",

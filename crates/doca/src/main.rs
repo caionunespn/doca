@@ -127,6 +127,12 @@ thread_local! {
 /// Windows was saving energy the last time we looked.
 static SAVING: AtomicBool = AtomicBool::new(false);
 
+/// The ones that were there when Doca opened are no news.
+fn just_plugged(before: Option<Vec<Drive>>, now: Vec<Drive>) -> Option<Drive> {
+    let before = before?;
+    now.into_iter().find(|d| before.iter().all(|b| b.letter != d.letter))
+}
+
 /// A letter showed up or went away.
 fn is_drive(w: WPARAM, l: LPARAM) -> bool {
     matches!(w.0 as u32, DBT_DEVICEARRIVAL | DBT_DEVICEREMOVECOMPLETE) && l.0 != 0 && unsafe { (*(l.0 as *const DEV_BROADCAST_HDR)).dbch_devicetype } == DBT_DEVTYP_VOLUME
@@ -725,7 +731,7 @@ impl Doca {
     fn show_drives(&mut self, now: Vec<Drive>) {
         let before = self.drives.replace(now.clone());
         self.show_status(self.status.clone());
-        if let Some(d) = before.and_then(|b| now.into_iter().find(|d| b.iter().all(|x| x.letter != d.letter))).filter(|_| self.options.tell_drive) {
+        if let Some(d) = just_plugged(before, now).filter(|_| self.options.tell_drive) {
             self.tip(tips::drive(&d));
         }
     }
@@ -1209,14 +1215,18 @@ fn uninstall(app: &App) -> std::result::Result<(), String> {
 /// Through Windows' own shortcuts, the only public way. In another thread, which each step may keep waiting.
 fn desktop(d: DesktopRequest) {
     std::thread::spawn(move || {
-        let (keys, times) = match d {
-            DesktopRequest::Move(n) => ([VK_LWIN, VK_CONTROL, if n > 0 { VK_RIGHT } else { VK_LEFT }].to_vec(), n.unsigned_abs()),
-            DesktopRequest::Add => ([VK_LWIN, VK_CONTROL, VK_D].to_vec(), 1),
-            DesktopRequest::Close => ([VK_LWIN, VK_CONTROL, VK_F4].to_vec(), 1),
-            DesktopRequest::Overview => ([VK_LWIN, VK_TAB].to_vec(), 1),
-        };
+        let (keys, times) = desktop_keys(d);
         (0..times).all(|_| doca_hotkeys::type_shortcut(&keys))
     });
+}
+
+fn desktop_keys(d: DesktopRequest) -> (Vec<VIRTUAL_KEY>, usize) {
+    match d {
+        DesktopRequest::Move(n) => (vec![VK_LWIN, VK_CONTROL, if n > 0 { VK_RIGHT } else { VK_LEFT }], n.unsigned_abs() as usize),
+        DesktopRequest::Add => (vec![VK_LWIN, VK_CONTROL, VK_D], 1),
+        DesktopRequest::Close => (vec![VK_LWIN, VK_CONTROL, VK_F4], 1),
+        DesktopRequest::Overview => (vec![VK_LWIN, VK_TAB], 1),
+    }
 }
 
 fn address(uri: &'static str) {
@@ -1459,5 +1469,60 @@ mod tests {
         let p = |i: &str, v| ProgramVolume(i.into(), v);
         let r = only_the_latest(vec![Volume(0.1), Volume(0.2), ToggleMute, ToggleMute, Volume(0.3), Mic(0.4), Mic(0.9), p("a", 0.1), p("b", 0.1), p("b", 0.2)]);
         assert_eq!(r, [Volume(0.2), ToggleMute, ToggleMute, Volume(0.3), Mic(0.9), p("a", 0.1), p("b", 0.2)]);
+    }
+
+    #[test]
+    fn only_a_drive_plugged_now_is_told() {
+        let d = |letter| Drive { letter, name: String::new() };
+        assert_eq!(just_plugged(None, vec![d('E')]), None, "it was there when Doca opened");
+        assert_eq!(just_plugged(Some(vec![d('E')]), vec![d('E'), d('F')]), Some(d('F')));
+        assert_eq!(just_plugged(Some(vec![d('E'), d('F')]), vec![d('F')]), None, "one left");
+        assert_eq!(just_plugged(Some(vec![d('E')]), vec![d('F')]), Some(d('F')), "swapped");
+    }
+
+    #[test]
+    fn windows_telling_of_a_volume_and_not_of_anything_else() {
+        let tells = |event: u32, kind| {
+            let h = DEV_BROADCAST_HDR { dbch_size: size_of::<DEV_BROADCAST_HDR>() as u32, dbch_devicetype: kind, ..Default::default() };
+            is_drive(WPARAM(event as usize), LPARAM(&h as *const _ as isize))
+        };
+        assert!(tells(DBT_DEVICEARRIVAL, DBT_DEVTYP_VOLUME) && tells(DBT_DEVICEREMOVECOMPLETE, DBT_DEVTYP_VOLUME));
+        assert!(!tells(DBT_DEVICEARRIVAL, Default::default()) && !tells(7, DBT_DEVTYP_VOLUME));
+        assert!(!is_drive(WPARAM(DBT_DEVICEARRIVAL as usize), LPARAM(0)));
+    }
+
+    #[test]
+    fn each_desktop_request_is_the_shortcut_of_windows() {
+        assert_eq!(desktop_keys(DesktopRequest::Move(-2)), (vec![VK_LWIN, VK_CONTROL, VK_LEFT], 2));
+        assert_eq!(desktop_keys(DesktopRequest::Move(1)), (vec![VK_LWIN, VK_CONTROL, VK_RIGHT], 1));
+        assert_eq!(desktop_keys(DesktopRequest::Move(0)).1, 0);
+        assert_eq!(desktop_keys(DesktopRequest::Close), (vec![VK_LWIN, VK_CONTROL, VK_F4], 1));
+    }
+
+    /// Creates a desktop, goes back and forth and closes it. Whoever is at the computer sees it, so only on request:
+    /// `cargo test -p doca -- --ignored`.
+    #[test]
+    #[ignore = "switches the desktop in view"]
+    fn a_real_desktop_comes_and_goes() {
+        let view = || doca_status::read().desktops.map_or((0, 1), |d| (d.current, d.names.len()));
+        let ask = |d: DesktopRequest, want: (usize, usize)| {
+            desktop(d);
+            let since = std::time::Instant::now();
+            while view() != want && since.elapsed() < Duration::from_secs(4) {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            // The animation of Windows swallows what comes in the middle of it.
+            std::thread::sleep(Duration::from_millis(600));
+            view()
+        };
+        let (current, n) = view();
+        let made = ask(DesktopRequest::Add, (n, n + 1));
+        assert_eq!(made, (n, n + 1), "nothing was created, nothing to undo");
+        let went = ask(DesktopRequest::Move(-1), (n - 1, n + 1));
+        let back = ask(DesktopRequest::Move(1), (n, n + 1));
+        // Closes only the new one, which is the last and empty.
+        let closed = if back == (n, n + 1) { ask(DesktopRequest::Close, (n - 1, n)) } else { back };
+        let home = ask(DesktopRequest::Move(current as i32 - closed.0 as i32), (current, n));
+        assert_eq!((went, back, closed, home), ((n - 1, n + 1), (n, n + 1), (n - 1, n), (current, n)));
     }
 }

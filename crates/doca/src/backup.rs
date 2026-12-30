@@ -2,7 +2,7 @@
 use crate::config::Config;
 use doca_i18n::{t, tf};
 use doca_types::*;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use windows::core::*;
 use windows::Win32::System::Com::*;
 use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
@@ -44,9 +44,12 @@ pub fn export(c: &Config) -> std::result::Result<(), String> {
 /// `None` if the person gives up.
 pub fn import() -> std::result::Result<Option<Config>, String> {
     let Some(file) = ask_file(false) else { return Ok(None) };
-    let fits = std::fs::metadata(&file).is_ok_and(|m| m.len() <= MAXIMUM);
-    let c = std::fs::read(&file).ok().filter(|_| fits).and_then(|b| crate::config::from_outside(&b));
-    c.map(Some).ok_or_else(|| t("Este arquivo não tem configurações da Doca.").into())
+    bring(&file).map(Some).ok_or_else(|| t("Este arquivo não tem configurações da Doca.").into())
+}
+
+fn bring(file: &Path) -> Option<Config> {
+    let fits = std::fs::metadata(file).is_ok_and(|m| m.len() <= MAXIMUM);
+    std::fs::read(file).ok().filter(|_| fits).and_then(|b| crate::config::from_outside(&b))
 }
 
 /// The file may come from another computer, or from someone else: what it opens has to be something this computer
@@ -99,5 +102,33 @@ mod tests {
         let c = of_here(c, &known, &Options::default());
         assert_eq!(c.pinned_apps, [known[0].clone(), app("pasta:C:\\Fotos", None), app("grupo:Jogos", None), app(TRASH, None)]);
         assert!(!c.options.tell_code && c.options.size == 130 && c.options.row <= 4);
+    }
+
+    #[test]
+    fn what_was_exported_comes_back_and_the_rest_is_refused() {
+        let folder = std::env::temp_dir().join(format!("doca-copia-{}", std::process::id()));
+        let file = folder.join("Doca ção.json");
+        let app = App { id: "notas".into(), name: "Notas".into(), exe: Some(r"C:\notas.exe".into()) };
+        let mut c = Config {
+            pinned_apps: vec![app.clone()],
+            options: Options { size: 80, tell_drive: false, side: Side::Left, ..Default::default() },
+            folders: vec![LaunchpadFolder { name: "Jogos".into(), apps: vec!["notas".into()] }],
+            spaces: vec![],
+        };
+        // As every change in the Settings does.
+        c.options.touch_edge();
+        crate::config::save(&file, &c).unwrap();
+        let came = bring(&file).unwrap();
+        assert_eq!(came, c);
+        assert_eq!(of_here(came, &[app], &c.options), c, "on the same computer nothing is lost");
+        for bad in ["", "{", "[]", r#"{"opcoes":3}"#, r#"{"outro":"programa"}"#] {
+            std::fs::write(&file, bad).unwrap();
+            assert_eq!(bring(&file), None, "{bad}");
+            assert_eq!(std::fs::read_to_string(&file).unwrap(), bad, "the person's file stays as it was");
+        }
+        std::fs::write(&file, format!(r#"{{"opcoes":{{}}}}{}"#, " ".repeat(MAXIMUM as usize))).unwrap();
+        assert_eq!(bring(&file), None, "too big to be ours");
+        assert_eq!(bring(&folder.join("nada.json")), None);
+        std::fs::remove_dir_all(folder).unwrap();
     }
 }

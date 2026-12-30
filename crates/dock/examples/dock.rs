@@ -409,15 +409,18 @@ fn main() -> Result<()> {
             dock.capture(doca_clipboard::Capture::fictitious_one(landscape()).expect("the made-up image did not open"));
             println!("captura {:?}", dock.capture_windows());
         }
-        // `cor`: the card of a copied color. `qr`: a made-up code, only to see the drawing. `gotas`: the eyedropper.
+        // `cor`: the card of a copied color. `qr`: a real code, for a phone to read. `gotas`: the eyedropper.
         if scene == "cor" {
             let buttons = vec![("Copiar RGB", TipAction::CopyText(String::new())), ("Copiar HSL", TipAction::CopyText(String::new()))];
             dock.tip(Tip { look: Look::Color(0x3a7bff), title: "Cor copiada".into(), text: "#3A7BFF".into(), buttons });
             dock.capture_windows();
         }
         if scene == "qr" {
-            let dark = (0..33 * 33).map(|i| (i * i / 7 + i) % 3 == 0).collect();
-            dock.tip(Tip { look: Look::Qr(33, dark), title: "Abrir no celular".into(), text: "https://exemplo.com.br/receitas/bolo-de-cenoura-com-cobertura".into(), buttons: vec![] });
+            let link = "https://exemplo.com.br/receitas/bolo-de-cenoura-com-cobertura";
+            let code = qrcodegen::QrCode::encode_text(link, qrcodegen::QrCodeEcc::Low).expect("the link did not fit");
+            let n = code.size();
+            let dark = (0..n * n).map(|i| code.get_module(i % n, i / n)).collect();
+            dock.tip(Tip { look: Look::Qr(n as usize, dark), title: "Abrir no celular".into(), text: link.into(), buttons: vec![] });
             dock.capture_windows();
         }
         if scene == "gotas" {

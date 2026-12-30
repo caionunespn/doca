@@ -89,6 +89,9 @@ cargo clippy --workspace --all-targets --locked -- -D warnings -A clippy::type_c
 cargo test --workspace --locked
 ```
 
+Alguns testes mostram algo na tela, como uma notificação ou outra área de trabalho, e só rodam a pedido:
+`cargo test -p <crate> -- --ignored`.
+
 Depois envie uma branch para o seu fork e abra o pull request. O modelo pergunta o que muda, como você conferiu e algumas coisas de segurança; ponha print ou vídeo se mudar o que se vê. O CodeRabbit comenta sozinho e pode errar: responda quando discordar. Quem decide e junta é uma pessoa.
 
 Ao contribuir, você concorda que seu código saia sob a [licença MIT](LICENSE).

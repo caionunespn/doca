@@ -340,3 +340,23 @@ fn drawing(i: &Image, is_dark: bool) -> Option<Rc<Bitmap>> {
     let bgra = i.bgra.as_chunks::<4>().0.iter().flat_map(|p| [0, 0, 0, (p[3] as u32 * 85 / 100) as u8]).collect();
     painting::bitmap(&Image { width: i.width, height: i.height, bgra })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_buttons_stay_in_the_cell_without_overlapping() {
+        let icon = std::sync::Arc::new(Image { width: 1, height: 1, bgra: vec![255; 4] });
+        for (n, width, k) in [(1, 248.0, 1.0), (3, 248.0, 1.25), (7, 140.0, 1.0), (7, 210.0, 1.5)] {
+            let buttons = (0..n).map(|id| ThumbButton { id, icon: icon.clone(), enabled: true, clickable: true, closes: false }).collect();
+            let m = Mini { window: 1, title: String::new(), size: None, buttons };
+            let c = rect(30.0, 10.0, width, 200.0);
+            let all: Vec<Rect> = (0..n as usize).map(|i| Preview::button_at(&c, &m, i, k)).collect();
+            assert!(all.iter().all(|r| r.x >= c.x && r.right() <= c.right() && r.y > c.y && r.bottom() <= c.bottom()), "{n} in {width}");
+            // They are rounded to whole pixels.
+            assert!(all.windows(2).all(|p| p[0].right() <= p[1].x + 1.0), "{n} in {width}");
+        }
+        assert_eq!(Preview::strip(&[Mini { window: 1, title: String::new(), size: None, buttons: vec![] }]), 0.0);
+    }
+}

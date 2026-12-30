@@ -101,12 +101,12 @@ impl Notices {
 pub fn watch_codes(notice: impl Fn(String, String) + Send + 'static) -> Result<Notices, String> {
     let seen = std::cell::RefCell::new(None);
     Notices::fresh(move |all| {
-        for n in arrived(&mut seen.borrow_mut(), &all) {
-            if let Some(code) = code::login_code(&format!("{}\n{}", n.title, n.text)) {
-                notice(n.name.clone(), code);
-            }
-        }
+        codes(&mut seen.borrow_mut(), &all).into_iter().for_each(|(who, code)| notice(who, code));
     })
+}
+
+fn codes(seen: &mut Option<HashSet<u32>>, all: &[Notice]) -> Vec<(String, String)> {
+    arrived(seen, all).into_iter().filter_map(|n| Some((n.name.clone(), code::login_code(&format!("{}\n{}", n.title, n.text))?))).collect()
 }
 
 /// The ones that weren't in the last list; on the first one, none.
@@ -322,5 +322,44 @@ mod tests {
         assert_eq!(step(&[2, 3]), (true, vec![3], vec![2, 3]));
         assert_eq!(step(&[2]), (true, vec![], vec![2]));
         assert_eq!(step(&[]), (true, vec![], vec![]));
+    }
+
+    #[test]
+    fn each_code_is_told_once_and_an_old_one_never() {
+        let n = |id, title: &str, text: &str| Notice { name: "Banco".into(), title: title.into(), text: text.into(), ..read_one(id, 0).notice };
+        let told = |v: &[&str]| v.iter().map(|c| ("Banco".to_string(), c.to_string())).collect::<Vec<_>>();
+        let (old, new, talk) = (n(1, "Seu código é 111222", ""), n(2, "Banco", "Seu código é 482913"), n(3, "Ana", "chego às 14:30"));
+        let mut seen = None;
+        assert_eq!(codes(&mut seen, std::slice::from_ref(&old)), []);
+        assert_eq!(codes(&mut seen, &[talk.clone(), new.clone(), old.clone()]), told(&["482913"]));
+        assert_eq!(codes(&mut seen, &[talk, new, old]), []);
+    }
+
+    /// Shows a real notification on the screen, so only on request: `cargo test -p doca-notices -- --ignored`.
+    #[test]
+    #[ignore = "shows a notification"]
+    fn a_real_notification_with_a_code() {
+        let allowed = UserNotificationListener::Current().and_then(|l| l.GetAccessStatus()) == Ok(Access::Allowed);
+        assert!(allowed, "Windows does not let programs read notifications here");
+        let (says, listens) = channel();
+        let w = watch_codes(move |_, code| _ = says.send(code)).unwrap();
+        // The first list has to be read before.
+        std::thread::sleep(Duration::from_secs(2));
+        let script = r#"$null=[Windows.UI.Notifications.ToastNotificationManager,Windows.UI.Notifications,ContentType=WindowsRuntime]
+$null=[Windows.Data.Xml.Dom.XmlDocument,Windows.Data.Xml.Dom.XmlDocument,ContentType=WindowsRuntime]
+$x=New-Object Windows.Data.Xml.Dom.XmlDocument
+$x.LoadXml('<toast><visual><binding template="ToastGeneric"><text>Teste da Doca</text><text>Your verification code is 482913</text></binding></visual><audio silent="true"/></toast>')
+$t=New-Object Windows.UI.Notifications.ToastNotification $x
+$t.ExpirationTime=[DateTimeOffset]::Now.AddSeconds(20)
+[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe').Show($t)"#;
+        assert!(std::process::Command::new("powershell").args(["-NoProfile", "-Command", script]).status().unwrap().success());
+        // Only whether it came: the ones of the person are never written anywhere.
+        let limit = Instant::now() + Duration::from_secs(15);
+        let mut came = false;
+        while let (false, Some(left)) = (came, limit.checked_duration_since(Instant::now())) {
+            came = listens.recv_timeout(left).is_ok_and(|c| c == "482913");
+        }
+        drop(w);
+        assert!(came, "the code did not come");
     }
 }
