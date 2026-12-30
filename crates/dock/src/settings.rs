@@ -66,6 +66,8 @@ enum Kind {
     Over,
     /// The update status, and the button that checks or installs.
     Refreshes,
+    /// A button that asks Doca for something, and what it says.
+    Asks(&'static str, fn() -> DockAction),
     /// A button that opens the page in the browser, and what it says.
     Opens(&'static str, Page),
 }
@@ -224,7 +226,7 @@ fn drop_on_mini(o: &Options, screen: Rect, clock: bool, p: (f32, f32)) -> Option
 }
 
 /// The name, the icon and the rows of each group.
-const GROUPS: [(&str, char, &[Row]); 6] = [
+const GROUPS: [(&str, char, &[Row]); 7] = [
     (
         "Aparência",
         '\u{E790}',
@@ -367,7 +369,15 @@ const GROUPS: [(&str, char, &[Row]); 6] = [
                 read: |o| o.show_capture.into(),
                 put: |o, i| o.show_capture = i > 0,
             },
+        ],
+    ),
+    (
+        "Cópia",
+        '\u{E74E}',
+        &[
             Row { name: "Configurações iniciais", words: "restaurar reset resetar padrão voltar redefinir", kind: Kind::Restores, read: |_| 0, put: |o, _| *o = Options::default() },
+            Row { name: "Exportar configurações", words: "salvar cópia backup arquivo json", kind: Kind::Asks("Exportar", || DockAction::ExportSettings), read: |_| 0, put: |_, _| {} },
+            Row { name: "Importar configurações", words: "trazer restaurar cópia backup arquivo json", kind: Kind::Asks("Importar", || DockAction::ImportSettings), read: |_| 0, put: |_, _| {} },
         ],
     ),
     (
@@ -421,7 +431,7 @@ impl Row {
             Kind::Slide(de, until, step, _) => usize::from((until - de) / step) + 1,
             Kind::TurnsOn => 2,
             Kind::Tongue => doca_i18n::everything().len(),
-            Kind::Restores | Kind::Map | Kind::Over | Kind::Refreshes | Kind::Opens(..) => 1,
+            Kind::Restores | Kind::Map | Kind::Over | Kind::Refreshes | Kind::Opens(..) | Kind::Asks(..) => 1,
             Kind::JoinUp => JOINTS.len(),
         }
     }
@@ -442,7 +452,7 @@ impl Row {
                 a.center((h * 16.0 / 9.0).round(), h).offset(0.0, -10.0)
             }
             Kind::Over => a,
-            Kind::Tongue | Kind::Restores | Kind::Refreshes | Kind::Opens(..) => rect(a.right() - 140.0, a.cy() - 15.0, 140.0, 30.0),
+            Kind::Tongue | Kind::Restores | Kind::Refreshes | Kind::Opens(..) | Kind::Asks(..) => rect(a.right() - 140.0, a.cy() - 15.0, 140.0, 30.0),
             // The value goes on the right.
             Kind::Slide(..) => rect(a.right() - 272.0, a.cy() - 15.0, 226.0, 30.0),
             _ => rect(a.right() - 272.0, a.cy() - 15.0, 272.0, 30.0),
@@ -978,10 +988,10 @@ impl State {
                 q.text(doca_i18n::everything()[now].1, rect(c.x + 14.0, c.y, c.w - 40.0, c.h), letter(12.0, 600, Align::Left, p.text));
                 q.icon('\u{E70D}', rect(c.right() - 28.0, c.y, 16.0, c.h), 9.0, p.dim);
             }
-            Kind::Refreshes | Kind::Opens(..) => {
+            Kind::Refreshes | Kind::Opens(..) | Kind::Asks(..) => {
                 let has_some = matches!(self.update, Update::HasSome(_));
                 let (name, strong, stopped) = match l.kind {
-                    Kind::Opens(name, _) => (t(name), false, false),
+                    Kind::Opens(name, _) | Kind::Asks(name, _) => (t(name), false, false),
                     _ => (t(if has_some { "Atualizar" } else { "Procurar" }), has_some, matches!(self.update, Update::Checking | Update::Installing)),
                 };
                 q.fill(c, 9.0, if strong { p.accent } else { p.track });
@@ -1123,6 +1133,7 @@ impl Internal {
         }
         let request = match row(which).kind {
             Kind::Opens(_, page) => Some(DockAction::OpenPage(page)),
+            Kind::Asks(_, what) => Some(what()),
             Kind::Refreshes => match self.st.borrow().update {
                 Update::Checking | Update::Installing => return,
                 Update::HasSome(_) => Some(DockAction::Refresh),
@@ -1463,7 +1474,7 @@ mod tests {
                 texts.extend([l.name, l.words]);
                 match l.kind {
                     Kind::Choice(v) => texts.extend(v),
-                    Kind::Opens(name, _) => texts.push(name),
+                    Kind::Opens(name, _) | Kind::Asks(name, _) => texts.push(name),
                     _ => {}
                 }
             }

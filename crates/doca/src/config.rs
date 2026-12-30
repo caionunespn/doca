@@ -33,6 +33,14 @@ pub fn read(file: &Path) -> Option<Config> {
     }
 }
 
+/// Someone's file, which stays as it is even when it's no good.
+pub fn from_outside(text: &[u8]) -> Option<Config> {
+    let v: serde_json::Value = serde_json::from_slice(text).ok()?;
+    // Everything has a default: without this, any JSON would erase what the person chose.
+    v.get("opcoes")?.as_object()?;
+    serde_json::from_value(refresh(v)).ok()
+}
+
 /// Up to 0.6.0 the two bars hid together, and up to 0.6.1 they came up together. Up to 0.11.1, turning clips off meant
 /// not looking at anything copied: capture starts off for whoever did that.
 fn refresh(mut v: serde_json::Value) -> serde_json::Value {
@@ -135,6 +143,9 @@ mod tests {
         }
         std::fs::write(&file, r#"{"opcoes":{"linha":3}}"#).unwrap();
         assert_eq!(read(&file).unwrap().options, Options { row: 3, clock_row: 3, ..Default::default() });
+        assert_eq!(from_outside(br#"{"a":1}"#), None);
+        assert_eq!(from_outside(b"{"), None);
+        assert!(from_outside(br#"{"opcoes":{"guardar_copiados":false}}"#).is_some_and(|c| !c.options.show_capture));
         std::fs::write(&file, "{").unwrap();
         assert_eq!(read(&file), None);
         assert!(folder.join("config.estragado.json").exists());

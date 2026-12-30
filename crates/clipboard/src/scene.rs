@@ -2,6 +2,7 @@
 //! was painted goes away with it. Sizes in logical pixels, from the corner of the glass.
 use crate::ambience::Ambience;
 use crate::background::Photo;
+use crate::gist::Gist;
 use crate::history::{has_some, Item, Kind, Model, Thumbnail};
 use crate::secret::{zero_out, zero_text};
 use doca_i18n::t;
@@ -37,6 +38,8 @@ const FIELD: Rect = rect(QUERY.x + 38.0, QUERY.y, QUERY.w - 54.0, QUERY.h);
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Target {
     Item(u64),
+    /// The button that shows the link as a QR code.
+    Qr(u64),
     Clear,
     Erase,
     Query,
@@ -66,6 +69,10 @@ fn v3(x: f32, y: f32) -> Vector3 {
 }
 fn letter(size: f32, weight: u16, align: Align, color: Color) -> TextStyle {
     TextStyle { size, weight, align, color, wrap: false }
+}
+/// In the row of the chosen link, in place of the time.
+fn qr_button(r: Rect) -> Rect {
+    rect(r.right() - 46.0, r.cy() - 17.0, 34.0, 34.0)
 }
 fn height(i: &Item) -> f32 {
     if i.fresh.thumbnail.is_some() {
@@ -158,7 +165,14 @@ impl Scene {
             return Target::Outside;
         }
         if (TOP_Y..self.high - FOOT).contains(&y) {
-            return self.rows(m).find(|(_, r)| r.contains(x, y)).map_or(Target::Pane, |(i, _)| Target::Item(i.id));
+            return self.rows(m).find(|(_, r)| r.contains(x, y)).map_or(Target::Pane, |(i, r)| {
+                let qr = m.chosen == Some(i.id) && qr_button(r).contains(x, y) && i.gist() == Some(Gist::Link);
+                if qr {
+                    Target::Qr(i.id)
+                } else {
+                    Target::Item(i.id)
+                }
+            });
         }
         if QUERY.contains(x, y) {
             return Target::Query;
@@ -204,7 +218,7 @@ impl Scene {
 
     pub fn paint(&self, m: &Model, enabled: bool, under_pointer: Option<Target>) -> Result<()> {
         self.paint_fixed(m, enabled, under_pointer)?;
-        self.paint_listing(m)
+        self.paint_listing(m, under_pointer)
     }
     fn paint_fixed(&self, m: &Model, enabled: bool, under_pointer: Option<Target>) -> Result<()> {
         let (k, p) = (self.amb.scale, &self.p);
@@ -258,20 +272,21 @@ impl Scene {
         let c = rect((field.x + cursor - spare + 1.0) * k, (QUERY.cy() - 9.0) * k, 1.5 * k, 18.0 * k);
         self.cursor.place(c)
     }
-    fn paint_listing(&self, m: &Model) -> Result<()> {
+    fn paint_listing(&self, m: &Model, under_pointer: Option<Target>) -> Result<()> {
         let now = Instant::now();
         let rises = SPARE - TOP_Y;
         self.list.paint(WIDTH, self.view() + 2.0 * SPARE, self.amb.scale, |q| {
             for (i, r) in self.rows(m) {
                 let r = r.offset(0.0, rises);
                 if q.sees(r) {
-                    self.row(q, i, r, Some(i.id) == m.chosen, now);
+                    self.row(q, i, r, Some(i.id) == m.chosen, under_pointer == Some(Target::Qr(i.id)), now);
                 }
             }
         })
     }
-    fn row(&self, q: &Painter, i: &Item, r: Rect, chosen: bool, now: Instant) {
+    fn row(&self, q: &Painter, i: &Item, r: Rect, chosen: bool, on_qr: bool, now: Instant) {
         let p = &self.p;
+        let gist = i.gist();
         if chosen {
             q.fill(r.inset(0.0, 1.0), 13.0, if p.dark { p.track } else { p.raised.alpha(0.72) });
         }
@@ -285,14 +300,30 @@ impl Scene {
             }
             None => {
                 let a = rect(r.x + 10.0, r.cy() - 18.0, 36.0, 36.0);
-                q.fill(a, 10.0, p.track);
-                q.icon(if i.fresh.kind == Kind::Text { '\u{e8d2}' } else { '\u{e8b7}' }, a, 16.0, p.dim);
+                if let Some(Gist::Color(c)) = gist {
+                    q.fill(a, 10.0, c);
+                    q.stroke(a, 10.0, 1.0, p.text.alpha(0.2));
+                } else {
+                    q.fill(a, 10.0, p.track);
+                    let glyph = match (&gist, i.fresh.kind) {
+                        (Some(_), _) => '\u{e774}',
+                        (_, Kind::Text) => '\u{e8d2}',
+                        _ => '\u{e8b7}',
+                    };
+                    q.icon(glyph, a, 16.0, p.dim);
+                }
                 a.right()
             }
         };
         let a = rect(x + 12.0, r.y, r.right() - 78.0 - x - 12.0, r.h);
         let s = i.digest();
-        if i.fresh.kind == Kind::Text {
+        if let Some(Gist::Color(c)) = gist {
+            // The other ways of writing it.
+            let hex = c.hex().to_uppercase();
+            let others = [hex, c.rgb_text(), c.hsl_text()].into_iter().filter(|o| !o.eq_ignore_ascii_case(s.trim())).collect::<Vec<_>>().join("   ");
+            q.text(&s, rect(a.x, r.cy() - 19.0, a.w, 20.0), letter(13.5, 500, Align::Left, p.text));
+            q.text(&others, rect(a.x, r.cy() + 1.0, a.w, 18.0), letter(12.0, 400, Align::Left, p.dim));
+        } else if i.fresh.kind == Kind::Text {
             const TWO_LINES: f32 = 37.0;
             let h = q.height(&s, 13.5, 400, a.w).min(TWO_LINES);
             q.text(&s, a.center(a.w, h + 0.5), TextStyle { wrap: true, ..letter(13.5, 400, Align::Left, p.text) });
@@ -301,6 +332,11 @@ impl Scene {
             q.text(rest, rect(a.x, r.cy() + 1.0, a.w, 18.0), letter(12.0, 400, Align::Left, p.dim));
         }
         zero_text(s);
+        if chosen && gist == Some(Gist::Link) {
+            let a = qr_button(r);
+            q.fill(a, 10.0, if on_qr { p.accent } else { p.track });
+            return q.icon('\u{ed14}', a, 16.0, if on_qr { p.on_accent } else { p.text });
+        }
         let hour = rect(r.right() - 78.0, if i.pinned { r.cy() - 19.0 } else { r.cy() - 9.0 }, 66.0, 18.0);
         q.text(&has_some(now.saturating_duration_since(i.when)), hour, letter(11.5, 400, Align::Right, p.dim));
         if i.pinned {

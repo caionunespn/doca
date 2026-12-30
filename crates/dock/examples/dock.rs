@@ -409,6 +409,20 @@ fn main() -> Result<()> {
             dock.capture(doca_clipboard::Capture::fictitious_one(landscape()).expect("the made-up image did not open"));
             println!("captura {:?}", dock.capture_windows());
         }
+        // `cor`: the card of a copied color. `qr`: a made-up code, only to see the drawing. `gotas`: the eyedropper.
+        if scene == "cor" {
+            let buttons = vec![("Copiar RGB", TipAction::CopyText(String::new())), ("Copiar HSL", TipAction::CopyText(String::new()))];
+            dock.tip(Tip { look: Look::Color(0x3a7bff), title: "Cor copiada".into(), text: "#3A7BFF".into(), buttons });
+            dock.capture_windows();
+        }
+        if scene == "qr" {
+            let dark = (0..33 * 33).map(|i| (i * i / 7 + i) % 3 == 0).collect();
+            dock.tip(Tip { look: Look::Qr(33, dark), title: "Abrir no celular".into(), text: "https://exemplo.com.br/receitas/bolo-de-cenoura-com-cobertura".into(), buttons: vec![] });
+            dock.capture_windows();
+        }
+        if scene == "gotas" {
+            dock.pick_color();
+        }
         // `aviso-0` to `aviso-3`: a card on each edge; `aviso-4`, with the screenshot under it.
         if let Some(n) = scene.strip_prefix("aviso-").and_then(|n| n.parse::<usize>().ok()) {
             dock.options(&Options { side: [Side::Bottom, Side::Top, Side::Left, Side::Right][n % 4], ..Default::default() });
@@ -417,11 +431,11 @@ fn main() -> Result<()> {
                 dock.capture(doca_clipboard::Capture::fictitious_one(landscape()).expect("the made-up image did not open"));
             }
             dock.tip(if n % 2 == 0 {
-                Tip { icon: '\u{E8D7}', title: "Código de Banco".into(), text: "482 913".into(), buttons: vec![("Copiar", TipAction::CopyCode("482913".into()))] }
+                Tip { look: Look::Icon('\u{E8D7}'), title: "Código de Banco".into(), text: "482 913".into(), buttons: vec![("Copiar", TipAction::CopyCode("482913".into()))] }
             } else {
                 let file = std::path::PathBuf::from("C:/a.pdf");
                 Tip {
-                    icon: '\u{E896}',
+                    look: Look::Icon('\u{E896}'),
                     title: "Download concluído".into(),
                     text: "Relatório anual com um nome bem comprido.pdf".into(),
                     buttons: vec![("Abrir", TipAction::OpenFile(file.clone())), ("Mostrar na pasta", TipAction::ShowFile(file))],

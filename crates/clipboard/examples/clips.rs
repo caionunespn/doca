@@ -47,7 +47,7 @@ fn items(gfx: &Gfx) -> Result<Vec<(Fictitious, u64, bool)>> {
         (icon(gfx)?, 180, false),
         (Text("Leite, ovos, farinha, fermento"), 200, true),
     ];
-    let more = ["Reunião remarcada para as 15h", "42", "Obrigado, até amanhã!", "#2fa56a", "Capítulo 3: a travessia", "Sala 204, bloco B"];
+    let more = ["Reunião remarcada para as 15h", "hsl(220, 100%, 61%)", "Obrigado, até amanhã!", "#2fa56a", "Capítulo 3: a travessia", "Sala 204, bloco B"];
     v.extend(more.into_iter().zip(210..).map(|(s, m)| (Text(s), m, false)));
     Ok(v)
 }

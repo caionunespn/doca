@@ -6,10 +6,10 @@ use crate::scene::Ambience;
 use crate::{default_one, side, window, Dock, Dpi, Internal};
 use doca_clipboard::{copy_text, zero_out, Capture, ReadResult};
 use doca_i18n::t;
-use doca_types::{DockAction, Side, Tip};
+use doca_types::{DockAction, Look, Side, Tip};
 use smooth_compose::{Align, Backdrop, Bitmap, Gfx, Glass, GlassStyle, Layer, Painter, Shape, TextStyle};
 use smooth_motion::Motion;
-use smooth_shapes::color::{Color, Palette};
+use smooth_shapes::color::{rgb, Color, Palette};
 use smooth_shapes::{rect, Rect};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -37,6 +37,9 @@ const GAP: f32 = 10.0;
 
 /// The tip: its size with buttons and without, and where things go.
 const TIP: (f32, f32, f32) = (300.0, 104.0, 62.0);
+/// The one with a QR code, and where the code goes.
+const QR_TIP: (f32, f32) = (252.0, 292.0);
+const QR: Rect = rect(14.0, 40.0, 224.0, 224.0);
 const TIP_ICON: Rect = rect(12.0, 13.0, 36.0, 36.0);
 
 const LIVES: usize = 1;
@@ -44,6 +47,8 @@ const VANISH: usize = 2;
 const TIME: u32 = 6000;
 /// A tip is there to be read and acted on.
 const TIP_TIME: u32 = 12000;
+/// The phone has to be picked up and unlocked.
+const QR_TIME: u32 = 60000;
 const DID_READ: u32 = WM_APP + 1;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -111,13 +116,14 @@ impl Content {
     fn dimension(&self) -> (f32, f32) {
         match self {
             Content::Photo { .. } => (WIDTH, HEIGHT),
+            Content::Tip(Tip { look: Look::Qr(..), .. }) => QR_TIP,
             Content::Tip(t) => (TIP.0, if t.buttons.is_empty() { TIP.2 } else { TIP.1 }),
         }
     }
     fn close_box(&self) -> Rect {
         match self {
             Content::Photo { .. } => CLOSE_BOX,
-            Content::Tip(_) => rect(TIP.0 - 32.0, 10.0, 22.0, 22.0),
+            Content::Tip(_) => rect(self.dimension().0 - 32.0, 10.0, 22.0, 22.0),
         }
     }
     fn parts(&self) -> Vec<(Rect, Piece)> {
@@ -135,6 +141,7 @@ impl Content {
     fn time(&self) -> u32 {
         match self {
             Content::Photo { .. } => TIME,
+            Content::Tip(Tip { look: Look::Qr(..), .. }) => QR_TIME,
             Content::Tip(_) => TIP_TIME,
         }
     }
@@ -299,12 +306,26 @@ impl State {
     }
     fn paint_tip(&self, q: &mut Painter, t: &Tip) {
         let p = self.p;
-        q.fill(TIP_ICON, 11.0, p.accent.alpha(0.18));
-        q.icon(t.icon, TIP_ICON, 17.0, p.accent);
-        let x = TIP_ICON.right() + 11.0;
         let style = |size, weight, color| TextStyle { size, weight, align: Align::Left, color, wrap: false };
-        q.text(&t.title, rect(x, 11.0, TIP.0 - x - 40.0, 18.0), style(12.0, 500, p.dim));
-        q.text(&t.text, rect(x, 28.0, TIP.0 - x - 14.0, 22.0), style(14.5, 600, p.text));
+        match &t.look {
+            Look::Icon(glyph) => {
+                q.fill(TIP_ICON, 11.0, p.accent.alpha(0.18));
+                q.icon(*glyph, TIP_ICON, 17.0, p.accent);
+            }
+            Look::Color(c) => {
+                q.fill(TIP_ICON, 11.0, rgb(*c));
+                q.stroke(TIP_ICON, 11.0, 1.0, p.text.alpha(0.2));
+            }
+            Look::Qr(n, dark) => paint_qr(q, *n, dark, self.k),
+        }
+        if let Look::Qr(..) = t.look {
+            q.text(&t.title, rect(16.0, 11.0, QR_TIP.0 - 56.0, 20.0), style(13.0, 600, p.text));
+            q.text(&t.text, rect(16.0, QR.bottom() + 5.0, QR_TIP.0 - 32.0, 18.0), style(11.5, 400, p.dim));
+        } else {
+            let x = TIP_ICON.right() + 11.0;
+            q.text(&t.title, rect(x, 11.0, TIP.0 - x - 40.0, 18.0), style(12.0, 500, p.dim));
+            q.text(&t.text, rect(x, 28.0, TIP.0 - x - 14.0, 22.0), style(14.5, 600, p.text));
+        }
         for (r, piece) in self.what.parts() {
             let over = self.under_pointer == Some(piece);
             match piece {
@@ -320,6 +341,26 @@ impl State {
                 }
                 Piece::Photo => {}
             }
+        }
+    }
+}
+
+/// Always dark on white, which is what every reader understands, with whole screen pixels in each dot.
+fn paint_qr(q: &Painter, n: usize, dark: &[bool], k: f32) {
+    q.fill(QR, 12.0, Color::WHITE);
+    // Four dots of white around are part of the code.
+    let dot = (QR.w * k / (n + 8) as f32).floor().max(1.0) / k;
+    let size = dot * n as f32;
+    let snap = |v: f32| (v * k).round() / k;
+    let (x, y) = (snap(QR.cx() - size / 2.0), snap(QR.cy() - size / 2.0));
+    for (row, dots) in dark.chunks(n.max(1)).enumerate() {
+        // Each run in one go: fewer shapes, and no line between the dots.
+        let mut i = 0;
+        for run in dots.chunk_by(|a, b| a == b) {
+            if run[0] {
+                q.fill(rect(x + i as f32 * dot, y + row as f32 * dot, run.len() as f32 * dot, dot), 0.0, Color::BLACK);
+            }
+            i += run.len();
         }
     }
 }
@@ -602,7 +643,7 @@ mod tests {
         assert_eq!(c.part_at(BUTTON.cx(), BUTTON.cy()), Some(Piece::Button(0)));
         assert_eq!(c.part_at(2.0, 2.0), None);
         let open = |l| ("Abrir", doca_types::TipAction::OpenDrive(l));
-        let tip = |buttons| Content::Tip(Tip { icon: 'a', title: String::new(), text: String::new(), buttons });
+        let tip = |buttons| Content::Tip(Tip { look: Look::Icon('a'), title: String::new(), text: String::new(), buttons });
         let c = tip(vec![open('D'), open('E')]);
         assert_eq!((c.part_at(80.0, 80.0), c.part_at(220.0, 80.0)), (Some(Piece::Button(0)), Some(Piece::Button(1))));
         assert_eq!((c.part_at(TIP.0 - 20.0, 20.0), c.part_at(80.0, 30.0)), (Some(Piece::CloseBox), None));

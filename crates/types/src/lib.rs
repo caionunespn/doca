@@ -224,11 +224,21 @@ pub struct Drive {
 /// A card that shows next to the dock for a few seconds.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Tip {
-    pub icon: char,
+    pub look: Look,
     pub title: String,
     pub text: String,
     /// At most two.
     pub buttons: Vec<(&'static str, TipAction)>,
+}
+
+/// The drawing of a card.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Look {
+    Icon(char),
+    /// 0xRRGGBB.
+    Color(u32),
+    /// How many dots on each side, and which are dark.
+    Qr(usize, Vec<bool>),
 }
 
 /// What a button of the card does.
@@ -236,6 +246,8 @@ pub struct Tip {
 pub enum TipAction {
     /// Out of the history and the cloud.
     CopyCode(String),
+    /// Like any copy.
+    CopyText(String),
     OpenFile(PathBuf),
     ShowFile(PathBuf),
     OpenDrive(char),
@@ -885,6 +897,12 @@ pub enum DockAction {
     UseKeyboard(isize),
     Desktop(DesktopRequest),
     Tip(TipAction),
+    /// Starts the eyedropper.
+    PickColor,
+    /// The color the person clicked on, 0xRRGGBB.
+    Picked(u32),
+    ExportSettings,
+    ImportSettings,
     /// Mutes or unmutes all connected microphones.
     SilenceMic(bool),
     Loads(LoadRequest),

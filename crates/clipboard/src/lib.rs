@@ -5,6 +5,7 @@ mod area;
 mod background;
 mod capture;
 mod drag_state;
+mod gist;
 mod history;
 mod image;
 mod paste;
@@ -13,7 +14,7 @@ mod secret;
 
 use ambience::{in_pixels, Ambience};
 use area::{Names, Wants, Watcher};
-pub use capture::{copy_private, copy_text, Capture, ReadResult};
+pub use capture::{copy, copy_text, Capture, ReadResult};
 use doca_types::TextEdit;
 use history::Model;
 use paste::PasteState;
@@ -66,6 +67,7 @@ struct Inside {
     model: RefCell<Model>,
     watcher: RefCell<Option<Watcher>>,
     wants: Arc<Wants>,
+    on_link: RefCell<Option<Rc<dyn Fn(String)>>>,
     on_capture: RefCell<Option<Rc<dyn Fn(Capture)>>>,
     paste_state: RefCell<Option<PasteState>>,
     is_open: Cell<bool>,
@@ -102,6 +104,7 @@ impl Clips {
             model: Default::default(),
             watcher: Default::default(),
             wants: Default::default(),
+            on_link: Default::default(),
             on_capture: Default::default(),
             paste_state: Default::default(),
             is_open: Default::default(),
@@ -146,6 +149,10 @@ impl Clips {
         d.watch_or_not();
     }
     /// Opens centered, at the bottom, with the bottom at this point of the screen in physical pixels.
+    /// Where a link goes when the person asks for its QR code.
+    pub fn on_link(&self, on_link: Rc<dyn Fn(String)>) {
+        self.inside.on_link.replace(Some(on_link));
+    }
     pub fn open(&self, background: i32) {
         let _ = self.inside.open(background);
     }
@@ -404,6 +411,14 @@ impl Inside {
         }
         self.close(false);
     }
+    fn show_qr(&self, id: u64) {
+        let link = self.model.borrow().item(id).and_then(history::Item::link);
+        let on_link = self.on_link.borrow().clone();
+        if let (Some(l), Some(f)) = (link, on_link) {
+            self.close(true);
+            f(l);
+        }
+    }
     fn advance_paste(&self) {
         // Out of its place while in use: changing focus brings messages here.
         let Some(mut c) = self.paste_state.take() else { return self.clock(PASTE, None) };
@@ -486,6 +501,12 @@ impl Inside {
             VK_END => self.edit(|e| e.go_to(e.text.len(), mark_it)),
             // At the end of the search there is nothing to delete in it: it applies to the selected item.
             VK_DELETE if !at_the_end => self.edit(|e| e.erase(true, ctrl)),
+            VK_Q if ctrl && !repeated => {
+                let id = self.model.borrow().chosen;
+                if let Some(id) = id {
+                    self.show_qr(id);
+                }
+            }
             VK_ESCAPE => self.close(true),
             VK_UP | VK_DOWN => {
                 self.model.borrow_mut().move_by(if vk == VK_UP { -1 } else { 1 });
@@ -518,7 +539,7 @@ impl Inside {
         if self.under_pointer.replace(target) == target {
             return;
         }
-        if let Some(Target::Item(id)) = target {
+        if let Some(Target::Item(id) | Target::Qr(id)) = target {
             self.model.borrow_mut().chosen = Some(id);
         }
         self.show(false);
@@ -560,6 +581,7 @@ impl Inside {
         }
         let went = match target {
             Target::Item(id) => return self.paste(id),
+            Target::Qr(id) => return self.show_qr(id),
             Target::Clear => self.model.borrow_mut().clear(),
             Target::Erase => self.model.borrow_mut().erase_all(),
             Target::Query | Target::Pane | Target::Outside => false,
@@ -612,7 +634,7 @@ impl Inside {
             WM_LBUTTONUP => self.go_up(point),
             WM_CAPTURECHANGED => self.pressed.set(None),
             WM_RBUTTONUP => match self.at_place(point) {
-                Target::Item(id) => self.pin_app(Some(id)),
+                Target::Item(id) | Target::Qr(id) => self.pin_app(Some(id)),
                 Target::Outside => self.close(true),
                 _ => {}
             },

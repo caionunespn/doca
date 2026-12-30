@@ -8,6 +8,7 @@ mod menu;
 mod painting;
 mod pane;
 mod peeker;
+mod picker;
 mod preview;
 mod scene;
 mod settings;
@@ -117,6 +118,7 @@ struct Internal {
     switcher: RefCell<Option<Switcher>>,
     capture: RefCell<Option<capture::CardView>>,
     tip: RefCell<Option<capture::CardView>>,
+    picker: RefCell<Option<picker::Picker>>,
     /// Already has a time to disappear; later moves don't postpone it.
     vanishing: Cell<bool>,
     /// Same for the collapsed bar to open.
@@ -401,6 +403,7 @@ impl Dock {
                         switcher: RefCell::new(None),
                         capture: RefCell::new(None),
                         tip: RefCell::new(None),
+                        picker: RefCell::new(None),
                         vanishing: Cell::new(false),
                         opening: Cell::new(false),
                         origin: Cell::new(0),
@@ -1093,6 +1096,7 @@ impl State {
             if o.keep_clips {
                 v.push(Row::MenuOption(t("Copiados").into(), DockAction::OpenClips));
             }
+            v.push(Row::MenuOption(t("Pegar uma cor da tela").into(), DockAction::PickColor));
             v.push(Row::MenuOption(t("Gerenciador de Tarefas").into(), DockAction::OpenTaskManager));
             v.push(Row::Dash);
             out.extend(action(v));

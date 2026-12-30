@@ -1493,3 +1493,48 @@ USB メモリと外付けドライブ
 
 > O Windows não deixa a Doca ler as notificações. O acesso fica em Configurações, Privacidade e segurança, Notificações.
 Windows が Doca に通知の読み取りを許可していません。設定の「プライバシーとセキュリティ」、「通知」で変更できます。
+
+> Pegar uma cor da tela
+画面から色を取得
+
+> Exportar configurações
+設定を書き出す
+
+> Importar configurações
+設定を読み込む
+
+> Exportar
+書き出す
+
+> Importar
+読み込む
+
+> salvar cópia backup arquivo json
+保存 コピー バックアップ ファイル json
+
+> trazer restaurar cópia backup arquivo json
+復元 コピー バックアップ ファイル json
+
+> Copiar RGB
+RGB をコピー
+
+> Copiar HSL
+HSL をコピー
+
+> Cor copiada
+色をコピーしました
+
+> Abrir no celular
+スマホで開く
+
+> Não deu para salvar o arquivo: {}
+ファイルを保存できませんでした: {}
+
+> Este arquivo não tem configurações da Doca.
+このファイルには Doca の設定がありません。
+
+> Trocar as suas configurações, os fixados, as pastas e os espaços pelos do arquivo?\nOs de agora ficam guardados em config.antes.json.
+設定、ピン留め、フォルダー、スペースをファイルの内容に置き換えますか？\n現在の内容は config.antes.json に保存されます。
+
+> Cópia
+バックアップ

@@ -1493,3 +1493,48 @@ USB 메모리와 외장 드라이브
 
 > O Windows não deixa a Doca ler as notificações. O acesso fica em Configurações, Privacidade e segurança, Notificações.
 Windows에서 Doca의 알림 읽기를 허용하지 않습니다. 설정, 개인 정보 및 보안, 알림에서 변경할 수 있습니다.
+
+> Pegar uma cor da tela
+화면에서 색 가져오기
+
+> Exportar configurações
+설정 내보내기
+
+> Importar configurações
+설정 가져오기
+
+> Exportar
+내보내기
+
+> Importar
+가져오기
+
+> salvar cópia backup arquivo json
+저장 복사 백업 파일 json
+
+> trazer restaurar cópia backup arquivo json
+복원 복사 백업 파일 json
+
+> Copiar RGB
+RGB 복사
+
+> Copiar HSL
+HSL 복사
+
+> Cor copiada
+색 복사됨
+
+> Abrir no celular
+휴대폰에서 열기
+
+> Não deu para salvar o arquivo: {}
+파일을 저장할 수 없습니다: {}
+
+> Este arquivo não tem configurações da Doca.
+이 파일에는 Doca 설정이 없습니다.
+
+> Trocar as suas configurações, os fixados, as pastas e os espaços pelos do arquivo?\nOs de agora ficam guardados em config.antes.json.
+설정, 고정된 앱, 폴더, 스페이스를 파일의 내용으로 바꿀까요?\n현재 내용은 config.antes.json에 보관됩니다.
+
+> Cópia
+백업

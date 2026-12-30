@@ -66,6 +66,39 @@ impl Color {
         let q = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
         format!("#{:02x}{:02x}{:02x}", q(self.r), q(self.g), q(self.b))
     }
+    /// 0xRRGGBB.
+    pub fn number(self) -> u32 {
+        let q = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u32;
+        q(self.r) << 16 | q(self.g) << 8 | q(self.b)
+    }
+    pub fn rgb_text(self) -> String {
+        let q = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+        format!("rgb({}, {}, {})", q(self.r), q(self.g), q(self.b))
+    }
+    pub fn hsl_text(self) -> String {
+        let (h, s, l) = self.hsl();
+        // 359.6 rounds up to the start of the circle.
+        format!("hsl({}, {}%, {}%)", h.round() as u32 % 360, (s * 100.0).round(), (l * 100.0).round())
+    }
+    /// A color the way people write it: `#rgb`, `#rrggbb`, `rgb(…)` or `hsl(…)`, and nothing else around it.
+    pub fn read(s: &str) -> Option<Color> {
+        if let Some(h) = s.strip_prefix('#') {
+            let v = u32::from_str_radix(h, 16).ok().filter(|_| h.bytes().all(|b| b.is_ascii_hexdigit()))?;
+            return match h.len() {
+                3 => Some(rgb(((v >> 8 & 15) * 0x110000) | ((v >> 4 & 15) * 0x1100) | ((v & 15) * 0x11))),
+                6 => Some(rgb(v)),
+                _ => None,
+            };
+        }
+        let low = s.to_ascii_lowercase();
+        let (name, rest) = low.strip_suffix(')')?.split_once('(')?;
+        let n: Vec<f32> = rest.split([',', ' ']).filter(|p| !p.is_empty()).map(|p| p.trim_end_matches('%').parse().ok()).collect::<Option<_>>()?;
+        match (name, &n[..]) {
+            ("rgb", [r, g, b]) if n.iter().all(|v| (0.0..=255.0).contains(v)) => Some(Color { r: r / 255.0, g: g / 255.0, b: b / 255.0, a: 1.0 }),
+            ("hsl", [h, s, l]) if (0.0..=360.0).contains(h) && [s, l].iter().all(|v| (0.0..=100.0).contains(*v)) => Some(Color::from_hsl(*h, s / 100.0, l / 100.0)),
+            _ => None,
+        }
+    }
     pub fn parse(s: &str) -> Option<Color> {
         let h = s.trim().trim_start_matches('#');
         (h.len() == 6).then(|| u32::from_str_radix(h, 16).ok()).flatten().map(rgb)
@@ -216,6 +249,18 @@ impl Palette {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn reads_a_written_color_and_writes_it_back() {
+        let c = Color::read("#3A7BFF").unwrap();
+        assert_eq!((c.hex(), c.rgb_text(), c.hsl_text()), ("#3a7bff".into(), "rgb(58, 123, 255)".into(), "hsl(220, 100%, 61%)".into()));
+        assert_eq!(Color::read("#f0a"), Some(rgb(0xff00aa)));
+        assert_eq!(Color::read("rgb(58 123 255)").map(Color::hex), Some("#3a7bff".into()));
+        assert_eq!(Color::read("hsl(120, 100%, 50%)").map(Color::hex), Some("#00ff00".into()));
+        for s in ["3a7bff", "#12", "#+12345", "#1234567", "rgb(1, 2)", "rgb(300, 0, 0)", "hsl(1, 2, 3", "calc(1, 2, 3)", "#ação", ""] {
+            assert_eq!(Color::read(s), None, "{s}");
+        }
+    }
+
     #[test]
     fn hsl_round_trip() {
         for c in [0x336699, 0xffcc00, 0x10ff80, 0x7f7f7f, 0xd76689] {

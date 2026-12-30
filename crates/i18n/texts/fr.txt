@@ -1493,3 +1493,48 @@ télécharger fichier navigateur terminé dossier
 
 > O Windows não deixa a Doca ler as notificações. O acesso fica em Configurações, Privacidade e segurança, Notificações.
 Windows ne permet pas à Doca de lire les notifications. L'accès se trouve dans Paramètres, Confidentialité et sécurité, Notifications.
+
+> Pegar uma cor da tela
+Prendre une couleur à l'écran
+
+> Exportar configurações
+Exporter les paramètres
+
+> Importar configurações
+Importer les paramètres
+
+> Exportar
+Exporter
+
+> Importar
+Importer
+
+> salvar cópia backup arquivo json
+enregistrer copie sauvegarde fichier json
+
+> trazer restaurar cópia backup arquivo json
+apporter restaurer copie sauvegarde fichier json
+
+> Copiar RGB
+Copier en RGB
+
+> Copiar HSL
+Copier en HSL
+
+> Cor copiada
+Couleur copiée
+
+> Abrir no celular
+Ouvrir sur le téléphone
+
+> Não deu para salvar o arquivo: {}
+Impossible d'enregistrer le fichier : {}
+
+> Este arquivo não tem configurações da Doca.
+Ce fichier ne contient pas de paramètres de Doca.
+
+> Trocar as suas configurações, os fixados, as pastas e os espaços pelos do arquivo?\nOs de agora ficam guardados em config.antes.json.
+Remplacer vos paramètres, les éléments épinglés, les dossiers et les espaces par ceux du fichier ?\nLes actuels restent dans config.antes.json.
+
+> Cópia
+Sauvegarde

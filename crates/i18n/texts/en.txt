@@ -1493,3 +1493,48 @@ eject remove usb drive disk
 
 > O Windows não deixa a Doca ler as notificações. O acesso fica em Configurações, Privacidade e segurança, Notificações.
 Windows doesn't let Doca read notifications. The access is in Settings, Privacy & security, Notifications.
+
+> Pegar uma cor da tela
+Pick a color from the screen
+
+> Exportar configurações
+Export settings
+
+> Importar configurações
+Import settings
+
+> Exportar
+Export
+
+> Importar
+Import
+
+> salvar cópia backup arquivo json
+save copy backup file json
+
+> trazer restaurar cópia backup arquivo json
+bring restore copy backup file json
+
+> Copiar RGB
+Copy RGB
+
+> Copiar HSL
+Copy HSL
+
+> Cor copiada
+Color copied
+
+> Abrir no celular
+Open on your phone
+
+> Não deu para salvar o arquivo: {}
+Couldn't save the file: {}
+
+> Este arquivo não tem configurações da Doca.
+This file doesn't have Doca settings.
+
+> Trocar as suas configurações, os fixados, as pastas e os espaços pelos do arquivo?\nOs de agora ficam guardados em config.antes.json.
+Replace your settings, pinned apps, folders and spaces with the ones in the file?\nThe current ones are kept in config.antes.json.
+
+> Cópia
+Backup

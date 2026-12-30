@@ -1,5 +1,6 @@
 //! Puts the parts together: one message loop, and everything that happens becomes an `Event` in a single queue.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod backup;
 mod config;
 mod icons;
 mod loads;
@@ -94,6 +95,9 @@ enum Event {
     Downloaded(std::path::PathBuf),
     /// Something was plugged in or left.
     DrivesChanged,
+    PickColor,
+    Link(String),
+    Import(Box<Config>),
     Drives(Vec<Drive>),
     ScreenChanged,
     TimeToCheck,
@@ -332,6 +336,12 @@ impl Doca {
                 }
                 Event::Downloaded(file) if self.options.tell_download => self.tip(tips::download(&file)),
                 Event::Downloaded(_) => {}
+                Event::PickColor => _ = self.docks.first().map(Dock::pick_color),
+                Event::Link(l) => _ = tips::qr(&l).map(|t| self.tip(t)),
+                Event::Import(c) => {
+                    self.import(*c);
+                    (dock, launchpad) = (true, true);
+                }
                 Event::DrivesChanged => self.read_drives(),
                 Event::Drives(v) => self.show_drives(v),
                 Event::Shortcut(CLIPS) => self.open_clips(0),
@@ -486,6 +496,34 @@ impl Doca {
                 in_other_thread(move || tips::act(a, window).map_err(|e| failed(&e)));
             }
             DockAction::SilenceMic(sim) => _ = self.age.send(ControlCommand::SilenceMics(sim)),
+            DockAction::PickColor => {
+                let f = self.queue.clone();
+                std::thread::spawn(move || {
+                    // The menu that asked is still fading, and it would be in the picture.
+                    std::thread::sleep(Duration::from_millis(300));
+                    f.put(Event::PickColor);
+                });
+            }
+            DockAction::Picked(c) => {
+                let tip = tips::color(c);
+                if doca_clipboard::copy(self.queue.window, &tip.text, false) {
+                    self.tip(tip);
+                }
+            }
+            DockAction::ExportSettings => {
+                let c = self.config();
+                in_other_thread(move || backup::export(&c).map_err(|e| failed(&e)));
+            }
+            DockAction::ImportSettings => {
+                let f = self.queue.clone();
+                in_other_thread(move || {
+                    let Some(c) = backup::import().map_err(|e| failed(&e))? else { return Ok(()) };
+                    if confirm(t("Trocar as suas configurações, os fixados, as pastas e os espaços pelos do arquivo?\nOs de agora ficam guardados em config.antes.json.")) {
+                        f.put(Event::Import(Box::new(c)));
+                    }
+                    Ok(())
+                });
+            }
             DockAction::Loads(p) => self.request_load(p),
             DockAction::Released(id, files) => {
                 let Some(app) = self.state.app(&id) else { return true };
@@ -1026,13 +1064,30 @@ impl Doca {
         }
         changed
     }
+    fn config(&self) -> Config {
+        Config { pinned_apps: self.state.pinned_apps.clone(), options: self.options, folders: self.state.folders.clone(), spaces: self.state.spaces.clone() }
+    }
     fn save(&self) {
         if let Some(a) = &self.file {
-            report_error(
-                config::save(a, &Config { pinned_apps: self.state.pinned_apps.clone(), options: self.options, folders: self.state.folders.clone(), spaces: self.state.spaces.clone() })
-                    .map_err(|e| e.to_string()),
-            );
+            report_error(config::save(a, &self.config()).map_err(|e| e.to_string()));
         }
+    }
+    fn import(&mut self, c: Config) {
+        let before = self.config();
+        if let Some(a) = &self.file {
+            // Without the copy, nothing changes.
+            if let Err(e) = config::save(&a.with_file_name("config.antes.json"), &before) {
+                return in_other_thread(move || Err(failed(&tf("Não deu para salvar o arquivo: {}", &[&e]))));
+            }
+        }
+        let known: Vec<App> = self.state.installed.iter().chain(&self.state.pinned_apps).chain(self.state.spaces.iter().flat_map(|s| s.windows.iter().map(|w| &w.app))).cloned().collect();
+        let c = backup::of_here(c, &known, &self.options);
+        self.state.pinned_apps = c.pinned_apps;
+        self.state.folders = c.folders;
+        self.state.bring_spaces(c.spaces);
+        self.launchpad.folders(&self.state.folders);
+        self.apply(c.options);
+        self.save();
     }
 }
 
@@ -1302,6 +1357,8 @@ fn run(side_by_side: bool, seconds: Option<u32>, did_not_update: bool) -> Result
         if !shortcut(CLIPS, MOD_WIN | MOD_ALT, VK_V) {
             eprintln!("doca: Win+Alt+V already belongs to another program");
         }
+        let f = queue.clone();
+        doca.clips.on_link(Rc::new(move |l| f.put(Event::Link(l))));
         doca.create_docks()?;
         doca.launchpad.folders(&doca.state.folders);
         doca.apply(options);

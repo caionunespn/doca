@@ -134,10 +134,10 @@ impl Capture {
 pub fn copy_text(owner: HWND, t: &Text) -> bool {
     area::by_text(owner, &t.0, false)
 }
-/// Out of every history, ours and Windows', and of the cloud. `owner` is a window of this process.
-pub fn copy_private(owner: doca_types::Window, text: &str) -> bool {
+/// `private`: out of every history, ours and Windows'. Never in the cloud. `owner` is a window of this process.
+pub fn copy(owner: doca_types::Window, text: &str, private: bool) -> bool {
     let mut v: Vec<u8> = text.encode_utf16().flat_map(u16::to_le_bytes).collect();
-    let did = area::by_text(HWND(owner as _), &v, true);
+    let did = area::by_text(HWND(owner as _), &v, private);
     crate::zero_out(&mut v);
     did
 }

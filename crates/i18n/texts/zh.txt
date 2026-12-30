@@ -1493,3 +1493,48 @@ U 盘和外接硬盘
 
 > O Windows não deixa a Doca ler as notificações. O acesso fica em Configurações, Privacidade e segurança, Notificações.
 Windows 不允许 Doca 读取通知。可在“设置”、“隐私和安全性”、“通知”中更改。
+
+> Pegar uma cor da tela
+从屏幕取色
+
+> Exportar configurações
+导出设置
+
+> Importar configurações
+导入设置
+
+> Exportar
+导出
+
+> Importar
+导入
+
+> salvar cópia backup arquivo json
+保存 副本 备份 文件 json
+
+> trazer restaurar cópia backup arquivo json
+恢复 副本 备份 文件 json
+
+> Copiar RGB
+复制 RGB
+
+> Copiar HSL
+复制 HSL
+
+> Cor copiada
+已复制颜色
+
+> Abrir no celular
+在手机上打开
+
+> Não deu para salvar o arquivo: {}
+无法保存文件：{}
+
+> Este arquivo não tem configurações da Doca.
+此文件不包含 Doca 的设置。
+
+> Trocar as suas configurações, os fixados, as pastas e os espaços pelos do arquivo?\nOs de agora ficam guardados em config.antes.json.
+要用文件中的内容替换您的设置、固定项、文件夹和空间吗？\n当前内容会保存在 config.antes.json 中。
+
+> Cópia
+备份

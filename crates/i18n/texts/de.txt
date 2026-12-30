@@ -1493,3 +1493,48 @@ auswerfen entfernen usb festplatte stick
 
 > O Windows não deixa a Doca ler as notificações. O acesso fica em Configurações, Privacidade e segurança, Notificações.
 Windows lässt Doca die Benachrichtigungen nicht lesen. Der Zugriff ist unter Einstellungen, Datenschutz und Sicherheit, Benachrichtigungen.
+
+> Pegar uma cor da tela
+Farbe vom Bildschirm aufnehmen
+
+> Exportar configurações
+Einstellungen exportieren
+
+> Importar configurações
+Einstellungen importieren
+
+> Exportar
+Exportieren
+
+> Importar
+Importieren
+
+> salvar cópia backup arquivo json
+speichern kopie sicherung datei json
+
+> trazer restaurar cópia backup arquivo json
+laden wiederherstellen kopie sicherung datei json
+
+> Copiar RGB
+RGB kopieren
+
+> Copiar HSL
+HSL kopieren
+
+> Cor copiada
+Farbe kopiert
+
+> Abrir no celular
+Auf dem Handy öffnen
+
+> Não deu para salvar o arquivo: {}
+Die Datei konnte nicht gespeichert werden: {}
+
+> Este arquivo não tem configurações da Doca.
+Diese Datei enthält keine Doca-Einstellungen.
+
+> Trocar as suas configurações, os fixados, as pastas e os espaços pelos do arquivo?\nOs de agora ficam guardados em config.antes.json.
+Einstellungen, angeheftete Apps, Ordner und Bereiche durch die aus der Datei ersetzen?\nDie jetzigen bleiben in config.antes.json.
+
+> Cópia
+Sicherung
