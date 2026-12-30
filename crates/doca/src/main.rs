@@ -10,6 +10,7 @@ mod spaces;
 mod start;
 mod state;
 mod timer;
+mod tips;
 mod volume;
 
 use config::Config;
@@ -24,6 +25,7 @@ use doca_panel::{Panel, Tab};
 use doca_tray::Tray;
 use doca_types::*;
 use doca_update::NewOne;
+use smooth_compose::energy::is_saving;
 use smooth_compose::Gfx;
 use state::{Perform, State};
 use std::cell::{OnceCell, RefCell};
@@ -38,6 +40,8 @@ use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromPoint, HMONITOR, MONITORINFO, MONITOR_DEFAULTTONEAREST};
 use windows::Win32::System::Diagnostics::Debug::MessageBeep;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::Power::RegisterPowerSettingNotification;
+use windows::Win32::System::SystemServices::GUID_POWER_SAVING_STATUS;
 use windows::Win32::System::Threading::CreateMutexW;
 use windows::Win32::System::WinRT::*;
 use windows::Win32::UI::HiDpi::*;
@@ -84,6 +88,13 @@ enum Event {
     /// Whether it's empty.
     Trash(bool),
     Capture(Capture),
+    /// Who sent it, and the code.
+    Code(String, String),
+    CodeReader(std::result::Result<Notices, String>),
+    Downloaded(std::path::PathBuf),
+    /// Something was plugged in or left.
+    DrivesChanged,
+    Drives(Vec<Drive>),
     ScreenChanged,
     TimeToCheck,
     DidCheck(std::result::Result<Option<NewOne>, String>),
@@ -109,6 +120,14 @@ thread_local! {
     static QUEUE: OnceCell<(Queue, u32)> = const { OnceCell::new() };
 }
 
+/// Windows was saving energy the last time we looked.
+static SAVING: AtomicBool = AtomicBool::new(false);
+
+/// A letter showed up or went away.
+fn is_drive(w: WPARAM, l: LPARAM) -> bool {
+    matches!(w.0 as u32, DBT_DEVICEARRIVAL | DBT_DEVICEREMOVECOMPLETE) && l.0 != 0 && unsafe { (*(l.0 as *const DEV_BROADCAST_HDR)).dbch_devicetype } == DBT_DEVTYP_VOLUME
+}
+
 unsafe extern "system" fn central_proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     QUEUE.with(|f| {
         let Some((queue, returned_msg)) = f.get() else { return };
@@ -117,6 +136,13 @@ unsafe extern "system" fn central_proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) ->
             WM_DISPLAYCHANGE | WM_DPICHANGED | WM_DWMCOLORIZATIONCOLORCHANGED => queue.put(Event::ScreenChanged),
             // The work area change, which the dock itself causes, also lands here and doesn't matter.
             WM_SETTINGCHANGE if w.0 as u32 == SPI_SETDESKWALLPAPER.0 || (l.0 != 0 && unsafe { PCWSTR(l.0 as _).as_wide() } == w!("ImmersiveColorSet").as_wide()) => queue.put(Event::ScreenChanged),
+            WM_POWERBROADCAST if w.0 as u32 == PBT_POWERSETTINGCHANGE => {
+                let now = is_saving();
+                if SAVING.swap(now, Ordering::Relaxed) != now {
+                    queue.put(Event::ScreenChanged);
+                }
+            }
+            WM_DEVICECHANGE if is_drive(w, l) => queue.put(Event::DrivesChanged),
             WM_CLOSE => queue.put(Event::Quit),
             // The session ends without returning to the loop.
             WM_ENDSESSION if w.0 != 0 => doca_taskbar::restore(),
@@ -179,6 +205,11 @@ struct Doca {
     /// Only with the panel open: closed, nobody watches sound, music and notifications.
     controls: Option<doca_controls::Watcher>,
     notices: Option<Notices>,
+    /// Only with the option on: reads the notifications as they arrive.
+    codes: Option<Notices>,
+    downloads: Option<doca_apps::Downloads>,
+    /// `None` until the first reading, which announces nothing.
+    drives: Option<Vec<Drive>>,
     update: Update,
     new_one: Option<NewOne>,
     /// A space is being rebuilt; only one at a time.
@@ -203,6 +234,7 @@ impl Doca {
                     _ = self.docks.first().map(|d| d.show(!fullscreen));
                     if fullscreen {
                         self.docks.iter().for_each(Dock::drop_capture);
+                        self.docks.iter().for_each(Dock::drop_tip);
                     }
                     self.see_trash();
                     self.watch_or_not();
@@ -287,6 +319,21 @@ impl Doca {
                 Event::Capture(c) if self.options.show_capture && !doca_windows::is_fullscreen() => self.show_capture(c),
                 // Turned off, or covered by full screen, while this one was coming.
                 Event::Capture(_) => {}
+                Event::Code(who, code) if self.options.tell_code => self.tip(tips::code(&who, code)),
+                Event::Code(..) => {}
+                Event::CodeReader(Ok(n)) => self.codes = self.options.tell_code.then_some(n),
+                Event::CodeReader(Err(e)) => {
+                    eprintln!("doca: {e}");
+                    if e == doca_notices::DENIED {
+                        self.apply(Options { tell_code: false, ..self.options });
+                        self.save();
+                        in_other_thread(|| Err(failed(t("O Windows não deixa a Doca ler as notificações. O acesso fica em Configurações, Privacidade e segurança, Notificações."))));
+                    }
+                }
+                Event::Downloaded(file) if self.options.tell_download => self.tip(tips::download(&file)),
+                Event::Downloaded(_) => {}
+                Event::DrivesChanged => self.read_drives(),
+                Event::Drives(v) => self.show_drives(v),
                 Event::Shortcut(CLIPS) => self.open_clips(0),
                 Event::Shortcut(_) => self.toggle_launchpad(),
                 Event::ScreenChanged => screen = true,
@@ -367,6 +414,7 @@ impl Doca {
                 | DockAction::SilenceMic(_)
                 | DockAction::UseKeyboard(_)
                 | DockAction::Desktop(_)
+                | DockAction::Tip(_)
                 | DockAction::StopFloating(_)
         ) {
             self.panel.close();
@@ -433,6 +481,10 @@ impl Doca {
             DockAction::StopFloating(j) => self.floaters.retain(|f| f.window() != j),
             DockAction::UseKeyboard(id) => doca_status::use_keyboard(id),
             DockAction::Desktop(d) => desktop(d),
+            DockAction::Tip(a) => {
+                let window = self.queue.window;
+                in_other_thread(move || tips::act(a, window).map_err(|e| failed(&e)));
+            }
             DockAction::SilenceMic(sim) => _ = self.age.send(ControlCommand::SilenceMics(sim)),
             DockAction::Loads(p) => self.request_load(p),
             DockAction::Released(id, files) => {
@@ -500,6 +552,7 @@ impl Doca {
                 q.name = a.name.clone();
             }
         }
+        s.drives = self.drives.clone().filter(|_| self.options.tell_drive).unwrap_or_default();
         self.docks.iter().for_each(|d| d.status(&s));
         self.status = s;
     }
@@ -620,16 +673,56 @@ impl Doca {
         }
     }
 
-    /// On the dock of the monitor the person is on.
+    fn read_drives(&self) {
+        let f = self.queue.clone();
+        std::thread::spawn(move || f.put(Event::Drives(doca_controls::drives())));
+    }
+    fn show_drives(&mut self, now: Vec<Drive>) {
+        let before = self.drives.replace(now.clone());
+        self.show_status(self.status.clone());
+        if let Some(d) = before.and_then(|b| now.into_iter().find(|d| b.iter().all(|x| x.letter != d.letter))).filter(|_| self.options.tell_drive) {
+            self.tip(tips::drive(&d));
+        }
+    }
+    /// Starts and stops watching what the options ask for.
+    fn watch_tips(&mut self) {
+        if !self.options.tell_code {
+            // It waits for its own thread to finish; the UI doesn't.
+            let codes = self.codes.take();
+            std::thread::spawn(move || drop(codes));
+        } else if self.codes.is_none() {
+            let f = self.queue.clone();
+            std::thread::spawn(move || {
+                let g = f.clone();
+                f.put(Event::CodeReader(doca_notices::watch_codes(move |who, code| g.put(Event::Code(who, code)))));
+            });
+        }
+        if !self.options.tell_download {
+            self.downloads = None;
+        } else if self.downloads.is_none() {
+            let f = self.queue.clone();
+            self.downloads = doca_apps::downloads().and_then(|p| doca_apps::watch_downloads(p, move |file| f.put(Event::Downloaded(file))));
+        }
+    }
+
+    /// On the dock of the monitor the person is on, and never over a game or a video.
+    fn tip(&self, tip: Tip) {
+        if !doca_windows::is_fullscreen() {
+            self.docks.iter().for_each(Dock::drop_tip);
+            _ = self.dock_of_pointer().map(|d| d.tip(tip));
+        }
+    }
     fn show_capture(&self, c: Capture) {
+        self.docks.iter().for_each(Dock::drop_capture);
+        _ = self.dock_of_pointer().map(|d| d.capture(c));
+    }
+    fn dock_of_pointer(&self) -> Option<&Dock> {
         let mut p = POINT::default();
         let monitor = unsafe {
             _ = GetCursorPos(&mut p);
             MonitorFromPoint(p, MONITOR_DEFAULTTONEAREST).0 as isize
         };
-        self.docks.iter().for_each(Dock::drop_capture);
-        let i = self.monitors.iter().position(|m| *m == monitor).unwrap_or(0);
-        _ = self.docks.get(i).map(|d| d.capture(c));
+        self.docks.get(self.monitors.iter().position(|m| *m == monitor).unwrap_or(0))
     }
 
     fn search(&self, text: String) {
@@ -797,6 +890,10 @@ impl Doca {
             self.take_over(new_ones.replace_taskbar);
         }
         self.docks.iter().for_each(|d| d.options(&self.options));
+        self.watch_tips();
+        if new_ones.tell_drive != before.tell_drive {
+            self.show_status(self.status.clone());
+        }
         self.settle_in(other_language);
         if other_language {
             // The date also changes.
@@ -1185,6 +1282,9 @@ fn run(side_by_side: bool, seconds: Option<u32>, did_not_update: bool) -> Result
             bar_watcher: None,
             controls: None,
             notices: None,
+            codes: None,
+            downloads: None,
+            drives: None,
             update: Update::default(),
             new_one: None,
             reassembling: Arc::default(),
@@ -1208,6 +1308,10 @@ fn run(side_by_side: bool, seconds: Option<u32>, did_not_update: bool) -> Result
         doca.settle_in(true);
         doca.handle_msg(vec![Event::OpenWindows(doca_windows::enumerate_all(), doca.fullscreen)]);
         doca.list_apps();
+        doca.read_drives();
+        SAVING.store(is_saving(), Ordering::Relaxed);
+        // Until the program ends.
+        _ = RegisterPowerSettingNotification(HANDLE(hwnd.0), &GUID_POWER_SAVING_STATUS, DEVICE_NOTIFY_WINDOW_HANDLE);
 
         let f = queue.clone();
         let _windows = doca_windows::watch(move || f.put(Event::OpenWindows(doca_windows::enumerate_all(), doca_windows::is_fullscreen())));

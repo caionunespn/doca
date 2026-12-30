@@ -241,14 +241,16 @@ pub fn put(owner: HWND, n: &Names, item: &Item) -> bool {
 }
 
 /// Puts a string, in UTF-16 and without the trailing zero, like an ordinary copy.
-pub fn by_text(owner: HWND, text: &[u8]) -> bool {
+pub fn by_text(owner: HWND, text: &[u8], private: bool) -> bool {
     let Some(_opened) = Opened::open(owner) else { return false };
-    let cloud = Names::fresh_ones().cloud;
-    if cloud == 0 {
+    let Names { cloud, history, exclude, .. } = Names::fresh_ones();
+    if [cloud, history, exclude].contains(&0) {
         return false;
     }
-    // The text of a screen doesn't go to the cloud. It stays in the history, like everything the user copies.
-    unsafe { EmptyClipboard() }.and_then(|_| by_format(cloud, &[&[0; 4]])).and_then(|_| by_format(CF_UNICODETEXT, &[text, &[0, 0]])).is_ok()
+    // The text of a screen doesn't go to the cloud. It stays in the history, like everything the user copies, unless
+    // it's `private`.
+    let marks: &[u32] = if private { &[cloud, history, exclude] } else { &[cloud] };
+    unsafe { EmptyClipboard() }.and_then(|_| marks.iter().try_for_each(|m| by_format(*m, &[&[0; 4]]))).and_then(|_| by_format(CF_UNICODETEXT, &[text, &[0, 0]])).is_ok()
 }
 
 /// What matters to the watcher. Changes while the watch is running.

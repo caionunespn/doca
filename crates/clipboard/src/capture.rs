@@ -132,7 +132,14 @@ impl Capture {
 
 /// Puts the text on the clipboard as an ordinary copy. `false` if another program is holding it.
 pub fn copy_text(owner: HWND, t: &Text) -> bool {
-    area::by_text(owner, &t.0)
+    area::by_text(owner, &t.0, false)
+}
+/// Out of every history, ours and Windows', and of the cloud. `owner` is a window of this process.
+pub fn copy_private(owner: doca_types::Window, text: &str) -> bool {
+    let mut v: Vec<u8> = text.encode_utf16().flat_map(u16::to_le_bytes).collect();
+    let did = area::by_text(HWND(owner as _), &v, true);
+    crate::zero_out(&mut v);
+    did
 }
 
 /// Gets COM ready for any thread in the process, without changing the caller thread's mode.

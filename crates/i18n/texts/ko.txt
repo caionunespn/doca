@@ -1454,3 +1454,42 @@ to in
 
 > Visão de Tarefas
 작업 보기
+
+> Código de {}
+{}의 코드
+
+> Código de acesso
+로그인 코드
+
+> Copiar
+복사
+
+> Download concluído
+다운로드 완료
+
+> Ejetar
+꺼내기
+
+> Disco conectado
+드라이브 연결됨
+
+> Disco removível
+이동식 드라이브
+
+> Não deu para ejetar {}: algum programa ainda usa o que está nele.
+{}을(를) 꺼낼 수 없습니다. 아직 사용 중인 프로그램이 있습니다.
+
+> Pendrive e disco externo
+USB 메모리와 외장 드라이브
+
+> copiar login senha verificação notificação dois fatores sms 2fa
+복사 로그인 비밀번호 인증 알림 2단계 sms 2fa
+
+> baixar arquivo navegador terminou pasta
+다운로드 파일 브라우저 완료 폴더
+
+> ejetar remover usb hd
+꺼내기 제거 usb 디스크
+
+> O Windows não deixa a Doca ler as notificações. O acesso fica em Configurações, Privacidade e segurança, Notificações.
+Windows에서 Doca의 알림 읽기를 허용하지 않습니다. 설정, 개인 정보 및 보안, 알림에서 변경할 수 있습니다.

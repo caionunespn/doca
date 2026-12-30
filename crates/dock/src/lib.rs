@@ -20,8 +20,8 @@ mod wheel;
 
 use doca_i18n::{t, tf};
 use doca_types::{
-    App, Appearance, Collapse, ControlCommand, DesktopRequest, DockAction, ItemDock, Joint, Music, OfApp, Opened, Options, PowerAction, Recent, Side, Snap, Status, Theme, Timer, TimerRequest, Update,
-    Volume, Window, SIZES,
+    App, Appearance, Collapse, ControlCommand, DesktopRequest, DockAction, ItemDock, Joint, Music, OfApp, Opened, Options, PowerAction, Recent, Side, Snap, Status, Theme, Timer, TimerRequest,
+    TipAction, Update, Volume, Window, SIZES,
 };
 pub use floating::Floater;
 use menu::Row;
@@ -30,6 +30,7 @@ use peeker::Peeker;
 use preview::{Mini, Spot};
 use scene::{same_icon, Ambience, Kind, Scene, WhereTo};
 use settings::Settings;
+use smooth_compose::energy::is_saving;
 use smooth_compose::{Gfx, Thumbs};
 use smooth_motion::Spring;
 use smooth_shapes::color::{rgb, vivid, Palette};
@@ -115,6 +116,7 @@ struct Internal {
     carried: RefCell<Option<floating::Carried>>,
     switcher: RefCell<Option<Switcher>>,
     capture: RefCell<Option<capture::CardView>>,
+    tip: RefCell<Option<capture::CardView>>,
     /// Already has a time to disappear; later moves don't postpone it.
     vanishing: Cell<bool>,
     /// Same for the collapsed bar to open.
@@ -294,9 +296,9 @@ fn ambience(theme: Option<bool>, manner: Appearance, side: Side, monitor: Option
                 (_, Theme::Automatic) => number(palette_colors, h!("SystemUsesLightTheme")) == Some(0),
                 (_, t) => t == Theme::IsDark,
             },
-            transparent: number(palette_colors, h!("EnableTransparency")) != Some(0),
+            transparent: number(palette_colors, h!("EnableTransparency")) != Some(0) && !is_saving(),
             highlight_text: vivid(rgb((c & 0xff) << 16 | (c & 0xff00) | (c >> 16 & 0xff))),
-            is_calm: !animate.as_bool(),
+            is_calm: !animate.as_bool() || is_saving(),
             rises: 0,
             manner,
         })
@@ -398,6 +400,7 @@ impl Dock {
                         settings: RefCell::new(None),
                         switcher: RefCell::new(None),
                         capture: RefCell::new(None),
+                        tip: RefCell::new(None),
                         vanishing: Cell::new(false),
                         opening: Cell::new(false),
                         origin: Cell::new(0),
@@ -1064,6 +1067,15 @@ impl State {
         }
         if let Target::Piece(Piece::Desktops) = over {
             return action(self.of_desktops());
+        }
+        if let Target::Piece(Piece::Drives) = over {
+            for d in &self.status.drives {
+                let op = |name: &str, a| Row::MenuOption(name.into(), DockAction::Tip(a));
+                v.push(Row::Title(painting::drive_name(d)));
+                v.extend([op(t("Abrir"), TipAction::OpenDrive(d.letter)), op(t("Ejetar"), TipAction::EjectDrive(d.letter)), Row::Dash]);
+            }
+            v.pop();
+            return action(v);
         }
         let Target::Elem(id) = over else {
             let o = self.options;
@@ -2047,7 +2059,7 @@ impl Internal {
             (WM_MBUTTONDOWN, Target::Piece(Piece::Sound)) => DockAction::ToggleMute,
             (WM_LBUTTONDOWN, Target::Piece(p)) => match p {
                 Piece::Grip | Piece::Level => return,
-                Piece::Desktops => return self.menu(Target::Piece(p), x),
+                Piece::Desktops | Piece::Drives => return self.menu(Target::Piece(p), x),
                 Piece::Cover => DockAction::OpenPanel,
                 Piece::PlayIt => DockAction::Music(ControlCommand::PlayPause),
                 Piece::NextOne => DockAction::Music(ControlCommand::NextOne),

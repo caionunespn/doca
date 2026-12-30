@@ -1,4 +1,6 @@
 //! The notifications Windows keeps.
+mod code;
+
 use doca_types::Notice;
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -24,7 +26,8 @@ const LOOK_EVERY: Duration = Duration::from_millis(400);
 const VERIFY: Duration = Duration::from_secs(30);
 /// Without the file.
 const VERIFY_WITHOUT_FILE: Duration = Duration::from_secs(5);
-const DENIED: &str = "O Windows não deixa a Doca ler as notificações. Para liberar, abra Configurações > Privacidade e segurança > \
+/// What `Notices::fresh` answers when the person said no.
+pub const DENIED: &str = "O Windows não deixa a Doca ler as notificações. Para liberar, abra Configurações > Privacidade e segurança > \
 Notificações e ligue o acesso dos aplicativos às notificações.";
 
 enum Request {
@@ -91,6 +94,25 @@ impl Notices {
             let _ = unsafe { SetEvent(self.wake.0) };
         }
     }
+}
+
+/// While it exists, `notice` is called (from another thread) with who sent each sign-in code that arrives, and the
+/// code. The notifications already there don't count. Errors and waits like `Notices::fresh`.
+pub fn watch_codes(notice: impl Fn(String, String) + Send + 'static) -> Result<Notices, String> {
+    let seen = std::cell::RefCell::new(None);
+    Notices::fresh(move |all| {
+        for n in arrived(&mut seen.borrow_mut(), &all) {
+            if let Some(code) = code::login_code(&format!("{}\n{}", n.title, n.text)) {
+                notice(n.name.clone(), code);
+            }
+        }
+    })
+}
+
+/// The ones that weren't in the last list; on the first one, none.
+fn arrived<'a>(seen: &mut Option<HashSet<u32>>, all: &'a [Notice]) -> Vec<&'a Notice> {
+    let before = seen.replace(all.iter().map(|n| n.id).collect());
+    all.iter().filter(|n| before.as_ref().is_some_and(|b| !b.contains(&n.id))).collect()
 }
 
 impl Drop for Notices {
@@ -258,6 +280,17 @@ mod tests {
         let read_ones: Vec<_> = (0..60).map(|i| read_one(i, (i as i64 * 7) % 60)).collect();
         let r = assemble(&read_ones, |c| c.to_string());
         assert_eq!(r.iter().map(|a| a.hour.clone()).collect::<Vec<_>>(), (10..60).rev().map(|c| c.to_string()).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn only_what_arrives_after_the_first_list() {
+        let all = |ids: &[u32]| ids.iter().map(|i| read_one(*i, 0).notice).collect::<Vec<_>>();
+        let mut seen = None;
+        let mut ids = |now: &[u32]| arrived(&mut seen, &all(now)).iter().map(|n| n.id).collect::<Vec<_>>();
+        assert_eq!(ids(&[1, 2]), [0; 0]);
+        assert_eq!(ids(&[3, 1, 2]), [3]);
+        assert_eq!(ids(&[3]), [0; 0]);
+        assert_eq!(ids(&[4, 3]), [4]);
     }
 
     #[test]

@@ -1454,3 +1454,42 @@ Close this desktop
 
 > Visão de Tarefas
 Task View
+
+> Código de {}
+Code from {}
+
+> Código de acesso
+Sign-in code
+
+> Copiar
+Copy
+
+> Download concluído
+Download finished
+
+> Ejetar
+Eject
+
+> Disco conectado
+Drive connected
+
+> Disco removível
+Removable drive
+
+> Não deu para ejetar {}: algum programa ainda usa o que está nele.
+Couldn't eject {}: some program is still using what's on it.
+
+> Pendrive e disco externo
+Flash drives and external disks
+
+> copiar login senha verificação notificação dois fatores sms 2fa
+copy login password verification notification two factor sms 2fa otp
+
+> baixar arquivo navegador terminou pasta
+download file browser finished folder
+
+> ejetar remover usb hd
+eject remove usb drive disk
+
+> O Windows não deixa a Doca ler as notificações. O acesso fica em Configurações, Privacidade e segurança, Notificações.
+Windows doesn't let Doca read notifications. The access is in Settings, Privacy & security, Notifications.

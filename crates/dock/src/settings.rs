@@ -224,7 +224,7 @@ fn drop_on_mini(o: &Options, screen: Rect, clock: bool, p: (f32, f32)) -> Option
 }
 
 /// The name, the icon and the rows of each group.
-const GROUPS: [(&str, char, &[Row]); 5] = [
+const GROUPS: [(&str, char, &[Row]); 6] = [
     (
         "Aparência",
         '\u{E790}',
@@ -327,6 +327,21 @@ const GROUPS: [(&str, char, &[Row]); 5] = [
                 read: |o| (!o.windows_underneath).into(),
                 put: |o, i| o.windows_underneath = i == 0,
             },
+        ],
+    ),
+    (
+        "Avisos",
+        '\u{EA8F}',
+        &[
+            Row {
+                name: "Código de acesso",
+                words: "copiar login senha verificação notificação dois fatores sms 2fa",
+                kind: Kind::TurnsOn,
+                read: |o| o.tell_code.into(),
+                put: |o, i| o.tell_code = i > 0,
+            },
+            Row { name: "Download concluído", words: "baixar arquivo navegador terminou pasta", kind: Kind::TurnsOn, read: |o| o.tell_download.into(), put: |o, i| o.tell_download = i > 0 },
+            Row { name: "Pendrive e disco externo", words: "ejetar remover usb hd", kind: Kind::TurnsOn, read: |o| o.tell_drive.into(), put: |o, i| o.tell_drive = i > 0 },
         ],
     ),
     (

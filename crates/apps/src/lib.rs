@@ -21,11 +21,13 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows_core::{w, Interface, GUID, HSTRING, PCWSTR, PWSTR};
 
 mod drop_on;
+mod finished;
 mod recents;
 mod tasks;
 mod trash;
 mod uninstall;
 pub use drop_on::drop_on;
+pub use finished::{watch_downloads, Downloads};
 pub use recents::{open_recent, recents};
 pub use tasks::{open_task, tasks, tasks_file};
 pub use trash::{empty_trash, trash_is_empty};

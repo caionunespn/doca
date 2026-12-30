@@ -1,4 +1,5 @@
 //! What is read from Windows: monitor, scale, theme, color and animation preference.
+use smooth_compose::energy::is_saving;
 use smooth_motion::Motion;
 use smooth_shapes::color::{rgb, vivid, Color};
 use windows::core::*;
@@ -75,7 +76,7 @@ impl Ambience {
             scale: dpi as f32 / 96.0,
             is_dark: theme.unwrap_or_else(|| number(w!(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"), w!("SystemUsesLightTheme")) == Some(0)),
             highlight_text: vivid(rgb(color)),
-            movement: Motion { reduced: !animate.as_bool(), ..Default::default() },
+            movement: Motion { reduced: !animate.as_bool() || is_saving(), ..Default::default() },
         }
     }
 }

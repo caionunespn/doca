@@ -79,7 +79,7 @@ fn controls(programs: usize, music: bool) -> ControlState {
         bluetooth: Some(Bluetooth {
             enabled: true,
             devices: [("Fones sem fio", true, true), ("Caixa da sala", false, true), ("Mouse", true, false)]
-                .map(|(n, connected, is_audio)| Device { id: n.into(), name: n.into(), connected, is_audio })
+                .map(|(n, connected, is_audio)| Device { id: n.into(), name: n.into(), connected, is_audio, battery: connected.then_some(80) })
                 .into(),
         }),
     }

@@ -154,11 +154,18 @@ mod tests {
     #[test]
     fn a_file_from_0_13_reads_and_writes_the_same() {
         use doca_types::*;
+        /// Everything the old file had, with the same names. What came later may be there too.
+        fn holds(now: &serde_json::Value, old: &serde_json::Value) -> bool {
+            match (now, old) {
+                (serde_json::Value::Object(n), serde_json::Value::Object(o)) => o.iter().all(|(k, v)| n.get(k).is_some_and(|x| holds(x, v))),
+                _ => now == old,
+            }
+        }
         fn same<T: Serialize + serde::de::DeserializeOwned>(all: &serde_json::Value, key: &str) {
             let v = &all[key];
             assert!(!v.is_null(), "{key}");
             let read: T = serde_json::from_value(v.clone()).unwrap();
-            assert_eq!(&serde_json::to_value(read).unwrap(), v, "{key}");
+            assert!(holds(&serde_json::to_value(read).unwrap(), v), "{key}");
         }
         let all: serde_json::Value = serde_json::from_str(include_str!("config_0_13.json")).unwrap();
         same::<Config>(&all, "config");

@@ -1,6 +1,6 @@
 //! What is drawn inside the islands. Measurements in logical pixels.
 use doca_i18n::{t, tf};
-use doca_types::{App, Battery, Desktops, Image, Mark, Music, Network, Progress, Script, Status, Timer, Usage, Volume, Who};
+use doca_types::{App, Battery, Desktops, Drive, Image, Mark, Music, Network, Progress, Script, Status, Timer, Usage, Volume, Who};
 use smooth_compose::painter::Shared;
 use smooth_compose::{Align, Bitmap, Painter, TextStyle};
 use smooth_shapes::color::{rgb, Color, Palette};
@@ -42,6 +42,8 @@ pub enum Piece {
     NewOne,
     /// Only with more than one.
     Desktops,
+    /// Only with a flash drive or an external disk.
+    Drives,
     /// Only with some program using one.
     Mic,
     Camera,
@@ -83,6 +85,7 @@ pub fn pieces(Corner { s, music, timer, level, new_one }: Corner, letters: &Shar
         (Piece::Timer, timer.is_some(), left_over),
         (Piece::NewOne, new_one, BUTTON),
         (Piece::Desktops, s.desktops.is_some(), s.desktops.as_ref().map_or(0.0, |d| dots_length(d.names.len()) + 16.0)),
+        (Piece::Drives, !s.drives.is_empty(), BUTTON - 4.0),
         (Piece::Mic, s.mic.is_some(), BUTTON - 4.0),
         (Piece::Camera, !s.camera.is_empty(), BUTTON - 4.0),
         (Piece::Usage, true, BUTTON),
@@ -133,6 +136,10 @@ pub fn hour_only(pieces: Vec<(Piece, Rect)>, held_one: bool) -> (Vec<(Piece, Rec
     (v, w)
 }
 
+pub fn drive_name(d: &Drive) -> String {
+    format!("{} ({}:)", d.name, d.letter)
+}
+
 pub fn desktop_name(d: &Desktops, i: usize) -> String {
     d.names.get(i).filter(|n| !n.trim().is_empty()).cloned().unwrap_or_else(|| tf("Área de trabalho {}", &[&(i + 1)]))
 }
@@ -178,6 +185,7 @@ pub fn hint(p: Piece, Corner { s, music, timer, .. }: Corner) -> Option<String> 
         }),
         Piece::NewOne => Some(t("Há uma versão nova da Doca").into()),
         Piece::Desktops => s.desktops.as_ref().map(|d| desktop_name(d, d.current)),
+        Piece::Drives => Some(s.drives.iter().map(drive_name).collect::<Vec<_>>().join(", ")),
         Piece::Mic => s.mic.as_ref().map(|m| tf(if m.muted { "Microfone calado: {}. Clique para devolver" } else { "Microfone em uso: {}. Clique para calar" }, &[&names(&m.who)])),
         Piece::Camera => Some(tf("Câmera em uso: {}", &[&names(&s.camera)])),
         Piece::Keyboard => script(s).map(|e| e.name.clone()),
@@ -242,6 +250,7 @@ pub fn status(q: &mut Painter, Corner { s, music, timer, .. }: Corner, pieces: &
             }
             Piece::NewOne => q.icon('\u{E896}', *a, 15.0, p.accent),
             Piece::Desktops => _ = s.desktops.as_ref().map(|d| desktops(q, d, *a, upright, p)),
+            Piece::Drives => q.icon('\u{E88E}', *a, 15.5, p.text),
             Piece::TableTop => table_top(q, *a, p),
             Piece::Mic => {
                 let muted = s.mic.as_ref().is_some_and(|m| m.muted);

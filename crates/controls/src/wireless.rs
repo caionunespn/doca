@@ -1,7 +1,7 @@
 //! Wi-Fi and Bluetooth: see, turn on, turn off and connect to what Windows already knows. No password goes through
 //! here: a new network is handled by Windows' own window.
 use crate::signal::{result_text, Signal, END, WIRELESS};
-use crate::Quad;
+use crate::{battery, Quad};
 use doca_i18n::t;
 use doca_types::{Bluetooth, Device, Wifi, WifiNetwork};
 use std::collections::HashMap;
@@ -220,6 +220,11 @@ pub fn read_bluetooth(signal: &Arc<Signal>) -> Option<Bluetooth> {
             }
         }
     }
+    if v.iter().any(|a| a.connected) {
+        // Off, what's kept is from the last time.
+        let charges = battery::charges();
+        v.iter_mut().filter(|a| a.connected).for_each(|a| a.battery = charges.get(&a.id).copied());
+    }
     v.sort_by(|a, b| (b.connected, b.is_audio).cmp(&(a.connected, a.is_audio)).then_with(|| a.name.cmp(&b.name)));
     Some(Bluetooth { enabled, devices: v })
 }
@@ -234,7 +239,7 @@ fn paired(signal: &Arc<Signal>, filter_text: &HSTRING) -> Option<Vec<Device>> {
         let connected = p.Lookup(&CONNECTED.into()).ok().and_then(|v| v.cast::<windows::Foundation::IPropertyValue>().ok()?.GetBoolean().ok()).unwrap_or(false);
         let box_rect = p.Lookup(&BOX_RECT.into()).ok()?.cast::<windows::Foundation::IPropertyValue>().ok()?.GetGuid().ok()?;
         let name = d.Name().ok()?.to_string();
-        (!name.is_empty()).then(|| Device { id: format!("{box_rect:?}"), name, connected, is_audio: false })
+        (!name.is_empty()).then(|| Device { id: format!("{box_rect:?}"), name, connected, is_audio: false, battery: None })
     };
     Some(hits.into_iter().filter_map(one).collect())
 }

@@ -3,7 +3,7 @@
 use crate::calendar::Month;
 use crate::Tab;
 use doca_i18n::{t, tf};
-use doca_types::{ControlState, Image, Notice, TrayIcon};
+use doca_types::{ControlState, Device, Image, Notice, TrayIcon};
 use smooth_compose::painter::Shared;
 use smooth_compose::Align;
 use smooth_shapes::color::{accent_bgra, Color};
@@ -156,7 +156,7 @@ pub enum Drawing {
     Row {
         glyph: char,
         name: String,
-        detail: &'static str,
+        detail: String,
         active: bool,
     },
     Title(String),
@@ -540,20 +540,22 @@ fn wireless(o: &mut WorkOf, c: &ControlState, m: &Mode) {
                     r if r.profile.is_some() => t("Conhecida"),
                     r if r.holds_on => t("Com senha"),
                     _ => t("Aberta"),
-                };
+                }
+                .into();
                 let glyph = ['\u{E872}', '\u{E872}', '\u{E873}', '\u{E874}', '\u{E701}'][r.signal.min(4) as usize];
                 rows.push((Id::Network(r.name.clone()), true, Drawing::Row { glyph, name: r.name.clone(), detail, active: r.is_connected }));
             }
             if w.networks.is_none() {
-                rows.push((Id::PermitLocal, true, Drawing::Row { glyph: '\u{E819}', name: t("Permitir ver as redes em volta").into(), detail: "", active: false }));
+                rows.push((Id::PermitLocal, true, Drawing::Row { glyph: '\u{E819}', name: t("Permitir ver as redes em volta").into(), detail: String::new(), active: false }));
             }
         }
         (Some(Wireless::Bluetooth), _, Some(b)) => {
             for a in b.devices.iter().filter(|_| b.enabled) {
                 let detail = match a {
-                    a if a.connected => t("Conectado"),
-                    a if a.is_audio => t("Conectar"),
-                    _ => t("Pareado"),
+                    Device { connected: true, battery: Some(b), .. } => format!("{} · {b}%", t("Conectado")),
+                    a if a.connected => t("Conectado").into(),
+                    a if a.is_audio => t("Conectar").into(),
+                    _ => t("Pareado").into(),
                 };
                 let glyph = if a.is_audio { '\u{E7F6}' } else { '\u{E702}' };
                 rows.push((Id::Device(a.id.clone()), a.is_audio, Drawing::Row { glyph, name: a.name.clone(), detail, active: a.connected }));
@@ -562,7 +564,7 @@ fn wireless(o: &mut WorkOf, c: &ControlState, m: &Mode) {
         _ => return,
     }
     let which = m.wireless.unwrap_or(Wireless::Wifi);
-    rows.push((Id::More(which), true, Drawing::Row { glyph: '\u{E713}', name: t("Mais opções").into(), detail: "", active: false }));
+    rows.push((Id::More(which), true, Drawing::Row { glyph: '\u{E713}', name: t("Mais opções").into(), detail: String::new(), active: false }));
     let y = o.card_view(9, rows.len() as f32 * ROW + 12.0) + 6.0;
     for (i, (id, answers, drawing)) in rows.into_iter().enumerate() {
         let a = rect(M + 6.0, y + i as f32 * ROW, W - 12.0, ROW);
@@ -735,7 +737,10 @@ mod tests {
                     network: Some("casa".into()),
                     networks: Some(vec![WifiNetwork { name: "casa".into(), profile: Some("casa".into()), signal: 4, is_connected: true, holds_on: true }]),
                 }),
-                bluetooth: Some(Bluetooth { enabled: true, devices: [("f", true), ("m", false)].map(|(id, is_audio)| Device { id: id.into(), name: id.into(), connected: false, is_audio }).into() }),
+                bluetooth: Some(Bluetooth {
+                    enabled: true,
+                    devices: [("f", true), ("m", false)].map(|(id, is_audio)| Device { id: id.into(), name: id.into(), connected: false, is_audio, battery: None }).into(),
+                }),
             },
             tray: (0..PER_ROW + 2).map(|i| TrayIcon { id: i.to_string(), hint: "D".into(), icon: None }).collect(),
             notices: Some(vec![]),

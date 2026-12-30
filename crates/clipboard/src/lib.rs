@@ -13,7 +13,7 @@ mod secret;
 
 use ambience::{in_pixels, Ambience};
 use area::{Names, Wants, Watcher};
-pub use capture::{copy_text, Capture, ReadResult};
+pub use capture::{copy_private, copy_text, Capture, ReadResult};
 use doca_types::TextEdit;
 use history::Model;
 use paste::PasteState;

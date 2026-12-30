@@ -1454,3 +1454,42 @@ Fermer ce bureau
 
 > Visão de Tarefas
 Affichage des tâches
+
+> Código de {}
+Code de {}
+
+> Código de acesso
+Code de connexion
+
+> Copiar
+Copier
+
+> Download concluído
+Téléchargement terminé
+
+> Ejetar
+Éjecter
+
+> Disco conectado
+Disque connecté
+
+> Disco removível
+Disque amovible
+
+> Não deu para ejetar {}: algum programa ainda usa o que está nele.
+Impossible d'éjecter {} : un programme utilise encore son contenu.
+
+> Pendrive e disco externo
+Clés USB et disques externes
+
+> copiar login senha verificação notificação dois fatores sms 2fa
+copier connexion mot de passe vérification notification deux facteurs sms 2fa
+
+> baixar arquivo navegador terminou pasta
+télécharger fichier navigateur terminé dossier
+
+> ejetar remover usb hd
+éjecter retirer usb disque clé
+
+> O Windows não deixa a Doca ler as notificações. O acesso fica em Configurações, Privacidade e segurança, Notificações.
+Windows ne permet pas à Doca de lire les notifications. L'accès se trouve dans Paramètres, Confidentialité et sécurité, Notifications.

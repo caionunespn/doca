@@ -1,9 +1,13 @@
-//! Per-program volume, sound outputs, brightness, the music playing, Wi-Fi and Bluetooth.
+//! Per-program volume, sound outputs, brightness, the music playing, Wi-Fi, Bluetooth and the external disks.
+mod battery;
 mod brightness;
+mod drives;
 mod music;
 mod signal;
 mod sound;
 mod wireless;
+
+pub use drives::{drives, eject};
 
 use doca_types::{Bluetooth, ControlCommand, ControlState, Music, Volume, Wifi};
 use signal::{Signal, END};

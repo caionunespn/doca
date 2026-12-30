@@ -212,6 +212,8 @@ fn read_with(output: Option<&IAudioEndpointVolume>, slow_reads: &mut SlowReads) 
         usage: usage(),
         keyboard: slow_reads.keyboard(),
         desktops: desktops::read(),
+        // Read apart, only when something is plugged in.
+        drives: vec![],
         mic,
         camera,
     }

@@ -1454,3 +1454,42 @@ Diesen Desktop schließen
 
 > Visão de Tarefas
 Aktive Anwendungen
+
+> Código de {}
+Code von {}
+
+> Código de acesso
+Anmeldecode
+
+> Copiar
+Kopieren
+
+> Download concluído
+Download abgeschlossen
+
+> Ejetar
+Auswerfen
+
+> Disco conectado
+Laufwerk verbunden
+
+> Disco removível
+Wechseldatenträger
+
+> Não deu para ejetar {}: algum programa ainda usa o que está nele.
+{} konnte nicht ausgeworfen werden: Ein Programm verwendet noch den Inhalt.
+
+> Pendrive e disco externo
+USB-Sticks und externe Laufwerke
+
+> copiar login senha verificação notificação dois fatores sms 2fa
+kopieren anmeldung passwort bestätigung benachrichtigung zwei faktor sms 2fa
+
+> baixar arquivo navegador terminou pasta
+herunterladen datei browser fertig ordner
+
+> ejetar remover usb hd
+auswerfen entfernen usb festplatte stick
+
+> O Windows não deixa a Doca ler as notificações. O acesso fica em Configurações, Privacidade e segurança, Notificações.
+Windows lässt Doca die Benachrichtigungen nicht lesen. Der Zugriff ist unter Einstellungen, Datenschutz und Sicherheit, Benachrichtigungen.

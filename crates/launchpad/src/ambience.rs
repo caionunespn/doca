@@ -1,5 +1,6 @@
 //! What is read from Windows: monitor, scale, color and animation preference.
 use crate::grid;
+use smooth_compose::energy::is_saving;
 use smooth_motion::Motion;
 use smooth_shapes::color::{rgb, vivid, Color};
 use windows::core::*;
@@ -71,7 +72,7 @@ impl Ambience {
             dock,
             scale: dpi * grid::zoom(w as f32 / dpi, h as f32 / dpi),
             highlight_text: vivid(rgb(color)),
-            movement: Motion { reduced: !animate.as_bool(), ..Default::default() },
+            movement: Motion { reduced: !animate.as_bool() || is_saving(), ..Default::default() },
             generation,
         }
     }

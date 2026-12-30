@@ -214,6 +214,7 @@ fn main() -> Result<()> {
             battery: Some(Battery { charge: 0.72, charging: false }),
             volume: Some(Volume { level: 0.5, muted: false }),
             usage: Usage { processor: 0.27, memory: 0.62 },
+            drives: if scene.starts_with("aviso") { vec![Drive { letter: 'E', name: "KINGSTON".into() }] } else { vec![] },
             desktops: (scene == "areas" || scene == "areas-pe").then(|| Desktops { current: 1, names: vec!["".into(), "Trabalho".into(), "".into()] }),
             // `em-uso`: with someone on the microphone and camera.
             mic: (scene == "em-uso").then(|| Mic { who: who(), muted: false }),
@@ -407,6 +408,26 @@ fn main() -> Result<()> {
             dock.rebuild();
             dock.capture(doca_clipboard::Capture::fictitious_one(landscape()).expect("the made-up image did not open"));
             println!("captura {:?}", dock.capture_windows());
+        }
+        // `aviso-0` to `aviso-3`: a card on each edge; `aviso-4`, with the screenshot under it.
+        if let Some(n) = scene.strip_prefix("aviso-").and_then(|n| n.parse::<usize>().ok()) {
+            dock.options(&Options { side: [Side::Bottom, Side::Top, Side::Left, Side::Right][n % 4], ..Default::default() });
+            dock.rebuild();
+            if n == 4 {
+                dock.capture(doca_clipboard::Capture::fictitious_one(landscape()).expect("the made-up image did not open"));
+            }
+            dock.tip(if n % 2 == 0 {
+                Tip { icon: '\u{E8D7}', title: "Código de Banco".into(), text: "482 913".into(), buttons: vec![("Copiar", TipAction::CopyCode("482913".into()))] }
+            } else {
+                let file = std::path::PathBuf::from("C:/a.pdf");
+                Tip {
+                    icon: '\u{E896}',
+                    title: "Download concluído".into(),
+                    text: "Relatório anual com um nome bem comprido.pdf".into(),
+                    buttons: vec![("Abrir", TipAction::OpenFile(file.clone())), ("Mostrar na pasta", TipAction::ShowFile(file))],
+                }
+            });
+            println!("aviso {:?}", dock.capture_windows());
         }
         // `floating`: two live windows in the corner, and one minimized; or just the window with the number from argument 4.
         let mut floaters: Vec<Floater> = vec![];

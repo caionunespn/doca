@@ -206,10 +206,40 @@ pub struct Status {
     pub keyboard: Option<Keyboard>,
     /// Only with more than one.
     pub desktops: Option<Desktops>,
+    /// The flash drives and external disks.
+    pub drives: Vec<Drive>,
     /// Who is listening right now; `None` if nobody.
     pub mic: Option<Mic>,
     /// Who has the camera open.
     pub camera: Vec<Who>,
+}
+
+/// A flash drive or an external disk.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Drive {
+    pub letter: char,
+    pub name: String,
+}
+
+/// A card that shows next to the dock for a few seconds.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Tip {
+    pub icon: char,
+    pub title: String,
+    pub text: String,
+    /// At most two.
+    pub buttons: Vec<(&'static str, TipAction)>,
+}
+
+/// What a button of the card does.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TipAction {
+    /// Out of the history and the cloud.
+    CopyCode(String),
+    OpenFile(PathBuf),
+    ShowFile(PathBuf),
+    OpenDrive(char),
+    EjectDrive(char),
 }
 
 /// The virtual desktops, and which one is in view.
@@ -351,6 +381,15 @@ pub struct Options {
     /// The thumbnail of each screenshot, for a few seconds next to the dock.
     #[serde(rename = "mostrar_captura")]
     pub show_capture: bool,
+    /// The sign-in code that comes in a notification, with a button to copy it. Reads every notification, so it's only
+    /// on if the person asks.
+    #[serde(rename = "avisar_codigo")]
+    pub tell_code: bool,
+    #[serde(rename = "avisar_download")]
+    pub tell_download: bool,
+    /// Flash drives and external disks, on the bar and when they arrive.
+    #[serde(rename = "avisar_disco")]
+    pub tell_drive: bool,
     /// Ask GitHub, on startup and once a day, whether there is a new version. Installing is always the user's call.
     #[serde(rename = "procurar_atualizacao")]
     pub check_update: bool,
@@ -648,6 +687,9 @@ impl Default for Options {
             start_with_windows: true,
             keep_clips: true,
             show_capture: true,
+            tell_code: false,
+            tell_download: true,
+            tell_drive: true,
             check_update: true,
             language: Language::Windows,
             appearance: Appearance::default(),
@@ -737,6 +779,8 @@ pub struct Device {
     pub connected: bool,
     /// Headphones and speakers: the ones Windows lets us connect and disconnect from here.
     pub is_audio: bool,
+    /// From 0 to 100, if connected and it says.
+    pub battery: Option<u8>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -840,6 +884,7 @@ pub enum DockAction {
     /// Switches the foreground window to the keyboard with this number.
     UseKeyboard(isize),
     Desktop(DesktopRequest),
+    Tip(TipAction),
     /// Mutes or unmutes all connected microphones.
     SilenceMic(bool),
     Loads(LoadRequest),

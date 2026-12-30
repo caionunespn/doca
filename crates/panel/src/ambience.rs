@@ -1,4 +1,5 @@
 //! What is read from Windows: monitor, scale, colors and animation preference.
+use smooth_compose::energy::is_saving;
 use smooth_shapes::color::{rgb, vivid, Color};
 use windows::core::*;
 use windows::Win32::Foundation::POINT;
@@ -66,9 +67,9 @@ impl Ambience {
                 height: r.bottom - r.top,
                 scale: dpi as f32 / 96.0,
                 is_dark: theme.unwrap_or_else(|| number(palette_colors, h!("SystemUsesLightTheme")) == Some(0)),
-                transparent: number(palette_colors, h!("EnableTransparency")) != Some(0),
+                transparent: number(palette_colors, h!("EnableTransparency")) != Some(0) && !is_saving(),
                 highlight_text: vivid(rgb((c & 0xff) << 16 | (c & 0xff00) | (c >> 16 & 0xff))),
-                is_calm: !animate.as_bool(),
+                is_calm: !animate.as_bool() || is_saving(),
                 generation,
             })
         }

@@ -268,11 +268,14 @@ fn capture_inside_the_isolated_station() {
     copy_out(ours_one, &[(CF_DIB, &image(5))]);
     nothing();
     // The text read from a capture comes back as ordinary text, not as another capture.
-    assert!(by_text(other, &utf16("lido")[..8]));
+    assert!(by_text(other, &utf16("lido")[..8], false));
     nothing();
     assert!(Opened::open(other).unwrap().read(CF_UNICODETEXT, 0, 64).unwrap().starts_with(&utf16("lido")));
     assert_eq!(Opened::open(other).unwrap().read(n.cloud, 0, 64).unwrap()[..4], [0; 4], "doesn't go to the cloud");
     assert!(allowed(&Opened::open(other).unwrap(), &n).is_some(), "and stays in the history");
+    assert!(by_text(other, &utf16("1234")[..8], true));
+    assert!(allowed(&Opened::open(other).unwrap(), &n).is_none(), "a code stays nowhere");
+    assert!(Opened::open(other).unwrap().read(CF_UNICODETEXT, 0, 64).unwrap().starts_with(&utf16("1234")));
     // Both on: it arrives on both sides.
     wants.keep.store(true, Ordering::Relaxed);
     copy_out(other, &[(CF_DIB, &image(6))]);

@@ -1454,3 +1454,42 @@ to in
 
 > Visão de Tarefas
 任务视图
+
+> Código de {}
+来自 {} 的验证码
+
+> Código de acesso
+登录验证码
+
+> Copiar
+复制
+
+> Download concluído
+下载完成
+
+> Ejetar
+弹出
+
+> Disco conectado
+已连接磁盘
+
+> Disco removível
+可移动磁盘
+
+> Não deu para ejetar {}: algum programa ainda usa o que está nele.
+无法弹出 {}：仍有程序在使用其中的内容。
+
+> Pendrive e disco externo
+U 盘和外接硬盘
+
+> copiar login senha verificação notificação dois fatores sms 2fa
+复制 登录 密码 验证 通知 双重 短信 2fa
+
+> baixar arquivo navegador terminou pasta
+下载 文件 浏览器 完成 文件夹
+
+> ejetar remover usb hd
+弹出 移除 usb 硬盘 u盘
+
+> O Windows não deixa a Doca ler as notificações. O acesso fica em Configurações, Privacidade e segurança, Notificações.
+Windows 不允许 Doca 读取通知。可在“设置”、“隐私和安全性”、“通知”中更改。

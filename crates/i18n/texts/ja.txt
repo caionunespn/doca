@@ -1454,3 +1454,42 @@ to in
 
 > Visão de Tarefas
 タスク ビュー
+
+> Código de {}
+{} のコード
+
+> Código de acesso
+ログインコード
+
+> Copiar
+コピー
+
+> Download concluído
+ダウンロード完了
+
+> Ejetar
+取り出す
+
+> Disco conectado
+ドライブが接続されました
+
+> Disco removível
+リムーバブルドライブ
+
+> Não deu para ejetar {}: algum programa ainda usa o que está nele.
+{} を取り出せませんでした。プログラムがまだ使用中です。
+
+> Pendrive e disco externo
+USB メモリと外付けドライブ
+
+> copiar login senha verificação notificação dois fatores sms 2fa
+コピー ログイン パスワード 認証 通知 二段階 sms 2fa
+
+> baixar arquivo navegador terminou pasta
+ダウンロード ファイル ブラウザー 完了 フォルダー
+
+> ejetar remover usb hd
+取り出す 取り外す usb ディスク
+
+> O Windows não deixa a Doca ler as notificações. O acesso fica em Configurações, Privacidade e segurança, Notificações.
+Windows が Doca に通知の読み取りを許可していません。設定の「プライバシーとセキュリティ」、「通知」で変更できます。

@@ -1,12 +1,13 @@
-//! The thumbnail of the screenshot just taken, next to the dock for a few seconds: to drag, copy the text or close.
+//! The cards next to the dock for a few seconds: the screenshot just taken, to drag, copy the text or close; and a tip,
+//! which says something that happened and offers what to do with it.
 //! Two windows, like the dock: the one that shows has the shadow around it and the one that receives the pointer
 //! doesn't.
 use crate::scene::Ambience;
 use crate::{default_one, side, window, Dock, Dpi, Internal};
 use doca_clipboard::{copy_text, zero_out, Capture, ReadResult};
 use doca_i18n::t;
-use doca_types::Side;
-use smooth_compose::{Align, Backdrop, Bitmap, Gfx, Glass, GlassStyle, Layer, Shape, TextStyle};
+use doca_types::{DockAction, Side, Tip};
+use smooth_compose::{Align, Backdrop, Bitmap, Gfx, Glass, GlassStyle, Layer, Painter, Shape, TextStyle};
 use smooth_motion::Motion;
 use smooth_shapes::color::{Color, Palette};
 use smooth_shapes::{rect, Rect};
@@ -34,15 +35,22 @@ const CLOSE_BOX: Rect = rect(WIDTH - 36.0, 14.0, 22.0, 22.0);
 /// Between the thumbnail and the dock, or the screen edge.
 const GAP: f32 = 10.0;
 
+/// The tip: its size with buttons and without, and where things go.
+const TIP: (f32, f32, f32) = (300.0, 104.0, 62.0);
+const TIP_ICON: Rect = rect(12.0, 13.0, 36.0, 36.0);
+
 const LIVES: usize = 1;
 const VANISH: usize = 2;
 const TIME: u32 = 6000;
+/// A tip is there to be read and acted on.
+const TIP_TIME: u32 = 12000;
 const DID_READ: u32 = WM_APP + 1;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Piece {
     Photo,
-    Button,
+    /// Of a tip, its place among them; the screenshot only has the first.
+    Button(usize),
     CloseBox,
 }
 
@@ -88,9 +96,58 @@ fn placement(side: Side, dock: Rect, screen: Rect, (w, h): (f32, f32), gap: f32)
     (holds(x, screen.x, screen.right() - w), holds(y, screen.y, screen.bottom() - h))
 }
 
-fn part_at(x: f32, y: f32) -> Option<Piece> {
-    // The X sits on top of the picture.
-    [(CLOSE_BOX, Piece::CloseBox), (PHOTO, Piece::Photo), (BUTTON, Piece::Button)].into_iter().find(|(r, _)| r.contains(x, y)).map(|(_, p)| p)
+/// What the card shows.
+enum Content {
+    Photo { capture: Arc<Capture>, photo: Rc<Bitmap>, speaks: Speaks, is_reading: Option<Receiver<ReadResult>> },
+    Tip(Tip),
+}
+
+impl Content {
+    fn photo(capture: Capture) -> Content {
+        let (w, h, px) = capture.thumbnail();
+        let photo = Bitmap::new(w, h, px.to_vec());
+        Content::Photo { capture: Arc::new(capture), photo, speaks: Speaks::Ready, is_reading: None }
+    }
+    fn dimension(&self) -> (f32, f32) {
+        match self {
+            Content::Photo { .. } => (WIDTH, HEIGHT),
+            Content::Tip(t) => (TIP.0, if t.buttons.is_empty() { TIP.2 } else { TIP.1 }),
+        }
+    }
+    fn close_box(&self) -> Rect {
+        match self {
+            Content::Photo { .. } => CLOSE_BOX,
+            Content::Tip(_) => rect(TIP.0 - 32.0, 10.0, 22.0, 22.0),
+        }
+    }
+    fn parts(&self) -> Vec<(Rect, Piece)> {
+        // The X sits on top of the picture.
+        let mut v = vec![(self.close_box(), Piece::CloseBox)];
+        match self {
+            Content::Photo { .. } => v.extend([(PHOTO, Piece::Photo), (BUTTON, Piece::Button(0))]),
+            Content::Tip(t) => v.extend(rect(8.0, TIP.1 - 38.0, TIP.0 - 16.0, 30.0).columns(t.buttons.len(), 6.0).into_iter().enumerate().map(|(i, r)| (r, Piece::Button(i)))),
+        }
+        v
+    }
+    fn part_at(&self, x: f32, y: f32) -> Option<Piece> {
+        self.parts().into_iter().find(|(r, _)| r.contains(x, y)).map(|(_, p)| p)
+    }
+    fn time(&self) -> u32 {
+        match self {
+            Content::Photo { .. } => TIME,
+            Content::Tip(_) => TIP_TIME,
+        }
+    }
+}
+
+impl Drop for Content {
+    fn drop(&mut self) {
+        if let Content::Photo { photo, .. } = self {
+            if let Some(b) = Rc::get_mut(photo) {
+                zero_out(&mut b.bgra);
+            }
+        }
+    }
 }
 
 pub struct CardView {
@@ -105,11 +162,11 @@ struct Inside {
     _target: DesktopWindowTarget,
     /// None of this stays borrowed while calling something in Windows that may come back here.
     st: RefCell<Option<State>>,
+    action: Rc<dyn Fn(DockAction)>,
 }
 
 struct State {
-    capture: Arc<Capture>,
-    photo: Rc<Bitmap>,
+    what: Content,
     k: f32,
     p: Palette,
     motion: Motion,
@@ -120,20 +177,10 @@ struct State {
     did_press: Option<(Piece, f32, f32)>,
     hearing_leave: bool,
     dragging: bool,
-    speaks: Speaks,
-    is_reading: Option<Receiver<ReadResult>>,
-}
-
-impl Drop for State {
-    fn drop(&mut self) {
-        if let Some(b) = Rc::get_mut(&mut self.photo) {
-            zero_out(&mut b.bgra);
-        }
-    }
 }
 
 impl CardView {
-    fn fresh(gfx: &Rc<Gfx>) -> Result<CardView> {
+    fn fresh(gfx: &Rc<Gfx>, action: &Rc<dyn Fn(DockAction)>) -> Result<CardView> {
         let _dpi = Dpi::fresh();
         unsafe {
             let view = window(w!("DocaVista"), Some(default_one), WS_EX_LAYERED | WS_EX_TRANSPARENT)?;
@@ -148,7 +195,7 @@ impl CardView {
                 let target = gfx.compositor.cast::<ICompositorDesktopInterop>()?.CreateDesktopWindowTarget(view, true)?;
                 let root = gfx.compositor.CreateContainerVisual()?;
                 target.SetRoot(&root)?;
-                Ok(CardView { d: Rc::new(Inside { gfx: gfx.clone(), view, input_window, root, _target: target, st: RefCell::new(None) }) })
+                Ok(CardView { d: Rc::new(Inside { gfx: gfx.clone(), view, input_window, root, _target: target, st: RefCell::new(None), action: action.clone() }) })
             };
             let c = assembles().inspect_err(|_| {
                 let _ = DestroyWindow(view);
@@ -160,39 +207,24 @@ impl CardView {
     }
 
     /// `dock` is its place on screen, in physical pixels.
-    fn open(&self, amb: Ambience, side: Side, dock: Rect, p: Palette, capture: Arc<Capture>) -> Result<()> {
+    fn open(&self, amb: Ambience, side: Side, dock: Rect, p: Palette, what: Content) -> Result<()> {
         let d = &self.d;
         let k = amb.scale;
         let q = |v: f32| (v * k).round();
-        let (w, h, m) = (q(WIDTH), q(HEIGHT), q(MARGIN));
+        let (dw, dh) = what.dimension();
+        let (w, h, m) = (q(dw), q(dh), q(MARGIN));
         let area = (w + 2.0 * m, h + 2.0 * m);
         let motion = Motion { reduced: amb.is_calm, ..Default::default() };
         let background = if amb.transparent { Backdrop::Live } else { Backdrop::Solid };
         let style_of = GlassStyle::new(&d.gfx, background, k, if amb.is_dark { 0.85 } else { 0.5 })?;
         let pane = Glass::new(&d.gfx, area)?;
         pane.style(&style_of, &p)?;
-        pane.move_to(Shape { rect: rect(m, m, w, h), radius: amb.corner(18.0, HEIGHT) }, None)?;
+        pane.move_to(Shape { rect: rect(m, m, w, h), radius: amb.corner(18.0, dh) }, None)?;
         let layer_view = d.gfx.layer()?;
         layer_view.visual.SetOffset(Vector3 { X: m, Y: m, Z: 0.0 })?;
         pane.content.Children()?.InsertAtTop(&layer_view.visual)?;
-        let (fw, fh, px) = capture.thumbnail();
-        let photo = Bitmap::new(fw, fh, px.to_vec());
-        let e = State {
-            capture,
-            photo,
-            k,
-            p,
-            motion,
-            layer_view,
-            pane,
-            _style_of: style_of,
-            under_pointer: None,
-            did_press: None,
-            hearing_leave: false,
-            dragging: false,
-            speaks: Speaks::Ready,
-            is_reading: None,
-        };
+        let time = what.time();
+        let e = State { what, k, p, motion, layer_view, pane, _style_of: style_of, under_pointer: None, did_press: None, hearing_leave: false, dragging: false };
         e.paint()?;
         d.root.SetSize(Vector2 { X: area.0, Y: area.1 })?;
         let children = d.root.Children()?;
@@ -206,13 +238,28 @@ impl CardView {
         let _dpi = Dpi::fresh();
         unsafe {
             let _ = KillTimer(Some(d.input_window), VANISH);
-            SetTimer(Some(d.input_window), LIVES, TIME, None);
+            SetTimer(Some(d.input_window), LIVES, time, None);
             for (j, x, y, w, h) in [(d.view, x - m, y - m, area.0, area.1), (d.input_window, x, y, w, h)] {
                 SetWindowPos(j, Some(HWND_TOPMOST), x as i32, y as i32, w as i32, h as i32, SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_SHOWWINDOW)?;
             }
         }
         Ok(())
     }
+    /// Its place on screen, while it's open.
+    fn place(&self) -> Option<Rect> {
+        let _dpi = Dpi::fresh();
+        let mut r = RECT::default();
+        unsafe {
+            (IsWindowVisible(self.d.input_window).as_bool() && GetWindowRect(self.d.input_window, &mut r).is_ok())
+                .then(|| rect(r.left as f32, r.top as f32, (r.right - r.left) as f32, (r.bottom - r.top) as f32))
+        }
+    }
+}
+
+/// The space the two take.
+fn around(a: Rect, b: Rect) -> Rect {
+    let (x, y) = (a.x.min(b.x), a.y.min(b.y));
+    rect(x, y, a.right().max(b.right()) - x, a.bottom().max(b.bottom()) - y)
 }
 
 impl Drop for CardView {
@@ -228,22 +275,52 @@ impl Drop for CardView {
 impl State {
     fn paint(&self) -> Result<()> {
         let p = self.p;
-        self.layer_view.paint(WIDTH, HEIGHT, self.k, |q| {
+        let (w, h) = self.what.dimension();
+        let (photo, speaks) = match &self.what {
+            Content::Photo { photo, speaks, .. } => (photo, *speaks),
+            Content::Tip(t) => return self.layer_view.paint(w, h, self.k, |q| self.paint_tip(q, t)),
+        };
+        self.layer_view.paint(w, h, self.k, |q| {
             q.fill(PHOTO, 10.0, p.text.alpha(0.07));
-            let (w, h) = (self.photo.w as f32, self.photo.h as f32);
+            let (w, h) = (photo.w as f32, photo.h as f32);
             // A small one doesn't grow: it would look blurry.
             let k = (PHOTO.w / w).min(PHOTO.h / h).min(1.0 / self.k);
-            q.image(&self.photo, PHOTO.center(w * k, h * k), 6.0, 1.0);
+            q.image(photo, PHOTO.center(w * k, h * k), 6.0, 1.0);
 
             let on_close = self.under_pointer == Some(Piece::CloseBox);
             q.circle(CLOSE_BOX.cx(), CLOSE_BOX.cy(), CLOSE_BOX.w / 2.0, if on_close { Color { r: 0.86, g: 0.22, b: 0.2, a: 1.0 } } else { Color::BLACK.alpha(0.6) });
             q.icon('\u{E711}', CLOSE_BOX, 9.0, Color::WHITE);
 
-            if self.speaks.clickable() {
-                q.fill(BUTTON, 9.0, p.text.alpha(if self.under_pointer == Some(Piece::Button) { 0.16 } else { 0.09 }));
+            if speaks.clickable() {
+                q.fill(BUTTON, 9.0, p.text.alpha(if self.under_pointer == Some(Piece::Button(0)) { 0.16 } else { 0.09 }));
             }
-            q.text(self.speaks.text(), BUTTON, TextStyle { size: 12.5, weight: 500, align: Align::Center, color: p.text, wrap: false });
+            q.text(speaks.text(), BUTTON, TextStyle { size: 12.5, weight: 500, align: Align::Center, color: p.text, wrap: false });
         })
+    }
+    fn paint_tip(&self, q: &mut Painter, t: &Tip) {
+        let p = self.p;
+        q.fill(TIP_ICON, 11.0, p.accent.alpha(0.18));
+        q.icon(t.icon, TIP_ICON, 17.0, p.accent);
+        let x = TIP_ICON.right() + 11.0;
+        let style = |size, weight, color| TextStyle { size, weight, align: Align::Left, color, wrap: false };
+        q.text(&t.title, rect(x, 11.0, TIP.0 - x - 40.0, 18.0), style(12.0, 500, p.dim));
+        q.text(&t.text, rect(x, 28.0, TIP.0 - x - 14.0, 22.0), style(14.5, 600, p.text));
+        for (r, piece) in self.what.parts() {
+            let over = self.under_pointer == Some(piece);
+            match piece {
+                Piece::CloseBox => {
+                    if over {
+                        q.fill(r, r.w / 2.0, p.text.alpha(0.12));
+                    }
+                    q.icon('\u{E711}', r, 9.0, if over { p.text } else { p.dim });
+                }
+                Piece::Button(i) => {
+                    q.fill(r, 9.0, p.text.alpha(if over { 0.16 } else { 0.09 }));
+                    q.text(t.buttons[i].0, r, TextStyle { size: 12.5, weight: 500, align: Align::Center, color: p.text, wrap: false });
+                }
+                Piece::Photo => {}
+            }
+        }
     }
 }
 
@@ -254,7 +331,9 @@ impl Inside {
             let mut e = self.st.borrow_mut();
             let Some(e) = e.as_mut() else { return };
             // Closed, it no longer touches what's copied.
-            e.is_reading = None;
+            if let Content::Photo { is_reading, .. } = &mut e.what {
+                *is_reading = None;
+            }
             let _ = e.pane.pop_out(e.motion.content_out());
             e.motion.content_out()
         };
@@ -276,8 +355,8 @@ impl Inside {
         self.gfx.trim();
     }
     fn count_again(&self) {
-        unsafe {
-            SetTimer(Some(self.input_window), LIVES, TIME, None);
+        if let Some(time) = self.st.borrow().as_ref().map(|e| e.what.time()) {
+            unsafe { SetTimer(Some(self.input_window), LIVES, time, None) };
         }
     }
     /// Time's up; with the pointer on top, during a drag or while text is being read, it waits longer.
@@ -286,30 +365,36 @@ impl Inside {
         let (mut p, mut r) = (POINT::default(), RECT::default());
         let on_top = unsafe { GetCursorPos(&mut p).is_ok() && GetWindowRect(self.input_window, &mut r).is_ok() };
         let on_top = on_top && (r.left..r.right).contains(&p.x) && (r.top..r.bottom).contains(&p.y);
-        if !on_top && self.st.borrow().as_ref().is_none_or(|e| e.is_reading.is_none() && !e.dragging) {
+        if !on_top && self.st.borrow().as_ref().is_none_or(|e| !matches!(e.what, Content::Photo { is_reading: Some(_), .. }) && !e.dragging) {
             self.close();
         }
     }
 
-    fn says(&self, speaks: Speaks) {
+    fn says(&self, now: Speaks) {
         if let Some(e) = self.st.borrow_mut().as_mut() {
-            e.speaks = speaks;
+            if let Content::Photo { speaks, .. } = &mut e.what {
+                *speaks = now;
+            }
             let _ = e.paint();
         }
     }
     fn read(&self) {
         {
             let mut e = self.st.borrow_mut();
-            let Some(e) = e.as_mut().filter(|e| e.speaks.clickable()) else { return };
-            e.is_reading = Some(e.capture.read_text(self.input_window, DID_READ));
+            let Some(Content::Photo { capture, speaks, is_reading, .. }) = e.as_mut().map(|e| &mut e.what) else { return };
+            if !speaks.clickable() {
+                return;
+            }
+            *is_reading = Some(capture.read_text(self.input_window, DID_READ));
         }
         self.says(Speaks::IsReading);
     }
     fn did_read(&self) {
         // The message may be about a screenshot already replaced by another.
         let Some(read_result) = self.st.borrow_mut().as_mut().and_then(|e| {
-            let r = e.is_reading.as_ref()?.try_recv().ok()?;
-            e.is_reading = None;
+            let Content::Photo { is_reading, .. } = &mut e.what else { return None };
+            let r = is_reading.as_ref()?.try_recv().ok()?;
+            *is_reading = None;
             Some(r)
         }) else {
             return;
@@ -332,15 +417,18 @@ impl Inside {
                 let mut t = TRACKMOUSEEVENT { cbSize: size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: self.input_window, dwHoverTime: 0 };
                 let _ = unsafe { TrackMouseEvent(&mut t) };
             }
-            let under_pointer = part_at(x, y);
+            let under_pointer = e.what.part_at(x, y);
             if std::mem::replace(&mut e.under_pointer, under_pointer) != under_pointer {
                 let _ = e.paint();
             }
             let far = matches!(e.did_press, Some((Piece::Photo, x0, y0)) if (x - x0).hypot(y - y0) > 5.0);
-            far.then(|| {
-                (e.did_press, e.dragging) = (None, true);
-                e.capture.clone()
-            })
+            match &e.what {
+                Content::Photo { capture, .. } if far => {
+                    (e.did_press, e.dragging) = (None, true);
+                    Some(capture.clone())
+                }
+                _ => None,
+            }
         };
         let Some(c) = drag_to else { return };
         unsafe {
@@ -358,10 +446,18 @@ impl Inside {
         }
     }
     fn lets_go(&self, x: f32, y: f32) {
-        let did_press = self.st.borrow_mut().as_mut().and_then(|e| e.did_press.take());
+        let did_press = self.st.borrow_mut().as_mut().and_then(|e| e.did_press.take().map(|a| a.0).filter(|a| e.what.part_at(x, y) == Some(*a)));
         let _ = unsafe { ReleaseCapture() };
-        match did_press.map(|a| a.0).filter(|a| part_at(x, y) == Some(*a)) {
-            Some(Piece::Button) => self.read(),
+        match did_press {
+            Some(Piece::Button(i)) => {
+                let act = match self.st.borrow().as_ref().map(|e| &e.what) {
+                    Some(Content::Tip(t)) => t.buttons.get(i).map(|b| b.1.clone()),
+                    _ => None,
+                };
+                let Some(act) = act else { return self.read() };
+                self.close();
+                (self.action)(DockAction::Tip(act));
+            }
             Some(Piece::CloseBox) => self.close(),
             _ => {}
         }
@@ -375,7 +471,7 @@ impl Inside {
             WM_MOUSEMOVE => self.point_at(x, y),
             WM_LBUTTONDOWN => {
                 if let Some(e) = self.st.borrow_mut().as_mut() {
-                    e.did_press = part_at(x, y).map(|p| (p, x, y));
+                    e.did_press = e.what.part_at(x, y).map(|p| (p, x, y));
                 }
                 unsafe { SetCapture(self.input_window) };
             }
@@ -417,7 +513,16 @@ unsafe extern "system" fn receives(w: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> L
 impl Dock {
     /// Shows the screenshot for a few seconds in place of the previous one.
     pub fn capture(&self, c: Capture) {
-        let _ = self.d.shows_capture(c);
+        let _ = self.d.shows_card(Content::photo(c));
+    }
+    /// Says something for a few seconds, in place of the previous one.
+    pub fn tip(&self, t: Tip) {
+        let _ = self.d.shows_card(Content::Tip(t));
+    }
+    pub fn drop_tip(&self) {
+        if let Some(c) = self.d.tip.borrow().as_ref() {
+            c.d.close();
+        }
     }
     /// Removes whatever screenshot is showing.
     pub fn drop_capture(&self) {
@@ -429,22 +534,27 @@ impl Dock {
     /// receives the pointer.
     #[doc(hidden)]
     pub fn capture_windows(&self) -> Option<[isize; 2]> {
-        let c = self.d.capture.borrow();
-        let d = &c.as_ref()?.d;
-        let _ = unsafe { SetWindowDisplayAffinity(d.view, WDA_NONE) };
+        let (c, t) = (self.d.capture.borrow(), self.d.tip.borrow());
+        let d = &c.as_ref().or(t.as_ref())?.d;
+        for d in [&c, &t].into_iter().filter_map(|c| c.as_ref()) {
+            let _ = unsafe { SetWindowDisplayAffinity(d.d.view, WDA_NONE) };
+        }
         Some([d.view.0 as isize, d.input_window.0 as isize])
     }
 }
 
 impl Internal {
-    fn shows_capture(&self, capture: Capture) -> Result<()> {
-        if self.capture.borrow().is_none() {
-            let fresh = CardView::fresh(&self.gfx)?;
-            self.capture.replace(Some(fresh));
+    fn shows_card(&self, what: Content) -> Result<()> {
+        let (mine, other) = if matches!(what, Content::Tip(_)) { (&self.tip, &self.capture) } else { (&self.capture, &self.tip) };
+        if mine.borrow().is_none() {
+            let fresh = CardView::fresh(&self.gfx, &self.action)?;
+            mine.replace(Some(fresh));
         }
         let (amb, p) = self.for_small_window();
         let (side, dock) = self.plate_on_screen();
-        self.capture.borrow().as_ref().map_or(Ok(()), |c| c.open(amb, side, dock, p, Arc::new(capture)))
+        // With the other card open, beyond it.
+        let dock = other.borrow().as_ref().and_then(CardView::place).map_or(dock, |o| around(dock, o));
+        mine.borrow().as_ref().map_or(Ok(()), |c| c.open(amb, side, dock, p, what))
     }
     /// The side and place of the icon bar on screen, with the space they grow into. Hidden, the place it returns to.
     fn plate_on_screen(&self) -> (Side, Rect) {
@@ -459,6 +569,7 @@ impl Internal {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use windows::Win32::System::Ole::OleInitialize;
 
     #[test]
     fn next_to_the_dock_on_each_edge() {
@@ -483,9 +594,18 @@ mod tests {
 
     #[test]
     fn each_point_in_its_part() {
-        assert_eq!(part_at(CLOSE_BOX.cx(), CLOSE_BOX.cy()), Some(Piece::CloseBox));
-        assert_eq!(part_at(PHOTO.cx(), PHOTO.cy()), Some(Piece::Photo));
-        assert_eq!(part_at(BUTTON.cx(), BUTTON.cy()), Some(Piece::Button));
-        assert_eq!(part_at(2.0, 2.0), None);
+        // Opening an image needs COM.
+        let _ = unsafe { OleInitialize(None) };
+        let c = Content::photo(Capture::fictitious_one(doca_types::Image { width: 1, height: 1, bgra: vec![0; 4] }).unwrap());
+        assert_eq!(c.part_at(CLOSE_BOX.cx(), CLOSE_BOX.cy()), Some(Piece::CloseBox));
+        assert_eq!(c.part_at(PHOTO.cx(), PHOTO.cy()), Some(Piece::Photo));
+        assert_eq!(c.part_at(BUTTON.cx(), BUTTON.cy()), Some(Piece::Button(0)));
+        assert_eq!(c.part_at(2.0, 2.0), None);
+        let open = |l| ("Abrir", doca_types::TipAction::OpenDrive(l));
+        let tip = |buttons| Content::Tip(Tip { icon: 'a', title: String::new(), text: String::new(), buttons });
+        let c = tip(vec![open('D'), open('E')]);
+        assert_eq!((c.part_at(80.0, 80.0), c.part_at(220.0, 80.0)), (Some(Piece::Button(0)), Some(Piece::Button(1))));
+        assert_eq!((c.part_at(TIP.0 - 20.0, 20.0), c.part_at(80.0, 30.0)), (Some(Piece::CloseBox), None));
+        assert!(tip(vec![]).dimension().1 < c.dimension().1);
     }
 }
