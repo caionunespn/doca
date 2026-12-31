@@ -12,11 +12,13 @@ use std::collections::hash_map::DefaultHasher;
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
+use std::sync::{Arc, Mutex};
 pub use touch::Finger;
 use touch::Touch;
 use windows::core::w;
 use windows::Win32::Foundation::*;
 use windows::Win32::UI::Accessibility::UiaClientsAreListening;
+use windows::Win32::UI::Input::KeyboardAndMouse::VK_TAB;
 use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
@@ -106,7 +108,10 @@ fn node(p: &Part) -> Node {
         Kind::Text | Kind::Title | Kind::Picture => return n,
         Kind::Tab(sim) => n.set_selected(*sim),
         Kind::Switch(sim) | Kind::Choice(sim) => n.set_toggled(Toggled::from(*sim)),
-        Kind::Field(text) => n.set_value(text.as_str()),
+        Kind::Field(text) => {
+            n.set_value(text.as_str());
+            n.add_action(Action::SetValue);
+        }
         Kind::Slider(v) => {
             n.set_min_numeric_value(0.0);
             n.set_max_numeric_value(100.0);
@@ -126,7 +131,15 @@ fn tree(v: &View) -> TreeUpdate {
     root.set_label(v.title.as_str());
     root.set_children(ids.clone());
     let focus = v.focus.and_then(|i| ids.get(i)).copied().unwrap_or(ROOT);
-    let nodes = std::iter::once((ROOT, root)).chain(ids.into_iter().zip(v.parts.iter().map(node))).collect();
+    let parts = v.parts.iter().map(|p| {
+        let mut n = node(p);
+        // Only where the keyboard walks.
+        if v.focus.is_some() && press_at(p, None).is_some() {
+            n.add_action(Action::Focus);
+        }
+        n
+    });
+    let nodes = std::iter::once((ROOT, root)).chain(ids.into_iter().zip(parts)).collect();
     TreeUpdate { nodes, tree: Some(TreeInfo::new(ROOT)), tree_id: TreeId::ROOT, focus }
 }
 
@@ -140,21 +153,34 @@ fn press_at(p: &Part, value: Option<f32>) -> Option<(f32, f32)> {
     }
 }
 
-/// The request on its way to the window: the node, and the value in thousandths or -1.
+/// The request on its way to the window: the node, and the value in thousandths or one of these.
+const PRESS: isize = -1;
+const WRITE: isize = -2;
+const FOCUS: isize = -3;
+
 fn request() -> u32 {
     static MESSAGE: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
     *MESSAGE.get_or_init(|| unsafe { RegisterWindowMessageW(w!("DocaLeitorPede")) })
 }
 
+/// What the reader wants written, until the window comes for it.
+type Text = Arc<Mutex<String>>;
+
 struct Hands {
     window: isize,
+    text: Text,
 }
 
 impl ActionHandler for Hands {
     /// Comes on a thread of the reader's; only the window's knows where the part is by now.
     fn do_action(&mut self, r: ActionRequest) {
         let value = match (r.action, r.data) {
-            (Action::Click, _) => -1,
+            (Action::Click, _) => PRESS,
+            (Action::Focus, _) => FOCUS,
+            (Action::SetValue, Some(ActionData::Value(v))) => {
+                *self.text.lock().unwrap_or_else(|e| e.into_inner()) = v.into();
+                WRITE
+            }
             (Action::SetValue, Some(ActionData::NumericValue(v))) => (v.clamp(0.0, 100.0) * 10.0).round() as isize,
             _ => return,
         };
@@ -169,6 +195,9 @@ struct Host {
     last: RefCell<View>,
     /// Someone already asked for the tree.
     active: Cell<bool>,
+    text: Text,
+    /// On the way to a part, the ones it goes through are not news.
+    passing: Cell<bool>,
     finger: Finger,
     touch: Touch,
 }
@@ -203,9 +232,43 @@ impl Host {
             unsafe { SendMessageW(self.window, m, Some(WPARAM(keys)), Some(at)) };
         }
     }
+    /// As if typed over what was there.
+    fn write(&self, node: NodeId) {
+        const SELECT_ALL: u16 = 1;
+        const ERASE: u16 = 8;
+        let text = std::mem::take(&mut *self.text.lock().unwrap_or_else(|e| e.into_inner()));
+        let is_field = |v: View| ids(&v).iter().position(|i| *i == node).is_some_and(|i| matches!(v.parts[i].kind, Kind::Field(_)));
+        if !self.now().is_some_and(is_field) {
+            return;
+        }
+        self.press(node, None);
+        let plain: String = text.chars().filter(|c| !c.is_control()).collect();
+        for unit in [SELECT_ALL, ERASE].into_iter().chain(plain.encode_utf16()) {
+            unsafe { SendMessageW(self.window, WM_CHAR, Some(WPARAM(unit.into())), Some(LPARAM(1))) };
+        }
+    }
+    /// Walks there with Tab, which each window already understands. Where Tab does nothing, stays.
+    fn walk(&self, node: NodeId) {
+        let at = || self.now().and_then(|v| Some((*ids(&v).get(v.focus?)?, v.parts.len())));
+        let Some((start, n)) = at() else { return };
+        self.passing.set(true);
+        let mut here = start;
+        for _ in 0..n {
+            if here == node {
+                break;
+            }
+            unsafe { SendMessageW(self.window, WM_KEYDOWN, Some(WPARAM(VK_TAB.0.into())), Some(LPARAM(1))) };
+            match at() {
+                Some((next, _)) if next != here && next != start => here = next,
+                _ => break,
+            }
+        }
+        self.passing.set(false);
+        self.refresh();
+    }
     /// Tells what changed since last time.
     fn refresh(&self) {
-        if !self.active.get() {
+        if !self.active.get() || self.passing.get() {
             return;
         }
         let Some(v) = self.now() else { return };
@@ -246,8 +309,21 @@ impl Host {
 /// From here on `window` answers screen readers with what `view` says, `None` when it can't tell right now, and
 /// understands the `finger`. Ends with the window.
 pub fn attach(window: HWND, finger: Finger, view: impl Fn() -> Option<View> + 'static) {
-    let adapter = Adapter::new(accesskit_windows::HWND(window.0), false, Hands { window: window.0 as isize });
-    let host = Rc::new(Host { window, adapter: RefCell::new(adapter), view: Box::new(view), last: Default::default(), active: Cell::new(false), finger, touch: Touch::default() });
+    attach_with(Text::default(), window, finger, view)
+}
+fn attach_with(text: Text, window: HWND, finger: Finger, view: impl Fn() -> Option<View> + 'static) {
+    let adapter = Adapter::new(accesskit_windows::HWND(window.0), false, Hands { window: window.0 as isize, text: text.clone() });
+    let host = Rc::new(Host {
+        window,
+        adapter: RefCell::new(adapter),
+        view: Box::new(view),
+        last: Default::default(),
+        active: Cell::new(false),
+        text,
+        passing: Cell::new(false),
+        finger,
+        touch: Touch::default(),
+    });
     unsafe {
         let p = Rc::into_raw(host);
         if !SetWindowSubclass(window, Some(listens), OURS, p as usize).as_bool() {
@@ -269,7 +345,12 @@ unsafe extern "system" fn listens(window: HWND, m: u32, w: WPARAM, l: LPARAM, _:
         WM_GESTURE if host.touch.slides(window, l, host.finger) => LRESULT(0),
         _ if host.touch.is_echo(m, l) => LRESULT(0),
         _ if m == request() => {
-            host.press(NodeId(w.0 as u64), (l.0 >= 0).then_some(l.0 as f32 / 1000.0));
+            let node = NodeId(w.0 as u64);
+            match l.0 {
+                WRITE => host.write(node),
+                FOCUS => host.walk(node),
+                v => host.press(node, (v >= 0).then_some(v as f32 / 1000.0)),
+            }
             LRESULT(0)
         }
         WM_GETOBJECT => host.answer(w, l).unwrap_or_else(|| DefSubclassProc(window, m, w, l)),
@@ -329,5 +410,61 @@ mod tests {
         assert_eq!(press_at(&p(Kind::Slider(0.2)).ends(10.0), Some(0.0)), Some((110.0, 25.0)), "the knob stops before the end");
         assert_eq!(press_at(&p(Kind::Slider(0.2)).ends(10.0), Some(1.0)), Some((291.0, 25.0)));
         assert_eq!((press_at(&p(Kind::Slider(0.2)), None), press_at(&p(Kind::Text), None), press_at(&p(Kind::Button), Some(0.5))), (None, None, None));
+    }
+
+    /// A field and two buttons, in a window that walks with Tab.
+    #[test]
+    fn the_reader_writes_in_a_field_and_moves_the_focus() {
+        #[derive(Default)]
+        struct State {
+            text: String,
+            chosen: bool,
+            focus: usize,
+        }
+        thread_local!(static S: RefCell<State> = RefCell::default());
+        unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+            S.with_borrow_mut(|s| match (m, w.0) {
+                (WM_KEYDOWN, _) => s.focus = (s.focus + 1) % 3,
+                (WM_LBUTTONDOWN, _) => s.focus = (l.0 >> 16) as usize / 40,
+                (WM_CHAR, 1) => s.chosen = true,
+                (WM_CHAR, 8) if s.chosen => (s.text, s.chosen) = Default::default(),
+                (WM_CHAR, c) => s.text.push(char::from_u32(c as u32).unwrap()),
+                _ => {}
+            });
+            DefWindowProcW(h, m, w, l)
+        }
+        let window = unsafe {
+            let class = WNDCLASSW { lpfnWndProc: Some(proc), lpszClassName: w!("DocaLeitorTeste"), ..Default::default() };
+            RegisterClassW(&class);
+            // Off every screen: hidden windows have nothing to say.
+            CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, class.lpszClassName, w!(""), WS_POPUP | WS_VISIBLE, -9000, 0, 100, 120, None, None, None, None).unwrap()
+        };
+        let now = || {
+            S.with_borrow(|s| {
+                let mut v = view(&["Nome", "Salvar", "Voltar"], Some(s.focus));
+                v.parts[0].kind = Kind::Field(s.text.clone());
+                v
+            })
+        };
+        S.with_borrow_mut(|s| s.text = "antes".into());
+        let text = Text::default();
+        attach_with(text.clone(), window, Finger::Drags, move || Some(now()));
+        let ids = ids(&now());
+        let mut hands = Hands { window: window.0 as isize, text };
+        let mut ask = |action, target_node, data| {
+            hands.do_action(ActionRequest { action, target_node, target_tree: TreeId::ROOT, data });
+            let mut m = MSG::default();
+            while unsafe { PeekMessageW(&mut m, Some(window), 0, 0, PM_REMOVE) }.as_bool() {
+                unsafe { DispatchMessageW(&m) };
+            }
+            S.with_borrow(|s| (s.text.clone(), s.focus))
+        };
+        let write = |s: &str| Some(ActionData::Value(s.into()));
+        assert_eq!(ask(Action::Focus, ids[2], None), ("antes".into(), 2));
+        assert_eq!(ask(Action::SetValue, ids[0], write("Maré\n2")), ("Maré2".into(), 0), "over what was there, without line breaks");
+        assert_eq!(ask(Action::SetValue, ids[1], write("x")), ("Maré2".into(), 0), "a button has no text");
+        assert_eq!(ask(Action::SetValue, ids[0], write("")), (String::new(), 0));
+        assert_eq!(ask(Action::Focus, NodeId(7), None).1, 0, "one that left: goes around and back");
+        unsafe { DestroyWindow(window) }.unwrap();
     }
 }
