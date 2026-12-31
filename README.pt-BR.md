@@ -83,6 +83,8 @@ Encoste a barra do relógio na dos ícones e as duas viram uma só, do lado que 
 
 ### Temas e widgets
 
+<a href="https://github.com/caionunespn/doca-loja"><img src="docs/media/store.webp" width="100%" alt="Seis temas da loja, cada um com um widget vestido com ele"></a>
+
 Clique com o botão direito num espaço vazio da Doca e escolha **Loja…**
 
 - **Temas.** Cores, fonte, cantos, ícones e papel de parede de uma vez. **Testar** veste a Doca na hora; **Voltar** devolve tudo como estava, inclusive o seu papel de parede.

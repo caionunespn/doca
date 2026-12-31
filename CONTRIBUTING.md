@@ -6,7 +6,7 @@ Thanks for helping. Bug reports, ideas, translations of these guides and code ar
 
 ## Report a bug or suggest something
 
-Open an [issue](https://github.com/caionunespn/doca/issues). For a bug, say which version you use (right-click the dock, **Sobre a Doca**), what you did, what happened and what you expected. Screens, scaling and dock position matter for visual bugs, so a screenshot helps. Hide anything private in it first.
+Open an [issue](https://github.com/caionunespn/doca/issues). For a bug, say which version you use (right-click the dock, **About Doca**), what you did, what happened and what you expected. Screens, scaling and dock position matter for visual bugs, so a screenshot helps. Hide anything private in it first.
 
 Security problems go [here, in private](https://github.com/caionunespn/doca/security/advisories/new), not in an issue.
 

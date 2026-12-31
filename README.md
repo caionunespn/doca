@@ -83,6 +83,8 @@ Drag the clock bar next to the icons and the two become one, on whichever side y
 
 ### Themes and widgets
 
+<a href="https://github.com/caionunespn/doca-loja"><img src="docs/media/store.webp" width="100%" alt="Six themes from the store, each with a widget dressed in it"></a>
+
 Right-click an empty spot of Doca and choose **Store…**
 
 - **Themes.** Colors, font, corners, icons and wallpaper all at once. **Try** dresses Doca right away; **Go back** returns everything as it was, your wallpaper included.
