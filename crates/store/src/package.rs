@@ -155,7 +155,7 @@ mod tests {
     #[test]
     fn the_guide_only_shows_what_is_accepted() {
         for guide in [include_str!("../../../docs/CRIAR.md"), include_str!("../../../docs/CRIAR.pt-BR.md")] {
-            let examples: Vec<_> = guide.split("```json\n").skip(1).map(|e| e.split("```").next().unwrap()).collect();
+            let examples: Vec<_> = guide.split("```json").skip(1).map(|e| e.split("```").next().unwrap()).collect();
             assert_eq!(examples.len(), 2);
             for e in examples {
                 let sheet: serde_json::Value = serde_json::from_str(e).unwrap();
