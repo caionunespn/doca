@@ -174,7 +174,7 @@ Up to four in `opcoes`, each with an `id`, a `nome` (name) and `ligada` (on). Th
 
 ## Sending it
 
-1. Put `item.json` and the pictures in a folder named after the `id`.
+1. Put `item.json` and the pictures in a folder named after the `id`. The store repository's README shows how to get that folder from a `.doca`.
 2. Open a pull request in the store's repository with the folder inside `itens/`.
 3. The automatic check says if something is missing. A person looks at the item before it goes in.
 

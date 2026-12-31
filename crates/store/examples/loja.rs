@@ -1,10 +1,11 @@
 //! For the community's repository; see its README.
+//! `loja abrir <arquivo.doca> <itens>` writes the item's folder, to send it.
 //! `loja conferir <itens>` says what is wrong with each item.
 //! `loja montar <itens> <saída> <número> [catálogo anterior]` writes the catalog and the files that are new in it.
 use doca_store::{image, Catalog, Entry, Package, Refused};
 use doca_types::{Content, Image, ItemInfo};
 use doca_widgets::models;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::Path;
 use windows::core::*;
@@ -16,7 +17,7 @@ use windows::Win32::System::Variant::*;
 type Answer<T> = std::result::Result<T, String>;
 
 /// `item.json`; everything else in the folder is a picture.
-#[derive(Deserialize)]
+#[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Sheet {
     item: ItemInfo,
@@ -28,6 +29,7 @@ fn main() -> Answer<()> {
     unsafe { CoInitializeEx(None, COINIT_MULTITHREADED).ok() }.map_err(|e| e.message())?;
     let a: Vec<String> = std::env::args().skip(1).collect();
     match a.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+        ["abrir", file, items] => unpack(file.as_ref(), items.as_ref()),
         ["conferir", items] => {
             let all = read_all(items.as_ref())?;
             println!("{} itens certos", all.len());
@@ -35,7 +37,7 @@ fn main() -> Answer<()> {
         }
         ["montar", items, out, number] => assemble(items.as_ref(), out.as_ref(), number, None),
         ["montar", items, out, number, before] => assemble(items.as_ref(), out.as_ref(), number, Some(before.as_ref())),
-        _ => Err("uso: loja conferir <itens> | loja montar <itens> <saída> <número> [catálogo anterior]".into()),
+        _ => Err("uso: loja abrir <arquivo.doca> <itens> | loja conferir <itens> | loja montar <itens> <saída> <número> [catálogo anterior]".into()),
     }
 }
 
@@ -47,6 +49,17 @@ fn why(r: Refused) -> String {
         Refused::Old => "o catálogo anterior é mais novo".into(),
         Refused::Picture(n) => format!("a imagem {n} não serve: só PNG ou JPEG, até 3840x2160, e ícones até 512x512"),
     }
+}
+
+fn unpack(file: &Path, items: &Path) -> Answer<()> {
+    let p = std::fs::read(file).map_err(|e| e.to_string()).and_then(|b| Package::read(&b).map_err(why)).map_err(|e| format!("{}: {e}", file.display()))?;
+    let folder = items.join(&p.info.id);
+    std::fs::create_dir(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+    let sheet = serde_json::to_string_pretty(&Sheet { item: p.info, content: p.content }).map_err(|e| e.to_string())? + "\n";
+    let files = p.images.into_iter().chain([("item.json".into(), sheet.into_bytes())]);
+    files.into_iter().try_for_each(|(n, b)| std::fs::write(folder.join(n), b).map_err(|e| e.to_string()))?;
+    println!("{}", folder.display());
+    Ok(())
 }
 
 fn read_item(folder: &Path) -> Answer<Package> {
@@ -198,6 +211,12 @@ mod tests {
         let c = Catalog::read(&std::fs::read(two.join("catalogo.json")).unwrap(), 2).unwrap();
         assert_eq!(c.items.iter().map(|e| (e.info.id.as_str(), e.release)).collect::<Vec<_>>(), [("igual", 1), ("muda", 2)]);
         assert!(!two.join("igual.doca").exists() && two.join("muda.doca").exists());
+        // A `.doca` goes back to being the same folder, and never over another one.
+        let back = base.join("volta");
+        std::fs::create_dir(&back).unwrap();
+        unpack(&two.join("muda.doca"), &back).unwrap();
+        assert_eq!(read_item(&back.join("muda")), read_item(&items.join("muda")));
+        assert!(unpack(&two.join("muda.doca"), &back).is_err());
         // The folder's name, one of Doca's own and what isn't a picture.
         item(&items, "relogio", 1, "Um");
         std::fs::write(items.join("igual").join("script.js"), "x").unwrap();

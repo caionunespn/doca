@@ -174,7 +174,7 @@ Até quatro em `opcoes`, cada uma com `id`, `nome` e `ligada`. Aparecem no menu 
 
 ## Enviar
 
-1. Junte `item.json` e as imagens numa pasta com o nome do `id`.
+1. Junte `item.json` e as imagens numa pasta com o nome do `id`. O README do repositório da loja mostra como tirar essa pasta de um `.doca`.
 2. Abra um pull request no repositório da loja com a pasta dentro de `itens/`.
 3. A conferência automática diz se falta algo. Uma pessoa olha o item antes de ele entrar.
 
