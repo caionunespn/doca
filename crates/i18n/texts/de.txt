@@ -141,7 +141,7 @@ tastenkürzel launchpad start tastatur
 > atalho trocar janelas teclado
 tastenkürzel fenster wechseln tastatur
 
-> Atalhos e sistema
+> Teclas e sistema
 Kürzel & System
 
 > Ativação

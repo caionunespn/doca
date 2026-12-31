@@ -71,6 +71,12 @@ pub fn t(portuguese: &'static str) -> &'static str {
     at_place(current(), portuguese)
 }
 
+/// The text in each language, with its tag, for the tests that measure what has to fit.
+#[doc(hidden)]
+pub fn in_every_language(portuguese: &'static str) -> impl Iterator<Item = (&'static str, &'static str)> {
+    LANGUAGES.iter().enumerate().map(move |(n, l)| (l.2, at_place(n, portuguese)))
+}
+
 /// Like `t`, with each `{}` replaced by one of the values, in order. In a translation, `{2}` is the second value, for
 /// when the language needs another order.
 pub fn tf(portuguese: &'static str, values_of: &[&dyn Display]) -> String {

@@ -141,8 +141,8 @@ Doca의 Alt+Tab
 > atalho trocar janelas teclado
 단축키 창 전환 키보드
 
-> Atalhos e sistema
-단축키 및 시스템
+> Teclas e sistema
+단축키·시스템
 
 > Ativação
 정품 인증

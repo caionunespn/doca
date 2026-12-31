@@ -141,8 +141,8 @@ raccourci launchpad démarrer clavier
 > atalho trocar janelas teclado
 raccourci changer fenêtre clavier
 
-> Atalhos e sistema
-Raccourcis, système
+> Teclas e sistema
+Touches, système
 
 > Ativação
 Activation

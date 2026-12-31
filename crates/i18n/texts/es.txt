@@ -141,7 +141,7 @@ atajo launchpad inicio teclado
 > atalho trocar janelas teclado
 atajo cambiar ventanas teclado
 
-> Atalhos e sistema
+> Teclas e sistema
 Atajos y sistema
 
 > Ativação

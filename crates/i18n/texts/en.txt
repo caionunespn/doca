@@ -141,8 +141,8 @@ shortcut launchpad start keyboard
 > atalho trocar janelas teclado
 shortcut switch windows keyboard
 
-> Atalhos e sistema
-Shortcuts & system
+> Teclas e sistema
+Keys & system
 
 > Ativação
 Activation

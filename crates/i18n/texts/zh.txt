@@ -141,7 +141,7 @@ Doca 的 Alt+Tab
 > atalho trocar janelas teclado
 快捷键 切换窗口 键盘
 
-> Atalhos e sistema
+> Teclas e sistema
 快捷键与系统
 
 > Ativação

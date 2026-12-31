@@ -381,7 +381,7 @@ const GROUPS: [(&str, char, &[Row]); 7] = [
         ],
     ),
     (
-        "Atalhos e sistema",
+        "Teclas e sistema",
         '\u{E765}',
         &[
             Row {
@@ -1650,6 +1650,33 @@ mod tests {
         assert_eq!(names("escuro"), ["Tema"]);
         assert_eq!(names("juntar"), ["Juntar o relógio"]);
         assert!(names("xyz").is_empty() && names("esconder").len() == 2 && names(" ").len() == GROUPS[0].2.len());
+    }
+
+    /// What has a fixed width, in every language and with the font of every theme.
+    #[test]
+    fn texts_fit_with_every_face() {
+        use smooth_compose::{Face, Gfx};
+        let fonts = Gfx::fonts().unwrap();
+        // The sidebars of both windows, the store's two forms and its card buttons.
+        let beside = group_area(0).w - 42.0;
+        let mut all: Vec<(&str, f32, u16, f32)> = GROUPS.iter().map(|g| (g.0, 12.5, 600, beside)).collect();
+        all.extend(["Restaurar mesmo?", "Restaurar", "Criar"].map(|s| (s, 12.5, 400, beside)));
+        all.extend(["Temas", "Widgets", "Instalados"].map(|s| (s, 12.5, 600, beside)));
+        all.extend(["Compacto", "Completo"].map(|s| (s, 11.5, 600, 89.0)));
+        all.extend(["Testar", "Adicionar", "Remover", "Atualizar", "Tentar de novo"].map(|s| (s, 12.0, 600, 106.0)));
+        let mut over = vec![];
+        for face in [Face::SYSTEM, Face::MONO, Face::SERIF, Face::TECHNICAL, Face::TERMINAL] {
+            fonts.set_face(face);
+            for &(name, size, weight, room) in &all {
+                for (tag, text) in doca_i18n::in_every_language(name) {
+                    let w = fonts.measure(text, size, weight, None).0;
+                    if w > room {
+                        over.push(format!("{tag} {}: {text} takes {w:.0} of {room}", face.text));
+                    }
+                }
+            }
+        }
+        assert!(over.is_empty(), "{}", over.join("\n"));
     }
 
     #[test]

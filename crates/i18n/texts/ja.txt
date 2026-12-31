@@ -141,7 +141,7 @@ Doca の Alt+Tab
 > atalho trocar janelas teclado
 ショートカット ウィンドウ 切り替え キーボード
 
-> Atalhos e sistema
+> Teclas e sistema
 ショートカット等
 
 > Ativação
