@@ -1812,8 +1812,8 @@ Der Katalog ist älter als ein bereits bekannter
 > O item tem um erro: {}
 Das Element enthält einen Fehler: {}
 
-> O papel de parede ficou, porque é o Windows que o troca
-Dein Hintergrundbild blieb, weil Windows es selbst wechselt
+> Papel de parede mantido
+Dein Hintergrundbild bleibt
 
 > O widget muda na tela a cada vez que você salva o arquivo
 Das Widget ändert sich bei jedem Speichern der Datei

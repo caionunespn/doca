@@ -55,7 +55,8 @@ impl Doca {
         if self.file.is_some() {
             let now = || Before { appearance: self.options.appearance, theme: self.store.theme.clone(), walls: wallpaper::read() };
             let before = self.notes.begin(now).map_err(|e| e.to_string())?;
-            match (&before.walls, self.notes.picture(&p)) {
+            // Where Windows is the one choosing the picture, not even the file is written.
+            match (&before.walls, before.walls.as_ref().and_then(|_| self.notes.picture(&p))) {
                 (Some(w), Some(picture)) => say(wallpaper::set(&w.all(&picture))),
                 // The theme tried before this one may have changed it.
                 (Some(w), None) if self.trial.is_some() => say(wallpaper::set(w)),
@@ -91,6 +92,8 @@ impl Doca {
         self.put_on(p.as_ref(), b.appearance);
         self.save();
         self.notes.undone();
+        // The person may have let the theme's picture take the place of Windows' own, and that one stays.
+        self.notes.sweep(wallpaper::read().as_ref());
     }
 
     pub(super) fn remove_theme(&mut self) -> std::result::Result<(), String> {

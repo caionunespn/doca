@@ -273,7 +273,7 @@ impl Doca {
                 n.clone()
             } else if s.wall_kept {
                 buttons.insert(0, Button::ask(t("Trocar também"), StoreRequest::Wallpaper));
-                t("O papel de parede ficou, porque é o Windows que o troca").into()
+                t("Papel de parede mantido").into()
             } else {
                 let parts = [
                     (true, t("Cores")),
@@ -322,6 +322,7 @@ impl Doca {
             StoreRequest::Closed => {
                 // Letting go of the window ends its threads too.
                 self.shop = None;
+                doca_widgets::draw::drop_cover();
                 return self.end_trial();
             }
             StoreRequest::Reload => {

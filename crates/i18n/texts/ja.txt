@@ -1812,8 +1812,8 @@ Windows が壁紙を自動で切り替えています。Doca では後からこ�
 > O item tem um erro: {}
 アイテムにエラーがあります: {}
 
-> O papel de parede ficou, porque é o Windows que o troca
-壁紙は Windows が切り替えているため、変更していません
+> Papel de parede mantido
+壁紙はそのままです
 
 > O widget muda na tela a cada vez que você salva o arquivo
 ファイルを保存するたびに画面のウィジェットが変わります

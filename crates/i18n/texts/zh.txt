@@ -1812,8 +1812,8 @@ Windows 正在自动更换壁纸，Doca 之后无法重新开启此功能。仍�
 > O item tem um erro: {}
 项目有错误：{}
 
-> O papel de parede ficou, porque é o Windows que o troca
-壁纸由 Windows 自动更换，因此保持不变
+> Papel de parede mantido
+壁纸保持不变
 
 > O widget muda na tela a cada vez que você salva o arquivo
 每次保存文件，屏幕上的小组件都会更新

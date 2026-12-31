@@ -1812,8 +1812,8 @@ Windows가 배경 화면을 자동으로 바꾸고 있으며, Doca는 나중에 
 > O item tem um erro: {}
 항목에 오류가 있습니다: {}
 
-> O papel de parede ficou, porque é o Windows que o troca
-배경 화면은 Windows가 바꾸고 있어 그대로 두었습니다
+> Papel de parede mantido
+배경 화면은 그대로입니다
 
 > O widget muda na tela a cada vez que você salva o arquivo
 파일을 저장할 때마다 화면의 위젯이 바뀝니다

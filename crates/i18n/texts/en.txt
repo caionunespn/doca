@@ -1812,8 +1812,8 @@ The catalog is older than one already seen
 > O item tem um erro: {}
 The item has an error: {}
 
-> O papel de parede ficou, porque é o Windows que o troca
-Your wallpaper stayed, because Windows is the one changing it
+> Papel de parede mantido
+Your wallpaper stays
 
 > O widget muda na tela a cada vez que você salva o arquivo
 The widget changes on the screen each time you save the file

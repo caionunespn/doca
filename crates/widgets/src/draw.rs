@@ -119,6 +119,12 @@ thread_local! {
     static COVER: RefCell<Option<(Arc<Image>, Rc<Bitmap>)>> = const { RefCell::new(None) };
 }
 
+/// Has to be called before the thread ends: at that point Direct2D is already being taken down, and the process would end
+/// with an error.
+pub fn drop_cover() {
+    COVER.set(None);
+}
+
 fn cover(q: &Painter, image: Option<&Arc<Image>>, a: Rect, s: &Style, dots: Option<&Shades>) {
     let radius = a.w * 0.1 * s.round;
     let good = image.filter(|i| i.width > 0 && i.height > 0 && i.bgra.len() == (i.width * i.height * 4) as usize);

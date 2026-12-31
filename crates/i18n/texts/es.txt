@@ -1812,8 +1812,8 @@ El catálogo es más antiguo que uno ya visto
 > O item tem um erro: {}
 El elemento tiene un error: {}
 
-> O papel de parede ficou, porque é o Windows que o troca
-El fondo se quedó, porque es Windows quien lo cambia
+> Papel de parede mantido
+Tu fondo se queda
 
 > O widget muda na tela a cada vez que você salva o arquivo
 El widget cambia en la pantalla cada vez que guardas el archivo

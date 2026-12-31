@@ -1605,7 +1605,9 @@ fn main() {
         // The installer reads the code to know whether it can touch the files.
         std::process::exit(code_text);
     }
-    if let Err(e) = run(args.iter().any(|a| a == "--ao-lado"), after("--segundos"), args.iter().any(|a| a == "--nao-atualizou"), start::item_in(std::env::args_os().skip(1))) {
+    let r = run(args.iter().any(|a| a == "--ao-lado"), after("--segundos"), args.iter().any(|a| a == "--nao-atualizou"), start::item_in(std::env::args_os().skip(1)));
+    doca_widgets::draw::drop_cover();
+    if let Err(e) = r {
         doca_taskbar::restore();
         eprintln!("doca: {e}");
         let text = HSTRING::from(tf("A Doca não conseguiu iniciar.\n{}", &[&e]));
