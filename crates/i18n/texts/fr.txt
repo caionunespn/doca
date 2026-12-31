@@ -909,6 +909,12 @@ GitHub a répondu {}
 > O instalador baixado não é o que foi publicado. Nada foi instalado.
 Le programme téléchargé n'est pas celui qui a été publié. Rien n'a été installé.
 
+> O catálogo da loja não tem a assinatura certa
+Le catalogue de la boutique n'a pas la bonne signature
+
+> O item baixado não é o que foi publicado. Nada foi instalado.
+L'élément téléchargé n'est pas celui qui a été publié. Rien n'a été installé.
+
 > O instalador não abriu: {}
 Le programme d'installation ne s'est pas ouvert : {}
 

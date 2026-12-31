@@ -1,8 +1,10 @@
 //! The store's items: the file format, and everything an item has to respect. A friend's file goes through the same.
+mod catalog;
 pub mod image;
 mod item;
 mod package;
 
+pub use catalog::{Catalog, Entry};
 pub use package::Package;
 
 /// Why an item was turned down.
@@ -14,6 +16,8 @@ pub enum Refused {
     NotOne,
     /// The header doesn't say what it should; the reason is for whoever is making the item.
     Header(String),
+    /// An older catalog than one already seen.
+    Old,
     /// The name of the picture.
     Picture(String),
 }

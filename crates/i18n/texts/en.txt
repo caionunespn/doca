@@ -909,6 +909,12 @@ GitHub replied {}
 > O instalador baixado não é o que foi publicado. Nada foi instalado.
 The downloaded installer is not the published one. Nothing was installed.
 
+> O catálogo da loja não tem a assinatura certa
+The store catalog doesn't have the right signature
+
+> O item baixado não é o que foi publicado. Nada foi instalado.
+The downloaded item isn't the one that was published. Nothing was installed.
+
 > O instalador não abriu: {}
 The installer did not open: {}
 

@@ -4,6 +4,7 @@
 //! person's computer. Whoever takes over the GitHub account can't make Doca install something else.
 mod network;
 pub mod signature;
+pub mod store;
 
 use doca_i18n::{t, tf};
 use std::fmt;

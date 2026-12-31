@@ -909,6 +909,12 @@ GitHub respondió {}
 > O instalador baixado não é o que foi publicado. Nada foi instalado.
 El instalador descargado no es el publicado. No se instaló nada.
 
+> O catálogo da loja não tem a assinatura certa
+El catálogo de la tienda no tiene la firma correcta
+
+> O item baixado não é o que foi publicado. Nada foi instalado.
+El elemento descargado no es el que se publicó. No se instaló nada.
+
 > O instalador não abriu: {}
 El instalador no se abrió: {}
 

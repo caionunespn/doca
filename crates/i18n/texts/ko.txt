@@ -909,6 +909,12 @@ GitHub 응답: {}
 > O instalador baixado não é o que foi publicado. Nada foi instalado.
 다운로드한 설치 프로그램이 게시된 것과 다릅니다. 아무것도 설치하지 않았습니다.
 
+> O catálogo da loja não tem a assinatura certa
+스토어 카탈로그의 서명이 올바르지 않습니다
+
+> O item baixado não é o que foi publicado. Nada foi instalado.
+다운로드한 항목이 게시된 것과 다릅니다. 아무것도 설치되지 않았습니다.
+
 > O instalador não abriu: {}
 설치 프로그램을 열지 못했습니다: {}
 

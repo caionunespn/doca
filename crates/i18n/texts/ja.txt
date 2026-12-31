@@ -909,6 +909,12 @@ GitHub の応答: {}
 > O instalador baixado não é o que foi publicado. Nada foi instalado.
 ダウンロードしたインストーラーが公開されたものと一致しません。何もインストールしていません。
 
+> O catálogo da loja não tem a assinatura certa
+ストアのカタログの署名が正しくありません
+
+> O item baixado não é o que foi publicado. Nada foi instalado.
+ダウンロードした項目は公開されたものと異なります。何もインストールされていません。
+
 > O instalador não abriu: {}
 インストーラーを開けませんでした: {}
 
