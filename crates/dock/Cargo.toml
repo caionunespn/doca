@@ -19,6 +19,7 @@ doca-access.workspace = true
 doca-i18n.workspace = true
 doca-types.workspace = true
 doca-widgets.workspace = true
+doca-taskbar.workspace = true
 
 [dev-dependencies]
 qrcodegen.workspace = true

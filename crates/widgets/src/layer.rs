@@ -99,16 +99,16 @@ unsafe extern "system" fn again(_: HWND, _: u32, id: usize, _: u32) {
 }
 
 /// While it exists, `windows` stay behind the others. For the thread that owns them, which needs a message loop.
-pub struct Layer(HWINEVENTHOOK);
+pub struct Layer(HWINEVENTHOOK, Vec<HWND>);
 impl Layer {
     pub fn new(windows: Vec<HWND>) -> Result<Layer> {
         let hook = unsafe { SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, None, Some(changed), 0, 0, WINEVENT_OUTOFCONTEXT) };
         if hook.is_invalid() {
             return Err(Error::from_thread());
         }
-        LAYER.set(windows);
+        LAYER.with_borrow_mut(|v| v.extend(&windows));
         settle();
-        Ok(Layer(hook))
+        Ok(Layer(hook, windows))
     }
     pub fn check(&self) {
         settle();
@@ -116,7 +116,7 @@ impl Layer {
 }
 impl Drop for Layer {
     fn drop(&mut self) {
-        LAYER.set(vec![]);
+        LAYER.with_borrow_mut(|v| v.retain(|h| !self.1.contains(h)));
         unsafe {
             let _ = UnhookWinEvent(self.0);
         }

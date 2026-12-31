@@ -218,7 +218,6 @@ struct Doca {
     hiding: bool,
     options: Options,
     store: StoreConfig,
-    blocks: Board,
     shelf: Shelf,
     notes: theme::Notes,
     theme_icons: theme::Icons,
@@ -858,6 +857,9 @@ impl Doca {
     /// One of the bars is always in view at the screen edge.
     fn stays_at_edge(&self) -> bool {
         let o = &self.options;
+        if o.apart() {
+            return o.mode(false) != Collapse::Hide && o.row == 0;
+        }
         let of_clock = if o.joint == Joint::Absent { o.clock_row } else { o.row };
         [(o.mode(false), o.row), (o.mode(true), of_clock)].iter().any(|(r, l)| *r != Collapse::Hide && *l == 0)
     }
@@ -966,7 +968,8 @@ impl Doca {
         std::thread::spawn(move || queue.put(Event::Apps(doca_apps::enumerate_all())));
     }
 
-    fn apply(&mut self, new_ones: Options) {
+    fn apply(&mut self, mut new_ones: Options) {
+        new_ones.touch_edge();
         let before = std::mem::replace(&mut self.options, new_ones);
         let other_language = new_ones.language != before.language;
         if other_language {
@@ -1074,7 +1077,6 @@ impl Doca {
         if monitors.is_empty() {
             return Ok(());
         }
-        self.docks.iter().for_each(|d| doca_taskbar::release(d.window()));
         self.monitors = monitors;
         self.docks.clear();
         for (i, &m) in self.monitors.iter().enumerate() {
@@ -1120,6 +1122,13 @@ impl Doca {
             if reservation {
                 doca_taskbar::reserve(d.window(), self.options.side, d.height());
             }
+            if let Some((w, side, px)) = d.own_bar() {
+                if self.hiding && !self.options.windows_underneath && self.options.clock_row == 0 && self.options.mode(true) != Collapse::Hide {
+                    doca_taskbar::reserve(w, side, px);
+                } else {
+                    doca_taskbar::release(w);
+                }
+            }
         }
         if redo {
             self.desk.rebuild(self.manner());
@@ -1147,7 +1156,7 @@ impl Doca {
             folders: self.state.folders.clone(),
             spaces: self.state.spaces.clone(),
             store: self.store.clone(),
-            blocks: self.blocks.clone(),
+            blocks: self.desk.board(),
         }
     }
     fn save(&self) {
@@ -1169,13 +1178,12 @@ impl Doca {
         let c = backup::of_here(c, &known, &installed, &self.options);
         // The catalog number is this computer's: a file can neither lower it nor lock the store.
         self.store = StoreConfig { last_catalog: self.store.last_catalog, ..c.store };
-        self.blocks = c.blocks;
         self.state.pinned_apps = c.pinned_apps;
         self.state.folders = c.folders;
         self.state.bring_spaces(c.spaces);
         self.launchpad.folders(&self.state.folders);
         self.theme_from_file();
-        self.show_widgets();
+        self.widgets_at(Some(c.blocks));
         self.apply(c.options);
         self.settle_in(true);
         self.save();
@@ -1411,7 +1419,7 @@ fn run(side_by_side: bool, seconds: Option<u32>, did_not_update: bool) -> Result
         let f = queue.clone();
         let manner = Manner { appearance: options.appearance, texture: Texture::Smooth };
         let notes = file.as_ref().filter(|_| !side_by_side).map(|a| a.with_file_name("notas.json"));
-        let desk = Desk::new(&gfx, manner, status.clone(), notes, Rc::new(move |a| f.put(Event::Widget(a))))?;
+        let desk = Desk::new(&gfx, manner, status.clone(), notes, blocks, Rc::new(move |a| f.put(Event::Widget(a))))?;
         let mut doca = Doca {
             queue: queue.clone(),
             state,
@@ -1436,7 +1444,6 @@ fn run(side_by_side: bool, seconds: Option<u32>, did_not_update: bool) -> Result
             spins,
             // Side by side is only for trying out: it doesn't change what was chosen.
             store,
-            blocks,
             notes: theme::Notes(store_folder),
             theme_icons,
             trial: None,

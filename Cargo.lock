@@ -123,6 +123,7 @@ dependencies = [
  "doca-clipboard",
  "doca-i18n",
  "doca-search",
+ "doca-taskbar",
  "doca-types",
  "doca-widgets",
  "qrcodegen",

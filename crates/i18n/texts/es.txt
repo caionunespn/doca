@@ -1697,3 +1697,24 @@ Mostrar los dispositivos
 
 > Mostrar o gráfico
 Mostrar el gráfico
+
+> Lugar da barra
+Lugar de la barra
+
+> Lugar da dock
+Lugar del dock
+
+> Junto da dock
+Junto al dock
+
+> Dock atrás das janelas
+Dock detrás de las ventanas
+
+> Barra atrás das janelas
+Barra detrás de las ventanas
+
+> camada abaixo acima frente fundo área de trabalho
+capa debajo encima delante detrás escritorio
+
+> camada abaixo acima frente fundo área de trabalho relógio
+capa debajo encima delante detrás escritorio reloj

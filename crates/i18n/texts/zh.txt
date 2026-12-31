@@ -1697,3 +1697,24 @@ Windows 不允许 Doca 读取通知。可在“设置”、“隐私和安全性
 
 > Mostrar o gráfico
 显示图表
+
+> Lugar da barra
+信息栏位置
+
+> Lugar da dock
+程序坞位置
+
+> Junto da dock
+与程序坞一起
+
+> Dock atrás das janelas
+程序坞在窗口后面
+
+> Barra atrás das janelas
+信息栏在窗口后面
+
+> camada abaixo acima frente fundo área de trabalho
+图层 前面 后面 桌面
+
+> camada abaixo acima frente fundo área de trabalho relógio
+图层 前面 后面 桌面 时钟

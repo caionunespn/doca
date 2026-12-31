@@ -112,9 +112,10 @@ fn placement<T: PartialEq>(v: &[T], x: &T) -> usize {
 /// Where the bar is on screen: left to right and top to bottom, 0 to 4.
 fn point(o: &Options, clock: bool) -> (usize, usize) {
     let row = usize::from(if clock { o.clock_row } else { o.row }.min(4));
-    let far = if matches!(o.side, Side::Top | Side::Left) { row } else { 4 - row };
+    let side = o.side_of(clock);
+    let far = if matches!(side, Side::Top | Side::Left) { row } else { 4 - row };
     let along = (column(o, clock) + 2) as usize;
-    if o.side.upright() {
+    if side.upright() {
         (far, along)
     } else {
         (along, far)
@@ -122,9 +123,10 @@ fn point(o: &Options, clock: bool) -> (usize, usize) {
 }
 /// Moves the bar there. Moving the clock separates it from the icons.
 fn put_at_point(o: &mut Options, clock: bool, (x, y): (usize, usize)) {
-    let (along, far) = if o.side.upright() { (y, x) } else { (x, y) };
+    let side = o.side_of(clock);
+    let (along, far) = if side.upright() { (y, x) } else { (x, y) };
     let column = along.min(4) as i8 - 2;
-    let row = if matches!(o.side, Side::Top | Side::Left) { far.min(4) } else { 4 - far.min(4) } as u8;
+    let row = if matches!(side, Side::Top | Side::Left) { far.min(4) } else { 4 - far.min(4) } as u8;
     if clock {
         (o.clock_column, o.clock_row, o.joint) = (column, row, Joint::Absent);
     } else {
@@ -134,7 +136,7 @@ fn put_at_point(o: &mut Options, clock: bool, (x, y): (usize, usize)) {
 }
 /// The point along the edge, as the dock really uses it.
 fn column(o: &Options, clock: bool) -> i8 {
-    let c = if clock { calc::column_of_clock(o.clock_column, o.joint == Joint::Absent && o.row == o.clock_row) } else { o.column };
+    let c = if clock { calc::column_of_clock(o.clock_column, o.joint == Joint::Absent && o.side_of(true) == o.side && o.row == o.clock_row) } else { o.column };
     c.clamp(-2, 2)
 }
 /// Which side of the icons the clock shows on, in the order None, Above, Below, Left and Right.
@@ -162,6 +164,9 @@ fn screen_joint(side: Side, view: usize) -> Joint {
 /// The two bars in a thumbnail of the screen at `screen`. The proportions are just for drawing; the points are the
 /// real ones.
 fn mini(o: &Options, screen: Rect) -> [Rect; 2] {
+    if o.side_of(true) != o.side {
+        return [mini(&Options { clock_side: None, ..o.only(false) }, screen)[0], mini(&Options { clock_side: None, ..o.only(true) }, screen)[1]];
+    }
     let (l, tall) = if o.side.upright() { (screen.h, screen.w) } else { (screen.w, screen.h) };
     const BORDER: f32 = 5.0;
     const ICONS: f32 = 13.0;
@@ -331,6 +336,25 @@ const GROUPS: [(&str, char, &[Row]); 7] = [
                 kind: Kind::Choice(&["Tela toda", "Até a dock"]),
                 read: |o| (!o.windows_underneath).into(),
                 put: |o, i| o.windows_underneath = i == 0,
+            },
+            Row {
+                name: "Dock atrás das janelas",
+                words: "camada abaixo acima frente fundo área de trabalho",
+                kind: Kind::TurnsOn,
+                read: |o| o.icons_behind.into(),
+                put: |o, i| o.icons_behind = i > 0,
+            },
+            Row {
+                name: "Barra atrás das janelas",
+                words: "camada abaixo acima frente fundo área de trabalho relógio",
+                kind: Kind::TurnsOn,
+                read: |o| o.behind(true).into(),
+                put: |o, i| {
+                    o.clock_behind = i > 0;
+                    if o.joint != Joint::Absent {
+                        o.icons_behind = i > 0;
+                    }
+                },
             },
         ],
     ),

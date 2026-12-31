@@ -385,6 +385,14 @@ pub struct Options {
     /// The bars' place in the other orientation, lying or upright.
     #[serde(rename = "outro")]
     pub other: Placement,
+    /// The clock bar's own side of the screen, when it doesn't follow the icons'. Its points count from there.
+    #[serde(rename = "relogio_lado")]
+    pub clock_side: Option<Side>,
+    /// Behind every window, instead of in front.
+    #[serde(rename = "icones_atras")]
+    pub icons_behind: bool,
+    #[serde(rename = "relogio_atras")]
+    pub clock_behind: bool,
     /// The Windows key opens the launchpad.
     #[serde(rename = "tecla_windows")]
     pub windows_key: bool,
@@ -496,10 +504,49 @@ impl Options {
     /// other: the one that would hide stays tucked.
     pub fn mode(&self, clock: bool) -> Collapse {
         let (hers, another) = if clock { (self.clock, self.icons) } else { (self.icons, self.clock) };
-        if self.joint != Joint::Absent && hers == Collapse::Hide && another != Collapse::Hide {
+        // Behind the windows, nobody would reach the screen edge to call it.
+        if hers == Collapse::Hide && self.behind(clock) {
+            Collapse::Never
+        } else if self.joint != Joint::Absent && hers == Collapse::Hide && another != Collapse::Hide {
             Collapse::One
         } else {
             hers
+        }
+    }
+    /// Joined, the clock bar goes with the icons.
+    pub fn behind(&self, clock: bool) -> bool {
+        if clock && self.joint == Joint::Absent {
+            self.clock_behind
+        } else {
+            self.icons_behind
+        }
+    }
+    pub fn side_of(&self, clock: bool) -> Side {
+        self.clock_side.filter(|_| clock && self.joint == Joint::Absent).unwrap_or(self.side)
+    }
+    /// The two bars don't fit the same drawing: each one gets its own.
+    pub fn apart(&self) -> bool {
+        self.joint == Joint::Absent && (self.side_of(true) != self.side || self.icons_behind != self.clock_behind)
+    }
+    /// The options for the drawing with a single bar. The other one stays out of its way, on another line.
+    pub fn only(&self, clock: bool) -> Options {
+        let other_line = |l: u8| u8::from(l == 0);
+        let mut o = Options { side: self.side_of(clock), icons_behind: self.behind(clock), clock_behind: self.behind(clock), ..*self };
+        if clock {
+            (o.column, o.row) = (0, other_line(self.clock_row));
+        } else {
+            o.clock_row = other_line(self.row);
+        }
+        o
+    }
+    /// The way back: what changed in the drawing with a single bar, over the options of both.
+    pub fn from_only(&self, clock: bool, o: Options) -> Options {
+        if clock {
+            Options { side: self.side, column: self.column, row: self.row, icons_behind: self.icons_behind, other: self.other, ..o }
+        } else {
+            // Icons that crossed the middle changed side; the clock bar stays where it is.
+            let clock_side = self.clock_side.or((o.side != self.side).then_some(self.side));
+            Options { clock_column: self.clock_column, clock_row: self.clock_row, clock_behind: self.clock_behind, clock_side, ..o }
         }
     }
     pub fn placement(&self) -> Placement {
@@ -515,6 +562,9 @@ impl Options {
             let from_here = self.placement();
             let fresh = std::mem::replace(&mut self.other, from_here);
             self.by_place(fresh);
+            if self.clock_side.is_some() {
+                (self.clock_column, self.clock_row) = (from_here.clock_column, from_here.clock_row);
+            }
             self.touch_edge();
         }
     }
@@ -525,8 +575,17 @@ impl Options {
         if self.other.side.upright() == self.side.upright() {
             self.other.side = if self.side.upright() { Side::Bottom } else { Side::Left };
         }
+        if self.joint != Joint::Absent {
+            (self.clock_side, self.clock_behind) = (None, self.icons_behind);
+        }
+        if let Some(s) = self.clock_side.filter(|_| self.clock_row > 2) {
+            (self.clock_side, self.clock_row) = (Some(s.opposite()), 4 - self.clock_row.min(4));
+        }
         if self.row > 2 {
-            (self.side, self.row, self.clock_row) = (self.side.opposite(), 4 - self.row.min(4), 4 - self.clock_row.min(4));
+            (self.side, self.row) = (self.side.opposite(), 4 - self.row.min(4));
+            if self.clock_side.is_none() {
+                self.clock_row = 4 - self.clock_row.min(4);
+            }
             self.joint = match self.joint {
                 Joint::Above => Joint::Below,
                 Joint::Below => Joint::Above,
@@ -698,6 +757,9 @@ impl Default for Options {
             clock_row: 0,
             joint: Joint::Absent,
             other: Placement::default(),
+            clock_side: None,
+            icons_behind: false,
+            clock_behind: false,
             windows_key: true,
             alt_tab: true,
             start_with_windows: true,
@@ -1180,6 +1242,44 @@ mod tests {
     }
     fn win_of(id: Window, exe: &str, aumid: Option<&str>, active: bool) -> WindowInfo {
         WindowInfo { id, title: String::new(), exe: Some(exe.into()), aumid: aumid.map(Into::into), minimized: false, active }
+    }
+    #[test]
+    fn a_bar_of_its_own_only_when_it_needs_one() {
+        let o = Options::default();
+        assert!(!o.apart());
+        assert!(!Options { clock_side: Some(o.side), ..o }.apart());
+        assert!(Options { clock_behind: true, ..o }.apart());
+        let left = Options { clock_side: Some(Side::Left), ..o };
+        assert!(left.apart() && left.side_of(true) == Side::Left && left.side_of(false) == o.side);
+        // Joined, it goes with the icons.
+        let mut j = Options { joint: Joint::Right, clock_behind: true, ..left };
+        assert!(!j.apart() && j.side_of(true) == o.side && !j.behind(true));
+        j.touch_edge();
+        assert_eq!((j.clock_side, j.clock_behind), (None, false));
+        // Hidden behind the windows, nobody would call it.
+        assert_eq!(Options { clock: Collapse::Hide, clock_behind: true, ..o }.mode(true), Collapse::Never);
+    }
+    #[test]
+    fn each_drawing_changes_only_its_own_bar() {
+        let whole = Options { clock_side: Some(Side::Left), clock_column: 0, clock_row: 0, column: -1, ..Options::default() };
+        for clock in [false, true] {
+            let mut o = whole.only(clock);
+            assert_ne!(o.row, o.clock_row);
+            o.touch_edge();
+            assert_eq!(whole.from_only(clock, o), whole);
+        }
+        let mut o = whole.only(true);
+        (o.clock_column, o.clock_row) = (2, 4);
+        o.touch_edge();
+        let n = whole.from_only(true, o);
+        assert_eq!((n.clock_side, n.clock_column, n.clock_row, n.side, n.column, n.row), (Some(Side::Right), 2, 0, whole.side, -1, 0));
+        // Only the layer tells them apart, and the icons cross the screen.
+        let whole = Options { clock_behind: true, ..Options::default() };
+        let mut o = whole.only(false);
+        o.row = 4;
+        o.touch_edge();
+        let n = whole.from_only(false, o);
+        assert_eq!((n.side, n.row, n.clock_side, n.clock_row), (Side::Top, 0, Some(Side::Bottom), 0));
     }
     #[test]
     fn a_file_label_does_not_hide_the_extension() {

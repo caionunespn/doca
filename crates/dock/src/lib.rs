@@ -4,7 +4,7 @@ mod capture;
 mod drop_on;
 mod floating;
 mod loads;
-use doca_widgets::{menu, Duties};
+use doca_widgets::{layer, menu, Duties};
 mod painting;
 mod pane;
 mod peeker;
@@ -38,7 +38,7 @@ use smooth_shapes::color::{rgb, vivid, Palette};
 use smooth_shapes::{rect, Rect};
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant};
 use switcher::Switcher;
 use time::AskTime;
@@ -88,6 +88,8 @@ const GIVES_UP: Duration = Duration::from_secs(8);
 
 pub struct Dock {
     d: Rc<Internal>,
+    /// The clock bar, when it stands another way or in another layer.
+    bar: RefCell<Option<Box<Dock>>>,
 }
 
 /// An app's recent files and tasks, or what's in a folder.
@@ -96,6 +98,14 @@ type WhoSays = Rc<dyn Fn(&App) -> OfApp>;
 struct Internal {
     gfx: Rc<Gfx>,
     action: Rc<dyn Fn(DockAction)>,
+    /// For who deals with the options of both bars.
+    whole_action: Rc<dyn Fn(DockAction)>,
+    whole: Rc<Cell<Options>>,
+    only: Rc<Cell<Option<usize>>>,
+    /// In the clock bar's own drawing, the one with the icons.
+    icons: RefCell<Option<Weak<Internal>>>,
+    /// Keeps it behind the windows.
+    layer: RefCell<Option<layer::Layer>>,
     /// The one that shows and the one that takes the pointer.
     view: HWND,
     input_window: HWND,
@@ -203,6 +213,8 @@ struct State {
     options: Options,
     /// Off screen, waiting for the pointer at the edge: the icon bar and the clock bar.
     is_hidden: [bool; 2],
+    /// This one is in another drawing, and never shows here.
+    gone: [bool; 2],
     /// The pointer's last position.
     point: (f32, f32),
     items: Vec<ItemDock>,
@@ -324,6 +336,18 @@ fn window(class_name: PCWSTR, proc: WNDPROC, style_of: WINDOW_EX_STYLE) -> Resul
     }
 }
 
+/// What each drawing sends about the options is only about the bars it has.
+fn mapped(action: Rc<dyn Fn(DockAction)>, whole: Rc<Cell<Options>>, only: Rc<Cell<Option<usize>>>) -> Rc<dyn Fn(DockAction)> {
+    Rc::new(move |a| match (a, only.get()) {
+        (DockAction::Options(o), Some(q)) => {
+            let mut o = whole.get().from_only(q == CLOCK, o);
+            o.touch_edge();
+            action(DockAction::Options(o))
+        }
+        (a, _) => action(a),
+    })
+}
+
 impl Dock {
     /// On the primary monitor, on the UI thread. Actions go out through `action`, which can't call the dock back right
     /// away.
@@ -351,6 +375,7 @@ impl Dock {
                 let root = gfx.compositor.CreateContainerVisual()?;
                 target.SetRoot(&root)?;
                 let mut scene = Scene::new_one(gfx, amb, None)?;
+                let (whole, only) = (Rc::new(Cell::new(Options::default())), Rc::new(Cell::new(None)));
                 let status = Status::default();
                 scene.status(Corner { s: &status, music: None, timer: None, level: false, new_one: false, left: Duties::default() }, None)?;
                 scene.items(&[], &[], false)?;
@@ -365,6 +390,7 @@ impl Dock {
                     dismissed: false,
                     options: Options::default(),
                     is_hidden: [false; 2],
+                    gone: [false; 2],
                     point: (0.0, 0.0),
                     items: vec![],
                     delay: None,
@@ -390,9 +416,15 @@ impl Dock {
                     volume_app: None,
                 };
                 Ok(Dock {
+                    bar: RefCell::new(None),
                     d: Rc::new(Internal {
                         gfx: gfx.clone(),
-                        action: action.clone(),
+                        action: mapped(action.clone(), whole.clone(), only.clone()),
+                        whole_action: action.clone(),
+                        whole,
+                        only,
+                        icons: RefCell::new(None),
+                        layer: RefCell::new(None),
                         view,
                         input_window,
                         monitor,
@@ -474,6 +506,9 @@ impl Dock {
     }
 
     pub fn status(&self, s: &Status) {
+        if let Some(b) = &*self.bar.borrow() {
+            b.status(s);
+        }
         {
             let e = &mut *self.d.st.borrow_mut();
             if e.status == *s {
@@ -495,28 +530,55 @@ impl Dock {
 
     /// What is playing, for the right island.
     pub fn music(&self, m: Option<&Music>) {
+        if let Some(b) = &*self.bar.borrow() {
+            b.music(m);
+        }
         self.d.st.borrow_mut().music = m.cloned();
         self.d.new_corner();
     }
     /// What a widget now shows in place of the bar.
     pub fn leave(&self, d: Duties) {
+        if let Some(b) = &*self.bar.borrow() {
+            b.leave(d);
+        }
         if std::mem::replace(&mut self.d.st.borrow_mut().left, d) != d {
             self.d.new_corner();
         }
     }
     /// Each bar as it is at rest and in view, on screen: the icons' and the clock's.
     pub fn bars(&self) -> [RECT; 2] {
+        let of_bar = self.bar.borrow().as_ref().map(|b| b.bars()[CLOCK]);
         let e = self.d.st.borrow();
         let c = &e.scene;
         let joined = c.joint != Joint::Absent;
-        [c.target(), c.status_rect].map(|r| {
+        let [icons, clock] = [c.target(), c.status_rect].map(|r| {
             let r = if joined { c.plate_rect() } else { r };
             let (a, b) = (self.d.on_screen(r.x, r.y), self.d.on_screen(r.right(), r.bottom()));
             RECT { left: a.0.min(b.0), top: a.1.min(b.1), right: a.0.max(b.0), bottom: a.1.max(b.1) }
-        })
+        });
+        [icons, of_bar.unwrap_or(clock)]
+    }
+    /// The clock bar's own window, when it isn't with the icons, its side and how much it takes from there.
+    pub fn own_bar(&self) -> Option<(Window, Side, i32)> {
+        let b = self.bar.borrow();
+        let b = b.as_ref()?;
+        let e = b.d.st.borrow();
+        let (r, a) = (e.scene.status_rect, e.scene.amb);
+        let r = side::to_screen(a.side, a.height as f32, r.offset(0.0, b.d.origin.get() as f32));
+        let (w, h) = (a.screen.2 as f32, a.screen.3 as f32);
+        let takes = match a.side {
+            Side::Bottom => h - r.y,
+            Side::Top => r.bottom(),
+            Side::Left => r.right(),
+            Side::Right => w - r.x,
+        };
+        Some((b.window(), a.side, takes as i32))
     }
     /// The timer that is counting.
     pub fn timer(&self, t: Option<Timer>) {
+        if let Some(b) = &*self.bar.borrow() {
+            b.timer(t);
+        }
         let was = std::mem::replace(&mut self.d.st.borrow_mut().timer, t);
         self.d.new_corner();
         // Whoever collapsed the bar also needs to know it's over.
@@ -527,6 +589,9 @@ impl Dock {
     }
 
     pub fn update(&self, a: &Update) {
+        if let Some(b) = &*self.bar.borrow() {
+            b.update(a);
+        }
         self.d.st.borrow_mut().update = a.clone();
         self.d.new_corner();
         if let Some(j) = self.d.settings.borrow().as_ref() {
@@ -558,6 +623,9 @@ impl Dock {
     }
 
     pub fn show(&self, visible: bool) {
+        if let Some(b) = &*self.bar.borrow() {
+            b.show(visible);
+        }
         let d = &self.d;
         {
             let e = &mut *d.st.borrow_mut();
@@ -596,6 +664,9 @@ impl Dock {
 
     /// The monitor, scale or theme changed: redo measurements, glass and painting.
     pub fn rebuild(&self) {
+        if let Some(b) = &*self.bar.borrow() {
+            b.rebuild();
+        }
         self.d.let_go();
         self.drop_capture();
         self.d.gfx.recover();
@@ -605,7 +676,70 @@ impl Dock {
 
     /// What is turned on, for the background menu and for the dock to auto-hide.
     pub fn options(&self, o: &Options) {
+        self.d.whole.set(*o);
+        if o.apart() {
+            if let Err(e) = self.splits(o) {
+                eprintln!("doca: {}", e.message());
+            }
+        } else {
+            self.bar.take();
+        }
+        // Without the other window, everything stays here.
+        let split = self.bar.borrow().is_some();
+        let only = if split { o.only(false) } else { *o };
+        self.wears(&only, split.then_some(ICONS));
+    }
+    /// The clock bar in a drawing of its own.
+    fn splits(&self, o: &Options) -> Result<()> {
+        if self.bar.borrow().is_none() {
+            let d = &self.d;
+            let b = Dock::at_place(&d.gfx, d.monitor, d.whole_action.clone())?;
+            b.d.icons.replace(Some(Rc::downgrade(d)));
+            b.d.theme.set(d.theme.get());
+            {
+                let e = d.st.borrow();
+                b.wears(&o.only(true), Some(CLOCK));
+                b.leave(e.left);
+                b.status(&e.status);
+                b.music(e.music.as_ref());
+                b.timer(e.timer);
+                b.update(&e.update);
+                b.show(e.visible);
+            }
+            self.bar.replace(Some(Box::new(b)));
+        }
+        if let Some(b) = &*self.bar.borrow() {
+            b.d.whole.set(*o);
+            b.wears(&o.only(true), Some(CLOCK));
+        }
+        Ok(())
+    }
+    /// `only`: the bar that is here, if the other has its own drawing.
+    fn wears(&self, o: &Options, only: Option<usize>) {
         let d = &self.d;
+        d.only.set(only);
+        {
+            let e = &mut *d.st.borrow_mut();
+            let gone = [ICONS, CLOCK].map(|q| only.is_some_and(|o| o != q));
+            for q in [ICONS, CLOCK] {
+                if gone[q] && !e.gone[q] {
+                    e.is_hidden[q] = true;
+                    let _ = e.scene.bar_out(q);
+                } else if e.gone[q] && !gone[q] {
+                    e.is_hidden[q] = false;
+                    let _ = e.scene.slide_bar(q, true);
+                }
+            }
+            e.gone = gone;
+        }
+        let behind = o.behind(only == Some(CLOCK));
+        if behind != d.layer.borrow().is_some() {
+            // Dropped before the new place, or it would still be sent to the back.
+            drop(d.layer.take());
+            if behind {
+                d.layer.replace(layer::Layer::new(vec![d.input_window, d.view]).map_err(|e| eprintln!("doca: {}", e.message())).ok());
+            }
+        }
         let manner;
         let comes_back = {
             let e = &mut *d.st.borrow_mut();
@@ -637,7 +771,7 @@ impl Dock {
         if let Some(a) = d.settings.borrow().as_ref() {
             let (amb, p) = d.for_small_window();
             let maximum = d.st.borrow().maximum();
-            a.refresh(amb, p, *o, maximum);
+            a.refresh(amb, p, d.whole.get(), maximum);
         }
     }
     /// Goes back above a window of ours that just opened, so a click on the dock doesn't land on it.
@@ -692,7 +826,7 @@ impl Dock {
     /// Where whatever opens from the clock bar docks, in physical screen pixels: the right edge, and the top of the
     /// bar, or its bottom, with `true`, if it is up high and what opens goes downward.
     pub fn corner(&self) -> (i32, i32, bool) {
-        self.d.corner(372.0)
+        self.bar.borrow().as_ref().map_or(&self.d, |b| &b.d).corner(372.0)
     }
     /// The HWND that takes the pointer.
     pub fn window(&self) -> Window {
@@ -749,6 +883,8 @@ impl Dock {
 
 impl Drop for Dock {
     fn drop(&mut self) {
+        drop(self.d.layer.take());
+        doca_taskbar::release(self.window());
         unsafe {
             SetWindowLongPtrW(self.d.input_window, GWLP_USERDATA, 0);
             let _ = RevokeDragDrop(self.d.input_window);
@@ -773,6 +909,9 @@ impl State {
     }
 
     fn mode(&self, which: usize) -> Collapse {
+        if self.gone[which] {
+            return Collapse::Never;
+        }
         self.options.mode(which == CLOCK)
     }
     /// The same corner, with or without its grip dots: depends on whether it is snapped.
@@ -821,7 +960,7 @@ impl State {
     fn would_drop(&self, side: i8) -> Options {
         let (c, mut o) = (&self.scene, self.options);
         if side >= GRIP {
-            o.joint = c.near.unwrap_or(c.joint);
+            o.joint = c.near.filter(|_| self.gone == [false; 2]).unwrap_or(c.joint);
         }
         if side == CLOCK_GRIP && c.joint == Joint::Absent {
             (o.clock_column, o.clock_row) = calc::nearest(c.status_rect.cx(), c.raise_clock, c.clock_limits(), c.amb.clock_filled());
@@ -1078,6 +1217,33 @@ impl State {
         v
     }
 
+    /// Which side of the screen, and in front or behind.
+    fn of_places(&self, clock: bool) -> Vec<Row<DockAction>> {
+        const SIDES: [(Side, &str); 4] = [(Side::Bottom, "Embaixo"), (Side::Top, "Em cima"), (Side::Left, "À esquerda"), (Side::Right, "À direita")];
+        let (o, free) = (self.options, self.options.joint == Joint::Absent);
+        let mut v = vec![];
+        if clock {
+            v.push(Row::Mark(t("Junto da dock").into(), o.clock_side.is_none(), DockAction::Options(Options { clock_side: None, clock_column: 2, clock_row: 0, ..o })));
+        }
+        for (s, name) in SIDES {
+            // Standing up, the middle; lying down, the usual corner.
+            let there = if clock {
+                Options { clock_side: Some(s), clock_column: if s.upright() { 0 } else { 2 }, clock_row: 0, joint: Joint::Absent, ..o }
+            } else {
+                let mut n = o;
+                n.orient(s.upright());
+                Options { side: s, ..n }
+            };
+            let now = if clock { o.clock_side == Some(s) } else { o.side == s };
+            v.push(Row::Mark(t(name).into(), now, DockAction::Options(there)));
+        }
+        v.push(Row::Dash);
+        let behind = o.behind(clock);
+        let there = if clock && free { Options { clock_behind: !behind, ..o } } else { Options { icons_behind: !behind, clock_behind: if free { o.clock_behind } else { !behind }, ..o } };
+        v.push(Row::Mark(t("Atrás das janelas").into(), behind, DockAction::Options(there)));
+        v
+    }
+
     fn rows(&self, over: &Target, OfApp { recents, tasks }: OfApp) -> Vec<Row<Choice>> {
         let action = |v: Vec<Row<DockAction>>| v.into_iter().map(|l| l.map(&Choice::Action)).collect();
         let mut v = vec![];
@@ -1114,6 +1280,8 @@ impl State {
             if (o.column, o.row, o.clock_column, o.clock_row, o.joint) != (0, 0, 2, 0, Joint::Absent) {
                 v.push(Row::MenuOption(t("Voltar ao lugar normal").into(), DockAction::Options(Options { column: 0, row: 0, clock_column: 2, clock_row: 0, joint: Joint::Absent, ..o })));
             }
+            let of_clock = self.gone[ICONS] || matches!(over, Target::Piece(_) | Target::Border(CLOCK_GRIP));
+            v.push(Row::Sub(if of_clock { t("Lugar da barra") } else { t("Lugar da dock") }.into(), self.of_places(of_clock)));
             v.push(Row::Dash);
             v.push(Row::MenuOption(t("Mostrar a área de trabalho").into(), DockAction::ShowDesktop));
             v.push(Row::Sub(t("Áreas de trabalho").into(), self.of_desktops()));
@@ -1349,13 +1517,16 @@ impl Internal {
 
     fn prepare_settings(&self) {
         if self.settings.borrow().is_none() {
-            *self.settings.borrow_mut() = Settings::fresh(&self.gfx, self.action.clone()).ok();
+            *self.settings.borrow_mut() = Settings::fresh(&self.gfx, self.whole_action.clone()).ok();
         }
     }
     /// `over`: already on the part that shows the version and who made it.
     fn open_settings(&self, over: bool) {
+        if let Some(d) = self.icons.borrow().as_ref().and_then(Weak::upgrade) {
+            return d.open_settings(over);
+        }
         self.prepare_settings();
-        let ((amb, p), o, maximum) = (self.for_small_window(), self.st.borrow().options, self.st.borrow().maximum());
+        let ((amb, p), o, maximum) = (self.for_small_window(), self.whole.get(), self.st.borrow().maximum());
         if let Some(a) = self.settings.borrow().as_ref() {
             let top_y = self.above(self.st.borrow().scene.plate_rect().y);
             a.update(&self.st.borrow().update);
@@ -1486,7 +1657,7 @@ impl Internal {
     fn opens(&self, which: usize) {
         {
             let e = &mut *self.st.borrow_mut();
-            if !e.visible || !e.closed_one(which) {
+            if !e.visible || !e.closed_one(which) || e.gone[which] {
                 return;
             }
             if std::mem::take(&mut e.is_hidden[which]) {
@@ -1637,10 +1808,11 @@ impl Internal {
             a
         };
         let _dpi = Dpi::fresh();
+        let behind = self.layer.borrow().is_some();
         for w in [self.view, self.input_window] {
             unsafe {
                 let (x, y, width_px, tall) = a.screen;
-                let _ = SetWindowPos(w, Some(HWND_TOPMOST), x, y, width_px, tall, SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+                let _ = SetWindowPos(w, Some(if behind { HWND_BOTTOM } else { HWND_TOPMOST }), x, y, width_px, tall, SWP_NOACTIVATE | SWP_NOOWNERZORDER);
             }
         }
     }
@@ -1665,6 +1837,9 @@ impl Internal {
             };
             let mut pieces = vec![];
             for (q, mut ret) in [(ICONS, c.target()), (CLOCK, c.status_rect)] {
+                if e.gone[q] {
+                    continue;
+                }
                 if e.is_hidden[q] {
                     pieces.extend(strip(q));
                     continue;
@@ -2356,6 +2531,10 @@ impl Internal {
 }
 
 unsafe extern "system" fn default_one(w: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    if m == WM_WINDOWPOSCHANGING && layer::holds(w) {
+        layer::keep_below(&mut *(lp.0 as *mut WINDOWPOS));
+        return LRESULT(0);
+    }
     DefWindowProcW(w, m, wp, lp)
 }
 
@@ -2364,8 +2543,8 @@ unsafe extern "system" fn receives(w: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> L
     if m == WM_MOUSEACTIVATE {
         return LRESULT(MA_NOACTIVATE as isize);
     }
-    if p.is_null() {
-        return DefWindowProcW(w, m, wp, lp);
+    if p.is_null() || m == WM_WINDOWPOSCHANGING {
+        return default_one(w, m, wp, lp);
     }
     // An action may drop the dock; this copy holds it until the end of the message.
     Rc::increment_strong_count(p);

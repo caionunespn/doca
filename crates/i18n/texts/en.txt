@@ -1697,3 +1697,24 @@ Show the devices
 
 > Mostrar o gráfico
 Show the chart
+
+> Lugar da barra
+Bar position
+
+> Lugar da dock
+Dock position
+
+> Junto da dock
+With the dock
+
+> Dock atrás das janelas
+Dock behind windows
+
+> Barra atrás das janelas
+Bar behind windows
+
+> camada abaixo acima frente fundo área de trabalho
+layer below above front back desktop
+
+> camada abaixo acima frente fundo área de trabalho relógio
+layer below above front back desktop clock

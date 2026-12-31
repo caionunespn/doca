@@ -1697,3 +1697,24 @@ Geräte anzeigen
 
 > Mostrar o gráfico
 Diagramm anzeigen
+
+> Lugar da barra
+Position der Leiste
+
+> Lugar da dock
+Position des Docks
+
+> Junto da dock
+Beim Dock
+
+> Dock atrás das janelas
+Dock hinter den Fenstern
+
+> Barra atrás das janelas
+Leiste hinter den Fenstern
+
+> camada abaixo acima frente fundo área de trabalho
+Ebene unter über vorne hinten Desktop
+
+> camada abaixo acima frente fundo área de trabalho relógio
+Ebene unter über vorne hinten Desktop Uhr

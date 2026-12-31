@@ -1697,3 +1697,24 @@ PC 사용량
 
 > Mostrar o gráfico
 그래프 표시
+
+> Lugar da barra
+바 위치
+
+> Lugar da dock
+Dock 위치
+
+> Junto da dock
+Dock와 함께
+
+> Dock atrás das janelas
+Dock을 창 뒤로
+
+> Barra atrás das janelas
+바를 창 뒤로
+
+> camada abaixo acima frente fundo área de trabalho
+레이어 앞 뒤 바탕 화면
+
+> camada abaixo acima frente fundo área de trabalho relógio
+레이어 앞 뒤 바탕 화면 시계

@@ -30,21 +30,16 @@ fn main() -> Result<()> {
     let theme = if kind == "light" { Theme::Light } else { Theme::IsDark };
     let manner = Manner { appearance: Appearance { theme, ..Default::default() }, texture: if kind == "dots" { Texture::Dots } else { Texture::Smooth } };
     let sample = Data::sample();
-    let desk = Desk::new(&gfx, manner, sample.status.clone(), None, Rc::new(move |a| s.borrow_mut().push(a)))?;
+    let desk = Desk::new(&gfx, manner, sample.status.clone(), None, Board::default(), Rc::new(move |a| s.borrow_mut().push(a)))?;
     let mut items: Vec<Item> = models::all()
         .into_iter()
         .enumerate()
         .filter_map(|(i, p)| Item::new(&Placed { key: i as u32 + 2, item: p.info.id.clone(), full: true, leaves_doca: false, options: BTreeMap::new() }, p))
         .collect();
-    let mut board = Board::default();
-    desk.show(items.clone(), &board);
+    desk.show(items.clone(), None);
     desk.data(|d| *d = sample);
     if arg(3).is_some() {
-        said.take().into_iter().for_each(|a| {
-            if let WidgetAction::Blocks(b) = a {
-                board = b
-            }
-        });
+        let mut board = desk.board();
         if arg(3).as_deref() == Some("joined") {
             let along = Along { align: Align::Start, off: 0 };
             for (key, to, flank) in [(3, 2, Flank::Below), (4, 3, Flank::Below), (5, 3, Flank::Left)] {
@@ -52,7 +47,7 @@ fn main() -> Result<()> {
             }
         }
         board.0.iter_mut().for_each(|b| b.below = false);
-        desk.show(items.clone(), &board);
+        desk.show(items.clone(), Some(&board));
     }
     let start = Instant::now();
     let mut msg = MSG::default();
@@ -62,14 +57,14 @@ fn main() -> Result<()> {
         unsafe { DispatchMessageW(&msg) };
         for a in said.take() {
             match a {
-                WidgetAction::Blocks(b) => board = b,
+                WidgetAction::Blocks => continue,
                 WidgetAction::Form(k, full) => items.iter_mut().filter(|i| i.key == k).for_each(|i| i.full = full),
                 WidgetAction::Leaves(k, on) => items.iter_mut().filter(|i| i.key == k).for_each(|i| i.leaves_doca = on),
                 WidgetAction::Option(k, id, on) => items.iter_mut().filter(|i| i.key == k).for_each(|i| _ = i.options.insert(id.clone(), on)),
                 WidgetAction::Removed(k) => items.retain(|i| i.key != k),
                 other => println!("{other:?}"),
             }
-            desk.show(items.clone(), &board);
+            desk.show(items.clone(), None);
         }
     }
     Ok(())

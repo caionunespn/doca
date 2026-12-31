@@ -44,8 +44,8 @@ const TICK: usize = 1;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum WidgetAction {
-    /// Something changed place, layer or direction.
-    Blocks(Board),
+    /// Something changed place, layer or direction: see `Desk::board`.
+    Blocks,
     Form(u32, bool),
     Leaves(u32, bool),
     Option(u32, String, bool),
@@ -143,6 +143,8 @@ struct State {
     strips: Vec<(isize, usize, i32, HWND)>,
     editor: Option<(u32, Editor)>,
     generation: u64,
+    /// Until the widgets arrive, nothing is known about the board, and settling it would throw their places away.
+    shown: bool,
 }
 
 struct Inside {
@@ -237,11 +239,12 @@ fn window(style: WINDOW_EX_STYLE) -> Result<HWND> {
 
 impl Desk {
     /// `file` is where the notes are kept.
-    pub fn new(gfx: &Rc<Gfx>, manner: Manner, status: Status, file: Option<PathBuf>, act: Rc<dyn Fn(WidgetAction)>) -> Result<Desk> {
+    /// `board` is what was saved: who asks for it before the widgets arrive gets it back whole.
+    pub fn new(gfx: &Rc<Gfx>, manner: Manner, status: Status, file: Option<PathBuf>, board: Board, act: Rc<dyn Fn(WidgetAction)>) -> Result<Desk> {
         let _dpi = Dpi::fresh();
         let st = State {
             items: vec![],
-            board: Board::default(),
+            board,
             screens: vec![],
             fixed: vec![],
             spots: vec![],
@@ -259,6 +262,7 @@ impl Desk {
             strips: vec![],
             editor: None,
             generation: 0,
+            shown: false,
         };
         let d = Rc::new(Inside { gfx: gfx.clone(), act, center: window(WINDOW_EX_STYLE(0))?, st: RefCell::new(st), me: Default::default(), busy: Cell::new(false) });
         d.me.replace(Rc::downgrade(&d));
@@ -266,15 +270,20 @@ impl Desk {
         Ok(Desk(d))
     }
 
-    /// Which widgets there are and how. New ones find a place by themselves.
-    pub fn show(&self, items: Vec<Item>, board: &Board) {
+    /// Which widgets there are and how. New ones find a place by themselves. `board` is where they are, when it comes
+    /// from a file.
+    pub fn show(&self, items: Vec<Item>, board: Option<&Board>) {
         {
             let s = &mut *self.0.st.borrow_mut();
             let keys: Vec<u32> = items.iter().map(|i| i.key).collect();
             for i in items.iter().filter(|i| i.has_notes()) {
                 s.notes.adopt(i.key, &keys);
             }
-            (s.items, s.board) = (items, board.clone());
+            s.items = items;
+            if let Some(b) = board {
+                s.board = b.clone();
+            }
+            s.shown = true;
         }
         self.0.arrange(None);
     }
@@ -334,6 +343,9 @@ impl Desk {
         }
         self.0.reserve();
         self.0.refresh();
+    }
+    pub fn board(&self) -> Board {
+        self.0.st.borrow().board.clone()
     }
     pub fn duties(&self) -> Duties {
         let s = self.0.st.borrow();
@@ -443,6 +455,9 @@ impl Inside {
     /// Settles everyone and redoes the windows of the groups that changed. `from` is where, in pixels, some widgets
     /// come from.
     fn arrange(&self, from: Option<(&[u32], (i32, i32))>) {
+        if !self.st.borrow().shown {
+            return;
+        }
         let _dpi = Dpi::fresh();
         let mut say = vec![];
         {
@@ -459,7 +474,7 @@ impl Inside {
             let (spots, _) = settle(&mut s.board, &s.items, &s.screens, &s.fixed);
             s.spots = spots;
             if s.board != before {
-                say.push(WidgetAction::Blocks(s.board.clone()));
+                say.push(WidgetAction::Blocks);
             }
             let mut old = std::mem::take(&mut s.groups);
             let mut groups = vec![];
@@ -876,8 +891,7 @@ impl Inside {
         };
         self.arrange(gone.map(|g| (keys.as_slice(), g)));
         if changed {
-            let b = self.st.borrow().board.clone();
-            (self.act)(WidgetAction::Blocks(b));
+            (self.act)(WidgetAction::Blocks);
         }
     }
 
@@ -1003,8 +1017,7 @@ impl Inside {
                     }
                 }
                 self.arrange(None);
-                let b = self.st.borrow().board.clone();
-                act(WidgetAction::Blocks(b));
+                act(WidgetAction::Blocks);
                 if let Some(k) = leaves {
                     act(WidgetAction::Leaves(k, true));
                 }

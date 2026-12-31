@@ -24,9 +24,9 @@ fn table(ids: &[&str]) -> Table {
     let said = Rc::new(RefCell::new(vec![]));
     let s = said.clone();
     let manner = Manner { appearance: Appearance::default(), texture: Texture::Smooth };
-    let desk = Desk::new(&gfx, manner, Data::sample().status, None, Rc::new(move |a| s.borrow_mut().push(a))).unwrap();
+    let desk = Desk::new(&gfx, manner, Data::sample().status, None, Board::default(), Rc::new(move |a| s.borrow_mut().push(a))).unwrap();
     let items: Vec<Item> = ids.iter().enumerate().map(|(i, id)| item(i as u32 + 2, id, true)).collect();
-    desk.show(items.clone(), &Board::default());
+    desk.show(items.clone(), None);
     Table { desk, said, items, _queue }
 }
 
@@ -80,7 +80,7 @@ fn a_drag_moves_and_says_where() {
     t.let_go();
     let now = t.area(2);
     assert!((now.x - before.x - by.0).abs() <= 9 && (now.y - before.y - by.1).abs() <= 9, "{before:?} {by:?} {now:?}");
-    assert_eq!(t.said.borrow().last(), Some(&WidgetAction::Blocks(t.board())));
+    assert_eq!(t.said.borrow().last(), Some(&WidgetAction::Blocks));
 }
 
 #[test]
@@ -166,12 +166,12 @@ fn only_the_groups_that_changed_are_redone_and_none_is_left_behind() {
     let (a, b) = (t.of(2).0, t.of(3).0);
     let mut items = t.items.clone();
     items[1].full = false;
-    t.desk.show(items.clone(), &t.board());
+    t.desk.show(items.clone(), None);
     assert_eq!(t.of(2).0, a);
     assert_ne!(t.of(3).0, b);
     assert!(!unsafe { IsWindow(Some(b)) }.as_bool());
     items.remove(1);
-    t.desk.show(items, &t.board());
+    t.desk.show(items, None);
     assert_eq!(t.desk.windows().len(), 1);
     let center = t.desk.center();
     drop(t.desk);
@@ -194,4 +194,21 @@ fn the_song_buttons_answer_and_the_reader_hears_them() {
     t.send(h, WM_LBUTTONDOWN, p);
     t.send(h, WM_LBUTTONUP, p);
     assert_eq!(*t.said.borrow(), [WidgetAction::Music(PieceAction::Play)]);
+}
+
+#[test]
+fn a_saved_place_survives_what_comes_before_the_widgets() {
+    let t = table(&["relogio"]);
+    let mut b = t.board();
+    b.get_mut(2).unwrap().below = false;
+    let manner = Manner { appearance: Appearance::default(), texture: Texture::Smooth };
+    let said = Rc::new(Cell::new(0));
+    let s = said.clone();
+    let desk = Desk::new(&t.desk.0.gfx, manner, Data::sample().status, None, b.clone(), Rc::new(move |_| s.set(s.get() + 1))).unwrap();
+    // The screen and the dock are ready before the widgets.
+    desk.rebuild(manner);
+    desk.around(&[(t.desk.0.st.borrow().screens[0].handle, DOCK, RECT { left: 0, top: 0, right: 90, bottom: 20 })]);
+    assert_eq!((said.get(), desk.windows().len(), desk.board()), (0, 0, b.clone()));
+    desk.show(t.items.clone(), None);
+    assert_eq!(desk.board().get(2), b.get(2));
 }

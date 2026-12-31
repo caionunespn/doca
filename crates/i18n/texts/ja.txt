@@ -1697,3 +1697,24 @@ PCの使用状況
 
 > Mostrar o gráfico
 グラフを表示
+
+> Lugar da barra
+バーの位置
+
+> Lugar da dock
+Dockの位置
+
+> Junto da dock
+Dockと一緒
+
+> Dock atrás das janelas
+Dockをウィンドウの後ろに
+
+> Barra atrás das janelas
+バーをウィンドウの後ろに
+
+> camada abaixo acima frente fundo área de trabalho
+レイヤー 前面 背面 デスクトップ
+
+> camada abaixo acima frente fundo área de trabalho relógio
+レイヤー 前面 背面 デスクトップ 時計

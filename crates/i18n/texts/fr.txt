@@ -1697,3 +1697,24 @@ Afficher les appareils
 
 > Mostrar o gráfico
 Afficher le graphique
+
+> Lugar da barra
+Position de la barre
+
+> Lugar da dock
+Position du dock
+
+> Junto da dock
+Avec le dock
+
+> Dock atrás das janelas
+Dock derrière les fenêtres
+
+> Barra atrás das janelas
+Barre derrière les fenêtres
+
+> camada abaixo acima frente fundo área de trabalho
+couche dessous dessus devant derrière bureau
+
+> camada abaixo acima frente fundo área de trabalho relógio
+couche dessous dessus devant derrière bureau horloge

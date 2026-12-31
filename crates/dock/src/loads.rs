@@ -452,6 +452,9 @@ unsafe extern "system" fn receives(w: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> L
 impl Dock {
     /// A new reading of the programs; only matters with the card open.
     pub fn loads(&self, loads: &[Load]) {
+        if let Some(b) = &*self.bar.borrow() {
+            b.loads(loads);
+        }
         if let Some(c) = self.d.loads.borrow().as_ref().filter(|c| c.is_open()) {
             c.d.shows(loads.to_vec());
         }
