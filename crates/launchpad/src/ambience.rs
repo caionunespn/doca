@@ -2,7 +2,7 @@
 use crate::grid;
 use smooth_compose::{contrast, energy::is_saving};
 use smooth_motion::Motion;
-use smooth_shapes::color::{rgb, vivid, Color, Contrast};
+use smooth_shapes::color::{rgb, vivid, Color, Contrast, Look};
 use windows::core::*;
 use windows::Win32::Foundation::POINT;
 use windows::Win32::Graphics::Gdi::*;
@@ -74,7 +74,7 @@ impl Ambience {
             h,
             dock,
             scale: dpi * grid::zoom(w as f32 / dpi, h as f32 / dpi),
-            highlight_text: contrast.map_or_else(|| vivid(rgb(color)), |c| c.accent().0),
+            highlight_text: contrast.map_or_else(|| vivid(Look::worn().map_or(rgb(color), |l| l.accent)), |c| c.accent().0),
             contrast,
             movement: Motion { reduced: !animate.as_bool() || is_saving(), ..Default::default() },
             generation,

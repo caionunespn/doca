@@ -1,0 +1,22 @@
+[package]
+name = "doca-widgets"
+version.workspace = true
+publish.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+windows.workspace = true
+windows-core.workspace = true
+windows-numerics.workspace = true
+smooth-compose.workspace = true
+smooth-motion.workspace = true
+smooth-shapes.workspace = true
+doca-access.workspace = true
+doca-i18n.workspace = true
+doca-status.workspace = true
+doca-store.workspace = true
+doca-taskbar.workspace = true
+doca-types.workspace = true
+serde_json.workspace = true

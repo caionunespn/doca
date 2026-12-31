@@ -1,11 +1,9 @@
 //! The glass panel above the right island: controls, background apps and notifications.
 mod ambience;
-mod calendar;
 mod hand;
 mod painting;
 mod plan;
 mod scene;
-mod wallpaper;
 
 use ambience::{Ambience, Dpi};
 use doca_access::{Part, View as Hears};
@@ -116,7 +114,7 @@ impl State {
         }
     }
     fn plan_out(&self) -> Plan {
-        let today = calendar::today();
+        let today = doca_status::calendar::today();
         let mode =
             Mode { outputs: self.outputs, inputs: self.inputs, wireless: self.wireless, month: today.0.floor_level(self.month), today, start: self.start, position: self.position(Instant::now()) };
         match self.tab {
@@ -327,6 +325,11 @@ impl Panel {
         }
         self.d.did_arrive(Tab::ControlState);
     }
+    /// Whether the month shows next to the notifications.
+    pub fn month(&self, shows: bool) {
+        self.d.st.borrow_mut().info_data.no_month = !shows;
+        self.d.did_arrive(Tab::Notices);
+    }
     pub fn tray(&self, icons: &[TrayIcon]) {
         {
             let d = &mut self.d.st.borrow_mut().info_data;
@@ -368,7 +371,7 @@ impl Panel {
             e.corner = corner;
             if !ja {
                 (e.outputs, e.inputs, e.wireless, e.month, e.scrolled, e.focused, e.pointer) = (false, false, None, 0, (0.0, 0.0), None, None);
-                e.start = calendar::start();
+                e.start = doca_status::calendar::start();
             }
             if e.tab != tab {
                 (e.tab, e.scrolled, e.focused) = (tab, (0.0, 0.0), None);

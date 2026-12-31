@@ -44,7 +44,7 @@ fn main() {
     for _ in 0..2 {
         let t = Instant::now();
         let s = read();
-        println!("{s:?} em {:?}", t.elapsed());
+        println!("{s:?} in {:?}", t.elapsed());
     }
     let (sender, notices) = channel();
     let watcher = watch(move |s| {

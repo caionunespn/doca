@@ -7,7 +7,7 @@ use crate::switcher::finds;
 use crate::Dpi;
 use doca_access::{Kind as Heard, Part, View as Hears};
 use doca_i18n::{t, tf};
-use doca_types::{Collapse, ColorChoice, Corners, DockAction, Joint, Options, Page, Pane, Side, TextEdit, Theme, Update, Zoom, SIZES};
+use doca_types::{Collapse, ColorChoice, Corners, DockAction, Joint, Options, Page, Pane, Side, StoreRequest, TextEdit, Theme, Update, Zoom, SIZES};
 use smooth_compose::glass::{fade, go, scale};
 use smooth_compose::parts::Caret;
 use smooth_compose::{Align, Backdrop, Gfx, Glass, GlassStyle, Layer, Painter, Shape, TextStyle};
@@ -31,7 +31,7 @@ use windows::UI::Composition::Desktop::DesktopWindowTarget;
 use windows_numerics::{Vector2, Vector3};
 
 const WIDTH: f32 = 640.0;
-const HEIGHT: f32 = 408.0;
+const HEIGHT: f32 = 454.0;
 const MARGIN: f32 = 36.0;
 const M: f32 = 18.0;
 /// The column of groups.
@@ -112,9 +112,10 @@ fn placement<T: PartialEq>(v: &[T], x: &T) -> usize {
 /// Where the bar is on screen: left to right and top to bottom, 0 to 4.
 fn point(o: &Options, clock: bool) -> (usize, usize) {
     let row = usize::from(if clock { o.clock_row } else { o.row }.min(4));
-    let far = if matches!(o.side, Side::Top | Side::Left) { row } else { 4 - row };
+    let side = o.side_of(clock);
+    let far = if matches!(side, Side::Top | Side::Left) { row } else { 4 - row };
     let along = (column(o, clock) + 2) as usize;
-    if o.side.upright() {
+    if side.upright() {
         (far, along)
     } else {
         (along, far)
@@ -122,9 +123,10 @@ fn point(o: &Options, clock: bool) -> (usize, usize) {
 }
 /// Moves the bar there. Moving the clock separates it from the icons.
 fn put_at_point(o: &mut Options, clock: bool, (x, y): (usize, usize)) {
-    let (along, far) = if o.side.upright() { (y, x) } else { (x, y) };
+    let side = o.side_of(clock);
+    let (along, far) = if side.upright() { (y, x) } else { (x, y) };
     let column = along.min(4) as i8 - 2;
-    let row = if matches!(o.side, Side::Top | Side::Left) { far.min(4) } else { 4 - far.min(4) } as u8;
+    let row = if matches!(side, Side::Top | Side::Left) { far.min(4) } else { 4 - far.min(4) } as u8;
     if clock {
         (o.clock_column, o.clock_row, o.joint) = (column, row, Joint::Absent);
     } else {
@@ -134,7 +136,7 @@ fn put_at_point(o: &mut Options, clock: bool, (x, y): (usize, usize)) {
 }
 /// The point along the edge, as the dock really uses it.
 fn column(o: &Options, clock: bool) -> i8 {
-    let c = if clock { calc::column_of_clock(o.clock_column, o.joint == Joint::Absent && o.row == o.clock_row) } else { o.column };
+    let c = if clock { calc::column_of_clock(o.clock_column, o.joint == Joint::Absent && !o.apart() && o.row == o.clock_row) } else { o.column };
     c.clamp(-2, 2)
 }
 /// Which side of the icons the clock shows on, in the order None, Above, Below, Left and Right.
@@ -162,6 +164,9 @@ fn screen_joint(side: Side, view: usize) -> Joint {
 /// The two bars in a thumbnail of the screen at `screen`. The proportions are just for drawing; the points are the
 /// real ones.
 fn mini(o: &Options, screen: Rect) -> [Rect; 2] {
+    if o.apart() {
+        return [mini(&Options { clock_side: None, ..o.only(false) }, screen)[0], mini(&Options { clock_side: None, ..o.only(true) }, screen)[1]];
+    }
     let (l, tall) = if o.side.upright() { (screen.h, screen.w) } else { (screen.w, screen.h) };
     const BORDER: f32 = 5.0;
     const ICONS: f32 = 13.0;
@@ -283,6 +288,13 @@ const GROUPS: [(&str, char, &[Row]); 7] = [
                 read: |o| usize::from(o.appearance.magnifier / MAGNIFIER),
                 put: |o, i| o.appearance.magnifier = i as u8 * MAGNIFIER,
             },
+            Row {
+                name: "Mais temas",
+                words: "loja widgets papel de parede ícones personalizar visual baixar",
+                kind: Kind::Asks("Abrir a loja", || DockAction::Store(StoreRequest::Open)),
+                read: |_| 0,
+                put: |_, _| {},
+            },
         ],
     ),
     (
@@ -304,6 +316,7 @@ const GROUPS: [(&str, char, &[Row]); 7] = [
                 read: |o| joint_on_screen(o.side, o.joint),
                 put: |o, i| o.joint = screen_joint(o.side, i),
             },
+            Row { name: "Pontinhos de arrastar as barras", words: "esconder mostrar alça mover pegador limpar", kind: Kind::TurnsOn, read: |o| o.grips.into(), put: |o, i| o.grips = i > 0 },
         ],
     ),
     (
@@ -332,6 +345,25 @@ const GROUPS: [(&str, char, &[Row]); 7] = [
                 read: |o| (!o.windows_underneath).into(),
                 put: |o, i| o.windows_underneath = i == 0,
             },
+            Row {
+                name: "Dock atrás das janelas",
+                words: "camada abaixo acima frente fundo área de trabalho",
+                kind: Kind::TurnsOn,
+                read: |o| o.icons_behind.into(),
+                put: |o, i| o.icons_behind = i > 0,
+            },
+            Row {
+                name: "Barra atrás das janelas",
+                words: "camada abaixo acima frente fundo área de trabalho relógio",
+                kind: Kind::TurnsOn,
+                read: |o| o.behind(true).into(),
+                put: |o, i| {
+                    o.clock_behind = i > 0;
+                    if o.joint != Joint::Absent {
+                        o.icons_behind = i > 0;
+                    }
+                },
+            },
         ],
     ),
     (
@@ -350,7 +382,7 @@ const GROUPS: [(&str, char, &[Row]); 7] = [
         ],
     ),
     (
-        "Atalhos e sistema",
+        "Teclas e sistema",
         '\u{E765}',
         &[
             Row {
@@ -678,7 +710,8 @@ impl Settings {
         }
         let e = &mut *self.d.st.borrow_mut();
         (e.o, e.maximum) = (o, maximum);
-        let same_as = e.amb.is_some_and(|a| (a.manner, a.is_dark, a.transparent, a.highlight_text, a.contrast) == (amb.manner, amb.is_dark, amb.transparent, amb.highlight_text, amb.contrast));
+        let same_as =
+            e.p == p && e.amb.is_some_and(|a| (a.manner, a.is_dark, a.transparent, a.highlight_text, a.contrast) == (amb.manner, amb.is_dark, amb.transparent, amb.highlight_text, amb.contrast));
         let _ = if same_as { e.paint() } else { e.dress(&self.d, amb, p) };
     }
 }
@@ -1617,7 +1650,34 @@ mod tests {
         assert_eq!(names("orientacao"), ["Orientação"]);
         assert_eq!(names("escuro"), ["Tema"]);
         assert_eq!(names("juntar"), ["Juntar o relógio"]);
-        assert!(names("xyz").is_empty() && names("esconder").len() == 2 && names(" ").len() == GROUPS[0].2.len());
+        assert!(names("xyz").is_empty() && names("esconder").len() == 3 && names(" ").len() == GROUPS[0].2.len());
+    }
+
+    /// What has a fixed width, in every language and with the font of every theme.
+    #[test]
+    fn texts_fit_with_every_face() {
+        use smooth_compose::{Face, Gfx};
+        let fonts = Gfx::fonts().unwrap();
+        // The sidebars of both windows, the store's two forms and its card buttons.
+        let beside = group_area(0).w - 42.0;
+        let mut all: Vec<(&str, f32, u16, f32)> = GROUPS.iter().map(|g| (g.0, 12.5, 600, beside)).collect();
+        all.extend(["Restaurar mesmo?", "Restaurar", "Criar"].map(|s| (s, 12.5, 400, beside)));
+        all.extend(["Temas", "Widgets", "Instalados"].map(|s| (s, 12.5, 600, beside)));
+        all.extend(["Compacto", "Completo"].map(|s| (s, 11.5, 600, 89.0)));
+        all.extend(["Testar", "Adicionar", "Remover", "Atualizar", "Tentar de novo"].map(|s| (s, 12.0, 600, 106.0)));
+        let mut over = vec![];
+        for face in [Face::SYSTEM, Face::MONO, Face::SERIF, Face::TECHNICAL, Face::TERMINAL] {
+            fonts.set_face(face);
+            for &(name, size, weight, room) in &all {
+                for (tag, text) in doca_i18n::in_every_language(name) {
+                    let w = fonts.measure(text, size, weight, None).0;
+                    if w > room {
+                        over.push(format!("{tag} {}: {text} takes {w:.0} of {room}", face.text));
+                    }
+                }
+            }
+        }
+        assert!(over.is_empty(), "{}", over.join("\n"));
     }
 
     #[test]
@@ -1661,7 +1721,7 @@ mod tests {
             assert_eq!(e.at_place(a.cx(), a.cy()), Some(Target::Group(g)));
         }
         assert_eq!(e.at_place(RESTORES.cx(), RESTORES.cy()), Some(Target::Restore));
-        let magnifier = GROUPS[0].2.last().unwrap();
+        let magnifier = GROUPS[0].2.iter().find(|l| l.name == "Tamanho do zoom").unwrap();
         assert_eq!((magnifier.on_track(-50.0), magnifier.on_track(999.0)), (0, 9));
         assert_eq!((e.at_place(X.cx(), X.cy()), e.at_place(QUERY.cx(), QUERY.cy())), (Some(Target::Close), Some(Target::Query)));
     }

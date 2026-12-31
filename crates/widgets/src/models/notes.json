@@ -1,0 +1,28 @@
+{
+ "item": {
+  "id": "notes",
+  "version": 1,
+  "name": "Notas",
+  "author": "Doca",
+  "description": "Um papel para escrever qualquer coisa",
+  "license": "CC0-1.0",
+  "min_doca": "0.15.0"
+ },
+ "content": {
+  "widget": {
+   "compact": {
+    "size": "small",
+    "root": {
+     "type": "notes"
+    }
+   },
+   "full": {
+    "size": "medium",
+    "root": {
+     "type": "notes"
+    }
+   }
+  }
+ },
+ "images": []
+}

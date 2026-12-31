@@ -141,7 +141,7 @@ atajo launchpad inicio teclado
 > atalho trocar janelas teclado
 atajo cambiar ventanas teclado
 
-> Atalhos e sistema
+> Teclas e sistema
 Atajos y sistema
 
 > Ativação
@@ -627,6 +627,12 @@ julio
 > junho
 junio
 
+> Pontinhos de arrastar as barras
+Puntos para arrastrar las barras
+
+> esconder mostrar alça mover pegador limpar
+ocultar mostrar asa mover agarre limpiar
+
 > Juntar o relógio
 Unir el reloj
 
@@ -908,6 +914,12 @@ GitHub respondió {}
 
 > O instalador baixado não é o que foi publicado. Nada foi instalado.
 El instalador descargado no es el publicado. No se instaló nada.
+
+> O catálogo da loja não tem a assinatura certa
+El catálogo de la tienda no tiene la firma correcta
+
+> O item baixado não é o que foi publicado. Nada foi instalado.
+El elemento descargado no es el que se publicó. No se instaló nada.
 
 > O instalador não abriu: {}
 El instalador no se abrió: {}
@@ -1601,3 +1613,315 @@ A la izquierda
 
 > À direita
 A la derecha
+
+> Sem bateria
+Sin batería
+
+> Carregando
+Cargando
+
+> Nada tocando
+No suena nada
+
+> Nenhum aparelho
+Ningún dispositivo
+
+> Escreva aqui
+Escribe aquí
+
+> Este item não é um tema.
+Este elemento no es un tema.
+
+> Escrever
+Escribir
+
+> Compacto
+Compacto
+
+> Completo
+Completo
+
+> Em pé
+Vertical
+
+> Em pé: não cabe na tela
+Vertical: no cabe en la pantalla
+
+> Atrás das janelas
+Detrás de las ventanas
+
+> Reservar espaço na tela
+Reservar espacio en la pantalla
+
+> Reservar espaço: grande demais
+Reservar espacio: demasiado grande
+
+> Reservar espaço: longe da borda
+Reservar espacio: lejos del borde
+
+> Mostrar só aqui, e não na Doca
+Mostrar solo aquí, no en Doca
+
+> Soltar do grupo
+Separar del grupo
+
+> Mover com o teclado
+Mover con el teclado
+
+> Remover
+Quitar
+
+> Relógio
+Reloj
+
+> Calendário
+Calendario
+
+> Música
+Música
+
+> Bateria
+Batería
+
+> Uso do PC
+Uso del PC
+
+> Notas
+Notas
+
+> Mostrar a data
+Mostrar la fecha
+
+> Semana começa na segunda
+La semana empieza el lunes
+
+> Mostrar a capa
+Mostrar la carátula
+
+> Mostrar os aparelhos
+Mostrar los dispositivos
+
+> Mostrar o gráfico
+Mostrar el gráfico
+
+> Lugar da barra
+Lugar de la barra
+
+> Lugar da dock
+Lugar del dock
+
+> Junto da dock
+Junto al dock
+
+> Dock atrás das janelas
+Dock detrás de las ventanas
+
+> Barra atrás das janelas
+Barra detrás de las ventanas
+
+> camada abaixo acima frente fundo área de trabalho
+capa debajo encima delante detrás escritorio
+
+> camada abaixo acima frente fundo área de trabalho relógio
+capa debajo encima delante detrás escritorio reloj
+
+> Abrir arquivo…
+Abrir archivo…
+
+> Adicionar
+Añadir
+
+> Arquivo salvo
+Archivo guardado
+
+> Baixando…
+Descargando…
+
+> Buscar na loja
+Buscar en la tienda
+
+> Buscar nos instalados
+Buscar en los instalados
+
+> Buscar um tema
+Buscar un tema
+
+> Buscar um widget
+Buscar un widget
+
+> Cancelar
+Cancelar
+
+> Como enviar para a loja
+Cómo enviar a la tienda
+
+> Concluir
+Listo
+
+> Criar
+Crear
+
+> Em uso
+En uso
+
+> Entendi
+Entendido
+
+> Enviar
+Enviar
+
+> Este arquivo não é um item da Doca, ou veio pela metade
+Este archivo no es un elemento de Doca o está incompleto
+
+> Este arquivo é maior do que a Doca aceita
+Este archivo es más grande de lo que Doca acepta
+
+> Já existe um item com o identificador {}
+Ya existe un elemento con el identificador {}
+
+> Limpar busca
+Borrar búsqueda
+
+> Loja da Doca
+Tienda de Doca
+
+> Loja
+Tienda
+
+> Loja…
+Tienda…
+
+> Manter
+Conservar
+
+> Nada instalado ainda
+Aún no hay nada instalado
+
+> Nada por aqui ainda
+Aún no hay nada aquí
+
+> Nome do tema
+Nombre del tema
+
+> Novo widget
+Nuevo widget
+
+> Não há espaço livre na tela para mais este widget
+No hay espacio libre en la pantalla para este widget
+
+> O catálogo é mais antigo do que um já visto
+El catálogo es más antiguo que uno ya visto
+
+> O item tem um erro: {}
+El elemento tiene un error: {}
+
+> Papel de parede mantido
+Tu fondo se queda
+
+> O widget muda na tela a cada vez que você salva o arquivo
+El widget cambia en la pantalla cada vez que guardas el archivo
+
+> Precisa da Doca {}
+Necesita Doca {}
+
+> Remover {}? Este item não está na loja, então não dá para baixar de novo.
+¿Quitar {}? Este elemento no está en la tienda, así que no se podrá descargar de nuevo.
+
+> Salvar meu visual como tema…
+Guardar mi aspecto como tema…
+
+> Salvar
+Guardar
+
+> Sem contato com a loja. Estes são os itens que a Doca já conhece.
+Sin conexión con la tienda. Estos son los elementos que Doca ya conoce.
+
+> Seu nome ou apelido
+Tu nombre o apodo
+
+> Temas e widgets
+Temas y widgets
+
+> Tentar de novo
+Reintentar
+
+> Testando {}
+Probando {}
+
+> Testando
+Probando
+
+> Testar
+Probar
+
+> Trocar também
+Cambiarlo también
+
+> Uma imagem do item não serve: {}
+Una imagen del elemento no sirve: {}
+
+> Voltar
+Volver
+
+> Widget
+Widget
+
+> loja temas widgets personalizar visual
+tienda temas widgets personalizar aspecto
+
+> {} está em Instalados
+{} está en Instalados
+
+> Ícones
+Iconos
+
+> Fonte
+Fuente
+
+> Papel de parede
+Fondo de pantalla
+
+> Mais temas
+Más temas
+
+> loja widgets papel de parede ícones personalizar visual baixar
+tienda widgets fondo iconos personalizar aspecto descargar
+
+> Textura
+Textura
+
+> Abrir a loja
+Abrir la tienda
+
+> Instalados
+Instalados
+
+> Widgets
+Widgets
+
+> A carga do computador e dos aparelhos
+La carga del equipo y de los dispositivos
+
+> O dia de hoje ou o mês inteiro
+El día de hoy o el mes entero
+
+> O que está tocando, com os botões
+Lo que suena, con los botones
+
+> Um papel para escrever qualquer coisa
+Un papel para escribir cualquier cosa
+
+> A hora grande, com a data embaixo
+La hora en grande, con la fecha debajo
+
+> Processador e memória agora e nos últimos minutos
+Procesador y memoria, ahora y en los últimos minutos
+
+> Fone
+Auriculares
+
+> A Doca não consegue devolver depois o papel de parede que está aí agora. Usar o papel do tema mesmo assim?
+Doca no podrá devolver después el fondo de pantalla que tienes ahora. ¿Usar el fondo del tema de todos modos?
+
+> Você já tem {}, e este item fica no lugar dele. A versão que está aí não dá para baixar de novo. Substituir?
+Ya tienes {}, y este elemento ocupará su lugar. La versión que tienes no se puede volver a descargar. ¿Reemplazarla?

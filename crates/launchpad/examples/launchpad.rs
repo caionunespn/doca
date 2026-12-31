@@ -1,5 +1,5 @@
-//! Opens the launchpad with 120 fake apps and closes by itself. launchpad [segundos=6] [roteiro]: space-separated
-//! steps. A number waits that many ms; t=texto types; k=34 presses the key; m=300x200 moves the pointer; c=300x200
+//! Opens the launchpad with 120 fake apps and closes by itself. launchpad [seconds=6] [script]: space-separated
+//! steps. A number waits that many ms; t=text types; k=34 presses the key; m=300x200 moves the pointer; c=300x200
 //! clicks; b=300x200 opens the menu; d=300x200 presses the button and s=300x200 releases it, for dragging with m; P
 //! adds three ready-made folders, one with twenty apps and another with one that doesn't exist; r=-120 turns the
 //! wheel; a opens again; f closes; i prints the memory. Everything goes only to its own window.
@@ -147,7 +147,7 @@ fn step(p: &str, window: HWND, screen: &Launchpad) -> Result<Duration> {
         "a" => {
             let t = Instant::now();
             screen.open((0, 0));
-            println!("abrir: {:?}", t.elapsed());
+            println!("open: {:?}", t.elapsed());
         }
         "f" => screen.close(),
         "i" => memory(if screen.is_open() { "aberto" } else { "fechado" }),
@@ -175,7 +175,7 @@ fn main() -> Result<()> {
         let screen = Launchpad::fresh(
             &gfx,
             Rc::new(move |a| {
-                println!("ação: {a:?}");
+                println!("action: {a:?}");
                 if let LaunchpadAction::Search(t) = a {
                     p.borrow_mut().push((Instant::now() + Duration::from_millis(80), t));
                 }
@@ -187,7 +187,7 @@ fn main() -> Result<()> {
         memory("cheio, ainda sem ícones");
         let t = Instant::now();
         screen.open((0, 0));
-        println!("abrir: {:?}", t.elapsed());
+        println!("open: {:?}", t.elapsed());
         let window = my_window()?;
         // Icons arrive later, with it already open.
         icons(&gfx, &mut items)?;

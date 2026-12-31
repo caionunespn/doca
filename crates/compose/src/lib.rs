@@ -8,10 +8,13 @@ pub mod glass;
 pub mod painter;
 pub mod parts;
 pub mod play;
+pub mod sheet;
 pub mod thumbs;
+pub mod wallpaper;
 
 pub use contrast::contrast;
 pub use gfx::{Gfx, Layer};
 pub use glass::{Backdrop, Glass, GlassStyle, Shape};
-pub use painter::{Align, Bitmap, Painter, TextStyle};
+pub use painter::{Align, Bitmap, Face, Painter, TextStyle};
+pub use sheet::Sheet;
 pub use thumbs::Thumbs;

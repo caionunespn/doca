@@ -141,7 +141,7 @@ Doca 的 Alt+Tab
 > atalho trocar janelas teclado
 快捷键 切换窗口 键盘
 
-> Atalhos e sistema
+> Teclas e sistema
 快捷键与系统
 
 > Ativação
@@ -627,6 +627,12 @@ Doca 有新版本
 > junho
 6月
 
+> Pontinhos de arrastar as barras
+用于拖动栏的圆点
+
+> esconder mostrar alça mover pegador limpar
+隐藏 显示 手柄 移动 简洁
+
 > Juntar o relógio
 合并时钟
 
@@ -908,6 +914,12 @@ GitHub 返回 {}
 
 > O instalador baixado não é o que foi publicado. Nada foi instalado.
 下载的安装程序与发布的不一致。未安装任何内容。
+
+> O catálogo da loja não tem a assinatura certa
+商店目录的签名不正确
+
+> O item baixado não é o que foi publicado. Nada foi instalado.
+下载的项目与发布的不一致。未安装任何内容。
 
 > O instalador não abriu: {}
 安装程序未能打开：{}
@@ -1601,3 +1613,315 @@ Windows 不允许 Doca 读取通知。可在“设置”、“隐私和安全性
 
 > À direita
 右侧
+
+> Sem bateria
+没有电池
+
+> Carregando
+正在充电
+
+> Nada tocando
+没有播放内容
+
+> Nenhum aparelho
+没有设备
+
+> Escreva aqui
+在此书写
+
+> Este item não é um tema.
+此项目不是主题。
+
+> Escrever
+书写
+
+> Compacto
+紧凑
+
+> Completo
+完整
+
+> Em pé
+竖向
+
+> Em pé: não cabe na tela
+竖向：屏幕放不下
+
+> Atrás das janelas
+在窗口后面
+
+> Reservar espaço na tela
+在屏幕上预留空间
+
+> Reservar espaço: grande demais
+预留空间：太大
+
+> Reservar espaço: longe da borda
+预留空间：离边缘太远
+
+> Mostrar só aqui, e não na Doca
+只在这里显示，不在 Doca 中显示
+
+> Soltar do grupo
+从组中分离
+
+> Mover com o teclado
+用键盘移动
+
+> Remover
+移除
+
+> Relógio
+时钟
+
+> Calendário
+日历
+
+> Música
+音乐
+
+> Bateria
+电池
+
+> Uso do PC
+电脑使用情况
+
+> Notas
+便笺
+
+> Mostrar a data
+显示日期
+
+> Semana começa na segunda
+每周从星期一开始
+
+> Mostrar a capa
+显示封面
+
+> Mostrar os aparelhos
+显示设备
+
+> Mostrar o gráfico
+显示图表
+
+> Lugar da barra
+信息栏位置
+
+> Lugar da dock
+程序坞位置
+
+> Junto da dock
+与程序坞一起
+
+> Dock atrás das janelas
+程序坞在窗口后面
+
+> Barra atrás das janelas
+信息栏在窗口后面
+
+> camada abaixo acima frente fundo área de trabalho
+图层 前面 后面 桌面
+
+> camada abaixo acima frente fundo área de trabalho relógio
+图层 前面 后面 桌面 时钟
+
+> Abrir arquivo…
+打开文件…
+
+> Adicionar
+添加
+
+> Arquivo salvo
+文件已保存
+
+> Baixando…
+正在下载…
+
+> Buscar na loja
+搜索商店
+
+> Buscar nos instalados
+搜索已安装项目
+
+> Buscar um tema
+搜索主题
+
+> Buscar um widget
+搜索小组件
+
+> Cancelar
+取消
+
+> Como enviar para a loja
+如何提交到商店
+
+> Concluir
+完成
+
+> Criar
+创建
+
+> Em uso
+使用中
+
+> Entendi
+知道了
+
+> Enviar
+提交
+
+> Este arquivo não é um item da Doca, ou veio pela metade
+此文件不是 Doca 项目，或文件不完整
+
+> Este arquivo é maior do que a Doca aceita
+此文件超出 Doca 允许的大小
+
+> Já existe um item com o identificador {}
+已存在标识符为 {} 的项目
+
+> Limpar busca
+清除搜索
+
+> Loja da Doca
+Doca 商店
+
+> Loja
+商店
+
+> Loja…
+商店…
+
+> Manter
+保留
+
+> Nada instalado ainda
+尚未安装任何项目
+
+> Nada por aqui ainda
+这里还没有内容
+
+> Nome do tema
+主题名称
+
+> Novo widget
+新建小组件
+
+> Não há espaço livre na tela para mais este widget
+屏幕上没有空间放置此小组件
+
+> O catálogo é mais antigo do que um já visto
+此目录比已见过的目录更旧
+
+> O item tem um erro: {}
+项目有错误：{}
+
+> Papel de parede mantido
+壁纸保持不变
+
+> O widget muda na tela a cada vez que você salva o arquivo
+每次保存文件，屏幕上的小组件都会更新
+
+> Precisa da Doca {}
+需要 Doca {}
+
+> Remover {}? Este item não está na loja, então não dá para baixar de novo.
+要移除 {} 吗？此项目不在商店中，移除后无法重新下载。
+
+> Salvar meu visual como tema…
+将我的外观存为主题…
+
+> Salvar
+保存
+
+> Sem contato com a loja. Estes são os itens que a Doca já conhece.
+无法连接商店。以下是 Doca 已知的项目。
+
+> Seu nome ou apelido
+你的名字或昵称
+
+> Temas e widgets
+主题和小组件
+
+> Tentar de novo
+重试
+
+> Testando {}
+正在试用 {}
+
+> Testando
+试用中
+
+> Testar
+试用
+
+> Trocar também
+一并更换
+
+> Uma imagem do item não serve: {}
+项目中的图片无法使用：{}
+
+> Voltar
+还原
+
+> Widget
+小组件
+
+> loja temas widgets personalizar visual
+商店 主题 小组件 个性化 外观
+
+> {} está em Instalados
+{} 已在“已安装”中
+
+> Ícones
+图标
+
+> Fonte
+字体
+
+> Papel de parede
+壁纸
+
+> Mais temas
+更多主题
+
+> loja widgets papel de parede ícones personalizar visual baixar
+商店 小组件 壁纸 图标 个性化 外观 下载
+
+> Textura
+纹理
+
+> Abrir a loja
+打开商店
+
+> Instalados
+已安装
+
+> Widgets
+小组件
+
+> A carga do computador e dos aparelhos
+电脑和设备的电量
+
+> O dia de hoje ou o mês inteiro
+今天或整个月
+
+> O que está tocando, com os botões
+正在播放的内容和按钮
+
+> Um papel para escrever qualquer coisa
+随手记点什么的便笺
+
+> A hora grande, com a data embaixo
+大号时间，下方显示日期
+
+> Processador e memória agora e nos últimos minutos
+处理器和内存的当前及最近几分钟情况
+
+> Fone
+耳机
+
+> A Doca não consegue devolver depois o papel de parede que está aí agora. Usar o papel do tema mesmo assim?
+Doca 之后无法恢复现在的壁纸。仍要使用主题的壁纸吗?
+
+> Você já tem {}, e este item fica no lugar dele. A versão que está aí não dá para baixar de novo. Substituir?
+你已经有 {}，此项目会取代它。现有的版本无法重新下载。要替换吗?

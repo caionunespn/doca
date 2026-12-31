@@ -141,7 +141,7 @@ tastenkürzel launchpad start tastatur
 > atalho trocar janelas teclado
 tastenkürzel fenster wechseln tastatur
 
-> Atalhos e sistema
+> Teclas e sistema
 Kürzel & System
 
 > Ativação
@@ -627,6 +627,12 @@ Juli
 > junho
 Juni
 
+> Pontinhos de arrastar as barras
+Punkte zum Ziehen der Leisten
+
+> esconder mostrar alça mover pegador limpar
+ausblenden anzeigen griff verschieben aufräumen
+
 > Juntar o relógio
 Uhr verbinden
 
@@ -908,6 +914,12 @@ GitHub hat {} geantwortet
 
 > O instalador baixado não é o que foi publicado. Nada foi instalado.
 Das geladene Installationsprogramm ist nicht das veröffentlichte. Es wurde nichts installiert.
+
+> O catálogo da loja não tem a assinatura certa
+Der Katalog des Shops hat nicht die richtige Signatur
+
+> O item baixado não é o que foi publicado. Nada foi instalado.
+Das heruntergeladene Element ist nicht das veröffentlichte. Es wurde nichts installiert.
 
 > O instalador não abriu: {}
 Das Installationsprogramm wurde nicht geöffnet: {}
@@ -1601,3 +1613,315 @@ Links
 
 > À direita
 Rechts
+
+> Sem bateria
+Kein Akku
+
+> Carregando
+Wird geladen
+
+> Nada tocando
+Keine Wiedergabe
+
+> Nenhum aparelho
+Keine Geräte
+
+> Escreva aqui
+Hier schreiben
+
+> Este item não é um tema.
+Dieses Element ist kein Design.
+
+> Escrever
+Schreiben
+
+> Compacto
+Kompakt
+
+> Completo
+Vollständig
+
+> Em pé
+Hochkant
+
+> Em pé: não cabe na tela
+Hochkant: passt nicht auf den Bildschirm
+
+> Atrás das janelas
+Hinter den Fenstern
+
+> Reservar espaço na tela
+Platz auf dem Bildschirm freihalten
+
+> Reservar espaço: grande demais
+Platz freihalten: zu groß
+
+> Reservar espaço: longe da borda
+Platz freihalten: zu weit vom Rand
+
+> Mostrar só aqui, e não na Doca
+Nur hier anzeigen, nicht in Doca
+
+> Soltar do grupo
+Von der Gruppe lösen
+
+> Mover com o teclado
+Mit der Tastatur bewegen
+
+> Remover
+Entfernen
+
+> Relógio
+Uhr
+
+> Calendário
+Kalender
+
+> Música
+Musik
+
+> Bateria
+Akku
+
+> Uso do PC
+PC-Auslastung
+
+> Notas
+Notizen
+
+> Mostrar a data
+Datum anzeigen
+
+> Semana começa na segunda
+Woche beginnt am Montag
+
+> Mostrar a capa
+Cover anzeigen
+
+> Mostrar os aparelhos
+Geräte anzeigen
+
+> Mostrar o gráfico
+Diagramm anzeigen
+
+> Lugar da barra
+Position der Leiste
+
+> Lugar da dock
+Position des Docks
+
+> Junto da dock
+Beim Dock
+
+> Dock atrás das janelas
+Dock hinter den Fenstern
+
+> Barra atrás das janelas
+Leiste hinter den Fenstern
+
+> camada abaixo acima frente fundo área de trabalho
+Ebene unter über vorne hinten Desktop
+
+> camada abaixo acima frente fundo área de trabalho relógio
+Ebene unter über vorne hinten Desktop Uhr
+
+> Abrir arquivo…
+Datei öffnen…
+
+> Adicionar
+Hinzufügen
+
+> Arquivo salvo
+Datei gespeichert
+
+> Baixando…
+Wird geladen…
+
+> Buscar na loja
+Im Store suchen
+
+> Buscar nos instalados
+Installierte durchsuchen
+
+> Buscar um tema
+Design suchen
+
+> Buscar um widget
+Widget suchen
+
+> Cancelar
+Abbrechen
+
+> Como enviar para a loja
+So reichst du etwas im Store ein
+
+> Concluir
+Fertig
+
+> Criar
+Erstellen
+
+> Em uso
+In Verwendung
+
+> Entendi
+Verstanden
+
+> Enviar
+Einreichen
+
+> Este arquivo não é um item da Doca, ou veio pela metade
+Diese Datei ist kein Doca-Element oder unvollständig
+
+> Este arquivo é maior do que a Doca aceita
+Diese Datei ist größer, als Doca zulässt
+
+> Já existe um item com o identificador {}
+Es gibt bereits ein Element mit der Kennung {}
+
+> Limpar busca
+Suche löschen
+
+> Loja da Doca
+Doca-Store
+
+> Loja
+Store
+
+> Loja…
+Store…
+
+> Manter
+Behalten
+
+> Nada instalado ainda
+Noch nichts installiert
+
+> Nada por aqui ainda
+Hier ist noch nichts
+
+> Nome do tema
+Name des Designs
+
+> Novo widget
+Neues Widget
+
+> Não há espaço livre na tela para mais este widget
+Auf dem Bildschirm ist kein Platz mehr für dieses Widget
+
+> O catálogo é mais antigo do que um já visto
+Der Katalog ist älter als ein bereits bekannter
+
+> O item tem um erro: {}
+Das Element enthält einen Fehler: {}
+
+> Papel de parede mantido
+Dein Hintergrundbild bleibt
+
+> O widget muda na tela a cada vez que você salva o arquivo
+Das Widget ändert sich bei jedem Speichern der Datei
+
+> Precisa da Doca {}
+Benötigt Doca {}
+
+> Remover {}? Este item não está na loja, então não dá para baixar de novo.
+{} entfernen? Dieses Element ist nicht im Store und kann daher nicht erneut geladen werden.
+
+> Salvar meu visual como tema…
+Mein Aussehen als Design speichern…
+
+> Salvar
+Speichern
+
+> Sem contato com a loja. Estes são os itens que a Doca já conhece.
+Store nicht erreichbar. Diese Elemente kennt Doca bereits.
+
+> Seu nome ou apelido
+Dein Name oder Spitzname
+
+> Temas e widgets
+Designs und Widgets
+
+> Tentar de novo
+Erneut versuchen
+
+> Testando {}
+{} wird ausprobiert
+
+> Testando
+Wird probiert
+
+> Testar
+Ausprobieren
+
+> Trocar também
+Auch wechseln
+
+> Uma imagem do item não serve: {}
+Ein Bild des Elements ist unbrauchbar: {}
+
+> Voltar
+Zurück
+
+> Widget
+Widget
+
+> loja temas widgets personalizar visual
+store designs widgets anpassen aussehen
+
+> {} está em Instalados
+{} ist unter „Installiert“
+
+> Ícones
+Symbole
+
+> Fonte
+Schriftart
+
+> Papel de parede
+Hintergrundbild
+
+> Mais temas
+Weitere Designs
+
+> loja widgets papel de parede ícones personalizar visual baixar
+store widgets hintergrundbild symbole anpassen aussehen herunterladen
+
+> Textura
+Textur
+
+> Abrir a loja
+Store öffnen
+
+> Instalados
+Installiert
+
+> Widgets
+Widgets
+
+> A carga do computador e dos aparelhos
+Ladestand von Computer und Geräten
+
+> O dia de hoje ou o mês inteiro
+Der heutige Tag oder der ganze Monat
+
+> O que está tocando, com os botões
+Was gerade läuft, mit den Tasten
+
+> Um papel para escrever qualquer coisa
+Ein Zettel für alles Mögliche
+
+> A hora grande, com a data embaixo
+Die Uhrzeit groß, darunter das Datum
+
+> Processador e memória agora e nos últimos minutos
+Prozessor und Speicher, jetzt und in den letzten Minuten
+
+> Fone
+Kopfhörer
+
+> A Doca não consegue devolver depois o papel de parede que está aí agora. Usar o papel do tema mesmo assim?
+Doca kann das jetzige Hintergrundbild später nicht wiederherstellen. Trotzdem das Bild des Designs verwenden?
+
+> Você já tem {}, e este item fica no lugar dele. A versão que está aí não dá para baixar de novo. Substituir?
+Du hast {} schon, und dieses Element ersetzt es. Die vorhandene Version lässt sich nicht erneut herunterladen. Ersetzen?

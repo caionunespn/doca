@@ -1,4 +1,5 @@
 //! Time, network, battery, volume, the keyboard, the virtual desktops and who is using the microphone and camera.
+pub mod calendar;
 mod desktops;
 mod in_use;
 mod keyboard;

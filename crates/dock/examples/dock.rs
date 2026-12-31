@@ -1,4 +1,4 @@
-//! `dock [segundos] [cena] [claro|escuro] [fundo]`. The scenes send messages only to their own window; without
+//! `dock [seconds] [scene] [light|dark] [background]`. The scenes send messages only to their own window; without
 //! a scene, the dock responds to the real mouse. It sits just above the real bar;
 //! with `background`, over its own colored strip that shows the glass and counts the clicks that go through it.
 use doca_dock::{Dock, Floater};
@@ -197,14 +197,14 @@ fn main() -> Result<()> {
         let dock = if scene == "monitor" { Dock::on_monitor(&gfx, doca_dock::monitors()[0], action)? } else { Dock::new_one(&gfx, action)? };
         println!("new one in {:?}", start.elapsed());
         if let Some(t) = arg(3).filter(|t| t != "auto") {
-            dock.force_theme(t == "escuro");
+            dock.force_theme(t == "dark");
         }
         let mut m = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
         GetMonitorInfoW(MonitorFromPoint(POINT::default(), MONITOR_DEFAULTTOPRIMARY), &mut m).ok()?;
         let strip = arg(4).map(|_| strip(m.rcWork)).transpose()?;
         // Repositioning puts the dock back on top of the strip.
-        dock.gap(0);
-        dock.gap(m.rcMonitor.bottom - m.rcWork.bottom);
+        dock.gap(0, 0);
+        dock.gap(m.rcMonitor.bottom - m.rcWork.bottom, 0);
         let fake_ones = windows()?;
         let mut list = items(&fake_ones);
         dock.status(&Status {
@@ -214,11 +214,11 @@ fn main() -> Result<()> {
             battery: Some(Battery { charge: 0.72, charging: false }),
             volume: Some(Volume { level: 0.5, muted: false }),
             usage: Usage { processor: 0.27, memory: 0.62 },
-            drives: if scene.starts_with("aviso") { vec![Drive { letter: 'E', name: "KINGSTON".into() }] } else { vec![] },
-            desktops: (scene == "areas" || scene == "areas-pe").then(|| Desktops { current: 1, names: vec!["".into(), "Trabalho".into(), "".into()] }),
-            // `em-uso`: with someone on the microphone and camera.
-            mic: (scene == "em-uso").then(|| Mic { who: who(), muted: false }),
-            camera: if scene == "em-uso" { who() } else { vec![] },
+            drives: if scene.starts_with("notice") { vec![Drive { letter: 'E', name: "KINGSTON".into() }] } else { vec![] },
+            desktops: (scene == "desktops" || scene == "desktops-upright").then(|| Desktops { current: 1, names: vec!["".into(), "Trabalho".into(), "".into()] }),
+            // `in-use`: with someone on the microphone and camera.
+            mic: (scene == "in-use").then(|| Mic { who: who(), muted: false }),
+            camera: if scene == "in-use" { who() } else { vec![] },
             keyboard: Some(Keyboard { current: 0, everything: ["PT", "EN", "日"].map(|s| Script { id: 1, abbreviation: s.into(), name: s.into() }).into() }),
         });
         dock.items(&list);
@@ -228,69 +228,69 @@ fn main() -> Result<()> {
             println!("click in the gap passes through: {}; on the island it stays: {}", at_place(m.rcWork.left + 200) == w, at_place((m.rcWork.left + m.rcWork.right) / 2) == HWND(dock.window() as _));
         }
         println!("monitors {}; corner {:?} at {:?}", doca_dock::monitors().len(), dock.corner(), m.rcMonitor);
-        if scene.starts_with("esconde") || scene == "fundo" {
+        if scene.starts_with("hide") || scene == "background" {
             dock.options(&Options { replace_taskbar: false, icons: Collapse::Hide, clock: Collapse::Hide, windows_key: true, start_with_windows: false, keep_clips: true, ..Default::default() });
         }
-        // `separa-icones-relogio`, each 0, 1 or 2: in view, a single icon only, hidden.
-        if let Some((a, b)) = scene.strip_prefix("separa-").and_then(|n| n.split_once('-')) {
+        // `split-icons-clock`, each 0, 1 or 2: in view, a single icon only, hidden.
+        if let Some((a, b)) = scene.strip_prefix("split-").and_then(|n| n.split_once('-')) {
             let mode = |n: &str| [Collapse::Never, Collapse::One, Collapse::Hide][n.parse::<usize>().unwrap_or(0).min(2)];
             dock.options(&Options { icons: mode(a), clock: mode(b), row: 1, clock_row: 1, ..Default::default() });
             dock.rebuild();
         }
-        // `junta-0` to `junta-3`: the clock stuck on each side, with the pointer on an icon.
-        if let Some(n) = scene.strip_prefix("junta-").and_then(|n| n.parse::<usize>().ok()) {
+        // `join-0` to `join-3`: the clock stuck on each side, with the pointer on an icon.
+        if let Some(n) = scene.strip_prefix("join-").and_then(|n| n.parse::<usize>().ok()) {
             dock.options(&Options { row: 1, joint: [Joint::Above, Joint::Below, Joint::Left, Joint::Right][n], ..Default::default() });
             dock.rebuild();
         }
         // Hidden together, one of each way.
-        if let Some(n) = scene.strip_prefix("junta-um-").and_then(|n| n.parse::<usize>().ok()) {
+        if let Some(n) = scene.strip_prefix("join-one-").and_then(|n| n.parse::<usize>().ok()) {
             dock.options(&Options { row: 1, icons: Collapse::One, joint: [Joint::Above, Joint::Below, Joint::Left, Joint::Right][n], ..Default::default() });
             dock.rebuild();
         }
         // `modos-LIR`: joined on side L, with the icons' mode and the clock's. `modos-LIR-hora` points at the time, and
         // `modos-LIR-som` opens the volume and drags it.
-        if let Some(n) = scene.strip_prefix("modos-") {
+        if let Some(n) = scene.strip_prefix("modes-") {
             let d: Vec<usize> = n.chars().take(3).filter_map(|c| c.to_digit(10)).map(|d| d as usize).collect();
             let mode = |i: usize| [Collapse::Never, Collapse::One, Collapse::Hide][d[i]];
             let joint = [Joint::Above, Joint::Below, Joint::Left, Joint::Right][d[0]];
-            dock.options(&Options { side: if n.ends_with("pe") { Side::Right } else { Side::Bottom }, row: 1, icons: mode(1), clock: mode(2), joint, ..Default::default() });
+            dock.options(&Options { side: if n.ends_with("upright") { Side::Right } else { Side::Bottom }, row: 1, icons: mode(1), clock: mode(2), joint, ..Default::default() });
             dock.rebuild();
         }
         // `pe-0` to `pe-3`: upright on each side, separate and stuck together; `pe-um-0`, hidden.
-        if let Some(n) = scene.strip_prefix("pe-") {
-            let one = n.starts_with("um-");
-            let n = n.trim_start_matches("um-").parse::<usize>().unwrap_or(0);
+        if let Some(n) = scene.strip_prefix("upright-") {
+            let one = n.starts_with("one-");
+            let n = n.trim_start_matches("one-").parse::<usize>().unwrap_or(0);
             let mode = if one { Collapse::One } else { Collapse::Never };
             dock.options(&Options { side: [Side::Left, Side::Right][n % 2], joint: [Joint::Absent, Joint::Right][n / 2 % 2], icons: mode, clock: mode, ..Default::default() });
             dock.rebuild();
         }
-        if scene.starts_with("troca") {
+        if scene.starts_with("switch") {
             let names = ["Relatório de março", "Navegador com um título bem comprido", "Mensagens", "Minimizada"];
-            let open_ones = (0..if scene == "troca-muitas" { 14 } else { 4 })
+            let open_ones = (0..if scene == "switch-many" { 14 } else { 4 })
                 .map(|i| Opened { window: fake_ones[i % 4], title: names[i % 4].into(), minimized: i % 4 == 3, app: list[i % 8].app.clone(), icon: list[i % 8].icon.clone() })
                 .collect();
             dock.switch(open_ones, 1);
         }
         // `estica-0` to `estica-3`: stuck on each side, pulled by the left end until it lets go.
-        if let Some(n) = scene.strip_prefix("estica-").and_then(|n| n.parse::<usize>().ok()) {
+        if let Some(n) = scene.strip_prefix("stretch-").and_then(|n| n.parse::<usize>().ok()) {
             dock.options(&Options { row: 1, size: 80, joint: [Joint::Above, Joint::Below, Joint::Left, Joint::Right][n], ..Default::default() });
             dock.rebuild();
         }
-        if scene.starts_with("pega-um") || scene == "caminho" {
+        if scene.starts_with("grab-one") || scene == "path" {
             dock.options(&Options { row: 1, clock_row: 1, icons: Collapse::One, clock: Collapse::One, ..Default::default() });
             dock.rebuild();
         }
         // On each edge; `leva-borda` drags from left to right.
-        if let Some(n) = scene.strip_prefix("borda-").and_then(|n| n.parse::<usize>().ok()) {
+        if let Some(n) = scene.strip_prefix("edge-").and_then(|n| n.parse::<usize>().ok()) {
             dock.options(&Options { side: [Side::Top, Side::Right, Side::Left][n], clock_row: if n == 2 { 4 } else { 0 }, ..Default::default() });
             dock.rebuild();
         }
-        if scene == "leva-borda" {
+        if scene == "carry-edge" {
             dock.options(&Options { side: Side::Left, icons: Collapse::One, ..Default::default() });
             dock.rebuild();
         }
         // Many icons, upright and lying down: the requested size doesn't fit and gives way.
-        if scene.starts_with("cheia") {
+        if scene.starts_with("full") {
             let more: Vec<_> = (0..12)
                 .map(|i| ItemDock {
                     app: App { id: format!("m{i}"), name: format!("M{i}"), exe: None },
@@ -303,31 +303,31 @@ fn main() -> Result<()> {
                 })
                 .collect();
             list.extend(more);
-            let side = if scene == "cheia-pe" { Side::Left } else { Side::Bottom };
+            let side = if scene == "full-upright" { Side::Left } else { Side::Bottom };
             dock.options(&Options { side, size: 130, ..Default::default() });
             dock.items(&list);
         }
-        if scene == "areas-pe" {
+        if scene == "desktops-upright" {
             dock.options(&Options { side: Side::Left, ..Default::default() });
             dock.rebuild();
         }
-        if scene == "separador" {
+        if scene == "separator" {
             dock.options(&Options { row: 1, clock_row: 1, ..Default::default() });
             dock.rebuild();
         }
-        if scene == "desgruda" {
+        if scene == "unstick" {
             dock.options(&Options { row: 1, joint: Joint::Right, ..Default::default() });
             dock.rebuild();
         }
-        if scene == "leva-relogio" || scene == "gruda" {
+        if scene == "carry-clock" || scene == "stick" {
             dock.options(&Options { row: 1, clock_row: 1, ..Default::default() });
             dock.rebuild();
         }
         // Above the real dock, if it's open.
-        if ["leva", "compacta", "tamanho", "fixa", "lente", "leva-compacta", "marcas", "solta", "espia"].contains(&scene.as_str()) {
+        if ["carry", "compact", "size", "pinned", "lens", "carry-compact", "marks", "loose", "peek"].contains(&scene.as_str()) {
             dock.options(&Options {
-                icons: if scene.ends_with("compacta") { Collapse::One } else { Collapse::Never },
-                clock: if scene.ends_with("compacta") { Collapse::One } else { Collapse::Never },
+                icons: if scene.ends_with("compact") { Collapse::One } else { Collapse::Never },
+                clock: if scene.ends_with("compact") { Collapse::One } else { Collapse::Never },
                 column: -1,
                 row: 1,
                 clock_row: 1,
@@ -336,12 +336,12 @@ fn main() -> Result<()> {
             dock.rebuild();
         }
         // The card with the buttons a player puts under its thumbnail; the last one is off.
-        if scene == "previa-botoes" {
+        if scene == "preview-buttons" {
             let button = |id: u32| ThumbButton { id, icon: white_figure(), enabled: id != 3, clickable: id != 3, closes: false };
             list[0].buttons = vec![(fake_ones[0], (1..=3).map(button).collect())];
             dock.items(&list);
         }
-        if scene == "marcas" {
+        if scene == "marks" {
             for (i, m) in [
                 (0, Mark { countdown: Some(3), progress: Some(Progress::Normal(0.45)), ..Default::default() }),
                 (1, Mark { countdown: Some(120), ..Default::default() }),
@@ -363,8 +363,8 @@ fn main() -> Result<()> {
                 can_advance: true,
             }));
         }
-        // `vidro-0` to `vidro-3`: different looks, with the timer showing and the pointer on an icon.
-        if let Some(n) = scene.strip_prefix("vidro-").and_then(|n| n.parse::<usize>().ok()) {
+        // `glass-0` to `glass-3`: different looks, with the timer showing and the pointer on an icon.
+        if let Some(n) = scene.strip_prefix("glass-").and_then(|n| n.parse::<usize>().ok()) {
             let n0 = Appearance::default();
             let manner = [
                 Appearance { theme: Theme::IsDark, pane: Pane::Transparent, corners: Corners::Rounded, magnifier: 90, ..n0 },
@@ -383,34 +383,34 @@ fn main() -> Result<()> {
             dock.options(&Options { appearance: manner, column: -1, row: 1, clock_row: 1, ..Default::default() });
         }
         // Only the pointed icon grows: `so-60`, `so-90`.
-        if let Some(n) = scene.strip_prefix("so-") {
+        if let Some(n) = scene.strip_prefix("only-") {
             dock.options(&Options { row: 1, clock_row: 1, appearance: Appearance { zoom: Zoom::Icon, magnifier: n.parse().unwrap_or(60), ..Default::default() }, ..Default::default() });
             dock.rebuild();
         }
         // Applies what changes to the window, like Doca does. Send clicks to the `DocaAjustes` window.
-        let adjusts = scene == "ajustes" || scene == "sobre";
+        let adjusts = scene == "settings" || scene == "about";
         if adjusts {
             let one = if arg(4).is_some() { Collapse::One } else { Collapse::Never };
             dock.options(&Options { column: -1, row: 1, clock_row: 1, icons: one, clock: one, ..Default::default() });
-            if scene == "sobre" {
+            if scene == "about" {
                 dock.update(&Update::HasSome("9.9.9".into()));
             }
-            dock.show_settings(scene == "sobre");
+            dock.show_settings(scene == "about");
         }
-        if scene == "solta" {
+        if scene == "loose" {
             lets_go(&dock)?;
         }
-        // `captura-0` to `captura-7`: on each edge (bottom, top, left, right); from 4 on, with the dock
+        // `capture-0` to `capture-7`: on each edge (bottom, top, left, right); from 4 on, with the dock
         // hidden.
-        if let Some(n) = scene.strip_prefix("captura-").and_then(|n| n.parse::<usize>().ok()) {
+        if let Some(n) = scene.strip_prefix("capture-").and_then(|n| n.parse::<usize>().ok()) {
             let mode = if n > 3 { Collapse::Hide } else { Collapse::Never };
             dock.options(&Options { side: [Side::Bottom, Side::Top, Side::Left, Side::Right][n % 4], icons: mode, clock: mode, ..Default::default() });
             dock.rebuild();
             dock.capture(doca_clipboard::Capture::fictitious_one(landscape()).expect("the made-up image did not open"));
-            println!("captura {:?}", dock.capture_windows());
+            println!("capture {:?}", dock.capture_windows());
         }
         // `cor`: the card of a copied color. `qr`: a real code, for a phone to read. `gotas`: the eyedropper.
-        if scene == "cor" {
+        if scene == "color" {
             let buttons = vec![("Copiar RGB", TipAction::CopyText(String::new())), ("Copiar HSL", TipAction::CopyText(String::new()))];
             dock.tip(Tip { look: Look::Color(0x3a7bff), title: "Cor copiada".into(), text: "#3A7BFF".into(), buttons });
             dock.capture_windows();
@@ -423,11 +423,11 @@ fn main() -> Result<()> {
             dock.tip(Tip { look: Look::Qr(n as usize, dark), title: "Abrir no celular".into(), text: link.into(), buttons: vec![] });
             dock.capture_windows();
         }
-        if scene == "gotas" {
+        if scene == "drops" {
             dock.pick_color();
         }
         // `aviso-0` to `aviso-3`: a card on each edge; `aviso-4`, with the screenshot under it.
-        if let Some(n) = scene.strip_prefix("aviso-").and_then(|n| n.parse::<usize>().ok()) {
+        if let Some(n) = scene.strip_prefix("notice-").and_then(|n| n.parse::<usize>().ok()) {
             dock.options(&Options { side: [Side::Bottom, Side::Top, Side::Left, Side::Right][n % 4], ..Default::default() });
             dock.rebuild();
             if n == 4 {
@@ -444,19 +444,19 @@ fn main() -> Result<()> {
                     buttons: vec![("Abrir", TipAction::OpenFile(file.clone())), ("Mostrar na pasta", TipAction::ShowFile(file))],
                 }
             });
-            println!("aviso {:?}", dock.capture_windows());
+            println!("notice {:?}", dock.capture_windows());
         }
         // `floating`: two live windows in the corner, and one minimized; or just the window with the number from argument 4.
         let mut floaters: Vec<Floater> = vec![];
-        if scene == "flutua" {
+        if scene == "float" {
             let which_ones = arg(4).and_then(|a| a.parse().ok()).map_or(vec![fake_ones[0], fake_ones[2], fake_ones[3]], |j| vec![j]);
             for j in which_ones {
                 let taken: Vec<_> = floaters.iter().map(Floater::placement).collect();
                 floaters.extend(dock.float_window(j, &taken));
             }
-            floaters.iter().for_each(|f| println!("flutua {:?} {:?}", f.placement(), f.input_window()));
+            floaters.iter().for_each(|f| println!("float {:?} {:?}", f.placement(), f.input_window()));
         }
-        if scene == "pesos" {
+        if scene == "weights" {
             dock.open_loads();
             let load = |i: usize, n: &str, processor, mb: u64| Load { id: n.into(), name: n.into(), icon: list[i].icon.clone(), processor, memory: mb << 20, is_calm: i == 1, of_windows_ui: i == 5 };
             dock.loads(&[
@@ -643,18 +643,18 @@ fn steps_script(scene: &str, window: HWND, middle: impl Fn(&str) -> (i32, i32)) 
     let command = |ms, n| (ms, COMMAND, n, 0, 0);
     let mut v: Vec<Step> = vec![(1000, WM_NULL, 0, 0, 0)];
     match scene {
-        "ponteiro" => v.extend(goes(middle(""), middle("app3"), 60)),
-        "ponta" => v.extend(goes(middle("app4"), middle("app7"), 40)),
-        "pressiona" => {
+        "pointer" => v.extend(goes(middle(""), middle("app3"), 60)),
+        "end" => v.extend(goes(middle("app4"), middle("app7"), 40)),
+        "press" => {
             v.extend(goes(middle(""), middle("app3"), 30));
             let p = middle("app3");
             v.push((100, WM_LBUTTONDOWN, 0, p.0, p.1));
         }
-        "sai" => {
+        "leave" => {
             v.extend(goes(middle(""), middle("app3"), 60));
             v.push((500, WM_MOUSELEAVE, 1, 0, 0));
         }
-        "arrasta" => {
+        "drag" => {
             let (a, b) = (middle("app1"), middle("app4"));
             v.extend(goes(middle(""), a, 20));
             v.push((100, WM_LBUTTONDOWN, 0, a.0, a.1));
@@ -662,7 +662,7 @@ fn steps_script(scene: &str, window: HWND, middle: impl Fn(&str) -> (i32, i32)) 
             v.push((2000, WM_LBUTTONUP, 0, b.0, b.1));
             v.push((800, WM_MOUSELEAVE, 1, 0, 0));
         }
-        "cliques" => {
+        "clicks" => {
             for id in ["", "app0"] {
                 v.extend(on_click(middle(id), WM_LBUTTONDOWN));
             }
@@ -673,10 +673,10 @@ fn steps_script(scene: &str, window: HWND, middle: impl Fn(&str) -> (i32, i32)) 
             v.extend(on_click(middle("#2"), WM_MBUTTONDOWN));
         }
         "status" => v.extend(goes(middle("#4"), middle("#0"), 30)),
-        "avisos" => v.extend([command(0, 8)]),
-        "carga" => v.extend([command(0, 9)]),
-        "muda" => v.extend([command(0, 0), command(1500, 1), command(700, 2), command(120, 6), command(1000, 3)]),
-        "muitos" => {
+        "notices" => v.extend([command(0, 8)]),
+        "load" => v.extend([command(0, 9)]),
+        "change" => v.extend([command(0, 0), command(1500, 1), command(700, 2), command(120, 6), command(1000, 3)]),
+        "many" => {
             v.push(command(0, 7));
             v.push((600, WM_NULL, 0, 0, 0));
             v.extend(goes((middle("app1").0, middle("").1 + 15), (middle("app3").0, middle("").1 + 15), 30));
@@ -697,102 +697,102 @@ fn steps_script(scene: &str, window: HWND, middle: impl Fn(&str) -> (i32, i32)) 
             }
         }
         // Stops on an app, enters the first thumbnail and stays; then leaves the card.
-        "espia" => {
+        "peek" => {
             v.extend(goes(middle(""), middle("app0"), 20));
             v.push((700, COMMAND, 20, 250, 600));
             v.push((1500, WM_MOUSEMOVE, 0, 900, 0));
         }
         // Stops on a two-window app; goes to a four-window one; enters the card; points at the X.
-        "previa" => v.extend(goes(middle(""), middle("app0"), 20)),
-        "previa-botoes" => {
+        "preview" => v.extend(goes(middle(""), middle("app0"), 20)),
+        "preview-buttons" => {
             v.extend(goes(middle(""), middle("app0"), 20));
             // The middle button of the first window, and the one that is off.
             v.extend([(1500, COMMAND, 21, 250, 890), (700, COMMAND, 21, 320, 890)]);
         }
-        "previas" | "xis" | "fecha" => {
+        "previews" | "cross" | "close" => {
             v.extend(goes(middle(""), middle("app0"), 20));
             v.push((800, WM_NULL, 0, 0, 0));
             v.extend(goes(middle("app0"), middle("app6"), 30));
             let no = |ms, n, (x, y)| (ms, COMMAND, n, x, y);
-            if scene == "xis" {
+            if scene == "cross" {
                 v.push(no(700, 20, (200, 600)));
             }
-            if scene == "fecha" {
+            if scene == "close" {
                 // Closes with the X and with the middle button, the list changes, and finally goes to the first.
                 v.extend([no(700, 20, (307, 115)), no(700, 21, (307, 115)), no(300, 22, (400, 600)), command(300, 10), no(1200, 21, (150, 600))]);
             }
         }
-        "previa-cheia" => {
+        "preview-full" => {
             v.push(command(0, 11));
             v.extend(goes(middle("app4"), middle("app6"), 40));
         }
-        "ponta-previa" => v.extend(goes(middle("app4"), middle("app7"), 40)),
-        "previa-sai" => {
+        "end-preview" => v.extend(goes(middle("app4"), middle("app7"), 40)),
+        "preview-leave" => {
             v.extend(goes(middle(""), middle("app0"), 20));
             v.push((800, WM_MOUSELEAVE, 1, 0, 0));
         }
         // Goes away on its own, comes back from the edge, and goes away again when the pointer leaves.
-        "esconde" => v.extend([(1200, WM_MOUSEMOVE, 0, 300, middle("").1 * 2), (1200, WM_MOUSELEAVE, 1, 0, 0)]),
-        "fundo" => {
+        "hide" => v.extend([(1200, WM_MOUSEMOVE, 0, 300, middle("").1 * 2), (1200, WM_MOUSELEAVE, 1, 0, 0)]),
+        "background" => {
             v.extend(on_click((middle("").0 - 38, middle("").1), WM_RBUTTONDOWN));
             // Goes down to "Aparência" and opens the submenu.
             v.extend([(700, WM_KEYDOWN, 0x28, 1, 0), (50, WM_KEYDOWN, 0x27, 1, 0)]);
         }
         // Hidden, with a full-screen program not even the strip remains; then it comes back.
-        "esconde-cheia" => v.extend([command(1200, 4), command(800, 5)]),
+        "hide-full" => v.extend([command(1200, 4), command(800, 5)]),
         // Takes the clock over the top to the icons, where it sticks.
-        "gruda" => {
+        "stick" => {
             let p = (middle("#0").0 - 28, middle("#0").1);
             v.extend([(900, WM_MOUSEMOVE, 0, p.0, p.1), (100, WM_LBUTTONDOWN, 0, p.0, p.1)]);
             v.extend(goes(p, (p.0 - 700, p.1 - 200), 40));
             v.extend(goes((p.0 - 700, p.1 - 200), (p.0 - 700, p.1 - 40), 40));
             v.extend([(1200, WM_LBUTTONUP, 0, p.0 - 700, p.1 - 40), (100, WM_MOUSELEAVE, 1, 0, 0)]);
         }
-        "pega-um" => v.extend([command(1500, 30), (2000, WM_MOUSELEAVE, 1, 0, 0), command(0, 31)]),
+        "grab-one" => v.extend([command(1500, 30), (2000, WM_MOUSELEAVE, 1, 0, 0), command(0, 31)]),
         // Passes over the icon on the way to the little dots and stays on them; then goes back to the icon and stays.
-        "caminho" => v.extend([command(1500, 33), command(150, 30), command(1500, 33)]),
-        "leva-borda" => {
+        "path" => v.extend([command(1500, 33), command(150, 30), command(1500, 33)]),
+        "carry-edge" => {
             let p = (middle("").0, middle("").1 - 38);
             v.push((900, WM_MOUSEMOVE, 0, p.0, p.1));
             v.push((100, WM_LBUTTONDOWN, 0, p.0, p.1));
             v.extend(goes(p, (p.0 + 1700, p.1), 60));
             v.push((1300, WM_LBUTTONUP, 0, p.0 + 1700, p.1));
         }
-        c if c.starts_with("borda") => {
+        c if c.starts_with("edge") => {
             v.push((1500, WM_NULL, 0, 0, 0));
             v.extend(goes(middle("app5"), middle("app6"), 10));
         }
-        c if c.starts_with("modos-") => {
+        c if c.starts_with("modes-") => {
             v.push((1500, WM_NULL, 0, 0, 0));
             if c.ends_with("som") {
                 let p = middle("#2");
                 v.extend(on_click(p, WM_LBUTTONDOWN));
                 v.extend([(300, WM_LBUTTONDOWN, 0, p.0 + 50, p.1), (100, WM_MOUSEMOVE, 0, p.0 + 90, p.1), (600, WM_LBUTTONUP, 0, p.0 + 90, p.1)]);
             } else {
-                v.push((0, COMMAND, if c.ends_with("hora") { 32 } else { 33 }, 0, 0));
+                v.push((0, COMMAND, if c.ends_with("hour") { 32 } else { 33 }, 0, 0));
             }
         }
         // The magnification stopped on top of the separator.
-        "separador" => {
+        "separator" => {
             let (a, b) = (middle("app5"), middle("app6"));
             v.extend(goes(a, ((a.0 + b.0) / 2, a.1), 20));
         }
-        "desgruda" => {
+        "unstick" => {
             let p = (middle("#0").0 - 28, middle("#0").1);
             v.extend([(900, WM_MOUSEMOVE, 0, p.0, p.1), (100, WM_LBUTTONDOWN, 0, p.0, p.1)]);
             v.extend(goes(p, (p.0 + 300, p.1 - 250), 60));
             v.extend([(900, WM_LBUTTONUP, 0, p.0 + 300, p.1 - 250), (100, WM_MOUSELEAVE, 1, 0, 0)]);
         }
-        "pe-previa" => {
+        "upright-preview" => {
             v.push((1500, WM_NULL, 0, 0, 0));
             v.extend(goes(middle("app5"), middle("app6"), 10));
         }
-        c if c.starts_with("junta") || c.starts_with("pe-") => {
+        c if c.starts_with("join") || c.starts_with("upright-") => {
             v.push((1500, WM_NULL, 0, 0, 0));
             v.extend(goes((middle("app1").0, middle("app1").1), middle("app3"), 20));
         }
         // The same with the clock's: to the middle of the screen, and then to the left end of the icon row.
-        "leva-relogio" => {
+        "carry-clock" => {
             let p = (middle("#0").0 - 28, middle("#0").1);
             for (de, until) in [(p, (p.0 - 720, p.1 - 380)), ((p.0 - 750, p.1 - 453), (20, p.1))] {
                 v.push((900, WM_MOUSEMOVE, 0, de.0, de.1));
@@ -803,14 +803,14 @@ fn steps_script(scene: &str, window: HWND, middle: impl Fn(&str) -> (i32, i32)) 
             }
         }
         // Grabs by the little dots: goes down to the left, up past the limit and lets go on the right.
-        "leva" | "leva-compacta" => {
+        "carry" | "carry-compact" => {
             let p = (middle("").0 - 40, middle("").1);
             v.extend(goes(middle(""), p, 5));
             v.push((100, WM_LBUTTONDOWN, 0, p.0, p.1));
             v.extend(goes(p, (p.0 + 200, p.1 - 200), 60));
             v.push((300, WM_LBUTTONUP, 0, p.0 + 200, p.1 - 200));
         }
-        c if c.starts_with("estica") => {
+        c if c.starts_with("stretch") => {
             // The end of the set: the clock's, if it's on the left.
             let p = if c.ends_with('2') { (middle("#0").0 - 36, middle("").1) } else { (middle("").0 - 42, middle("").1) };
             v.push((900, WM_MOUSEMOVE, 0, p.0, p.1));
@@ -820,7 +820,7 @@ fn steps_script(scene: &str, window: HWND, middle: impl Fn(&str) -> (i32, i32)) 
             v.push((100, WM_MOUSELEAVE, 1, 0, 0));
         }
         // Pulls the left end out and lets go.
-        "tamanho" => {
+        "size" => {
             let p = (middle("").0 - 54, middle("").1);
             v.extend(goes(middle(""), p, 5));
             v.push((100, WM_LBUTTONDOWN, 0, p.0, p.1));
@@ -828,7 +828,7 @@ fn steps_script(scene: &str, window: HWND, middle: impl Fn(&str) -> (i32, i32)) 
             v.push((300, WM_LBUTTONUP, 0, p.0 - 90, p.1));
         }
         // One that is only open goes into the middle of the pinned ones.
-        "fixa" => {
+        "pinned" => {
             let (a, b) = (middle("app7"), middle("app1"));
             v.extend(goes(middle("app6"), a, 10));
             v.push((100, WM_LBUTTONDOWN, 0, a.0, a.1));
@@ -836,29 +836,29 @@ fn steps_script(scene: &str, window: HWND, middle: impl Fn(&str) -> (i32, i32)) 
             v.push((700, WM_LBUTTONUP, 0, b.0, b.1));
         }
         // Shrinks on its own, opens with the pointer and shrinks when it leaves.
-        "compacta" => v.extend([(1500, WM_MOUSEMOVE, 0, middle("").0, middle("").1), (1500, WM_MOUSELEAVE, 1, 0, 0)]),
+        "compact" => v.extend([(1500, WM_MOUSEMOVE, 0, middle("").0, middle("").1), (1500, WM_MOUSELEAVE, 1, 0, 0)]),
         // They hide; the pointer calls the icon one, then the clock one, and leaves.
-        c if c.starts_with("separa") => {
+        c if c.starts_with("split") => {
             let (a, b) = (middle("app1"), middle("#0"));
             v.extend([(2500, WM_MOUSEMOVE, 0, a.0, a.1), (2000, WM_MOUSELEAVE, 1, 0, 0), (100, WM_MOUSEMOVE, 0, b.0 + 150, b.1), (3000, WM_MOUSELEAVE, 1, 0, 0)]);
         }
         // The pointer crosses the island quickly.
-        c if c.starts_with("vidro") => v.extend(goes(middle(""), middle("app2"), 20)),
-        "marcas" => v.extend(goes(middle(""), middle("#0"), 1)),
+        c if c.starts_with("glass") => v.extend(goes(middle(""), middle("app2"), 20)),
+        "marks" => v.extend(goes(middle(""), middle("#0"), 1)),
         // From end to end, quickly: no preview and, with it open, `rapido-previa`.
-        "rapido" | "rapido-previa" => {
+        "fast" | "fast-preview" => {
             v.extend(goes(middle(""), middle("app0"), 10));
-            v.push((if scene == "rapido" { 0 } else { 900 }, WM_NULL, 0, 0, 0));
+            v.push((if scene == "fast" { 0 } else { 900 }, WM_NULL, 0, 0, 0));
             for _ in 0..6 {
                 v.extend(goes(middle("app0"), middle("app7"), 14));
                 v.extend(goes(middle("app7"), middle("app0"), 14));
             }
         }
-        c if c.starts_with("so-") => v.extend(goes(middle(""), middle("app3"), 30)),
-        "lente" => v.extend(goes(middle(""), middle("app7"), 60)),
-        "some" => v.extend([command(0, 4), command(1500, 5)]),
+        c if c.starts_with("only-") => v.extend(goes(middle(""), middle("app3"), 30)),
+        "lens" => v.extend(goes(middle(""), middle("app7"), 60)),
+        "vanish" => v.extend([command(0, 4), command(1500, 5)]),
         // Keeps the thumbnail in hand: here it follows the real pointer.
-        "leva-previa" => {
+        "carry-preview" => {
             v.extend(goes(middle(""), middle("app0"), 20));
             v.push((1200, COMMAND, 23, 0, 0));
         }

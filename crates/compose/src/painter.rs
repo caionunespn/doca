@@ -35,11 +35,36 @@ pub struct TextStyle {
 
 type Key = (u32, u16, Align, bool, bool);
 
+/// The typefaces everything is written in.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Face {
+    pub text: &'static str,
+    /// From 18 pixels up.
+    pub display: &'static str,
+    /// The narrow version of `display`.
+    pub narrow: bool,
+    /// What makes each one look as big as the system's at the same size.
+    pub text_scale: f32,
+    pub display_scale: f32,
+    /// A font that isn't in Windows. Only this program sees it.
+    pub file: Option<&'static [u8]>,
+}
+
+impl Face {
+    pub const SYSTEM: Face = Face { text: "Segoe UI Variable Text", display: "Segoe UI Variable Display", narrow: false, text_scale: 1.0, display_scale: 1.0, file: None };
+    pub const MONO: Face = Face { text: "Cascadia Mono", display: "Bahnschrift", narrow: true, text_scale: 0.92, display_scale: 1.12, file: None };
+    pub const SERIF: Face = Face { text: "Sitka Text", display: "Sitka Display", narrow: false, text_scale: 1.0, display_scale: 1.0, file: None };
+    pub const TECHNICAL: Face = Face { text: "Bahnschrift", display: "Bahnschrift", narrow: false, text_scale: 1.0, display_scale: 1.0, file: None };
+    pub const TERMINAL: Face = Face { text: "VT323", display: "VT323", narrow: false, text_scale: 1.2, display_scale: 1.2, file: Some(include_bytes!("../fonts/VT323-Regular.ttf")) };
+}
+
 /// Fonts; the same for every device.
 pub struct Shared {
     dwrite: IDWriteFactory,
     formats: RefCell<HashMap<Key, IDWriteTextFormat>>,
-    family: RefCell<(HSTRING, HSTRING)>,
+    face: RefCell<(Face, Option<IDWriteFontCollection>)>,
+    /// The program's own font, kept once read: DirectWrite holds on to each loader registered.
+    loaded: RefCell<Option<(Face, IDWriteFontCollection)>>,
     /// Chooses the shape of the ideographs that Japanese and Chinese write differently.
     locale: RefCell<HSTRING>,
     round: ID2D1StrokeStyle,
@@ -64,7 +89,8 @@ impl Shared {
                 widths: Default::default(),
                 formats: Default::default(),
                 locale: Default::default(),
-                family: RefCell::new(("Segoe UI Variable Text".into(), "Segoe UI Variable Display".into())),
+                face: RefCell::new((Face::SYSTEM, None)),
+                loaded: Default::default(),
                 round: factory.cast::<ID2D1Factory>()?.CreateStrokeStyle(&cap, None)?,
             })
         }
@@ -75,12 +101,41 @@ impl Shared {
         self.formats.borrow_mut().clear();
         self.widths.borrow_mut().clear();
     }
-    /// Empty name: the system's own typeface.
-    pub fn set_family(&self, name: &str) {
-        let sys = name.is_empty() || !self.has_family(name);
-        *self.family.borrow_mut() = if sys { ("Segoe UI Variable Text".into(), "Segoe UI Variable Display".into()) } else { (name.into(), name.into()) };
+    /// Without the typeface, the system's stays. Returns whether it changed: what is on the screen needs repainting.
+    pub fn set_face(&self, face: Face) -> bool {
+        let own = face.file.and_then(|b| {
+            let kept = self.loaded.borrow().clone().filter(|l| l.0 == face).map(|l| l.1);
+            let own = kept.or_else(|| self.load(b).map_err(|e| eprintln!("doca: {}", e.message())).ok())?;
+            *self.loaded.borrow_mut() = Some((face, own.clone()));
+            Some(own)
+        });
+        let there = if face.file.is_some() { own.is_some() } else { self.has_family(face.text) && self.has_family(face.display) };
+        let new = if there { (face, own) } else { (Face::SYSTEM, None) };
+        if self.face.borrow().0 == new.0 {
+            return false;
+        }
+        *self.face.borrow_mut() = new;
         self.formats.borrow_mut().clear();
         self.widths.borrow_mut().clear();
+        true
+    }
+    pub fn face(&self) -> Face {
+        self.face.borrow().0
+    }
+    /// A collection with only this font, read straight from the program.
+    fn load(&self, bytes: &'static [u8]) -> Result<IDWriteFontCollection> {
+        unsafe {
+            let f: IDWriteFactory5 = self.dwrite.cast()?;
+            let loader = f.CreateInMemoryFontFileLoader()?;
+            f.RegisterFontFileLoader(&loader)?;
+            let made = || -> Result<IDWriteFontCollection> {
+                let file = loader.CreateInMemoryFontFileReference(&f, bytes.as_ptr() as _, bytes.len() as u32, None)?;
+                let set = f.CreateFontSetBuilder()?;
+                set.AddFontFile(&file)?;
+                f.CreateFontCollectionFromFontSet(&set.CreateFontSet()?)?.cast()
+            };
+            made().inspect_err(|_| _ = f.UnregisterFontFileLoader(&loader))
+        }
     }
     pub fn has_family(&self, name: &str) -> bool {
         unsafe {
@@ -95,15 +150,17 @@ impl Shared {
             return Ok(f.clone());
         }
         unsafe {
-            let fam = self.family.borrow();
-            let name = if icon {
-                HSTRING::from(ICONS)
+            let (face, own) = &*self.face.borrow();
+            let (name, k, narrow) = if icon {
+                (ICONS, 1.0, false)
             } else if size >= 18.0 {
-                fam.1.clone()
+                (face.display, face.display_scale, face.narrow)
             } else {
-                fam.0.clone()
+                (face.text, face.text_scale, false)
             };
-            let f = self.dwrite.CreateTextFormat(&name, None, DWRITE_FONT_WEIGHT(weight as i32), DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, &*self.locale.borrow())?;
+            let stretch = if narrow { DWRITE_FONT_STRETCH_CONDENSED } else { DWRITE_FONT_STRETCH_NORMAL };
+            let own = own.as_ref().filter(|_| !icon);
+            let f = self.dwrite.CreateTextFormat(&HSTRING::from(name), own, DWRITE_FONT_WEIGHT(weight as i32), DWRITE_FONT_STYLE_NORMAL, stretch, size * k, &*self.locale.borrow())?;
             f.SetTextAlignment(match align {
                 Align::Left => DWRITE_TEXT_ALIGNMENT_LEADING,
                 Align::Center => DWRITE_TEXT_ALIGNMENT_CENTER,
@@ -432,13 +489,30 @@ impl<'a> Painter<'a> {
     }
     /// Draw inside `r` as if it were a painter of its own.
     pub fn inner(&mut self, r: Rect, draw: impl FnOnce(&mut Painter)) {
-        let base = Matrix3x2 { M31: self.base.M31 + r.x * self.scale, M32: self.base.M32 + r.y * self.scale, ..self.base };
-        let mut p = Painter::new(self.dc, self.gfx, base, self.scale, (r.w, r.h));
+        self.inner_at(r, 1.0, draw);
+    }
+    /// The same, `k` times the size: `r` is where it ends up, and inside it measures `r` divided by `k`.
+    pub fn inner_at(&mut self, r: Rect, k: f32, draw: impl FnOnce(&mut Painter)) {
+        let scale = self.scale * k;
+        let base = Matrix3x2 { M11: scale, M22: scale, M31: self.base.M31 + r.x * self.scale, M32: self.base.M32 + r.y * self.scale, ..self.base };
+        let mut p = Painter::new(self.dc, self.gfx, base, scale, (r.w / k, r.h / k));
         // Things may stick out of `r`, so only the outer limits count.
-        p.seen = self.seen.offset(-r.x, -r.y);
+        p.seen = self.seen.offset(-r.x, -r.y).scale(1.0 / k);
         draw(&mut p);
         drop(p);
         unsafe { self.dc.SetTransform(&self.base) }
+    }
+    /// The alpha of something drawn apart, one byte per pixel.
+    pub fn mask(&self, w: u32, h: u32, scale: f32, draw: impl FnOnce(&mut Painter)) -> Option<Vec<u8>> {
+        Some(self.gfx.offscreen(w, h, scale, draw).ok()?.as_chunks::<4>().0.iter().map(|p| p[3]).collect())
+    }
+    /// Each pixel as a sharp square of `cell` screen pixels, starting on a whole one.
+    pub fn pixels(&self, b: &Bitmap, x: f32, y: f32, cell: u32) {
+        let Some(img) = self.upload(b) else { return };
+        let snap = |v: f32, from: f32| ((v * self.scale + from).round() - from) / self.scale;
+        let k = cell as f32 / self.scale;
+        let to = r(rect(snap(x, self.base.M31), snap(y, self.base.M32), b.w as f32 * k, b.h as f32 * k));
+        unsafe { self.dc.DrawBitmap(&img, Some(&to), 1.0, D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, None, None) }
     }
     pub fn clip(&mut self, a: Rect) {
         unsafe { self.dc.PushAxisAlignedClip(&r(a), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE) }
@@ -467,5 +541,42 @@ impl Drop for Painter<'_> {
         while !self.clips.is_empty() {
             self.unclip();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn shared() -> Shared {
+        Shared::new(&unsafe { D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None) }.unwrap()).unwrap()
+    }
+
+    #[test]
+    fn every_face_is_really_used() {
+        let s = shared();
+        let wide = |s: &Shared, t: &str, size: f32| s.measure(t, size, 400, None).0;
+        let (text, title) = (wide(&s, "Relógio e calendário", 13.0), wide(&s, "14:32", 40.0));
+        for face in [Face::MONO, Face::SERIF, Face::TECHNICAL, Face::TERMINAL] {
+            assert!(s.set_face(face), "{}", face.text);
+            assert_eq!(s.face(), face);
+            assert!(!s.set_face(face), "the same one doesn't repaint");
+            let now = (wide(&s, "Relógio e calendário", 13.0), wide(&s, "14:32", 40.0));
+            assert!(now.0 > 0.0 && now != (text, title), "{}", face.text);
+            // No typeface takes so much more room that the buttons wouldn't hold it.
+            assert!(now.0 < text * 1.3 && now.1 < title * 1.3, "{}: {now:?} {text} {title}", face.text);
+        }
+        assert!(s.set_face(Face::SYSTEM));
+        assert_eq!(wide(&s, "Relógio e calendário", 13.0), text);
+    }
+
+    #[test]
+    fn every_face_falls_back_when_missing() {
+        let s = shared();
+        s.set_face(Face::MONO);
+        assert!(s.set_face(Face { text: "Nenhuma Fonte Assim", ..Face::MONO }));
+        assert_eq!(s.face(), Face::SYSTEM);
+        s.set_face(Face { file: Some(b"not a font"), ..Face::TERMINAL });
+        assert!(s.measure("abc", 13.0, 400, None).0 > 0.0);
     }
 }

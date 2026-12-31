@@ -1,4 +1,4 @@
-//! Checks everything on real Windows. Only prints counts: no names of programs, devices or songs. With `musica`, checks
+//! Checks everything on real Windows. Only prints counts: no names of programs, devices or songs. With `music`, checks
 //! only that, without asking anything of any player or touching sound and brightness. Changes master volume and
 //! brightness by 2 points and restores them; the rest only touches the example's own sound and music.
 #![allow(clippy::zombie_processes)]
@@ -52,13 +52,13 @@ fn processor() -> f32 {
 
 fn main() -> Result<()> {
     // The tone plays in another process, like any program's, until its input closes.
-    if std::env::args().nth(1).as_deref() == Some("tom") {
+    if std::env::args().nth(1).as_deref() == Some("tone") {
         let _sound = Sound::play_it();
         let _ = std::io::stdin().read_line(&mut String::new());
         return Ok(());
     }
     unsafe { SetCurrentProcessExplicitAppUserModelID(&windows_core::HSTRING::from(MYSELF))? };
-    if std::env::args().nth(1).as_deref() == Some("musica") {
+    if std::env::args().nth(1).as_deref() == Some("music") {
         return music_only();
     }
     let t = Instant::now();
@@ -98,9 +98,9 @@ fn main() -> Result<()> {
     println!("all icons in {:?} ms", wait_until(&notices, t, |n| n.programs.iter().filter(|p| p.icon.is_some()).count() >= c.programs.iter().filter(|p| p.icon.is_some()).count()));
     std::thread::sleep(Duration::from_secs(1));
 
-    println!("-- som proprio");
+    println!("-- own sound");
     let born = Instant::now();
-    let mut sound = std::process::Command::new(std::env::current_exe().unwrap_or_default()).arg("tom").stdin(std::process::Stdio::piped()).spawn().expect("the example itself opens");
+    let mut sound = std::process::Command::new(std::env::current_exe().unwrap_or_default()).arg("tone").stdin(std::process::Stdio::piped()).spawn().expect("the example itself opens");
     let exe = std::env::current_exe().unwrap_or_default().to_string_lossy().into_owned();
     let myself = |c: &ControlState| -> Option<ProgramSound> { c.programs.iter().find(|p| p.id.eq_ignore_ascii_case(&exe)).cloned() };
     println!("showed up in {:?} ms", wait_until(&notices, born, |c| myself(c).is_some()));
@@ -112,7 +112,7 @@ fn main() -> Result<()> {
         println!("volume {n}: notice {:?} ms, call {call:?}", wait_until(&notices, t, |c| myself(c).is_some_and(|p| (p.level - n).abs() < 0.001)));
     }
     act(ControlCommand::ProgramMuted(exe.clone()));
-    println!("mudo {:?} ms", wait_until(&notices, Instant::now(), |c| myself(c).is_some_and(|p| p.muted)));
+    println!("muted {:?} ms", wait_until(&notices, Instant::now(), |c| myself(c).is_some_and(|p| p.muted)));
     act(ControlCommand::ProgramVolume(exe.clone(), 0.5));
     println!("changing unmutes {:?} ms", wait_until(&notices, Instant::now(), |c| myself(c).is_some_and(|p| !p.muted)));
     slow.store(true, SeqCst);
@@ -175,7 +175,7 @@ fn main() -> Result<()> {
         _ => println!("output skipped: the defaults are different"),
     }
 
-    println!("-- musica propria");
+    println!("-- own music");
     if Manager::RequestAsync()?.join()?.GetCurrentSession().is_ok() {
         println!("skipped: the user has a music session open");
     } else {

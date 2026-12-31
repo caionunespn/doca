@@ -11,7 +11,7 @@ flowchart LR
     end
     subgraph ui [Thread da interface]
         Q[("Fila de eventos")] --> D["doca: State"]
-        D --> V["dock, launchpad, panel, clipboard"]
+        D --> V["dock, launchpad, panel, clipboard, widgets"]
     end
     W -- Event --> Q
     V -- "…Action" --> Q
@@ -31,7 +31,9 @@ As partes visíveis não se conhecem. A dock, por exemplo, recebe uma lista de i
 | --- | --- |
 | `doca` | Junta as partes: laço de eventos, estado, arquivo de configurações, início |
 | `types` | Os tipos que as partes trocam, sem nada de Windows |
-| `dock` | A dock, a ilha do relógio, as Configurações e a troca de janelas |
+| `dock` | A dock, a ilha do relógio, as Configurações, a janela da loja e a troca de janelas |
+| `widgets` | Os widgets na tela: arranjo, desenho e os que vêm com a Doca |
+| `store` | O formato dos itens da loja: lê, confere e guarda; não usa a internet |
 | `launchpad` | Tela cheia de aplicativos, com pastas e busca |
 | `panel` | Painel de vidro: controles, segundo plano e avisos |
 | `clipboard` | Histórico do que foi copiado e a última captura de tela, só na memória |
@@ -46,7 +48,7 @@ As partes visíveis não se conhecem. A dock, por exemplo, recebe uma lista de i
 | `search` | Contas, Configurações e arquivos, tudo local |
 | `access` | O que o leitor de tela ouve em cada janela, e o dedo na tela |
 | `i18n` | Os textos da interface em cada língua; `t("…")` acha um pelo texto em português |
-| `update` | Acha, confere e instala versões novas; a única na internet |
+| `update` | Acha, confere e baixa versões novas e itens da loja; a única na internet |
 | `compose`, `motion`, `shapes` | Desenho, molas e cores, do [Smooth](https://github.com/fursonek/smooth), sob MIT ou Apache-2.0 |
 
 ## O desenho
@@ -75,6 +77,16 @@ Só `clipboard` lê a área de transferência. Ela respeita as marcas que os ger
 
 Cada versão tem um `atualizacao.txt` com a versão, o tamanho e o SHA-256 do instalador, assinado com uma chave que nunca vai para o GitHub. `update` confere a assinatura, recusa versões antigas e mantém o arquivo baixado travado entre conferir e executar.
 
+## Loja
+
+Um item é um arquivo `.doca`: uma linha com o tamanho, um cabeçalho JSON e as imagens. `store` recusa campo desconhecido, imagem que ninguém usa, tamanho acima do limite e qualquer coisa que não seja PNG ou JPEG, antes de decodificar. Não existe peça que rode código, abra endereço ou leia algo além da lista de dados em `types/src/item.rs`. Como escrever um: [CREATE.pt-BR.md](CREATE.pt-BR.md).
+
+O catálogo é um JSON assinado com uma chave só dele, diferente da das versões, e traz o tamanho e o SHA-256 de cada arquivo. `update` o baixa quando a loja abre, e `doca` nunca aceita um número menor que o último visto. Com a loja fechada não há janela, thread nem conexão.
+
+Cada bloco (dock, barra do relógio e widgets) tem o próprio lugar em `types/src/block.rs`: solto num monitor ou preso ao lado de outro bloco. A conta inteira fica ali, sem nada de Windows.
+
+Antes de trocar o papel de parede, a Doca anota o antigo em disco. Se ela cair no meio de um teste, a próxima abertura devolve.
+
 ## Onde as coisas ficam
 
 | O quê | Onde |
@@ -82,3 +94,5 @@ Cada versão tem um `atualizacao.txt` com a versão, o tamanho e o SHA-256 do in
 | Programa | `%LOCALAPPDATA%\Programs\Doca` |
 | Configurações, fixados e pastas | `%LOCALAPPDATA%\Doca\config.json` |
 | Cópia dos ícones | `%LOCALAPPDATA%\Doca\icones` |
+| Itens da loja, e o último catálogo | `%LOCALAPPDATA%\Doca\loja` |
+| Notas dos widgets | `%LOCALAPPDATA%\Doca\notas.json` |

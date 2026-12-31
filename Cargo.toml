@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.14.0"
+version = "0.15.0"
 edition = "2021"
 rust-version = "1.90"
 license = "MIT"
@@ -31,6 +31,8 @@ doca-search = { path = "crates/search" }
 doca-hotkeys = { path = "crates/hotkeys" }
 doca-i18n = { path = "crates/i18n" }
 doca-types = { path = "crates/types" }
+doca-widgets = { path = "crates/widgets" }
+doca-store = { path = "crates/store" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 qrcodegen = "1.8"

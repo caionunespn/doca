@@ -1,9 +1,9 @@
 //! Where each panel piece goes. Just math, in logical pixels: the scene compares a plan with the previous one and
 //! repaints only what changed.
-use crate::calendar::Month;
 use crate::Tab;
 use doca_access::Kind as Heard;
 use doca_i18n::{t, tf};
+use doca_status::calendar::Month;
 use doca_types::{ControlState, Device, Image, Notice, TrayIcon};
 use smooth_compose::painter::Shared;
 use smooth_compose::Align;
@@ -396,6 +396,8 @@ pub struct InfoData {
     pub tray: Vec<TrayIcon>,
     /// `None`: Windows didn't allow it.
     pub notices: Option<Vec<Notice>>,
+    /// A widget shows the month in its place.
+    pub no_month: bool,
 }
 
 /// What doesn't come from outside: what the person opened, and the clock.
@@ -713,7 +715,9 @@ pub fn notices(d: &InfoData, m: &Mode, letters: &Shared, maximum: f32) -> Plan {
     let three_lines = letters.measure("Ág", NOTICE_TEXT, 400, None).1 * 3.0;
     let assembles = |view: f32| {
         let mut o = WorkOf { parts_list: tabs(), zone: Zone::Body, y: 0.0 };
-        calendar(&mut o, m, letters);
+        if !d.no_month {
+            calendar(&mut o, m, letters);
+        }
         let mut list = View::default();
         if d.notices.is_none() {
             let y = o.card_view(2, 138.0);
@@ -780,6 +784,10 @@ fn group_up(v: &[Notice]) -> Vec<(&str, &str, Vec<&Notice>)> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn every_shortcut_has_a_translation() {
+        assert!(super::SHORTCUTS.iter().all(|a| doca_i18n::missing(a.1).is_empty()));
+    }
     use super::*;
     use doca_types::*;
 
@@ -793,6 +801,7 @@ mod tests {
         let outputs = ["a", "b", "c"].map(|s| Output { id: s.into(), name: s.into(), active: s == "a" }).into();
         let inputs = ["m1", "m2"].map(|s| Output { id: s.into(), name: s.into(), active: s == "m1" }).into();
         InfoData {
+            no_month: false,
             controls: ControlState {
                 outputs,
                 inputs,
@@ -965,6 +974,16 @@ mod tests {
         assert!(notices(&d, &mode(), &letters, 700.0).chunk(&Id::Permit).is_none());
         d.notices = None;
         assert!(notices(&d, &mode(), &letters, 700.0).chunk(&Id::Permit).is_some());
+    }
+    #[test]
+    fn the_month_leaves_no_hole() {
+        let letters = smooth_compose::Gfx::fonts().unwrap();
+        let mut d = info_data(0);
+        d.notices = Some(vec![]);
+        let with = notices(&d, &mode(), &letters, 2000.0);
+        d.no_month = true;
+        let without = notices(&d, &mode(), &letters, 2000.0);
+        assert!(without.chunk(&Id::Days).is_none() && without.height < with.height - 200.0);
     }
     #[test]
     fn music_clock() {

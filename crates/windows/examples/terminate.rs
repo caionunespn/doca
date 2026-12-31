@@ -1,10 +1,10 @@
-//! `encerra area` shows the desktop for a moment and comes back; `encerra` opens a Character Map and terminates it.
+//! `terminate desktop` shows the desktop for a moment and comes back; `terminate` opens a Character Map and terminates it.
 use std::time::Duration;
 
 fn main() {
     let sleeps = |ms| std::thread::sleep(Duration::from_millis(ms));
     let minimized_ones = || doca_windows::enumerate_all().iter().filter(|j| j.minimized).count();
-    if std::env::args().nth(1).as_deref() == Some("area") {
+    if std::env::args().nth(1).as_deref() == Some("desktop") {
         let before = minimized_ones();
         doca_windows::desktop();
         sleeps(1200);

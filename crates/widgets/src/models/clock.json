@@ -1,0 +1,129 @@
+{
+ "item": {
+  "id": "clock",
+  "version": 1,
+  "name": "Relógio",
+  "author": "Doca",
+  "description": "A hora grande, com a data embaixo",
+  "license": "CC0-1.0",
+  "min_doca": "0.15.0"
+ },
+ "content": {
+  "widget": {
+   "options": [
+    {
+     "id": "date",
+     "name": "Mostrar a data",
+     "on": true
+    }
+   ],
+   "compact": {
+    "size": "tiny",
+    "root": {
+     "type": "stack",
+     "items": [
+      {
+       "type": "text",
+       "value": "{time}",
+       "size": 40,
+       "bold": true
+      }
+     ]
+    },
+    "upright": {
+     "type": "stack",
+     "items": [
+      {
+       "type": "text",
+       "value": "{time}",
+       "size": 40,
+       "bold": true
+      }
+     ]
+    }
+   },
+   "full": {
+    "size": "medium",
+    "root": {
+     "type": "column",
+     "gap": 0,
+     "items": [
+      {
+       "type": "text",
+       "value": "{time}",
+       "size": 74,
+       "bold": true
+      },
+      {
+       "type": "space"
+      },
+      {
+       "type": "if",
+       "option": "date",
+       "items": [
+        {
+         "type": "text",
+         "value": "{date}",
+         "size": 14,
+         "color": "dim"
+        }
+       ]
+      }
+     ]
+    },
+    "upright": {
+     "type": "column",
+     "gap": 0,
+     "items": [
+      {
+       "type": "space"
+      },
+      {
+       "type": "stack",
+       "items": [
+        {
+         "type": "text",
+         "value": "{time}",
+         "size": 74,
+         "bold": true
+        }
+       ]
+      },
+      {
+       "type": "space"
+      },
+      {
+       "type": "if",
+       "option": "date",
+       "items": [
+        {
+         "type": "stack",
+         "items": [
+          {
+           "type": "text",
+           "value": "{day}",
+           "size": 14,
+           "bold": true
+          }
+         ]
+        },
+        {
+         "type": "stack",
+         "items": [
+          {
+           "type": "text",
+           "value": "{month}",
+           "size": 13,
+           "color": "dim"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   }
+  }
+ },
+ "images": []
+}

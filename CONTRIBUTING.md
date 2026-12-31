@@ -6,7 +6,7 @@ Thanks for helping. Bug reports, ideas, translations of these guides and code ar
 
 ## Report a bug or suggest something
 
-Open an [issue](https://github.com/caionunespn/doca/issues). For a bug, say which version you use (right-click the dock, **Sobre a Doca**), what you did, what happened and what you expected. Screens, scaling and dock position matter for visual bugs, so a screenshot helps. Hide anything private in it first.
+Open an [issue](https://github.com/caionunespn/doca/issues). For a bug, say which version you use (right-click the dock, **About Doca**), what you did, what happened and what you expected. Screens, scaling and dock position matter for visual bugs, so a screenshot helps. Hide anything private in it first.
 
 Security problems go [here, in private](https://github.com/caionunespn/doca/security/advisories/new), not in an issue.
 
@@ -53,7 +53,7 @@ cargo run -p doca -- --ao-lado --segundos 60
 ## Rules that are not negotiable
 
 - **The taskbar always comes back**, whatever fails.
-- **Private things stay private.** What people copy, type or receive as a notification never goes to disk, logs or the network. That includes test output.
+- **Private things stay private.** What people copy, type or receive as a notification never goes to disk, logs or the network. The one exception is the notes widget, kept in a file on the same computer. That includes test output.
 - **Only `update` uses the internet**, and only to talk to GitHub.
 - **No admin rights and no code injected** into other programs.
 - **No GPL code**, not even adapted. Doca is MIT. Say in the pull request where any borrowed code came from.
@@ -74,8 +74,8 @@ Texts live in the code in Portuguese, inside `t("…")` or `tf("… {}", …)`. 
 - To fix a translation, edit that line. You do not need to know Rust.
 - Keep every `{}`; it becomes a name or a number. If your language needs another order, number them all, as in `{2} {1}`. `\n` is a line break.
 - For a new text, add it to all the files. `cargo test -p doca-i18n` lists what is missing.
-- To see it, run an example with `DOCA_LINGUA` set. In PowerShell: `$env:DOCA_LINGUA = "de-DE"; cargo run -p doca-dock --example dock -- 10 ajustes`.
-- For a new language, also add it to `LANGUAGES` and `of_language` in `crates/i18n/src/lib.rs`, `Language` in `crates/types` and `instalador/doca.iss`.
+- To see it, run an example with `DOCA_LANG` set. In PowerShell: `$env:DOCA_LANG = "de-DE"; cargo run -p doca-dock --example dock -- 10 settings`.
+- For a new language, also add it to `LANGUAGES` and `of_language` in `crates/i18n/src/lib.rs`, `Language` in `crates/types` and `installer/doca.iss`.
 
 Most of these translations have not been reviewed by a native speaker yet, so corrections are very welcome.
 

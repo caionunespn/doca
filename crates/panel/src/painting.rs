@@ -1,8 +1,8 @@
 //! What is painted on each piece. Sizes in logical pixels.
-use crate::calendar::DAYS;
 use crate::plan::*;
 use crate::Tab;
 use doca_i18n::t;
+use doca_status::calendar::DAYS;
 use doca_types::Image;
 use smooth_compose::{Align, Bitmap, Painter, TextStyle};
 use smooth_shapes::color::{Color, Palette};

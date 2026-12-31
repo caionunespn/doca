@@ -1,0 +1,138 @@
+{
+ "item": {
+  "id": "battery",
+  "version": 1,
+  "name": "Bateria",
+  "author": "Doca",
+  "description": "A carga do computador e dos aparelhos",
+  "license": "CC0-1.0",
+  "min_doca": "0.15.0"
+ },
+ "content": {
+  "widget": {
+   "options": [
+    {
+     "id": "devices",
+     "name": "Mostrar os aparelhos",
+     "on": true
+    }
+   ],
+   "compact": {
+    "size": "tiny",
+    "root": {
+     "type": "row",
+     "gap": 11,
+     "items": [
+      {
+       "type": "space"
+      },
+      {
+       "type": "ring",
+       "value": "battery"
+      },
+      {
+       "type": "text",
+       "value": "{battery}",
+       "size": 24,
+       "bold": true
+      },
+      {
+       "type": "space"
+      }
+     ]
+    },
+    "upright": {
+     "type": "column",
+     "gap": 6,
+     "items": [
+      {
+       "type": "space"
+      },
+      {
+       "type": "ring",
+       "value": "battery"
+      },
+      {
+       "type": "stack",
+       "items": [
+        {
+         "type": "text",
+         "value": "{battery}",
+         "size": 18,
+         "bold": true
+        }
+       ]
+      },
+      {
+       "type": "space"
+      }
+     ]
+    }
+   },
+   "full": {
+    "size": "medium",
+    "root": {
+     "type": "row",
+     "gap": 20,
+     "items": [
+      {
+       "type": "stack",
+       "items": [
+        {
+         "type": "ring",
+         "value": "battery"
+        },
+        {
+         "type": "text",
+         "value": "{battery}",
+         "size": 28,
+         "bold": true
+        }
+       ]
+      },
+      {
+       "type": "if",
+       "option": "devices",
+       "items": [
+        {
+         "type": "devices"
+        }
+       ]
+      }
+     ]
+    },
+    "upright": {
+     "type": "column",
+     "gap": 16,
+     "items": [
+      {
+       "type": "stack",
+       "items": [
+        {
+         "type": "ring",
+         "value": "battery"
+        },
+        {
+         "type": "text",
+         "value": "{battery}",
+         "size": 28,
+         "bold": true
+        }
+       ]
+      },
+      {
+       "type": "if",
+       "option": "devices",
+       "items": [
+        {
+         "type": "devices"
+        }
+       ]
+      }
+     ]
+    }
+   }
+  }
+ },
+ "images": []
+}

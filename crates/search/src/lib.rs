@@ -26,13 +26,26 @@ pub fn search(text: &str, still: &dyn Fn() -> bool) -> Vec<Hit> {
         kind: HitKind::Calc,
         icon: None,
     });
-    let mut v: Vec<Hit> = timer.into_iter().chain(calc).chain(system_settings::find_all(text)).collect();
+    let mut v: Vec<Hit> = timer.into_iter().chain(calc).chain(store(text)).chain(system_settings::find_all(text)).collect();
     v.extend(files::find_all(text, still));
     if still() {
         v
     } else {
         vec![]
     }
+}
+
+/// Doca's own store, by its name or what it has.
+fn store(text: &str) -> Option<Hit> {
+    let wanted = simplify(text);
+    let named = simplify(t("loja temas widgets personalizar visual")).split(' ').any(|w| w.starts_with(&wanted));
+    (wanted.chars().count() >= if wanted.is_ascii() { 3 } else { 1 } && named).then(|| Hit {
+        id: "loja".into(),
+        title: t("Loja da Doca").into(),
+        detail: t("Temas e widgets").into(),
+        kind: HitKind::Store,
+        icon: None,
+    })
 }
 
 fn timer(text: &str) -> Option<Hit> {
@@ -51,7 +64,7 @@ fn timer(text: &str) -> Option<Hit> {
 pub fn open(a: &Hit) -> Result<(), String> {
     match a.kind {
         HitKind::Calc => copy_out(&a.title),
-        HitKind::Timer => Ok(()),
+        HitKind::Timer | HitKind::Store => Ok(()),
         HitKind::SettingPage if system_settings::does_exist(&a.id) => doca_apps::open_address(&a.id),
         HitKind::SettingPage => Err(format!("configuração desconhecida: {}", a.id)),
         // Without this, any id would open a Start menu program.
@@ -121,7 +134,7 @@ pub fn copy_out(text: &str) -> Result<(), String> {
 }
 
 /// Lowercase, no accents, with a space in place of each punctuation mark.
-fn simplify(s: &str) -> String {
+pub fn simplify(s: &str) -> String {
     let de: Vec<u16> = s.encode_utf16().collect();
     let mut dest = vec![0u16; de.len() * 4 + 8];
     let n = unsafe { NormalizeString(NormalizationD, &de, Some(&mut dest)) };
@@ -142,6 +155,7 @@ mod tests {
         let t = search("timer 1h30", &|| true);
         assert_eq!((t[0].id.as_str(), t[0].title.as_str(), t[0].kind), ("timer:5400", "1:30:00", HitKind::Timer));
         assert_eq!(search("pomodoro", &|| true)[0].id, "timer:pomodoro");
+        assert!([("loja", true), ("Widg", true), ("lo", false), ("lojas", false), ("", false)].iter().all(|(s, there)| store(s).is_some() == *there));
         assert!(search("timer", &|| true).iter().all(|a| a.kind != HitKind::Timer));
         let order = |t| [HitKind::Timer, HitKind::Calc, HitKind::SettingPage, HitKind::File].iter().position(|x| *x == t).unwrap();
         for text in ["15% de 300", "som", "rede"] {

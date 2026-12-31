@@ -1,4 +1,4 @@
-//! How many recents each app has, without showing which. With files: `recentes <parte do nome> <arquivo>...` drops
+//! How many recents each app has, without showing which. With files: `recents <part of the name> <file>...` drops
 //! them on the app.
 use std::time::Instant;
 

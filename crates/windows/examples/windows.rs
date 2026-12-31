@@ -13,12 +13,12 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 const LOCK_UP: u32 = WM_APP + 1;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    if std::env::args().nth(1).as_deref() == Some("filho") {
+    if std::env::args().nth(1).as_deref() == Some("child") {
         return child();
     }
     let t = Instant::now();
     let all_of = enumerate_all();
-    println!("{} janelas em {:?}", all_of.len(), t.elapsed());
+    println!("{} windows in {:?}", all_of.len(), t.elapsed());
     for j in &all_of {
         println!("  {:>8x} {}{} {:.40} | {:?} | {:?}", j.id, if j.active { 'A' } else { '-' }, if j.minimized { 'm' } else { '-' }, j.title, j.exe, j.aumid);
     }
@@ -28,7 +28,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let watcher = watch(move || {
         calc.fetch_add(1, SeqCst);
     });
-    let mut process_of = std::process::Command::new(std::env::current_exe()?).arg("filho").stdout(std::process::Stdio::piped()).spawn()?;
+    let mut process_of = std::process::Command::new(std::env::current_exe()?).arg("child").stdout(std::process::Stdio::piped()).spawn()?;
     let output = process_of.stdout.take().ok_or("sem saída")?;
     let ids: Vec<isize> = BufReader::new(output).lines().take(4).map(|l| Ok(l?.parse()?)).collect::<Result<_, Box<dyn std::error::Error>>>()?;
     let [a, b, fullscreen, latched] = ids[..] else { return Err("filho sem janelas".into()) };

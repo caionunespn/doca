@@ -1,5 +1,5 @@
 //! What the person chose, in `%LOCALAPPDATA%\Doca\config.json`.
-use doca_types::{App, LaunchpadFolder, Options, Space};
+use doca_types::{App, Board, LaunchpadFolder, Options, Space, StoreConfig};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -15,9 +15,22 @@ pub struct Config {
     pub folders: Vec<LaunchpadFolder>,
     #[serde(rename = "espacos")]
     pub spaces: Vec<Space>,
+    #[serde(rename = "loja")]
+    pub store: StoreConfig,
+    /// Where the widgets are.
+    #[serde(rename = "blocos")]
+    pub blocks: Board,
+}
+
+/// Only while developing: a whole Doca apart from the one in use, with its own folder. It takes over nothing.
+pub fn apart() -> Option<PathBuf> {
+    std::env::var_os("DOCA_TEST").filter(|_| cfg!(debug_assertions)).map(PathBuf::from)
 }
 
 pub fn path() -> Option<PathBuf> {
+    if let Some(f) = apart() {
+        return Some(f.join("config.json"));
+    }
     Some(PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("Doca").join("config.json"))
 }
 
@@ -44,6 +57,13 @@ pub fn from_outside(text: &[u8]) -> Option<Config> {
 /// Up to 0.6.0 the two bars hid together, and up to 0.6.1 they came up together. Up to 0.11.1, turning clips off meant
 /// not looking at anything copied: capture starts off for whoever did that.
 fn refresh(mut v: serde_json::Value) -> serde_json::Value {
+    // From a newer Doca, or touched by hand: loses only itself, not the pinned apps along with it.
+    if v.get("loja").is_some_and(|l| StoreConfig::deserialize(l).is_err()) {
+        v["loja"] = serde_json::json!({});
+    }
+    if v.get("blocos").is_some_and(|b| Board::deserialize(b).is_err()) {
+        v["blocos"] = serde_json::json!([]);
+    }
     if let Some(o) = v.get_mut("opcoes").and_then(|o| o.as_object_mut()) {
         if let Some(l) = o.get("linha").cloned().filter(|_| !o.contains_key("relogio_linha")) {
             o.insert("relogio_linha".into(), l);
@@ -126,6 +146,7 @@ mod tests {
                 name: "Espaço 1".into(),
                 windows: vec![SavedWindow { app: app("a", "Á"), placement: WindowPlacement { monitor: "m".into(), x: 0.1, y: 1.0 / 3.0, width: 0.5, height: 1.0, mode: WindowMode::Maximized } }],
             }],
+            ..Default::default()
         };
         save(&file, &c).unwrap();
         save(&file, &c).unwrap();
@@ -151,6 +172,17 @@ mod tests {
         assert_eq!(read(&file), None);
         assert!(folder.join("config.estragado.json").exists());
         std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn a_broken_store_does_not_lose_the_rest() {
+        let c = |rest: &str| from_outside(format!(r#"{{"opcoes":{{"tamanho":80}},{rest}}}"#).as_bytes()).unwrap();
+        for bad in [r#""loja":3"#, r#""loja":{"widgets":[{"chave":"x"}]}"#, r#""blocos":{}"#, r#""blocos":[{"chave":2,"lugar":"Longe"}]"#] {
+            let c = c(bad);
+            assert_eq!((c.options.size, c.store, c.blocks), (80, StoreConfig::default(), Board::default()), "{bad}");
+        }
+        let good = c(r#""loja":{"tema":"sangue","widgets":[{"chave":2,"item":"mes"}],"ultimo_catalogo":7}"#);
+        assert_eq!((good.store.theme.as_deref(), good.store.widgets.len(), good.store.last_catalog), (Some("sangue"), 1, 7));
     }
 
     #[test]

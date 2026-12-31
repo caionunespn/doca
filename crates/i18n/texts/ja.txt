@@ -141,7 +141,7 @@ Doca の Alt+Tab
 > atalho trocar janelas teclado
 ショートカット ウィンドウ 切り替え キーボード
 
-> Atalhos e sistema
+> Teclas e sistema
 ショートカット等
 
 > Ativação
@@ -627,6 +627,12 @@ Windows と同時に起動
 > junho
 6月
 
+> Pontinhos de arrastar as barras
+バーを動かすための点
+
+> esconder mostrar alça mover pegador limpar
+隠す 表示 つまみ 移動 すっきり
+
 > Juntar o relógio
 時計をつなげる
 
@@ -908,6 +914,12 @@ GitHub の応答: {}
 
 > O instalador baixado não é o que foi publicado. Nada foi instalado.
 ダウンロードしたインストーラーが公開されたものと一致しません。何もインストールしていません。
+
+> O catálogo da loja não tem a assinatura certa
+ストアのカタログの署名が正しくありません
+
+> O item baixado não é o que foi publicado. Nada foi instalado.
+ダウンロードした項目は公開されたものと異なります。何もインストールされていません。
 
 > O instalador não abriu: {}
 インストーラーを開けませんでした: {}
@@ -1601,3 +1613,315 @@ HSL をコピー
 
 > À direita
 右
+
+> Sem bateria
+バッテリーなし
+
+> Carregando
+充電中
+
+> Nada tocando
+再生中の曲なし
+
+> Nenhum aparelho
+デバイスなし
+
+> Escreva aqui
+ここに書く
+
+> Este item não é um tema.
+このアイテムはテーマではありません。
+
+> Escrever
+書く
+
+> Compacto
+コンパクト
+
+> Completo
+フル
+
+> Em pé
+縦向き
+
+> Em pé: não cabe na tela
+縦向き: 画面に収まりません
+
+> Atrás das janelas
+ウィンドウの後ろ
+
+> Reservar espaço na tela
+画面に場所を確保
+
+> Reservar espaço: grande demais
+場所の確保: 大きすぎます
+
+> Reservar espaço: longe da borda
+場所の確保: 端から離れています
+
+> Mostrar só aqui, e não na Doca
+ここだけに表示し、Docaには出さない
+
+> Soltar do grupo
+グループから外す
+
+> Mover com o teclado
+キーボードで移動
+
+> Remover
+削除
+
+> Relógio
+時計
+
+> Calendário
+カレンダー
+
+> Música
+ミュージック
+
+> Bateria
+バッテリー
+
+> Uso do PC
+PCの使用状況
+
+> Notas
+メモ
+
+> Mostrar a data
+日付を表示
+
+> Semana começa na segunda
+週の始まりを月曜日にする
+
+> Mostrar a capa
+ジャケットを表示
+
+> Mostrar os aparelhos
+デバイスを表示
+
+> Mostrar o gráfico
+グラフを表示
+
+> Lugar da barra
+バーの位置
+
+> Lugar da dock
+Dockの位置
+
+> Junto da dock
+Dockと一緒
+
+> Dock atrás das janelas
+Dockをウィンドウの後ろに
+
+> Barra atrás das janelas
+バーをウィンドウの後ろに
+
+> camada abaixo acima frente fundo área de trabalho
+レイヤー 前面 背面 デスクトップ
+
+> camada abaixo acima frente fundo área de trabalho relógio
+レイヤー 前面 背面 デスクトップ 時計
+
+> Abrir arquivo…
+ファイルを開く…
+
+> Adicionar
+追加
+
+> Arquivo salvo
+ファイルを保存しました
+
+> Baixando…
+ダウンロード中…
+
+> Buscar na loja
+ストアを検索
+
+> Buscar nos instalados
+インストール済みを検索
+
+> Buscar um tema
+テーマを検索
+
+> Buscar um widget
+ウィジェットを検索
+
+> Cancelar
+キャンセル
+
+> Como enviar para a loja
+ストアへの投稿方法
+
+> Concluir
+完了
+
+> Criar
+作成
+
+> Em uso
+使用中
+
+> Entendi
+了解
+
+> Enviar
+投稿
+
+> Este arquivo não é um item da Doca, ou veio pela metade
+このファイルは Doca のアイテムではないか、不完全です
+
+> Este arquivo é maior do que a Doca aceita
+ファイルが大きすぎるため、Doca では開けません
+
+> Já existe um item com o identificador {}
+ID「{}」のアイテムは既にあります
+
+> Limpar busca
+検索をクリア
+
+> Loja da Doca
+Doca ストア
+
+> Loja
+ストア
+
+> Loja…
+ストア…
+
+> Manter
+このまま使う
+
+> Nada instalado ainda
+まだ何もインストールされていません
+
+> Nada por aqui ainda
+まだ何もありません
+
+> Nome do tema
+テーマの名前
+
+> Novo widget
+新しいウィジェット
+
+> Não há espaço livre na tela para mais este widget
+画面にこのウィジェットを置く空きがありません
+
+> O catálogo é mais antigo do que um já visto
+カタログが以前のものより古くなっています
+
+> O item tem um erro: {}
+アイテムにエラーがあります: {}
+
+> Papel de parede mantido
+壁紙はそのままです
+
+> O widget muda na tela a cada vez que você salva o arquivo
+ファイルを保存するたびに画面のウィジェットが変わります
+
+> Precisa da Doca {}
+Doca {} が必要
+
+> Remover {}? Este item não está na loja, então não dá para baixar de novo.
+{} を削除しますか？ストアにないアイテムのため、再ダウンロードできません。
+
+> Salvar meu visual como tema…
+今の見た目をテーマとして保存…
+
+> Salvar
+保存
+
+> Sem contato com a loja. Estes são os itens que a Doca já conhece.
+ストアに接続できません。Doca が把握しているアイテムを表示しています。
+
+> Seu nome ou apelido
+名前またはニックネーム
+
+> Temas e widgets
+テーマとウィジェット
+
+> Tentar de novo
+再試行
+
+> Testando {}
+{} を試用中
+
+> Testando
+試用中
+
+> Testar
+試す
+
+> Trocar também
+壁紙も変更
+
+> Uma imagem do item não serve: {}
+アイテムの画像を使用できません: {}
+
+> Voltar
+元に戻す
+
+> Widget
+ウィジェット
+
+> loja temas widgets personalizar visual
+ストア テーマ ウィジェット カスタマイズ 外観
+
+> {} está em Instalados
+{} は「インストール済み」にあります
+
+> Ícones
+アイコン
+
+> Fonte
+フォント
+
+> Papel de parede
+壁紙
+
+> Mais temas
+その他のテーマ
+
+> loja widgets papel de parede ícones personalizar visual baixar
+ストア ウィジェット 壁紙 アイコン カスタマイズ 外観 ダウンロード
+
+> Textura
+質感
+
+> Abrir a loja
+ストアを開く
+
+> Instalados
+インストール済み
+
+> Widgets
+ウィジェット
+
+> A carga do computador e dos aparelhos
+PCとデバイスのバッテリー残量
+
+> O dia de hoje ou o mês inteiro
+今日の日付または1か月
+
+> O que está tocando, com os botões
+再生中の曲と操作ボタン
+
+> Um papel para escrever qualquer coisa
+何でも書けるメモ
+
+> A hora grande, com a data embaixo
+大きな時刻と、その下に日付
+
+> Processador e memória agora e nos últimos minutos
+現在と直近数分のCPUとメモリ
+
+> Fone
+ヘッドホン
+
+> A Doca não consegue devolver depois o papel de parede que está aí agora. Usar o papel do tema mesmo assim?
+今の壁紙は、あとで Doca から元に戻せません。それでもテーマの壁紙を使いますか?
+
+> Você já tem {}, e este item fica no lugar dele. A versão que está aí não dá para baixar de novo. Substituir?
+{} はすでにあり、この項目に置き換わります。今あるものは再ダウンロードできません。置き換えますか?

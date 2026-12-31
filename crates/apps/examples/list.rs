@@ -1,4 +1,4 @@
-//! Lists the programs, asks for the icons and writes a contact sheet to `%TEMP%\doca-apps\folha.bmp`.
+//! Lists the programs, asks for the icons and writes a contact sheet to `%TEMP%\doca-apps\sheet.bmp`.
 use doca_types::Image;
 use std::time::Instant;
 
@@ -23,7 +23,7 @@ fn main() -> std::io::Result<()> {
     }
     let folder = std::env::temp_dir().join("doca-apps");
     std::fs::create_dir_all(&folder)?;
-    let file = folder.join("folha.bmp");
+    let file = folder.join("sheet.bmp");
     std::fs::write(&file, leaf(&chosen_ones.iter().map(|(_, i)| *i).collect::<Vec<_>>()))?;
     println!("{}", file.display());
     Ok(())

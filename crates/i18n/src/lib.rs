@@ -36,10 +36,10 @@ pub fn set_value(i: Language) {
     CURRENT.store(n as u8, Ordering::Relaxed);
 }
 
-/// For the examples only: the one in `DOCA_LINGUA`, like `de-DE`.
+/// For the examples only: the one in `DOCA_LANG`, like `de-DE`.
 #[doc(hidden)]
 pub fn for_example() -> &'static str {
-    let wants = std::env::var("DOCA_LINGUA").unwrap_or_default();
+    let wants = std::env::var("DOCA_LANG").unwrap_or_default();
     set_value(LANGUAGES.iter().find(|l| l.2 == wants).map_or(Language::Portuguese, |l| l.0));
     tag()
 }
@@ -69,6 +69,12 @@ pub fn comma() -> bool {
 /// The text in the chosen language.
 pub fn t(portuguese: &'static str) -> &'static str {
     at_place(current(), portuguese)
+}
+
+/// The text in each language, with its tag, for the tests that measure what has to fit.
+#[doc(hidden)]
+pub fn in_every_language(portuguese: &'static str) -> impl Iterator<Item = (&'static str, &'static str)> {
+    LANGUAGES.iter().enumerate().map(move |(n, l)| (l.2, at_place(n, portuguese)))
 }
 
 /// Like `t`, with each `{}` replaced by one of the values, in order. In a translation, `{2}` is the second value, for

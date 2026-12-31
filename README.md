@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/midia/icone.png" width="112" alt="Doca icon">
+<img src="docs/media/icon.png" width="112" alt="Doca icon">
 
 # Doca
 
@@ -9,7 +9,7 @@
 A glass dock that takes the place of the Windows 11 taskbar, with a launchpad, a control panel<br>and an Alt+Tab you can search. No admin rights, no account, no telemetry.
 
 [![Release](https://img.shields.io/github/v/release/caionunespn/doca?style=flat-square&color=4f7cff)](https://github.com/caionunespn/doca/releases/latest)
-[![CI](https://img.shields.io/github/actions/workflow/status/caionunespn/doca/checagens.yml?branch=main&style=flat-square&label=CI)](https://github.com/caionunespn/doca/actions/workflows/checagens.yml)
+[![CI](https://img.shields.io/github/actions/workflow/status/caionunespn/doca/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/caionunespn/doca/actions/workflows/ci.yml)
 [![Windows 11](https://img.shields.io/badge/Windows-11%20x64-0078d4?style=flat-square)](#install)
 [![Rust](https://img.shields.io/badge/Rust-100%25-b7410e?style=flat-square)](#build-from-source)
 [![MIT](https://img.shields.io/badge/license-MIT-3fb950?style=flat-square)](LICENSE)
@@ -22,9 +22,9 @@ A glass dock that takes the place of the Windows 11 taskbar, with a launchpad, a
 
 <br>
 
-<a href="docs/midia/doca.mp4"><img src="docs/midia/demo.webp" width="100%" alt="The Windows taskbar turns into Doca, then its launchpad, control panel, themes and joined bars"></a>
+<a href="docs/media/doca.mp4"><img src="docs/media/demo.webp" width="100%" alt="The Windows taskbar turns into Doca, then its launchpad, control panel, themes and joined bars"></a>
 
-<sub>▶ <a href="docs/midia/doca.mp4">Watch the full video</a> (1 min, with sound). It is a faithful recreation of Doca; the apps, songs and windows in it are made up.</sub>
+<sub>▶ <a href="docs/media/doca.mp4">Watch the full video</a> (1 min, with sound). It is a faithful recreation of Doca; the apps, songs and windows in it are made up.</sub>
 
 </div>
 
@@ -33,53 +33,64 @@ A glass dock that takes the place of the Windows 11 taskbar, with a launchpad, a
 <table>
 <tr>
 <td width="50%" valign="top">
-<img src="docs/midia/dock.webp" width="100%" alt="A dock that follows your mouse">
+<img src="docs/media/dock.webp" width="100%" alt="A dock that follows your mouse">
 <h3>A dock that follows your mouse</h3>
 Icons grow in a wave under the pointer, show unread badges and progress, and take files you drop on them.
 </td>
 <td width="50%" valign="top">
-<img src="docs/midia/janelas.webp" width="100%" alt="Peek into any window">
+<img src="docs/media/windows.webp" width="100%" alt="Peek into any window">
 <h3>Peek into any window</h3>
 Stop on a preview to see the window at its real size. Right-click it to snap, maximize or send it to another monitor.
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
-<img src="docs/midia/launchpad.webp" width="100%" alt="Every app, one click away">
+<img src="docs/media/launchpad.webp" width="100%" alt="Every app, one click away">
 <h3>Every app, one click away</h3>
 Press the Windows key. Search apps, files, settings and math, and drop one app on another to make a folder.
 </td>
 <td width="50%" valign="top">
-<img src="docs/midia/painel.webp" width="100%" alt="All your controls, one panel">
+<img src="docs/media/panel.webp" width="100%" alt="All your controls, one panel">
 <h3>All your controls, one panel</h3>
 Music, Wi-Fi, Bluetooth, brightness, microphone, notifications, tray icons and the volume of each app.
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
-<img src="docs/midia/alt-tab.webp" width="100%" alt="Alt+Tab, now searchable">
+<img src="docs/media/alt-tab.webp" width="100%" alt="Alt+Tab, now searchable">
 <h3>Alt+Tab, now searchable</h3>
 Live windows. Keep Alt down and type to filter by title or app.
 </td>
 <td width="50%" valign="top">
-<img src="docs/midia/aparencia.webp" width="100%" alt="Make it yours">
+<img src="docs/media/appearance.webp" width="100%" alt="Make it yours">
 <h3>Make it yours</h3>
 Light or dark, clear or frosted glass, corners, size, zoom, and a color that can follow the album cover.
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
-<img src="docs/midia/posicao.webp" width="100%" alt="Put it anywhere">
+<img src="docs/media/position.webp" width="100%" alt="Put it anywhere">
 <h3>Put it anywhere</h3>
-Drag it to any of 25 spots on the screen, lying down or standing up.
+Drag the dock and the clock bar wherever you want, each lying down or standing up.
 </td>
 <td width="50%" valign="top">
-<img src="docs/midia/juntar.webp" width="100%" alt="Or snap both bars into one">
+<img src="docs/media/join.webp" width="100%" alt="Or snap both bars into one">
 <h3>Or snap both bars into one</h3>
 Drag the clock bar next to the icons and the two become one, on whichever side you like.
 </td>
 </tr>
 </table>
+
+### Themes and widgets
+
+<a href="https://github.com/caionunespn/doca-loja"><img src="docs/media/store.webp" width="100%" alt="Six themes from the store, each with a widget dressed in it"></a>
+
+Right-click an empty spot of Doca and choose **Store…**
+
+- **Themes.** Colors, font, corners, icons and wallpaper all at once. **Try** dresses Doca right away; **Go back** returns everything as it was, your wallpaper included.
+- **Widgets.** Clock, calendar, music, battery, PC usage, notes and more, each compact or full, on the desktop or above the windows. Put one against another, or against the dock, and they move together.
+- **No repeats.** What a widget already shows can leave the bar. You choose.
+- **Make your own.** Turn your look into a theme or write a widget, and send it to the store. [See how](docs/CREATE.md).
 
 ### More than a taskbar
 
@@ -123,7 +134,7 @@ New versions show up as an arrow next to the clock and install only when you cli
 <summary><b>Tips and details</b></summary>
 <br>
 
-- **Move and resize:** drag the dots to the left of the first icon to move the dock; drag its ends or the separator to resize it. The clock bar has its own dots.
+- **Move and resize:** drag the dots to the left of the first icon to move the dock; drag its ends or the separator to resize it. The clock bar has its own dots. You can hide them in **Settings → Position**.
 - **Settings:** right-click the empty part of the dock, then **Settings…**. Every change applies at once.
 - **Icons:** drag to reorder. Drag an open app among the pinned ones to pin it. Right-click for recent files.
 - **Files:** drop them on an app to open, on a folder to move, or on the Recycle Bin.
@@ -156,18 +167,19 @@ cmd /c "taskkill /f /im doca.exe & taskkill /f /im explorer.exe & start explorer
 | Dock ready | 30 ms |
 | Launchpad ready, with 120 apps | 46 ms |
 
-Measured on an Intel Core i5-11400H with 16 GB and Windows 11, one monitor. The last two are the time Doca takes to prepare the window, not the time until it shows on the monitor. Run it on yours with [`medir.ps1`](docs/medidas/medir.ps1).
+Measured on an Intel Core i5-11400H with 16 GB and Windows 11, one monitor. The last two are the time Doca takes to prepare the window, not the time until it shows on the monitor. Run it on yours with [`benchmark.ps1`](docs/benchmark.ps1).
 
 ## Privacy and security
 
-- **No telemetry, no account, no ads.** Doca only goes online to ask GitHub, when it opens and once a day, whether there is a new version. You can turn that off. GitHub sees what any connection shows, such as your IP address.
+- **No telemetry, no account, no ads.** Doca only goes online to ask GitHub, when it opens and once a day, whether there is a new version. You can turn that off. The store only talks to GitHub when you open it. GitHub sees what any connection shows, such as your IP address.
 - **Signed updates.** Doca refuses any update not signed with a key that is kept off GitHub.
+- **A theme or widget is only data.** It has no code, doesn't go online and can't see your windows, files, notifications or clipboard. Doca only takes the ones in the signed catalog, or a `.doca` file you open yourself.
 - **Clipboard history stays in memory.** It is gone in 8 hours or when Doca closes, and what password managers mark as secret is never kept. Text in screenshots is read by Windows, on your PC.
 - **The sign-in code card is off by default.** When on, Doca reads notification text to find the code, in memory only, and copies it only when you click.
 - **It does not see your Wi-Fi passwords:** new networks open the Windows dialog.
 - **No admin rights** and no code injected into other programs.
 
-On disk: the program in `%LOCALAPPDATA%\Programs\Doca`, and your preferences, pinned apps, spaces and icons in `%LOCALAPPDATA%\Doca`. Uninstalling removes both. A space keeps the apps and where their windows were, never window titles or open files.
+On disk: the program in `%LOCALAPPDATA%\Programs\Doca`, and your preferences, pinned apps, spaces, icons, themes, widgets and notes in `%LOCALAPPDATA%\Doca`. Uninstalling removes both. A space keeps the apps and where their windows were, never window titles or open files.
 
 Found a security problem? Please [report it privately](https://github.com/caionunespn/doca/security/advisories/new).
 
@@ -180,10 +192,10 @@ You need Rust, with either the Visual Studio C++ Build Tools or llvm-mingw, and 
 ```sh
 cargo test --workspace
 cargo build --release
-ISCC instalador\doca.iss
+ISCC installer\doca.iss
 ```
 
-The installer goes to `target\instalador`. Ideas and bugs are welcome in [Issues](https://github.com/caionunespn/doca/issues).
+The installer goes to `target\installer`. Ideas and bugs are welcome in [Issues](https://github.com/caionunespn/doca/issues).
 
 Want to help with the code? Start with [Contributing](CONTRIBUTING.md) and [How Doca works](docs/ARCHITECTURE.md). The code and its comments are in English.
 
@@ -191,7 +203,8 @@ Want to help with the code? Start with [Contributing](CONTRIBUTING.md) and [How 
 
 Created by **Caio Nunes** and released under the [MIT license](LICENSE).
 
-- `compose`, `motion` and `shapes` come from [Smooth](https://github.com/fursonek/smooth) (MIT or Apache-2.0), and the tray technique from [ManagedShell](https://github.com/cairoshell/ManagedShell) (Apache-2.0). License texts are in [`instalador/LICENCAS.txt`](instalador/LICENCAS.txt).
+- `compose`, `motion` and `shapes` come from [Smooth](https://github.com/fursonek/smooth) (MIT or Apache-2.0), and the tray technique from [ManagedShell](https://github.com/cairoshell/ManagedShell) (Apache-2.0). License texts are in [`installer/LICENSES.txt`](installer/LICENSES.txt).
+- The font of the terminal themes is [VT323](https://github.com/phoikoi/VT323), by Peter Hull (OFL 1.1).
 - Video: music ["Future Bass - Stellar Echo"](https://freemusicarchive.org/music/aurosonmusic/single/future-bass-stellar-echo/) by AurosonMusic ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), edited; sounds by Kenney and Joseph Sardin (CC0). The Windows wallpaper and icons belong to Microsoft.
 
 <sub>Doca is an independent project, not affiliated with Microsoft.</sub>

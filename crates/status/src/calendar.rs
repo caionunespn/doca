@@ -1,7 +1,7 @@
 //! The calendar math. Weekday: 0 is Sunday.
 use doca_i18n::{t, tf};
-use windows::core::PCWSTR;
-use windows::Win32::Globalization::{GetLocaleInfoEx, LOCALE_IFIRSTDAYOFWEEK};
+use windows::core::{HSTRING, PCWSTR};
+use windows::Win32::Globalization::{GetDateFormatEx, GetLocaleInfoEx, ENUM_DATE_FORMATS_FLAGS, LOCALE_IFIRSTDAYOFWEEK, LOCALE_SMONTHDAY};
 use windows::Win32::System::SystemInformation::GetLocalTime;
 
 const MONTHS: [&str; 12] = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
@@ -54,6 +54,29 @@ impl Month {
     }
 }
 
+/// How this region writes today, in full.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Written {
+    /// "31".
+    pub day: String,
+    /// "quinta-feira".
+    pub weekday: String,
+    /// "dezembro".
+    pub month: String,
+    /// "quinta-feira, 31 de dezembro".
+    pub whole: String,
+}
+
+pub fn written() -> Written {
+    let now = unsafe { GetLocalTime() };
+    let region = HSTRING::from(doca_i18n::region());
+    let day_and_month = crate::text(|b| unsafe { GetLocaleInfoEx(&region, LOCALE_SMONTHDAY, Some(b)) });
+    let day_and_month = if day_and_month.is_empty() { "d MMMM".into() } else { day_and_month };
+    let whole = if day_and_month.contains(['月', '월']) { format!("{day_and_month} dddd") } else { format!("dddd, {day_and_month}") };
+    let write = |format: &str| crate::text(|b| unsafe { GetDateFormatEx(&region, ENUM_DATE_FORMATS_FLAGS(0), Some(&now), &HSTRING::from(format), Some(b), PCWSTR::null()) });
+    Written { day: now.wDay.to_string(), weekday: write("dddd"), month: write("MMMM"), whole: write(&whole) }
+}
+
 pub fn today() -> (Month, u32) {
     let t = unsafe { GetLocalTime() };
     (Month { year: t.wYear as i32, month: (t.wMonth as u32).clamp(1, 12) }, t.wDay as u32)
@@ -87,7 +110,7 @@ mod tests {
     }
     #[test]
     fn everything_has_a_translation() {
-        let remaining: Vec<_> = MONTHS.iter().chain(&DAYS).chain(crate::plan::SHORTCUTS.iter().map(|a| &a.1)).filter(|s| !doca_i18n::missing(s).is_empty()).collect();
+        let remaining: Vec<_> = MONTHS.iter().chain(&DAYS).filter(|s| !doca_i18n::missing(s).is_empty()).collect();
         assert!(remaining.is_empty(), "{remaining:?}");
     }
     #[test]

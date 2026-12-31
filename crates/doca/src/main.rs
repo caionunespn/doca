@@ -2,17 +2,23 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod backup;
 mod config;
+mod create;
 mod icons;
 mod loads;
 mod power;
 mod relief;
+mod shop;
 mod space_requests;
 mod spaces;
 mod start;
 mod state;
+mod store;
+mod theme;
 mod timer;
 mod tips;
 mod volume;
+mod wallpaper;
+mod widgets;
 
 use config::Config;
 use doca_apps::Uninstaller;
@@ -23,14 +29,17 @@ use doca_i18n::{t, tf};
 use doca_launchpad::Launchpad;
 use doca_notices::Notices;
 use doca_panel::{Panel, Tab};
+use doca_store::Shelf;
 use doca_tray::Tray;
 use doca_types::*;
 use doca_update::NewOne;
+use doca_widgets::{Desk, Duties, Item, Manner, WidgetAction};
 use smooth_compose::energy::is_saving;
 use smooth_compose::Gfx;
 use state::{Action, State};
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
@@ -39,10 +48,13 @@ use std::time::{Duration, Instant};
 use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromPoint, HMONITOR, MONITORINFO, MONITOR_DEFAULTTONEAREST};
+use windows::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED};
 use windows::Win32::System::Diagnostics::Debug::MessageBeep;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Power::RegisterPowerSettingNotification;
-use windows::Win32::System::SystemServices::GUID_POWER_SAVING_STATUS;
+use windows::Win32::System::Power::POWERBROADCAST_SETTING;
+use windows::Win32::System::RemoteDesktop::{WTSRegisterSessionNotification, NOTIFY_FOR_THIS_SESSION};
+use windows::Win32::System::SystemServices::{GUID_CONSOLE_DISPLAY_STATE, GUID_POWER_SAVING_STATUS};
 use windows::Win32::System::Threading::CreateMutexW;
 use windows::Win32::System::WinRT::*;
 use windows::Win32::UI::HiDpi::*;
@@ -60,10 +72,14 @@ const LAUNCHPAD: i32 = 1;
 const WINDOWS_KEY: i32 = 2;
 const CLIPS: i32 = 3;
 
+const LOCKED: u8 = 1;
+const DARK: u8 = 2;
 enum Event {
     /// The person confirmed, for this space as it was in the question.
     DeleteSpace(Space),
     OpenWindows(Vec<WindowInfo>, bool),
+    /// Nobody sees the screen, for one of the two reasons below.
+    Away(u8, bool),
     Status(Status),
     Apps(Vec<App>),
     Icon(String, Option<Image>),
@@ -83,6 +99,10 @@ enum Event {
     Second,
     Marks(HashMap<Window, Mark>),
     Music(Option<Music>),
+    Widget(WidgetAction),
+    Store(shop::Arrived),
+    /// The charge of each Bluetooth device.
+    Devices(Vec<(String, u8)>),
     /// The app id and how its volume ended up.
     AppVolume(String, Volume),
     Loads(Vec<Load>),
@@ -155,13 +175,19 @@ unsafe extern "system" fn central_proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) ->
             {
                 queue.put(Event::ScreenChanged)
             }
+            WM_WTSSESSION_CHANGE if matches!(w.0 as u32, WTS_SESSION_LOCK | WTS_SESSION_UNLOCK) => queue.put(Event::Away(LOCKED, w.0 as u32 == WTS_SESSION_LOCK)),
             WM_POWERBROADCAST if w.0 as u32 == PBT_POWERSETTINGCHANGE => {
+                let s = l.0 as *const POWERBROADCAST_SETTING;
+                if !s.is_null() && unsafe { (*s).PowerSetting } == GUID_CONSOLE_DISPLAY_STATE {
+                    return queue.put(Event::Away(DARK, unsafe { (*s).Data[0] } == 0));
+                }
                 let now = is_saving();
                 if SAVING.swap(now, Ordering::Relaxed) != now {
                     queue.put(Event::ScreenChanged);
                 }
             }
             WM_DEVICECHANGE if is_drive(w, l) => queue.put(Event::DrivesChanged(w.0 as u32 == DBT_DEVICEREMOVECOMPLETE)),
+            WM_COPYDATA => start::item_asked(l).into_iter().for_each(|file| open_item(file, queue.clone())),
             WM_CLOSE => queue.put(Event::Quit),
             // The session ends without returning to the loop.
             WM_ENDSESSION if w.0 != 0 => doca_taskbar::restore(),
@@ -173,6 +199,11 @@ unsafe extern "system" fn central_proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) ->
         WM_CLOSE => LRESULT(0),
         _ => unsafe { DefWindowProcW(h, m, w, l) },
     }
+}
+
+/// Seen in the store before anything else; nothing is installed by opening a file.
+fn open_item(file: PathBuf, queue: Queue) {
+    std::thread::spawn(move || queue.put(Event::Store(shop::Arrived::Opened(shop::open_file(&file)))));
 }
 
 struct Doca {
@@ -207,6 +238,23 @@ struct Doca {
     first_time: bool,
     hiding: bool,
     options: Options,
+    store: StoreConfig,
+    shelf: Shelf,
+    notes: theme::Notes,
+    theme_icons: theme::Icons,
+    away: u8,
+    /// Only while open.
+    shop: Option<shop::Shop>,
+    /// The theme being tried, not yet installed.
+    trial: Option<doca_store::Package>,
+    /// How it looked before the trial.
+    untried: Appearance,
+    /// Of the theme being worn.
+    texture: Texture,
+    desk: Desk,
+    duties: Duties,
+    /// While it exists, the charges of the devices are read from time to time.
+    asks_devices: Option<Arc<()>>,
     status: Status,
     titles: Vec<(Window, String)>,
     fullscreen: bool,
@@ -247,14 +295,20 @@ impl Doca {
             match e {
                 // The title of an inner window or one that doesn't even show also notifies. The first time there's no
                 // watcher yet.
+                Event::Away(why, on) => {
+                    self.away = if on { self.away | why } else { self.away & !why };
+                    self.desk.rest(self.away != 0);
+                }
                 Event::OpenWindows(js, fullscreen) if js == self.state.windows && fullscreen == self.fullscreen && self.status_watcher.is_some() => self.see_trash(),
                 Event::OpenWindows(js, fullscreen) => {
                     self.titles = js.iter().map(|j| (j.id, j.title.clone())).collect();
                     self.fullscreen = fullscreen;
                     self.state.windows(js);
                     self.docks.iter().for_each(|d| d.titles(&self.titles));
+                    self.desk.pause(fullscreen);
                     _ = self.docks.first().map(|d| d.show(!fullscreen));
                     if fullscreen {
+                        self.close_shop();
                         self.docks.iter().for_each(Dock::drop_capture);
                         self.docks.iter().for_each(Dock::drop_tip);
                     }
@@ -296,7 +350,10 @@ impl Doca {
                 }
                 Event::Panel(a) => self.panel_action(a),
                 Event::Hits(text, hits) => self.launchpad.hits(&text, &hits),
-                Event::ControlState(c) => self.panel.controls(&c),
+                Event::ControlState(mut c) => {
+                    c.music = c.music.filter(|_| !self.duties.music);
+                    self.panel.controls(&c)
+                }
                 Event::Tray(icons) => self.panel.tray(&icons),
                 Event::Notices(notices) => self.panel.notices(Some(&notices)),
                 Event::NoticeReader(Ok(a)) => self.notices = self.panel.is_open().map(|_| a),
@@ -323,8 +380,12 @@ impl Doca {
                 }
                 Event::Music(m) => {
                     self.docks.iter().for_each(|d| d.music(m.as_ref()));
+                    self.desk.data(|d| d.music(m.clone()));
                     self.music = m;
                 }
+                Event::Store(a) => self.arrived(a),
+                Event::Widget(a) => self.widget_action(a),
+                Event::Devices(v) => self.desk.data(|d| d.devices = v),
                 Event::AppVolume(id, v) => self.docks.iter().for_each(|d| d.app_volume(&id, v)),
                 Event::Trash(is_blank) => {
                     if self.trash_is_empty.replace(is_blank).is_some_and(|was| was != is_blank) {
@@ -610,6 +671,7 @@ impl Doca {
             }
             DockAction::CheckUpdate => self.check_update(true),
             DockAction::Refresh => self.refresh(),
+            DockAction::Store(r) => self.store_request(i, r),
             DockAction::OpenPage(p) => in_other_thread(move || doca_apps::open_page(p)),
             DockAction::Quit => return false,
         }
@@ -625,6 +687,7 @@ impl Doca {
         }
         s.drives = self.drives.clone().filter(|_| self.options.tell_drive).unwrap_or_default();
         self.docks.iter().for_each(|d| d.status(&s));
+        self.desk.data(|d| d.status(s.clone()));
         self.status = s;
     }
 
@@ -680,6 +743,7 @@ impl Doca {
                 self.save();
             }
             LaunchpadAction::Search(text) => self.search(text),
+            LaunchpadAction::OpenHit(a) if a.kind == HitKind::Store => self.open_shop(0),
             LaunchpadAction::OpenHit(a) if a.kind == HitKind::Timer => {
                 if a.id == "timer:pomodoro" {
                     self.request_timer(TimerRequest::Pomodoro);
@@ -827,6 +891,9 @@ impl Doca {
     /// One of the bars is always in view at the screen edge.
     fn stays_at_edge(&self) -> bool {
         let o = &self.options;
+        if o.apart() {
+            return o.mode(false) != Collapse::Hide && o.row == 0;
+        }
         let of_clock = if o.joint == Joint::Absent { o.clock_row } else { o.row };
         [(o.mode(false), o.row), (o.mode(true), of_clock)].iter().any(|(r, l)| *r != Collapse::Hide && *l == 0)
     }
@@ -935,7 +1002,8 @@ impl Doca {
         std::thread::spawn(move || queue.put(Event::Apps(doca_apps::enumerate_all())));
     }
 
-    fn apply(&mut self, new_ones: Options) {
+    fn apply(&mut self, mut new_ones: Options) {
+        new_ones.touch_edge();
         let before = std::mem::replace(&mut self.options, new_ones);
         let other_language = new_ones.language != before.language;
         if other_language {
@@ -968,8 +1036,12 @@ impl Doca {
         if new_ones.tell_drive != before.tell_drive {
             self.show_status(self.status.clone());
         }
+        if new_ones.appearance != before.appearance && !other_language {
+            self.desk.rebuild(self.manner());
+        }
         self.settle_in(other_language);
         if other_language {
+            self.show_widgets();
             // The date also changes.
             self.show_status(with_names(doca_status::read()));
         }
@@ -999,7 +1071,13 @@ impl Doca {
         // Before giving it back, or it would be hidden again.
         self.bar_watcher = None;
         self.panel.tray(&[]);
-        self.docks.iter().for_each(|d| doca_taskbar::release(d.window()));
+        for d in &self.docks {
+            doca_taskbar::release(d.window());
+            // Or its strip would be measured as part of the Windows taskbar.
+            if let Some((w, ..)) = d.own_bar() {
+                doca_taskbar::release(w);
+            }
+        }
         doca_taskbar::restore();
     }
 
@@ -1039,7 +1117,6 @@ impl Doca {
         if monitors.is_empty() {
             return Ok(());
         }
-        self.docks.iter().for_each(|d| doca_taskbar::release(d.window()));
         self.monitors = monitors;
         self.docks.clear();
         for (i, &m) in self.monitors.iter().enumerate() {
@@ -1049,6 +1126,7 @@ impl Doca {
             dock.titles(&self.titles);
             dock.status(&self.status);
             dock.music(self.music.as_ref());
+            dock.leave(self.duties);
             dock.update(&self.update);
             dock.timer(self.timer.as_ref().map(|t| t.see(Instant::now())));
             let groups = self.groups.clone();
@@ -1072,25 +1150,41 @@ impl Doca {
             // Again: Explorer creates visible bars when it restarts or gains a monitor.
             report_error(doca_taskbar::hide());
         }
+        if redo {
+            self.desk.reserve_again();
+        }
         for (d, &m) in self.docks.iter().zip(&self.monitors) {
             let reservation = self.hiding && self.stays_at_edge() && !self.options.windows_underneath;
             if !reservation {
                 doca_taskbar::release(d.window());
             }
-            d.gap(if self.hiding || self.options.side != Side::Bottom { 0 } else { real_taskbar(m) });
+            let below = |s: Side| if self.hiding || s != Side::Bottom { 0 } else { real_taskbar(m) };
+            d.gap(below(self.options.side), below(self.options.side_of(true)));
             if redo {
                 d.rebuild();
             }
             if reservation {
                 doca_taskbar::reserve(d.window(), self.options.side, d.height());
             }
+            if let Some((w, side, px)) = d.own_bar() {
+                if self.hiding && !self.options.windows_underneath && self.options.clock_row == 0 && self.options.mode(true) != Collapse::Hide {
+                    doca_taskbar::reserve(w, side, px);
+                } else {
+                    doca_taskbar::release(w);
+                }
+            }
         }
+        if redo {
+            self.desk.rebuild(self.manner());
+        }
+        self.around();
         if !redo {
             return;
         }
         self.launchpad.rebuild();
         self.panel.rebuild();
         self.clips.rebuild();
+        self.dress_shop();
     }
 
     fn save_if_changed(&self, before: &[App]) -> bool {
@@ -1101,14 +1195,23 @@ impl Doca {
         changed
     }
     fn config(&self) -> Config {
-        Config { pinned_apps: self.state.pinned_apps.clone(), options: self.options, folders: self.state.folders.clone(), spaces: self.state.spaces.clone() }
-    }
-    fn save(&self) {
-        if let Some(a) = &self.file {
-            report_error(config::save(a, &self.config()).map_err(|e| e.to_string()));
+        Config {
+            pinned_apps: self.state.pinned_apps.clone(),
+            options: self.options,
+            folders: self.state.folders.clone(),
+            spaces: self.state.spaces.clone(),
+            store: self.store.clone(),
+            blocks: self.desk.board(),
         }
     }
+    fn save(&self) {
+        report_error(self.try_save());
+    }
+    fn try_save(&self) -> std::result::Result<(), String> {
+        self.file.as_ref().map_or(Ok(()), |a| config::save(a, &self.config()).map_err(|e| e.to_string()))
+    }
     fn import(&mut self, c: Config) {
+        self.end_trial();
         let before = self.config();
         if let Some(a) = &self.file {
             // Without the copy, nothing changes.
@@ -1117,12 +1220,19 @@ impl Doca {
             }
         }
         let known: Vec<App> = self.state.installed.iter().chain(&self.state.pinned_apps).chain(self.state.spaces.iter().flat_map(|s| s.windows.iter().map(|w| &w.app))).cloned().collect();
-        let c = backup::of_here(c, &known, &self.options);
+        let installed: Vec<_> = self.shelf.list().into_iter().chain(doca_widgets::models::all().into_iter().map(|p| p.info)).map(|i| i.id).collect();
+        let c = backup::of_here(c, &known, &installed, &self.options);
+        // The catalog number is this computer's: a file can neither lower it nor lock the store.
+        let had = self.store.theme.is_some();
+        self.store = StoreConfig { last_catalog: self.store.last_catalog, ..c.store };
         self.state.pinned_apps = c.pinned_apps;
         self.state.folders = c.folders;
         self.state.bring_spaces(c.spaces);
         self.launchpad.folders(&self.state.folders);
+        self.theme_from_file(had);
+        self.widgets_at(Some(c.blocks));
         self.apply(c.options);
+        self.settle_in(true);
         self.save();
     }
 }
@@ -1267,32 +1377,40 @@ fn real_taskbar(monitor: isize) -> i32 {
     m.rcMonitor.bottom - m.rcWork.bottom
 }
 
-fn create_central() -> Result<HWND> {
+fn create_central(name: PCWSTR) -> Result<HWND> {
     unsafe {
         let inst = GetModuleHandleW(None)?;
         let class_name = WNDCLASSW { lpfnWndProc: Some(central_proc), hInstance: inst.into(), lpszClassName: CENTRAL_PROC, ..Default::default() };
         RegisterClassW(&class_name);
         // Top-level and hidden, not message-only: that's the only way it gets system broadcasts.
-        CreateWindowExW(WS_EX_TOOLWINDOW, CENTRAL_PROC, w!("Doca"), WS_POPUP, 0, 0, 0, 0, None, None, Some(inst.into()), None)
+        CreateWindowExW(WS_EX_TOOLWINDOW, CENTRAL_PROC, name, WS_POPUP, 0, 0, 0, 0, None, None, Some(inst.into()), None)
     }
 }
 
-fn run(side_by_side: bool, seconds: Option<u32>, did_not_update: bool) -> Result<()> {
+fn run(side_by_side: bool, seconds: Option<u32>, did_not_update: bool, item: Option<PathBuf>) -> Result<()> {
     unsafe {
         _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-        let _only_one = CreateMutexW(None, false, w!("Local\\DocaUnica"))?;
-        if GetLastError() == ERROR_ALREADY_EXISTS {
+        let apart = config::apart().is_some();
+        let _only_one = CreateMutexW(None, false, if apart { w!("Local\\DocaTeste") } else { w!("Local\\DocaUnica") })?;
+        let already = GetLastError() == ERROR_ALREADY_EXISTS;
+        let name = if apart { w!("Doca (teste)") } else { w!("Doca") };
+        if already {
+            if let Some(file) = item {
+                start::ask_running(name, &file);
+            }
             return Ok(());
         }
         if did_not_update {
             std::thread::spawn(|| failed(t("A atualização não terminou. A Doca continua na versão de antes.")));
         }
         // Left over from a time when not even the guard managed to give it back.
-        doca_taskbar::restore();
+        if !apart {
+            doca_taskbar::restore();
+        }
 
         let _dispatcher =
             CreateDispatcherQueueController(DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA })?;
-        let hwnd = create_central()?;
+        let hwnd = create_central(name)?;
         let (sender, receives) = channel();
         let queue = Queue { sender, window: hwnd.0 as Window };
         QUEUE.with(|f| _ = f.set((queue.clone(), RegisterWindowMessageW(w!("TaskbarCreated")))));
@@ -1300,7 +1418,7 @@ fn run(side_by_side: bool, seconds: Option<u32>, did_not_update: bool) -> Result
         let file = config::path();
         let read_one = file.as_deref().and_then(config::read);
         let first_time = read_one.is_none();
-        let Config { pinned_apps, mut options, folders, spaces } = read_one.unwrap_or_default();
+        let Config { pinned_apps, mut options, folders, spaces, store, blocks } = read_one.unwrap_or_default();
         doca_i18n::set_value(options.language);
         let gfx = Gfx::new()?;
         gfx.shared.set_locale(doca_i18n::tag());
@@ -1328,15 +1446,32 @@ fn run(side_by_side: bool, seconds: Option<u32>, did_not_update: bool) -> Result
         let spins = volume::begin(move |id, v| f.put(Event::AppVolume(id, v)));
         let f = queue.clone();
         let folder = file.as_ref().map_or_else(|| std::env::temp_dir().join("Doca"), |a| a.with_file_name("icones"));
-        std::thread::spawn(move || requests.iter().for_each(|a| f.put(Event::Icon(a.id.clone(), icons::obtain(&folder, &a, SIDE, doca_apps::icon)))));
+        let theme_icons = theme::Icons::default();
+        let worn = theme_icons.clone();
+        std::thread::spawn(move || {
+            // To read the theme's pictures.
+            _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+            requests.iter().for_each(|a| f.put(Event::Icon(a.id.clone(), worn.of(&a, SIDE).or_else(|| icons::obtain(&folder, &a, SIDE, doca_apps::icon)))))
+        });
 
-        options.replace_taskbar &= !side_by_side;
+        let store_folder = file.as_ref().map_or_else(|| std::env::temp_dir().join("Doca"), |a| a.to_path_buf()).with_file_name("loja");
+        let shelf = Shelf::open(store_folder.clone());
+
+        options.replace_taskbar &= !side_by_side && !apart;
+        if apart {
+            (options.windows_key, options.alt_tab, options.keep_clips, options.show_capture, options.tell_code, options.start_with_windows) = Default::default();
+        }
         options.touch_edge();
         let mut state = State::default();
         state.pinned_apps = pinned_apps;
         state.folders = folders;
         state.bring_spaces(spaces);
         state.windows(doca_windows::enumerate_all());
+        let status = doca_status::read();
+        let f = queue.clone();
+        let manner = Manner { appearance: options.appearance, texture: Texture::Smooth };
+        let notes = file.as_ref().filter(|_| !side_by_side).map(|a| a.with_file_name("notas.json"));
+        let desk = Desk::new(&gfx, manner, status.clone(), notes, blocks, Rc::new(move |a| f.put(Event::Widget(a))))?;
         let mut doca = Doca {
             queue: queue.clone(),
             state,
@@ -1360,12 +1495,24 @@ fn run(side_by_side: bool, seconds: Option<u32>, did_not_update: bool) -> Result
             age,
             spins,
             // Side by side is only for trying out: it doesn't change what was chosen.
+            store,
+            notes: theme::Notes(store_folder),
+            away: 0,
+            theme_icons,
+            shop: None,
+            trial: None,
+            untried: Appearance::default(),
+            texture: Texture::Smooth,
+            desk,
+            duties: Duties::default(),
+            asks_devices: None,
+            shelf,
             file: file.filter(|_| !side_by_side),
             first_time,
             hiding: false,
             // `apply` only touches the registry when the option changes, and here it was only read.
             options,
-            status: doca_status::read(),
+            status,
             titles: vec![],
             fullscreen: doca_windows::is_fullscreen(),
             postponed_screen: false,
@@ -1401,16 +1548,30 @@ fn run(side_by_side: bool, seconds: Option<u32>, did_not_update: bool) -> Result
         }
         let f = queue.clone();
         doca.clips.on_link(Rc::new(move |l| f.put(Event::Link(l))));
+        doca.start_store();
+        // A trial cut short gave back the appearance.
+        options.appearance = doca.options.appearance;
         doca.create_docks()?;
         doca.launchpad.folders(&doca.state.folders);
         doca.apply(options);
         doca.settle_in(true);
+        doca.show_widgets();
         doca.handle_msg(vec![Event::OpenWindows(doca_windows::enumerate_all(), doca.fullscreen)]);
         doca.list_apps();
         doca.read_drives();
+        if let Some(file) = item {
+            open_item(file, queue.clone());
+        }
+        // Only while developing: the store on the screen without going through a menu.
+        if cfg!(debug_assertions) && std::env::args().any(|a| a == "--loja") {
+            queue.put(Event::Dock(0, DockAction::Store(StoreRequest::Open)));
+        }
         SAVING.store(is_saving(), Ordering::Relaxed);
         // Until the program ends.
-        _ = RegisterPowerSettingNotification(HANDLE(hwnd.0), &GUID_POWER_SAVING_STATUS, DEVICE_NOTIFY_WINDOW_HANDLE);
+        for what in [&GUID_POWER_SAVING_STATUS, &GUID_CONSOLE_DISPLAY_STATE] {
+            _ = RegisterPowerSettingNotification(HANDLE(hwnd.0), what, DEVICE_NOTIFY_WINDOW_HANDLE);
+        }
+        _ = WTSRegisterSessionNotification(hwnd, NOTIFY_FOR_THIS_SESSION);
 
         let f = queue.clone();
         let _windows = doca_windows::watch(move || f.put(Event::OpenWindows(doca_windows::enumerate_all(), doca_windows::is_fullscreen())));
@@ -1436,7 +1597,10 @@ fn run(side_by_side: bool, seconds: Option<u32>, did_not_update: bool) -> Result
 
         run_loop(&mut doca, &receives);
 
-        doca.take_over(false);
+        doca.end_trial();
+        if !apart {
+            doca.take_over(false);
+        }
         loads::release_all();
         Ok(())
     }
@@ -1460,7 +1624,7 @@ fn run_loop(doca: &mut Doca, receives: &Receiver<Event>) {
 
 fn main() {
     doca_i18n::set_value(Language::Windows);
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args: Vec<String> = std::env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned()).collect();
     let after = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)?.parse::<u32>().ok());
     if args.iter().any(|a| a == "--guarda") {
         return after("--guarda").map_or_else(doca_taskbar::restore, doca_taskbar::keep);
@@ -1476,7 +1640,9 @@ fn main() {
         // The installer reads the code to know whether it can touch the files.
         std::process::exit(code_text);
     }
-    if let Err(e) = run(args.iter().any(|a| a == "--ao-lado"), after("--segundos"), args.iter().any(|a| a == "--nao-atualizou")) {
+    let r = run(args.iter().any(|a| a == "--ao-lado"), after("--segundos"), args.iter().any(|a| a == "--nao-atualizou"), start::item_in(std::env::args_os().skip(1)));
+    doca_widgets::draw::drop_cover();
+    if let Err(e) = r {
         doca_taskbar::restore();
         eprintln!("doca: {e}");
         let text = HSTRING::from(tf("A Doca não conseguiu iniciar.\n{}", &[&e]));

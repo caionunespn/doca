@@ -1,4 +1,4 @@
-//! `spaces` saves, scatters, closes and rebuilds three windows of its own and says what worked. `spaces dock [segundos]`
+//! `spaces` saves, scatters, closes and rebuilds three windows of its own and says what worked. `spaces dock [seconds]`
 //! shows a dock with a space of these windows, which responds to the mouse; nothing is saved.
 #![allow(dead_code, clippy::zombie_processes)]
 #[path = "../src/spaces.rs"]
@@ -25,7 +25,7 @@ fn main() -> Result<()> {
     unsafe { _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) }
     let arg = |n| std::env::args().nth(n);
     match arg(1).as_deref() {
-        Some("filho") => child(arg(2).and_then(|s| s.parse().ok()).unwrap_or(30)),
+        Some("child") => child(arg(2).and_then(|s| s.parse().ok()).unwrap_or(30)),
         Some("dock") => dock(arg(2).and_then(|s| s.parse().ok()).unwrap_or(20)),
         _ => {
             check();
@@ -41,7 +41,7 @@ fn myself() -> App {
 
 /// Another process of this same program, with a window that closes itself.
 fn open(app: &App) -> std::result::Result<(), String> {
-    Command::new(&app.id).args(["filho", "30"]).spawn().map(|_| ()).map_err(|e| e.to_string())
+    Command::new(&app.id).args(["child", "30"]).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
 fn items() -> Vec<ItemDock> {
@@ -72,7 +72,7 @@ fn equal(a: &[SavedWindow], b: &[SavedWindow]) -> bool {
 }
 
 fn check() {
-    let says = |name: &str, ok: bool| println!("{} {name}", if ok { "ok   " } else { "FALHA" });
+    let says = |name: &str, ok: bool| println!("{} {name}", if ok { "ok   " } else { "FAILED" });
     let of_others = || doca_windows::enumerate_all().into_iter().filter(|j| !my_ones().contains(&j.id)).map(|j| (j.id, doca_windows::placement(j.id))).collect::<Vec<_>>();
     let before = of_others();
     (0..3).for_each(|_| open(&myself()).unwrap());
@@ -91,7 +91,7 @@ fn check() {
         let were_missing = spaces::reassemble(e, &[], &[], open);
         std::thread::sleep(Duration::from_millis(400));
         let correct = equal(&e.windows, &now());
-        says(&format!("{name} em {:?}; faltaram {were_missing:?}", t.elapsed()), correct);
+        says(&format!("{name} em {:?}; missing {were_missing:?}", t.elapsed()), correct);
         if !correct {
             now().iter().for_each(|j| println!("      {:?}", j.placement));
         }
@@ -195,7 +195,7 @@ fn dock(seconds: u64) -> Result<()> {
                 let r = match a {
                     DockAction::Clicked(id) => {
                         if let Some(e) = state.space(&id).cloned() {
-                            std::thread::spawn(move || println!("faltaram {:?}", spaces::reassemble(&e, &[], &[], open)));
+                            std::thread::spawn(move || println!("missing {:?}", spaces::reassemble(&e, &[], &[], open)));
                         }
                         Ok(())
                     }

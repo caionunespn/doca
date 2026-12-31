@@ -85,6 +85,12 @@ impl State {
         v
     }
 
+    /// The programs whose icon was already asked for.
+    pub fn known(&self) -> impl Iterator<Item = &App> {
+        let mut seen = std::collections::HashSet::new();
+        self.items.iter().map(|i| &i.app).chain(&self.installed).filter(move |a| self.icons.contains_key(&a.id) && seen.insert(&a.id))
+    }
+
     pub fn app(&self, id: &str) -> Option<App> {
         self.items.iter().map(|i| &i.app).chain(&self.installed).find(|a| a.id == id).cloned().or_else(|| self.spaces.iter().map(Space::app).find(|a| a.id == id))
     }

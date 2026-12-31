@@ -1,6 +1,7 @@
 //! What is drawn inside the islands. Measurements in logical pixels.
 use doca_i18n::{t, tf};
 use doca_types::{App, Battery, Desktops, Drive, Image, Mark, Music, Network, Progress, Script, Status, Timer, Usage, Volume, Who};
+use doca_widgets::Duties;
 use smooth_compose::painter::Shared;
 use smooth_compose::{Align, Bitmap, Painter, TextStyle};
 use smooth_shapes::color::{rgb, Color, Palette};
@@ -18,6 +19,9 @@ const HOUR: (f32, u16) = (14.0, 600);
 const DATE: (f32, u16) = (11.5, 400);
 const LEFT_OVER: (f32, u16) = (13.0, 600);
 
+/// From here down the battery always shows.
+const LOW: f32 = 0.2;
+
 /// What the right island shows.
 #[derive(Clone, Copy)]
 pub struct Corner<'a> {
@@ -28,6 +32,8 @@ pub struct Corner<'a> {
     pub level: bool,
     /// There is a new version of Doca.
     pub new_one: bool,
+    /// What a widget shows in place of the bar.
+    pub left: Duties,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -62,8 +68,8 @@ pub enum Piece {
 
 /// Each part of the right island with its place, and the island width.
 /// `upright`: the parts go one below the other, and the time is the only text that fits.
-pub fn pieces(Corner { s, music, timer, level, new_one }: Corner, letters: &Shared, upright: bool) -> (Vec<(Piece, Rect)>, f32) {
-    let music = music.is_some();
+pub fn pieces(Corner { s, music, timer, level, new_one, left }: Corner, letters: &Shared, upright: bool, grips: bool) -> (Vec<(Piece, Rect)>, f32) {
+    let music = music.is_some() && !left.music;
     // Fixed width: with each second's own width, the island would jitter.
     let left_over = timer.map_or(0.0, |t| {
         let model = match t.total {
@@ -74,11 +80,13 @@ pub fn pieces(Corner { s, music, timer, level, new_one }: Corner, letters: &Shar
         letters.measure(model, LEFT_OVER.0, LEFT_OVER.1, None).0.ceil() + 38.0
     });
     let clock = letters.measure(&s.hour, HOUR.0, HOUR.1, None).0.max(letters.measure(&s.date, DATE.0, DATE.1, None).0).ceil() + 20.0;
-    let (left_over, clock) = if upright { (44.0, 42.0) } else { (left_over, clock) };
+    let (left_over, clock) = if upright { (44.0, 42.0) } else { (left_over, if left.clock { BUTTON } else { clock }) };
+    // Nobody should run out of battery because a window covers the widget.
+    let low = s.battery.is_some_and(|b| b.charge <= LOW && !b.charging);
     let mut x = GAP;
     let mut v = vec![];
     let all_of = [
-        (Piece::Grip, true, GRIP),
+        (Piece::Grip, grips, GRIP),
         (Piece::Cover, music, BUTTON),
         (Piece::PlayIt, music, BUTTON - 4.0),
         (Piece::NextOne, music, BUTTON - 4.0),
@@ -88,11 +96,11 @@ pub fn pieces(Corner { s, music, timer, level, new_one }: Corner, letters: &Shar
         (Piece::Drives, !s.drives.is_empty(), BUTTON - 4.0),
         (Piece::Mic, s.mic.is_some(), BUTTON - 4.0),
         (Piece::Camera, !s.camera.is_empty(), BUTTON - 4.0),
-        (Piece::Usage, true, BUTTON),
+        (Piece::Usage, !left.usage, BUTTON),
         (Piece::Keyboard, s.keyboard.is_some(), BUTTON - 2.0),
         (Piece::Network, true, BUTTON),
         (Piece::Sound, s.volume.is_some(), BUTTON),
-        (Piece::Battery, s.battery.is_some(), if upright { 30.0 } else { BUTTON + 6.0 }),
+        (Piece::Battery, s.battery.is_some() && (!left.battery || low), if upright { 30.0 } else { BUTTON + 6.0 }),
         (Piece::Clock, true, clock),
         (Piece::TableTop, true, BUTTON),
     ];
@@ -120,19 +128,19 @@ pub fn level_at(x: f32, a: Rect, upright: bool) -> f32 {
     }
 }
 
-/// What is left at each end with only the time showing: `held_one` on the icons, it has no grip dots.
-pub fn clock_margin(held_one: bool) -> f32 {
-    if held_one {
+/// What is left at each end with only the time showing: `bare` when held on the icons, or without the grip dots.
+pub fn clock_margin(bare: bool) -> f32 {
+    if bare {
         GAP
     } else {
         TO_THE_GRIP
     }
 }
 /// Of the `pieces`, only the grip dots and the time, with the time in the middle of the island's new width.
-pub fn hour_only(pieces: Vec<(Piece, Rect)>, held_one: bool) -> (Vec<(Piece, Rect)>, f32) {
-    let at_tip = |p| if p == Piece::Clock { clock_margin(held_one) } else { GAP };
-    let v: Vec<_> = pieces.into_iter().filter(|p| p.0 == Piece::Clock || p.0 == Piece::Grip && !held_one).map(|(p, r)| (p, rect(at_tip(p), r.y, r.w, r.h))).collect();
-    let w = v.last().map_or(0.0, |p| p.1.right()) + clock_margin(held_one);
+pub fn hour_only(pieces: Vec<(Piece, Rect)>, bare: bool) -> (Vec<(Piece, Rect)>, f32) {
+    let at_tip = |p| if p == Piece::Clock { clock_margin(bare) } else { GAP };
+    let v: Vec<_> = pieces.into_iter().filter(|p| p.0 == Piece::Clock || p.0 == Piece::Grip && !bare).map(|(p, r)| (p, rect(at_tip(p), r.y, r.w, r.h))).collect();
+    let w = v.last().map_or(0.0, |p| p.1.right()) + clock_margin(bare);
     (v, w)
 }
 
@@ -166,7 +174,7 @@ fn desktops(q: &mut Painter, d: &Desktops, a: Rect, upright: bool, p: &Palette) 
     }
 }
 
-pub fn hint(p: Piece, Corner { s, music, timer, .. }: Corner) -> Option<String> {
+pub fn hint(p: Piece, Corner { s, music, timer, left, .. }: Corner) -> Option<String> {
     let hundred = |v: f32| (v * 100.0).round() as i32;
     let names = |v: &[Who]| v.iter().map(|q| q.name.as_str()).collect::<Vec<_>>().join(", ");
     match p {
@@ -198,11 +206,12 @@ pub fn hint(p: Piece, Corner { s, music, timer, .. }: Corner) -> Option<String> 
         }),
         Piece::Sound | Piece::Level => s.volume.map(|v| if v.muted { t("Sem som").into() } else { tf("Volume {}%", &[&hundred(v.level)]) }),
         Piece::Battery => s.battery.map(|b| tf(if b.charging { "Bateria {}%, carregando" } else { "Bateria {}%" }, &[&hundred(b.charge)])),
+        Piece::Clock if left.clock => Some(t("Notificações").into()),
         Piece::Clock => Some(format!("{}, {}", s.hour, s.date)),
     }
 }
 
-pub fn status(q: &mut Painter, Corner { s, music, timer, .. }: Corner, pieces: &[(Piece, Rect)], upright: bool, p: &Palette, cover_color: Option<Color>) {
+pub fn status(q: &mut Painter, Corner { s, music, timer, left, .. }: Corner, pieces: &[(Piece, Rect)], upright: bool, p: &Palette, cover_color: Option<Color>) {
     if let (Some(color), Some((_, a)), Some((_, b))) = (cover_color, pieces.iter().find(|p| p.0 == Piece::Cover), pieces.iter().find(|p| p.0 == Piece::NextOne)) {
         let strip = rect(a.x, a.y, b.right() - a.x, b.bottom() - a.y);
         let (left_px, dir, border) = if p.dark { (0.30, 0.08, 0.22) } else { (0.24, 0.06, 0.20) };
@@ -281,6 +290,8 @@ pub fn status(q: &mut Painter, Corner { s, music, timer, .. }: Corner, pieces: &
                     battery(q, b, *a, p)
                 }
             }
+            // Still the way to the notifications.
+            Piece::Clock if left.clock => q.icon('\u{EA8F}', *a, 15.5, p.text),
             Piece::Clock => {
                 let (hour, date, y) = if upright { (12.5, 9.5, 4.0) } else { (HOUR.0, DATE.0, 1.0) };
                 let row = |y, h| rect(a.x - 4.0, a.y + y, a.w + 8.0, h);
@@ -517,20 +528,20 @@ mod tests {
         let letters = smooth_compose::Gfx::fonts().unwrap();
         let mut s = Status { hour: "14:32".into(), ..Default::default() };
         fn so(s: &Status) -> Corner<'_> {
-            Corner { s, music: None, timer: None, level: false, new_one: false }
+            Corner { s, music: None, timer: None, level: false, new_one: false, left: Duties::default() }
         }
-        assert_eq!(pieces(so(&s), &letters, false).0.iter().map(|p| p.0).collect::<Vec<_>>(), [Piece::Grip, Piece::Usage, Piece::Network, Piece::Clock, Piece::TableTop]);
+        assert_eq!(pieces(so(&s), &letters, false, true).0.iter().map(|p| p.0).collect::<Vec<_>>(), [Piece::Grip, Piece::Usage, Piece::Network, Piece::Clock, Piece::TableTop]);
         s.volume = Some(Volume { level: 0.5, muted: false });
         s.battery = Some(Battery { charge: 0.5, charging: false });
         let music = Music { title: "a".into(), artist: String::new(), cover: None, playing: true, position: 0.0, duration: 0.0, can_go_back: false, can_advance: false };
         let timer = Timer { left_over: 9, total: 60, paused: false, ended: false, rest_time: false };
-        let (v, w) = pieces(Corner { music: Some(&music), timer: Some(&timer), ..so(&s) }, &letters, false);
+        let (v, w) = pieces(Corner { music: Some(&music), timer: Some(&timer), ..so(&s) }, &letters, false, true);
         assert_eq!(v.len(), 11);
-        assert_eq!(pieces(Corner { new_one: true, ..so(&s) }, &letters, false).0[1].0, Piece::NewOne);
+        assert_eq!(pieces(Corner { new_one: true, ..so(&s) }, &letters, false, true).0[1].0, Piece::NewOne);
         assert!(v.windows(2).all(|p| p[0].1.right() == p[1].1.x) && v[10].1.right() < w);
         assert_eq!(hint(Piece::Sound, so(&s)).as_deref(), Some("Volume 50%"));
         // Open, the volume doesn't change the width or move the sound from its place.
-        let (is_open, wn) = pieces(Corner { music: Some(&music), timer: Some(&timer), level: true, ..so(&s) }, &letters, false);
+        let (is_open, wn) = pieces(Corner { music: Some(&music), timer: Some(&timer), level: true, ..so(&s) }, &letters, false, true);
         let (sound, level) = (is_open[is_open.len() - 2], is_open[is_open.len() - 1]);
         assert!(wn == w && v.contains(&sound) && level.0 == Piece::Level && level.1.right() == v[10].1.right());
         let a = level.1;
@@ -541,14 +552,33 @@ mod tests {
             let (h, w) = hour_only(v.clone(), held_one);
             assert_eq!((h.len(), h.last().unwrap().1.cx()), (if held_one { 1 } else { 2 }, w / 2.0));
         }
+        // Without the dots everything moves up, and nothing else changes.
+        let (dotless, bare) = pieces(so(&s), &letters, false, false);
+        let (dotted, wide) = pieces(so(&s), &letters, false, true);
+        assert_eq!((dotless.len() + 1, dotless[0].0, dotless[0].1.x, wide - bare), (dotted.len(), dotted[1].0, dotted[0].1.x, GRIP));
         let zoom = || vec![Who { id: "zoom".into(), name: "Zoom".into() }];
         s.camera = zoom();
         s.mic = Some(Mic { who: zoom(), muted: false });
         s.keyboard = Some(Keyboard { current: 1, everything: ["PT", "EN"].map(|x| Script { id: 0, abbreviation: x.into(), name: x.to_lowercase() }).into() });
-        assert_eq!(pieces(so(&s), &letters, false).0[1..5].iter().map(|p| p.0).collect::<Vec<_>>(), [Piece::Mic, Piece::Camera, Piece::Usage, Piece::Keyboard]);
+        assert_eq!(pieces(so(&s), &letters, false, true).0[1..5].iter().map(|p| p.0).collect::<Vec<_>>(), [Piece::Mic, Piece::Camera, Piece::Usage, Piece::Keyboard]);
         assert_eq!([Piece::Mic, Piece::Keyboard].map(|p| hint(p, so(&s)).unwrap()), ["Microfone em uso: Zoom. Clique para calar", "en"]);
         s.usage = Usage { processor: 0.12, memory: 0.6 };
         assert_eq!(hint(Piece::Usage, so(&s)).as_deref(), Some("Processador 12%, memória 60%"));
+    }
+    #[test]
+    fn what_a_widget_shows_leaves_the_bar() {
+        let letters = smooth_compose::Gfx::fonts().unwrap();
+        let music = Music { title: "a".into(), artist: String::new(), cover: None, playing: true, position: 0.0, duration: 0.0, can_go_back: false, can_advance: false };
+        let all = Duties { clock: true, calendar: true, music: true, battery: true, usage: true };
+        let shown = |charge, charging| {
+            let s = Status { hour: "14:32".into(), battery: Some(Battery { charge, charging }), ..Default::default() };
+            let c = Corner { s: &s, music: Some(&music), timer: None, level: false, new_one: false, left: all };
+            assert_eq!(hint(Piece::Clock, c).as_deref(), Some("Notificações"));
+            pieces(c, &letters, false, true).0.iter().map(|p| p.0).collect::<Vec<_>>()
+        };
+        assert_eq!(shown(0.8, false), [Piece::Grip, Piece::Network, Piece::Clock, Piece::TableTop]);
+        assert!(shown(0.19, false).contains(&Piece::Battery));
+        assert!(!shown(0.19, true).contains(&Piece::Battery));
     }
     #[test]
     fn only_a_white_figure_gets_a_plate() {

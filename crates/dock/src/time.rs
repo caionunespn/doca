@@ -340,6 +340,17 @@ impl Internal {
                     self.half.set(unit);
                     return Some(LRESULT(0));
                 }
+                // Ctrl+A, and the backspace right after it.
+                if unit == 1 || unit == 8 {
+                    let e = &mut *self.st.borrow_mut();
+                    if unit == 1 {
+                        e.marked = true;
+                    } else if std::mem::take(&mut e.marked) {
+                        e.text.clear();
+                    }
+                    let _ = e.paint(&self.gfx);
+                    return Some(LRESULT(0));
+                }
                 let before = self.half.take();
                 let c = char::decode_utf16([before, unit].into_iter().skip((before == 0) as usize)).next();
                 let Some(c) = c.and_then(|c| c.ok()).filter(|c| !c.is_control()) else { return Some(LRESULT(0)) };

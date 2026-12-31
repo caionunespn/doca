@@ -141,8 +141,8 @@ raccourci launchpad démarrer clavier
 > atalho trocar janelas teclado
 raccourci changer fenêtre clavier
 
-> Atalhos e sistema
-Raccourcis, système
+> Teclas e sistema
+Touches, système
 
 > Ativação
 Activation
@@ -627,6 +627,12 @@ juillet
 > junho
 juin
 
+> Pontinhos de arrastar as barras
+Points pour déplacer les barres
+
+> esconder mostrar alça mover pegador limpar
+masquer afficher poignée bouger épurer
+
 > Juntar o relógio
 Joindre l'horloge
 
@@ -908,6 +914,12 @@ GitHub a répondu {}
 
 > O instalador baixado não é o que foi publicado. Nada foi instalado.
 Le programme téléchargé n'est pas celui qui a été publié. Rien n'a été installé.
+
+> O catálogo da loja não tem a assinatura certa
+Le catalogue de la boutique n'a pas la bonne signature
+
+> O item baixado não é o que foi publicado. Nada foi instalado.
+L'élément téléchargé n'est pas celui qui a été publié. Rien n'a été installé.
 
 > O instalador não abriu: {}
 Le programme d'installation ne s'est pas ouvert : {}
@@ -1601,3 +1613,315 @@ En dessous
 
 > À direita
 À droite
+
+> Sem bateria
+Pas de batterie
+
+> Carregando
+En charge
+
+> Nada tocando
+Rien en lecture
+
+> Nenhum aparelho
+Aucun appareil
+
+> Escreva aqui
+Écrivez ici
+
+> Este item não é um tema.
+Cet élément n’est pas un thème.
+
+> Escrever
+Écrire
+
+> Compacto
+Compact
+
+> Completo
+Complet
+
+> Em pé
+Vertical
+
+> Em pé: não cabe na tela
+Vertical : ne tient pas à l’écran
+
+> Atrás das janelas
+Derrière les fenêtres
+
+> Reservar espaço na tela
+Réserver de l’espace à l’écran
+
+> Reservar espaço: grande demais
+Réserver de l’espace : trop grand
+
+> Reservar espaço: longe da borda
+Réserver de l’espace : loin du bord
+
+> Mostrar só aqui, e não na Doca
+Afficher seulement ici, pas dans Doca
+
+> Soltar do grupo
+Détacher du groupe
+
+> Mover com o teclado
+Déplacer avec le clavier
+
+> Remover
+Retirer
+
+> Relógio
+Horloge
+
+> Calendário
+Calendrier
+
+> Música
+Musique
+
+> Bateria
+Batterie
+
+> Uso do PC
+Utilisation du PC
+
+> Notas
+Notes
+
+> Mostrar a data
+Afficher la date
+
+> Semana começa na segunda
+La semaine commence le lundi
+
+> Mostrar a capa
+Afficher la pochette
+
+> Mostrar os aparelhos
+Afficher les appareils
+
+> Mostrar o gráfico
+Afficher le graphique
+
+> Lugar da barra
+Position de la barre
+
+> Lugar da dock
+Position du dock
+
+> Junto da dock
+Avec le dock
+
+> Dock atrás das janelas
+Dock derrière les fenêtres
+
+> Barra atrás das janelas
+Barre derrière les fenêtres
+
+> camada abaixo acima frente fundo área de trabalho
+couche dessous dessus devant derrière bureau
+
+> camada abaixo acima frente fundo área de trabalho relógio
+couche dessous dessus devant derrière bureau horloge
+
+> Abrir arquivo…
+Ouvrir un fichier…
+
+> Adicionar
+Ajouter
+
+> Arquivo salvo
+Fichier enregistré
+
+> Baixando…
+Téléchargement…
+
+> Buscar na loja
+Rechercher dans la boutique
+
+> Buscar nos instalados
+Rechercher parmi les éléments installés
+
+> Buscar um tema
+Rechercher un thème
+
+> Buscar um widget
+Rechercher un widget
+
+> Cancelar
+Annuler
+
+> Como enviar para a loja
+Comment proposer à la boutique
+
+> Concluir
+Terminer
+
+> Criar
+Créer
+
+> Em uso
+Utilisé
+
+> Entendi
+Compris
+
+> Enviar
+Proposer
+
+> Este arquivo não é um item da Doca, ou veio pela metade
+Ce fichier n'est pas un élément de Doca, ou il est incomplet
+
+> Este arquivo é maior do que a Doca aceita
+Ce fichier dépasse la taille acceptée par Doca
+
+> Já existe um item com o identificador {}
+Un élément porte déjà l'identifiant {}
+
+> Limpar busca
+Effacer la recherche
+
+> Loja da Doca
+Boutique de Doca
+
+> Loja
+Boutique
+
+> Loja…
+Boutique…
+
+> Manter
+Conserver
+
+> Nada instalado ainda
+Rien d'installé pour l'instant
+
+> Nada por aqui ainda
+Rien ici pour l'instant
+
+> Nome do tema
+Nom du thème
+
+> Novo widget
+Nouveau widget
+
+> Não há espaço livre na tela para mais este widget
+Il n'y a plus de place à l'écran pour ce widget
+
+> O catálogo é mais antigo do que um já visto
+Le catalogue est plus ancien qu'un catalogue déjà vu
+
+> O item tem um erro: {}
+L'élément contient une erreur : {}
+
+> Papel de parede mantido
+Votre fond d'écran reste
+
+> O widget muda na tela a cada vez que você salva o arquivo
+Le widget change à l'écran à chaque enregistrement du fichier
+
+> Precisa da Doca {}
+Nécessite Doca {}
+
+> Remover {}? Este item não está na loja, então não dá para baixar de novo.
+Supprimer {} ? Cet élément n'est pas dans la boutique, il ne pourra donc pas être téléchargé à nouveau.
+
+> Salvar meu visual como tema…
+Enregistrer mon style comme thème…
+
+> Salvar
+Enregistrer
+
+> Sem contato com a loja. Estes são os itens que a Doca já conhece.
+Boutique injoignable. Voici les éléments que Doca connaît déjà.
+
+> Seu nome ou apelido
+Votre nom ou pseudo
+
+> Temas e widgets
+Thèmes et widgets
+
+> Tentar de novo
+Réessayer
+
+> Testando {}
+Essai de {}
+
+> Testando
+À l'essai
+
+> Testar
+Essayer
+
+> Trocar também
+Le changer aussi
+
+> Uma imagem do item não serve: {}
+Une image de l'élément est inutilisable : {}
+
+> Voltar
+Revenir
+
+> Widget
+Widget
+
+> loja temas widgets personalizar visual
+boutique thèmes widgets personnaliser style
+
+> {} está em Instalados
+{} est dans Installés
+
+> Ícones
+Icônes
+
+> Fonte
+Police
+
+> Papel de parede
+Fond d'écran
+
+> Mais temas
+Plus de thèmes
+
+> loja widgets papel de parede ícones personalizar visual baixar
+boutique widgets fond d'écran icônes personnaliser style télécharger
+
+> Textura
+Texture
+
+> Abrir a loja
+Ouvrir la boutique
+
+> Instalados
+Installés
+
+> Widgets
+Widgets
+
+> A carga do computador e dos aparelhos
+La charge de l’ordinateur et des appareils
+
+> O dia de hoje ou o mês inteiro
+Aujourd’hui ou le mois entier
+
+> O que está tocando, com os botões
+Ce qui est en lecture, avec les boutons
+
+> Um papel para escrever qualquer coisa
+Un papier pour écrire ce que vous voulez
+
+> A hora grande, com a data embaixo
+L’heure en grand, avec la date en dessous
+
+> Processador e memória agora e nos últimos minutos
+Processeur et mémoire, maintenant et ces dernières minutes
+
+> Fone
+Casque
+
+> A Doca não consegue devolver depois o papel de parede que está aí agora. Usar o papel do tema mesmo assim?
+Doca ne pourra pas remettre plus tard le fond d'écran actuel. Utiliser quand même celui du thème ?
+
+> Você já tem {}, e este item fica no lugar dele. A versão que está aí não dá para baixar de novo. Substituir?
+Vous avez déjà {}, et cet élément prendra sa place. La version actuelle ne pourra pas être téléchargée à nouveau. La remplacer ?

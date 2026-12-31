@@ -33,6 +33,13 @@ pub fn read() -> ControlState {
     }
 }
 
+/// The connected Bluetooth devices that say their charge, from 0 to 100. May take a while: call off the UI thread.
+pub fn device_charges() -> Vec<(String, u8)> {
+    com();
+    let v = wireless::read_bluetooth(&Default::default()).map(|b| b.devices).unwrap_or_default();
+    v.into_iter().filter(|d| d.connected).filter_map(|d| Some((d.name, d.battery?))).collect()
+}
+
 /// May take a while: call off the UI thread.
 pub fn act(c: ControlCommand) {
     com();

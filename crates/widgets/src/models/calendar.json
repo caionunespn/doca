@@ -1,0 +1,149 @@
+{
+ "item": {
+  "id": "calendar",
+  "version": 1,
+  "name": "Calendário",
+  "author": "Doca",
+  "description": "O dia de hoje ou o mês inteiro",
+  "license": "CC0-1.0",
+  "min_doca": "0.15.0"
+ },
+ "content": {
+  "widget": {
+   "options": [
+    {
+     "id": "monday",
+     "name": "Semana começa na segunda",
+     "on": false
+    }
+   ],
+   "compact": {
+    "size": "small",
+    "root": {
+     "type": "column",
+     "gap": 0,
+     "items": [
+      {
+       "type": "stack",
+       "items": [
+        {
+         "type": "text",
+         "value": "{weekday}",
+         "size": 13,
+         "color": "accent"
+        }
+       ]
+      },
+      {
+       "type": "space"
+      },
+      {
+       "type": "stack",
+       "items": [
+        {
+         "type": "text",
+         "value": "{day}",
+         "size": 60,
+         "bold": true
+        }
+       ]
+      },
+      {
+       "type": "space"
+      },
+      {
+       "type": "stack",
+       "items": [
+        {
+         "type": "text",
+         "value": "{month}",
+         "size": 13,
+         "color": "dim"
+        }
+       ]
+      }
+     ]
+    },
+    "upright": {
+     "type": "column",
+     "gap": 0,
+     "items": [
+      {
+       "type": "stack",
+       "items": [
+        {
+         "type": "text",
+         "value": "{weekday}",
+         "size": 13,
+         "color": "accent"
+        }
+       ]
+      },
+      {
+       "type": "space"
+      },
+      {
+       "type": "stack",
+       "items": [
+        {
+         "type": "text",
+         "value": "{day}",
+         "size": 60,
+         "bold": true
+        }
+       ]
+      },
+      {
+       "type": "space"
+      },
+      {
+       "type": "stack",
+       "items": [
+        {
+         "type": "text",
+         "value": "{month}",
+         "size": 13,
+         "color": "dim"
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "full": {
+    "size": "large",
+    "root": {
+     "type": "if",
+     "option": "monday",
+     "items": [
+      {
+       "type": "month",
+       "monday": true
+      }
+     ],
+     "else": [
+      {
+       "type": "month"
+      }
+     ]
+    },
+    "upright": {
+     "type": "if",
+     "option": "monday",
+     "items": [
+      {
+       "type": "month",
+       "monday": true
+      }
+     ],
+     "else": [
+      {
+       "type": "month"
+      }
+     ]
+    }
+   }
+  }
+ },
+ "images": []
+}

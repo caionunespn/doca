@@ -1,0 +1,255 @@
+{
+ "item": {
+  "id": "music",
+  "version": 1,
+  "name": "Música",
+  "author": "Doca",
+  "description": "O que está tocando, com os botões",
+  "license": "CC0-1.0",
+  "min_doca": "0.15.0"
+ },
+ "content": {
+  "widget": {
+   "options": [
+    {
+     "id": "cover",
+     "name": "Mostrar a capa",
+     "on": true
+    }
+   ],
+   "compact": {
+    "size": "strip",
+    "root": {
+     "type": "row",
+     "gap": 12,
+     "items": [
+      {
+       "type": "if",
+       "option": "cover",
+       "items": [
+        {
+         "type": "cover"
+        }
+       ]
+      },
+      {
+       "type": "column",
+       "gap": 1,
+       "items": [
+        {
+         "type": "text",
+         "value": "{music.title}",
+         "size": 14,
+         "bold": true
+        },
+        {
+         "type": "text",
+         "value": "{music.artist}",
+         "size": 12,
+         "color": "dim"
+        }
+       ]
+      },
+      {
+       "type": "space"
+      },
+      {
+       "type": "row",
+       "gap": 0,
+       "items": [
+        {
+         "type": "button",
+         "action": "music.play"
+        },
+        {
+         "type": "button",
+         "action": "music.next"
+        }
+       ]
+      }
+     ]
+    },
+    "upright": {
+     "type": "column",
+     "gap": 8,
+     "items": [
+      {
+       "type": "if",
+       "option": "cover",
+       "items": [
+        {
+         "type": "cover"
+        }
+       ]
+      },
+      {
+       "type": "space"
+      },
+      {
+       "type": "stack",
+       "items": [
+        {
+         "type": "button",
+         "action": "music.previous"
+        }
+       ]
+      },
+      {
+       "type": "stack",
+       "items": [
+        {
+         "type": "button",
+         "action": "music.play"
+        }
+       ]
+      },
+      {
+       "type": "stack",
+       "items": [
+        {
+         "type": "button",
+         "action": "music.next"
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "full": {
+    "size": "medium",
+    "root": {
+     "type": "row",
+     "gap": 16,
+     "items": [
+      {
+       "type": "if",
+       "option": "cover",
+       "items": [
+        {
+         "type": "cover"
+        }
+       ]
+      },
+      {
+       "type": "column",
+       "gap": 6,
+       "items": [
+        {
+         "type": "column",
+         "gap": 1,
+         "items": [
+          {
+           "type": "text",
+           "value": "{music.title}",
+           "size": 14,
+           "bold": true
+          },
+          {
+           "type": "text",
+           "value": "{music.artist}",
+           "size": 12,
+           "color": "dim"
+          }
+         ]
+        },
+        {
+         "type": "space"
+        },
+        {
+         "type": "row",
+         "gap": 2,
+         "items": [
+          {
+           "type": "button",
+           "action": "music.previous"
+          },
+          {
+           "type": "button",
+           "action": "music.play"
+          },
+          {
+           "type": "button",
+           "action": "music.next"
+          },
+          {
+           "type": "space"
+          }
+         ]
+        },
+        {
+         "type": "bar",
+         "value": "music.position"
+        }
+       ]
+      }
+     ]
+    },
+    "upright": {
+     "type": "column",
+     "gap": 8,
+     "items": [
+      {
+       "type": "if",
+       "option": "cover",
+       "items": [
+        {
+         "type": "cover"
+        }
+       ]
+      },
+      {
+       "type": "column",
+       "gap": 1,
+       "items": [
+        {
+         "type": "text",
+         "value": "{music.title}",
+         "size": 14,
+         "bold": true
+        },
+        {
+         "type": "text",
+         "value": "{music.artist}",
+         "size": 12,
+         "color": "dim"
+        }
+       ]
+      },
+      {
+       "type": "space"
+      },
+      {
+       "type": "row",
+       "gap": 0,
+       "items": [
+        {
+         "type": "space"
+        },
+        {
+         "type": "button",
+         "action": "music.previous"
+        },
+        {
+         "type": "button",
+         "action": "music.play"
+        },
+        {
+         "type": "button",
+         "action": "music.next"
+        },
+        {
+         "type": "space"
+        }
+       ]
+      },
+      {
+       "type": "bar",
+       "value": "music.position"
+      }
+     ]
+    }
+   }
+  }
+ },
+ "images": []
+}

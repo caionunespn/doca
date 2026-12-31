@@ -1,11 +1,11 @@
-name: Checagens
+name: CI
 
 on:
   pull_request:
   push:
     branches: [main]
 
-# Nenhum trabalho daqui consegue publicar: as versões saem do computador de quem tem a chave.
+# No job here can publish: releases come from the computer that has the key.
 permissions:
   contents: read
 
@@ -13,6 +13,7 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# The branch rules of `main` ask for these jobs by id.
 jobs:
   estilo:
     runs-on: windows-latest

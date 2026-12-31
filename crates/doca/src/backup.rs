@@ -12,15 +12,17 @@ use windows::Win32::UI::Shell::{FileOpenDialog, FileSaveDialog, IFileDialog, SIG
 const MAXIMUM: u64 = 1 << 20;
 
 /// Windows' own dialog; `None` if the person gives up. Call off the UI thread.
-fn ask_file(save: bool) -> Option<PathBuf> {
+/// `name` is of the file to save, and its ending is the kind.
+pub fn ask_file(kind: &str, save: Option<&str>) -> Option<PathBuf> {
     unsafe {
         let com = CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok();
         let ask = || -> Result<PathBuf> {
-            let d: IFileDialog = CoCreateInstance(if save { &FileSaveDialog } else { &FileOpenDialog }, None, CLSCTX_ALL)?;
-            d.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: w!("JSON"), pszSpec: w!("*.json") }])?;
-            d.SetDefaultExtension(w!("json"))?;
-            if save {
-                d.SetFileName(w!("Doca.json"))?;
+            let d: IFileDialog = CoCreateInstance(if save.is_some() { &FileSaveDialog } else { &FileOpenDialog }, None, CLSCTX_ALL)?;
+            let (name, ending) = (HSTRING::from(kind.to_uppercase()), HSTRING::from(format!("*.{kind}")));
+            d.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: PCWSTR(name.as_ptr()), pszSpec: PCWSTR(ending.as_ptr()) }])?;
+            d.SetDefaultExtension(&HSTRING::from(kind))?;
+            if let Some(n) = save {
+                d.SetFileName(&HSTRING::from(n))?;
             }
             d.Show(None)?;
             let name = d.GetResult()?.GetDisplayName(SIGDN_FILESYSPATH)?;
@@ -37,13 +39,13 @@ fn ask_file(save: bool) -> Option<PathBuf> {
 }
 
 pub fn export(c: &Config) -> std::result::Result<(), String> {
-    let Some(file) = ask_file(true) else { return Ok(()) };
+    let Some(file) = ask_file("json", Some("Doca.json")) else { return Ok(()) };
     crate::config::save(&file, c).map_err(|e| tf("Não deu para salvar o arquivo: {}", &[&e]))
 }
 
 /// `None` if the person gives up.
 pub fn import() -> std::result::Result<Option<Config>, String> {
-    let Some(file) = ask_file(false) else { return Ok(None) };
+    let Some(file) = ask_file("json", None) else { return Ok(None) };
     bring(&file).map(Some).ok_or_else(|| t("Este arquivo não tem configurações da Doca.").into())
 }
 
@@ -53,8 +55,11 @@ fn bring(file: &Path) -> Option<Config> {
 }
 
 /// The file may come from another computer, or from someone else: what it opens has to be something this computer
-/// already has, and it doesn't turn on what reads notifications.
-pub fn of_here(mut c: Config, known: &[App], now: &Options) -> Config {
+/// already has, and it doesn't turn on what reads notifications. `installed` are the store's items.
+pub fn of_here(mut c: Config, known: &[App], installed: &[String], now: &Options) -> Config {
+    c.store.theme = c.store.theme.filter(|t| installed.contains(t));
+    c.store.widgets.retain(|w| w.key > BAR && installed.contains(&w.item));
+    c.blocks.0.retain(|b| b.key <= BAR || c.store.widgets.iter().any(|w| w.key == b.key));
     let ours = |id: &str| known.iter().find(|a| a.id == id).cloned();
     let local = |a: &App| a.folder().is_some_and(|p| matches!(p.to_string_lossy().as_bytes(), [l, b':', b'\\', ..] if l.is_ascii_alphabetic()));
     for s in &mut c.spaces {
@@ -98,8 +103,20 @@ mod tests {
             options: Options { tell_code: true, size: 255, row: 9, ..Default::default() },
             folders: vec![LaunchpadFolder { name: "Jogos".into(), apps: vec![] }],
             spaces: vec![],
+            store: StoreConfig {
+                theme: Some("sumiu".into()),
+                widgets: [(2, "mes"), (3, "sumiu"), (DOCK, "mes")].map(|(key, item)| Placed { key, item: item.into(), full: true, leaves_doca: true, options: Default::default() }).into(),
+                last_catalog: 9,
+            },
+            blocks: Board(
+                [DOCK, 2, 3, 8]
+                    .map(|key| Block { key, place: Place::Held { to: DOCK, flank: Flank::Left, along: Along { align: Align::Start, off: 0 } }, upright: false, below: true, reserves: false })
+                    .into(),
+            ),
         };
-        let c = of_here(c, &known, &Options::default());
+        let c = of_here(c, &known, &["mes".into()], &Options::default());
+        assert_eq!((c.store.theme, c.store.widgets.len(), c.store.widgets[0].key), (None, 1, 2));
+        assert_eq!(c.blocks.0.iter().map(|b| b.key).collect::<Vec<_>>(), [DOCK, 2]);
         assert_eq!(c.pinned_apps, [known[0].clone(), app("pasta:C:\\Fotos", None), app("grupo:Jogos", None), app(TRASH, None)]);
         assert!(!c.options.tell_code && c.options.size == 130 && c.options.row <= 4);
     }
@@ -114,13 +131,14 @@ mod tests {
             options: Options { size: 80, tell_drive: false, side: Side::Left, ..Default::default() },
             folders: vec![LaunchpadFolder { name: "Jogos".into(), apps: vec!["notas".into()] }],
             spaces: vec![],
+            ..Default::default()
         };
         // As every change in the Settings does.
         c.options.touch_edge();
         crate::config::save(&file, &c).unwrap();
         let came = bring(&file).unwrap();
         assert_eq!(came, c);
-        assert_eq!(of_here(came, &[app], &c.options), c, "on the same computer nothing is lost");
+        assert_eq!(of_here(came, &[app], &[], &c.options), c, "on the same computer nothing is lost");
         for bad in ["", "{", "[]", r#"{"opcoes":3}"#, r#"{"outro":"programa"}"#] {
             std::fs::write(&file, bad).unwrap();
             assert_eq!(bring(&file), None, "{bad}");

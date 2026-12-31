@@ -141,8 +141,8 @@ Doca의 Alt+Tab
 > atalho trocar janelas teclado
 단축키 창 전환 키보드
 
-> Atalhos e sistema
-단축키 및 시스템
+> Teclas e sistema
+단축키·시스템
 
 > Ativação
 정품 인증
@@ -627,6 +627,12 @@ Windows와 함께 시작
 > junho
 6월
 
+> Pontinhos de arrastar as barras
+바를 끄는 점
+
+> esconder mostrar alça mover pegador limpar
+숨기기 표시 손잡이 이동 깔끔
+
 > Juntar o relógio
 시계 합치기
 
@@ -908,6 +914,12 @@ GitHub 응답: {}
 
 > O instalador baixado não é o que foi publicado. Nada foi instalado.
 다운로드한 설치 프로그램이 게시된 것과 다릅니다. 아무것도 설치하지 않았습니다.
+
+> O catálogo da loja não tem a assinatura certa
+스토어 카탈로그의 서명이 올바르지 않습니다
+
+> O item baixado não é o que foi publicado. Nada foi instalado.
+다운로드한 항목이 게시된 것과 다릅니다. 아무것도 설치되지 않았습니다.
 
 > O instalador não abriu: {}
 설치 프로그램을 열지 못했습니다: {}
@@ -1601,3 +1613,315 @@ HSL 복사
 
 > À direita
 오른쪽
+
+> Sem bateria
+배터리 없음
+
+> Carregando
+충전 중
+
+> Nada tocando
+재생 중인 곡 없음
+
+> Nenhum aparelho
+기기 없음
+
+> Escreva aqui
+여기에 쓰세요
+
+> Este item não é um tema.
+이 항목은 테마가 아닙니다.
+
+> Escrever
+쓰기
+
+> Compacto
+간단히
+
+> Completo
+전체
+
+> Em pé
+세로
+
+> Em pé: não cabe na tela
+세로: 화면에 맞지 않음
+
+> Atrás das janelas
+창 뒤
+
+> Reservar espaço na tela
+화면 공간 확보
+
+> Reservar espaço: grande demais
+공간 확보: 너무 큼
+
+> Reservar espaço: longe da borda
+공간 확보: 가장자리에서 멂
+
+> Mostrar só aqui, e não na Doca
+Doca 말고 여기에만 표시
+
+> Soltar do grupo
+그룹에서 분리
+
+> Mover com o teclado
+키보드로 이동
+
+> Remover
+제거
+
+> Relógio
+시계
+
+> Calendário
+캘린더
+
+> Música
+음악
+
+> Bateria
+배터리
+
+> Uso do PC
+PC 사용량
+
+> Notas
+메모
+
+> Mostrar a data
+날짜 표시
+
+> Semana começa na segunda
+월요일부터 시작
+
+> Mostrar a capa
+앨범 표지 표시
+
+> Mostrar os aparelhos
+기기 표시
+
+> Mostrar o gráfico
+그래프 표시
+
+> Lugar da barra
+바 위치
+
+> Lugar da dock
+Dock 위치
+
+> Junto da dock
+Dock와 함께
+
+> Dock atrás das janelas
+Dock을 창 뒤로
+
+> Barra atrás das janelas
+바를 창 뒤로
+
+> camada abaixo acima frente fundo área de trabalho
+레이어 앞 뒤 바탕 화면
+
+> camada abaixo acima frente fundo área de trabalho relógio
+레이어 앞 뒤 바탕 화면 시계
+
+> Abrir arquivo…
+파일 열기…
+
+> Adicionar
+추가
+
+> Arquivo salvo
+파일을 저장했습니다
+
+> Baixando…
+다운로드 중…
+
+> Buscar na loja
+스토어 검색
+
+> Buscar nos instalados
+설치된 항목 검색
+
+> Buscar um tema
+테마 검색
+
+> Buscar um widget
+위젯 검색
+
+> Cancelar
+취소
+
+> Como enviar para a loja
+스토어에 제출하는 방법
+
+> Concluir
+완료
+
+> Criar
+만들기
+
+> Em uso
+사용 중
+
+> Entendi
+확인
+
+> Enviar
+제출
+
+> Este arquivo não é um item da Doca, ou veio pela metade
+Doca 항목이 아니거나 불완전한 파일입니다
+
+> Este arquivo é maior do que a Doca aceita
+Doca에서 허용하는 크기보다 큰 파일입니다
+
+> Já existe um item com o identificador {}
+식별자가 {}인 항목이 이미 있습니다
+
+> Limpar busca
+검색 지우기
+
+> Loja da Doca
+Doca 스토어
+
+> Loja
+스토어
+
+> Loja…
+스토어…
+
+> Manter
+유지
+
+> Nada instalado ainda
+아직 설치된 항목이 없습니다
+
+> Nada por aqui ainda
+아직 아무것도 없습니다
+
+> Nome do tema
+테마 이름
+
+> Novo widget
+새 위젯
+
+> Não há espaço livre na tela para mais este widget
+화면에 이 위젯을 놓을 공간이 없습니다
+
+> O catálogo é mais antigo do que um já visto
+이미 확인한 것보다 오래된 카탈로그입니다
+
+> O item tem um erro: {}
+항목에 오류가 있습니다: {}
+
+> Papel de parede mantido
+배경 화면은 그대로입니다
+
+> O widget muda na tela a cada vez que você salva o arquivo
+파일을 저장할 때마다 화면의 위젯이 바뀝니다
+
+> Precisa da Doca {}
+Doca {} 필요
+
+> Remover {}? Este item não está na loja, então não dá para baixar de novo.
+{}을(를) 제거할까요? 스토어에 없는 항목이라 다시 다운로드할 수 없습니다.
+
+> Salvar meu visual como tema…
+내 모양을 테마로 저장…
+
+> Salvar
+저장
+
+> Sem contato com a loja. Estes são os itens que a Doca já conhece.
+스토어에 연결할 수 없습니다. Doca가 이미 알고 있는 항목입니다.
+
+> Seu nome ou apelido
+이름 또는 별명
+
+> Temas e widgets
+테마와 위젯
+
+> Tentar de novo
+다시 시도
+
+> Testando {}
+{} 사용해 보는 중
+
+> Testando
+사용해 보는 중
+
+> Testar
+사용해 보기
+
+> Trocar também
+함께 바꾸기
+
+> Uma imagem do item não serve: {}
+항목의 이미지를 사용할 수 없습니다: {}
+
+> Voltar
+되돌리기
+
+> Widget
+위젯
+
+> loja temas widgets personalizar visual
+스토어 테마 위젯 사용자 지정 모양
+
+> {} está em Instalados
+{}이(가) 설치됨에 있습니다
+
+> Ícones
+아이콘
+
+> Fonte
+글꼴
+
+> Papel de parede
+배경 화면
+
+> Mais temas
+더 많은 테마
+
+> loja widgets papel de parede ícones personalizar visual baixar
+스토어 위젯 배경 화면 아이콘 사용자 지정 모양 다운로드
+
+> Textura
+질감
+
+> Abrir a loja
+스토어 열기
+
+> Instalados
+설치됨
+
+> Widgets
+위젯
+
+> A carga do computador e dos aparelhos
+컴퓨터와 기기의 배터리 잔량
+
+> O dia de hoje ou o mês inteiro
+오늘 날짜 또는 한 달 전체
+
+> O que está tocando, com os botões
+재생 중인 음악과 버튼
+
+> Um papel para escrever qualquer coisa
+무엇이든 적을 수 있는 메모지
+
+> A hora grande, com a data embaixo
+큰 시계와 그 아래 날짜
+
+> Processador e memória agora e nos últimos minutos
+현재와 최근 몇 분간의 프로세서와 메모리
+
+> Fone
+헤드폰
+
+> A Doca não consegue devolver depois o papel de parede que está aí agora. Usar o papel do tema mesmo assim?
+지금의 배경 화면은 나중에 Doca가 되돌릴 수 없습니다. 그래도 테마의 배경을 사용할까요?
+
+> Você já tem {}, e este item fica no lugar dele. A versão que está aí não dá para baixar de novo. Substituir?
+{} 항목이 이미 있으며 이 항목으로 바뀝니다. 지금 있는 버전은 다시 받을 수 없습니다. 바꿀까요?

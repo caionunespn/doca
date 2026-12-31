@@ -141,15 +141,22 @@ impl Preview {
     }
 
     /// One thumbnail below the other, all the same width.
-    fn opens_upright(&mut self, m: &Metrics, amb: &Ambience, motion: &Motion, (middle_point, base): (f32, f32), item: &ItemDock, mini_views: Vec<Mini>) -> Result<Option<Vec<(isize, Rect)>>> {
+    fn opens_upright(&mut self, m: &Metrics, amb: &Ambience, motion: &Motion, (middle_point, base): (f32, f32), item: &ItemDock, mut mini_views: Vec<Mini>) -> Result<Option<Vec<(isize, Rect)>>> {
         let k = amb.scale;
         let q = |v: f32| (v * k).round();
-        let (border, indent, title, strip) = (q(BORDER), q(INDENT), q(TITLE), q(Self::strip(&mini_views)));
-        let n = mini_views.len() as f32;
-        let free = m.width - 2.0 * (m.gap + border) - (title + indent + strip) * n;
-        let sizes: Vec<_> = mini_views.iter().map(|m| m.size.map(|(w, h)| (h, w))).collect();
-        // Same math as the side-by-side ones, with height in place of width.
-        let (tall_ones, width_px) = calc::thumbnails(&sizes, free, (q(LARGER.1), q(LARGER.0) * 0.8), q(80.0));
+        let (border, indent, title) = (q(BORDER), q(INDENT), q(TITLE));
+        let free = m.width - 2.0 * (m.gap + border);
+        let sizes: Vec<_> = mini_views.iter().map(|m| m.size).collect();
+        let around = title + indent + q(Self::strip(&mini_views));
+        let (tall_ones, width_px) = calc::stacked(&sizes, free, around, (q(LARGER.0) * 0.8, q(LARGER.1)), (q(SMALLER), q(40.0))).unwrap_or_else(|| {
+            // shortcut: titles that don't fit either are left out; Alt+Tab has them all. A list that scrolls, if it bothers anyone.
+            mini_views.truncate((free / (title + indent)).max(1.0) as usize);
+            for m in &mut mini_views {
+                (m.size, m.buttons) = (None, vec![]);
+            }
+            (vec![0.0; mini_views.len()], q(LARGER.0) * 0.8)
+        });
+        let (n, strip) = (mini_views.len() as f32, q(Self::strip(&mini_views)));
         let (cw, ch) = (2.0 * border + width_px + 2.0 * indent, 2.0 * border + tall_ones.iter().sum::<f32>() + (title + indent + strip) * n);
         let x = (middle_point - ch / 2.0).round().min(m.width - m.gap - ch).max(m.gap);
         let ret = rect(x, (base - cw).round(), ch, cw);
@@ -190,7 +197,7 @@ impl Preview {
                         q.image_fit(&image, r.center(16.0, 16.0), if b.enabled { 1.0 } else { 0.35 });
                     }
                 }
-                if m.size.is_none() {
+                if m.size.is_none() && placement(c).h > 0.0 {
                     let b = placement(c).scale(1.0 / k);
                     q.fill(b, CORNER, self.p.text.alpha(0.07));
                     let l = 48f32.min(b.h * 0.7).min(b.w * 0.7);
