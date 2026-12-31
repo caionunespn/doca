@@ -3,9 +3,11 @@ mod catalog;
 pub mod image;
 mod item;
 mod package;
+mod shelf;
 
 pub use catalog::{Catalog, Entry};
 pub use package::Package;
+pub use shelf::Shelf;
 
 /// Why an item was turned down.
 #[derive(Clone, Debug, PartialEq, Eq)]

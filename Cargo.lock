@@ -50,6 +50,7 @@ dependencies = [
  "doca-panel",
  "doca-search",
  "doca-status",
+ "doca-store",
  "doca-taskbar",
  "doca-tray",
  "doca-types",

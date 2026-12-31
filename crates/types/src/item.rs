@@ -371,6 +371,36 @@ pub fn bits(text: &str) -> Option<Vec<Bit>> {
     Some(v)
 }
 
+/// What the person has from the store.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct StoreConfig {
+    /// The id of the theme in use.
+    #[serde(rename = "tema")]
+    pub theme: Option<String>,
+    pub widgets: Vec<Placed>,
+    /// The highest catalog number already accepted.
+    #[serde(rename = "ultimo_catalogo")]
+    pub last_catalog: u32,
+}
+
+/// A widget on the screen. Where it is, the block with the same key says.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Placed {
+    /// From 2 on: 0 is the dock and 1 the bar.
+    #[serde(rename = "chave")]
+    pub key: u32,
+    pub item: String,
+    #[serde(rename = "completo", default)]
+    pub full: bool,
+    /// What it repeats leaves the bar and the panel while it is on the screen.
+    #[serde(rename = "tira_da_doca", default)]
+    pub leaves_doca: bool,
+    /// The item's options the person changed.
+    #[serde(rename = "opcoes", default)]
+    pub options: BTreeMap<String, bool>,
+}
+
 /// The number in `#rrggbb`.
 pub fn hex_color(s: &str) -> Option<u32> {
     let digits = s.strip_prefix('#').filter(|d| d.len() == 6 && d.bytes().all(|b| b.is_ascii_hexdigit()))?;

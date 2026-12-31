@@ -23,6 +23,7 @@ use doca_i18n::{t, tf};
 use doca_launchpad::Launchpad;
 use doca_notices::Notices;
 use doca_panel::{Panel, Tab};
+use doca_store::Shelf;
 use doca_tray::Tray;
 use doca_types::*;
 use doca_update::NewOne;
@@ -207,6 +208,9 @@ struct Doca {
     first_time: bool,
     hiding: bool,
     options: Options,
+    store: StoreConfig,
+    blocks: Board,
+    shelf: Shelf,
     status: Status,
     titles: Vec<(Window, String)>,
     fullscreen: bool,
@@ -1101,7 +1105,14 @@ impl Doca {
         changed
     }
     fn config(&self) -> Config {
-        Config { pinned_apps: self.state.pinned_apps.clone(), options: self.options, folders: self.state.folders.clone(), spaces: self.state.spaces.clone() }
+        Config {
+            pinned_apps: self.state.pinned_apps.clone(),
+            options: self.options,
+            folders: self.state.folders.clone(),
+            spaces: self.state.spaces.clone(),
+            store: self.store.clone(),
+            blocks: self.blocks.clone(),
+        }
     }
     fn save(&self) {
         if let Some(a) = &self.file {
@@ -1117,7 +1128,11 @@ impl Doca {
             }
         }
         let known: Vec<App> = self.state.installed.iter().chain(&self.state.pinned_apps).chain(self.state.spaces.iter().flat_map(|s| s.windows.iter().map(|w| &w.app))).cloned().collect();
-        let c = backup::of_here(c, &known, &self.options);
+        let installed: Vec<_> = self.shelf.list().into_iter().map(|i| i.id).collect();
+        let c = backup::of_here(c, &known, &installed, &self.options);
+        // The catalog number is this computer's: a file can neither lower it nor lock the store.
+        self.store = StoreConfig { last_catalog: self.store.last_catalog, ..c.store };
+        self.blocks = c.blocks;
         self.state.pinned_apps = c.pinned_apps;
         self.state.folders = c.folders;
         self.state.bring_spaces(c.spaces);
@@ -1300,7 +1315,7 @@ fn run(side_by_side: bool, seconds: Option<u32>, did_not_update: bool) -> Result
         let file = config::path();
         let read_one = file.as_deref().and_then(config::read);
         let first_time = read_one.is_none();
-        let Config { pinned_apps, mut options, folders, spaces } = read_one.unwrap_or_default();
+        let Config { pinned_apps, mut options, folders, spaces, store, blocks } = read_one.unwrap_or_default();
         doca_i18n::set_value(options.language);
         let gfx = Gfx::new()?;
         gfx.shared.set_locale(doca_i18n::tag());
@@ -1329,6 +1344,8 @@ fn run(side_by_side: bool, seconds: Option<u32>, did_not_update: bool) -> Result
         let f = queue.clone();
         let folder = file.as_ref().map_or_else(|| std::env::temp_dir().join("Doca"), |a| a.with_file_name("icones"));
         std::thread::spawn(move || requests.iter().for_each(|a| f.put(Event::Icon(a.id.clone(), icons::obtain(&folder, &a, SIDE, doca_apps::icon)))));
+
+        let shelf = Shelf::open(file.as_ref().map_or_else(|| std::env::temp_dir().join("Doca"), |a| a.to_path_buf()).with_file_name("loja"));
 
         options.replace_taskbar &= !side_by_side;
         options.touch_edge();
@@ -1360,6 +1377,9 @@ fn run(side_by_side: bool, seconds: Option<u32>, did_not_update: bool) -> Result
             age,
             spins,
             // Side by side is only for trying out: it doesn't change what was chosen.
+            store,
+            blocks,
+            shelf,
             file: file.filter(|_| !side_by_side),
             first_time,
             hiding: false,

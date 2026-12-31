@@ -11,7 +11,7 @@ fn bad<T>(why: impl Into<String>) -> Result<T, Refused> {
 }
 
 /// Becomes a file name and an address.
-fn good_id(id: &str) -> bool {
+pub fn good_id(id: &str) -> bool {
     let reserved = matches!(id, "con" | "nul" | "prn" | "aux") || (id.len() == 4 && (id.starts_with("com") || id.starts_with("lpt")));
     (3..=40).contains(&id.len()) && id.bytes().all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'-')) && !reserved
 }

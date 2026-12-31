@@ -53,8 +53,11 @@ fn bring(file: &Path) -> Option<Config> {
 }
 
 /// The file may come from another computer, or from someone else: what it opens has to be something this computer
-/// already has, and it doesn't turn on what reads notifications.
-pub fn of_here(mut c: Config, known: &[App], now: &Options) -> Config {
+/// already has, and it doesn't turn on what reads notifications. `installed` are the store's items.
+pub fn of_here(mut c: Config, known: &[App], installed: &[String], now: &Options) -> Config {
+    c.store.theme = c.store.theme.filter(|t| installed.contains(t));
+    c.store.widgets.retain(|w| w.key > BAR && installed.contains(&w.item));
+    c.blocks.0.retain(|b| b.key <= BAR || c.store.widgets.iter().any(|w| w.key == b.key));
     let ours = |id: &str| known.iter().find(|a| a.id == id).cloned();
     let local = |a: &App| a.folder().is_some_and(|p| matches!(p.to_string_lossy().as_bytes(), [l, b':', b'\\', ..] if l.is_ascii_alphabetic()));
     for s in &mut c.spaces {
@@ -98,8 +101,20 @@ mod tests {
             options: Options { tell_code: true, size: 255, row: 9, ..Default::default() },
             folders: vec![LaunchpadFolder { name: "Jogos".into(), apps: vec![] }],
             spaces: vec![],
+            store: StoreConfig {
+                theme: Some("sumiu".into()),
+                widgets: [(2, "mes"), (3, "sumiu"), (DOCK, "mes")].map(|(key, item)| Placed { key, item: item.into(), full: true, leaves_doca: true, options: Default::default() }).into(),
+                last_catalog: 9,
+            },
+            blocks: Board(
+                [DOCK, 2, 3, 8]
+                    .map(|key| Block { key, place: Place::Held { to: DOCK, flank: Flank::Left, along: Along { align: Align::Start, off: 0 } }, upright: false, below: true, reserves: false })
+                    .into(),
+            ),
         };
-        let c = of_here(c, &known, &Options::default());
+        let c = of_here(c, &known, &["mes".into()], &Options::default());
+        assert_eq!((c.store.theme, c.store.widgets.len(), c.store.widgets[0].key), (None, 1, 2));
+        assert_eq!(c.blocks.0.iter().map(|b| b.key).collect::<Vec<_>>(), [DOCK, 2]);
         assert_eq!(c.pinned_apps, [known[0].clone(), app("pasta:C:\\Fotos", None), app("grupo:Jogos", None), app(TRASH, None)]);
         assert!(!c.options.tell_code && c.options.size == 130 && c.options.row <= 4);
     }
@@ -114,13 +129,14 @@ mod tests {
             options: Options { size: 80, tell_drive: false, side: Side::Left, ..Default::default() },
             folders: vec![LaunchpadFolder { name: "Jogos".into(), apps: vec!["notas".into()] }],
             spaces: vec![],
+            ..Default::default()
         };
         // As every change in the Settings does.
         c.options.touch_edge();
         crate::config::save(&file, &c).unwrap();
         let came = bring(&file).unwrap();
         assert_eq!(came, c);
-        assert_eq!(of_here(came, &[app], &c.options), c, "on the same computer nothing is lost");
+        assert_eq!(of_here(came, &[app], &[], &c.options), c, "on the same computer nothing is lost");
         for bad in ["", "{", "[]", r#"{"opcoes":3}"#, r#"{"outro":"programa"}"#] {
             std::fs::write(&file, bad).unwrap();
             assert_eq!(bring(&file), None, "{bad}");
