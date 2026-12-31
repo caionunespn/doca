@@ -102,10 +102,23 @@ pub enum Texture {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WidgetSpec {
+    /// What the person can turn on and off in it.
+    #[serde(rename = "opcoes", default, skip_serializing_if = "Vec::is_empty")]
+    pub options: Vec<ItemOption>,
     #[serde(rename = "compacta")]
     pub compact: Form,
     #[serde(rename = "completa")]
     pub full: Form,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ItemOption {
+    pub id: String,
+    #[serde(rename = "nome")]
+    pub name: String,
+    #[serde(rename = "ligada", default)]
+    pub on: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -115,6 +128,9 @@ pub struct Form {
     pub size: WidgetSize,
     #[serde(rename = "raiz")]
     pub root: Piece,
+    /// The one for when it stands. Without it, rows and columns of `root` trade places.
+    #[serde(rename = "em_pe", default, skip_serializing_if = "Option::is_none")]
+    pub upright: Option<Piece>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -160,6 +176,16 @@ pub enum Piece {
         #[serde(rename = "itens")]
         items: Vec<Piece>,
     },
+    /// Its pieces go straight into whoever holds it: `items` with the option on, `otherwise` with it off.
+    #[serde(rename = "se")]
+    When {
+        #[serde(rename = "opcao")]
+        option: String,
+        #[serde(rename = "itens")]
+        items: Vec<Piece>,
+        #[serde(rename = "senao", default)]
+        otherwise: Vec<Piece>,
+    },
     /// Takes what is left over.
     #[serde(rename = "espaco")]
     Space {},
@@ -203,7 +229,11 @@ pub enum Piece {
         values: Vec<Level>,
     },
     #[serde(rename = "mes")]
-    Month {},
+    Month {
+        /// The week starts on Monday.
+        #[serde(rename = "segunda", default)]
+        monday: bool,
+    },
     /// The battery of the Bluetooth devices.
     #[serde(rename = "aparelhos")]
     Devices {},
@@ -221,11 +251,14 @@ fn body() -> u8 {
 }
 
 impl Piece {
-    pub fn children(&self) -> &[Piece] {
-        match self {
-            Piece::Column { items, .. } | Piece::Row { items, .. } | Piece::Stack { items } => items,
-            _ => &[],
-        }
+    /// Everyone inside it, shown or not.
+    pub fn children(&self) -> impl Iterator<Item = &Piece> {
+        let (a, b): (&[Piece], &[Piece]) = match self {
+            Piece::Column { items, .. } | Piece::Row { items, .. } | Piece::Stack { items } => (items, &[]),
+            Piece::When { items, otherwise, .. } => (items, otherwise),
+            _ => (&[], &[]),
+        };
+        a.iter().chain(b)
     }
 }
 

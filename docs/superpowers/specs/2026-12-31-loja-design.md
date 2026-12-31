@@ -111,7 +111,7 @@ A dock, a barra e cada widget são **blocos** com as mesmas regras. É a junçã
 - **Quem manda no grupo:** a dock; sem ela, a barra; sem as duas, o primeiro bloco. Arrastar quem manda leva o grupo. Arrastar outro bloco tira só ele, e os que estavam presos nele procuram outro vizinho. Virar quem manda vira o grupo.
 - **Camada:** acima de tudo ou abaixo de tudo. A dock e a barra começam acima; os widgets, abaixo. O grupo usa a de quem manda; ao sair, o bloco volta à sua. Acima de tudo ainda some em jogo de tela cheia.
 - **Limites:** nada fica por cima de outro bloco nem fora da tela. Encaixe que não cabe não é oferecido, e a direção que não cabe fica apagada, com o motivo.
-- **Opção própria:** cada widget pode ter até quatro opções de ligar e desligar, declaradas no item (`opcoes`), e uma peça aparece conforme a opção (`quando`). Continua sendo só dado. Na estreia: data no relógio, semana começando na segunda, capa da música, aparelhos da bateria e gráfico do uso.
+- **Opção própria:** cada widget pode ter até quatro opções de ligar e desligar, declaradas no item (`opcoes`), e a peça `se` mostra um conteúdo ou outro conforme a opção. Continua sendo só dado. Na estreia: data no relógio, semana começando na segunda, capa da música, aparelhos da bateria e gráfico do uso.
 - **Teclado:** "Mover" no menu, setas para andar, Enter para soltar, Esc para desistir.
 
 Por dentro: as regras ficam em `types/src/block.rs`. Cada grupo de widgets é uma janela só, com o vidro recortado pelo contorno; preso à dock, o widget é uma janela encostada nela. A posição é guardada a partir do ponto mais próximo da tela (início, meio ou fim), e por isso vale em outra resolução. A configuração antiga é convertida na primeira abertura e tudo fica no mesmo lugar.

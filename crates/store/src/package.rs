@@ -172,6 +172,26 @@ mod tests {
     }
 
     #[test]
+    fn options_only_switch_pieces() {
+        let of = |options: &str, root: &str| {
+            let form = format!(r#"{{"tamanho":"M","raiz":{root},"em_pe":{root}}}"#);
+            with(INFO, &format!(r#"{{"widget":{{"opcoes":[{options}],"compacta":{form},"completa":{form}}}}}"#), &[])
+        };
+        let option = |id: &str| format!(r#"{{"id":"{id}","nome":"Mostrar a capa","ligada":true}}"#);
+        let when = r#"{"tipo":"se","opcao":"capa","itens":[{"tipo":"capa"}],"senao":[{"tipo":"mes","segunda":true}]}"#;
+        let good = of(&option("capa"), when);
+        let p = Package::read(&good).unwrap();
+        assert_eq!(Package::read(&p.write().unwrap()), Ok(p));
+        assert!(why(&of("", when)).contains("capa"));
+        assert!(why(&of(&[option("capa"), option("capa")].join(","), when)).contains("opcoes"));
+        let five: Vec<_> = (0..5).map(|i| option(&format!("opcao-{i}"))).collect();
+        assert!(why(&of(&five.join(","), r#"{"tipo":"mes"}"#)).contains("opcoes"));
+        // What is hidden also counts.
+        let many = format!(r#"{{"tipo":"se","opcao":"capa","itens":[],"senao":[{}]}}"#, vec![r#"{"tipo":"mes"}"#; 64].join(","));
+        why(&of(&option("capa"), &many));
+    }
+
+    #[test]
     fn a_lying_length_is_refused() {
         let good = theme();
         assert_eq!(Package::read(&good[..good.len() - 1]), Err(Refused::NotOne));

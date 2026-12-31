@@ -1,9 +1,10 @@
 //! The rules the shape of the JSON doesn't cover.
 use crate::Refused;
-use doca_types::{bits, hex_color, Content, Form, ItemInfo, Piece, ThemeSpec};
+use doca_types::{bits, hex_color, Content, ItemInfo, ItemOption, Piece, ThemeSpec, WidgetSpec};
 
 const PIECES: usize = 64;
 const LEVELS: usize = 8;
+const OPTIONS: usize = 4;
 
 fn bad<T>(why: impl Into<String>) -> Result<T, Refused> {
     Err(Refused::Header(why.into()))
@@ -45,7 +46,7 @@ pub fn check(info: &ItemInfo, content: &Content) -> Result<(), Refused> {
     }
     match content {
         Content::Theme(t) => theme(t),
-        Content::Widget(w) => [&w.compact, &w.full].into_iter().try_for_each(form),
+        Content::Widget(w) => widget(w),
     }
 }
 
@@ -62,21 +63,26 @@ fn theme(t: &ThemeSpec) -> Result<(), Refused> {
     Ok(())
 }
 
-fn form(f: &Form) -> Result<(), Refused> {
-    let mut n = 0;
-    piece(&f.root, 1, &mut n)
+fn widget(w: &WidgetSpec) -> Result<(), Refused> {
+    let o = &w.options;
+    let repeats = o.iter().enumerate().any(|(i, a)| o[..i].iter().any(|b| a.id == b.id));
+    if o.len() > OPTIONS || repeats || o.iter().any(|o| !good_id(&o.id) || !good_line(&o.name, 40)) {
+        return bad("opcoes");
+    }
+    [&w.compact, &w.full].into_iter().flat_map(|f| [Some(&f.root), f.upright.as_ref()]).flatten().try_for_each(|r| piece(r, o, 1, &mut 0))
 }
 
-fn piece(p: &Piece, level: usize, n: &mut usize) -> Result<(), Refused> {
+fn piece(p: &Piece, options: &[ItemOption], level: usize, n: &mut usize) -> Result<(), Refused> {
     *n += 1;
     if *n > PIECES || level > LEVELS {
         return bad(format!("mais de {PIECES} peças ou {LEVELS} níveis"));
     }
     match p {
         Piece::Text { value, size, .. } if value.chars().count() > 200 || bits(value).is_none() || !(8..=100).contains(size) => return bad(format!("texto {value}")),
+        Piece::When { option, .. } if options.iter().all(|o| o.id != *option) => return bad(format!("opcao {option}")),
         Piece::Icon { size, .. } if !(8..=100).contains(size) => return bad("icone"),
         Piece::Chart { values } if values.is_empty() || values.len() > 3 => return bad("grafico"),
         _ => {}
     }
-    p.children().iter().try_for_each(|c| piece(c, level + 1, n))
+    p.children().try_for_each(|c| piece(c, options, level + 1, n))
 }
