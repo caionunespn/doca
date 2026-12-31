@@ -1,0 +1,129 @@
+{
+ "item": {
+  "id": "relogio",
+  "versao": 1,
+  "nome": "Relógio",
+  "autor": "Doca",
+  "descricao": "A hora grande, com a data embaixo",
+  "licenca": "CC0-1.0",
+  "doca_minima": "0.15.0"
+ },
+ "conteudo": {
+  "widget": {
+   "opcoes": [
+    {
+     "id": "data",
+     "nome": "Mostrar a data",
+     "ligada": true
+    }
+   ],
+   "compacta": {
+    "tamanho": "F",
+    "raiz": {
+     "tipo": "pilha",
+     "itens": [
+      {
+       "tipo": "texto",
+       "valor": "{hora}",
+       "corpo": 40,
+       "forte": true
+      }
+     ]
+    },
+    "em_pe": {
+     "tipo": "pilha",
+     "itens": [
+      {
+       "tipo": "texto",
+       "valor": "{hora}",
+       "corpo": 40,
+       "forte": true
+      }
+     ]
+    }
+   },
+   "completa": {
+    "tamanho": "M",
+    "raiz": {
+     "tipo": "coluna",
+     "vao": 0,
+     "itens": [
+      {
+       "tipo": "texto",
+       "valor": "{hora}",
+       "corpo": 74,
+       "forte": true
+      },
+      {
+       "tipo": "espaco"
+      },
+      {
+       "tipo": "se",
+       "opcao": "data",
+       "itens": [
+        {
+         "tipo": "texto",
+         "valor": "{data}",
+         "corpo": 14,
+         "cor": "suave"
+        }
+       ]
+      }
+     ]
+    },
+    "em_pe": {
+     "tipo": "coluna",
+     "vao": 0,
+     "itens": [
+      {
+       "tipo": "espaco"
+      },
+      {
+       "tipo": "pilha",
+       "itens": [
+        {
+         "tipo": "texto",
+         "valor": "{hora}",
+         "corpo": 74,
+         "forte": true
+        }
+       ]
+      },
+      {
+       "tipo": "espaco"
+      },
+      {
+       "tipo": "se",
+       "opcao": "data",
+       "itens": [
+        {
+         "tipo": "pilha",
+         "itens": [
+          {
+           "tipo": "texto",
+           "valor": "{dia}",
+           "corpo": 14,
+           "forte": true
+          }
+         ]
+        },
+        {
+         "tipo": "pilha",
+         "itens": [
+          {
+           "tipo": "texto",
+           "valor": "{mes}",
+           "corpo": 13,
+           "cor": "suave"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   }
+  }
+ },
+ "imagens": []
+}

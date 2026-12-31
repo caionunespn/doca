@@ -1607,3 +1607,21 @@ En dessous
 
 > À direita
 À droite
+
+> Sem bateria
+Pas de batterie
+
+> Carregando
+En charge
+
+> Nada tocando
+Rien en lecture
+
+> Nenhum aparelho
+Aucun appareil
+
+> Escreva aqui
+Écrivez ici
+
+> Este item não é um tema.
+Cet élément n’est pas un thème.

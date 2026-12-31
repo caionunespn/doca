@@ -1,9 +1,9 @@
 //! Where each panel piece goes. Just math, in logical pixels: the scene compares a plan with the previous one and
 //! repaints only what changed.
-use crate::calendar::Month;
 use crate::Tab;
 use doca_access::Kind as Heard;
 use doca_i18n::{t, tf};
+use doca_status::calendar::Month;
 use doca_types::{ControlState, Device, Image, Notice, TrayIcon};
 use smooth_compose::painter::Shared;
 use smooth_compose::Align;
@@ -780,6 +780,10 @@ fn group_up(v: &[Notice]) -> Vec<(&str, &str, Vec<&Notice>)> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn every_shortcut_has_a_translation() {
+        assert!(super::SHORTCUTS.iter().all(|a| doca_i18n::missing(a.1).is_empty()));
+    }
     use super::*;
     use doca_types::*;
 

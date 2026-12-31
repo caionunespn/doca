@@ -1607,3 +1607,21 @@ Links
 
 > À direita
 Rechts
+
+> Sem bateria
+Kein Akku
+
+> Carregando
+Wird geladen
+
+> Nada tocando
+Keine Wiedergabe
+
+> Nenhum aparelho
+Keine Geräte
+
+> Escreva aqui
+Hier schreiben
+
+> Este item não é um tema.
+Dieses Element ist kein Design.

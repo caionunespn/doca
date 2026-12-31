@@ -1607,3 +1607,21 @@ On the left
 
 > À direita
 On the right
+
+> Sem bateria
+No battery
+
+> Carregando
+Charging
+
+> Nada tocando
+Nothing playing
+
+> Nenhum aparelho
+No devices
+
+> Escreva aqui
+Write here
+
+> Este item não é um tema.
+This item is not a theme.

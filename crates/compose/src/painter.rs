@@ -497,6 +497,18 @@ impl<'a> Painter<'a> {
         drop(p);
         unsafe { self.dc.SetTransform(&self.base) }
     }
+    /// The alpha of something drawn apart, one byte per pixel.
+    pub fn mask(&self, w: u32, h: u32, scale: f32, draw: impl FnOnce(&mut Painter)) -> Option<Vec<u8>> {
+        Some(self.gfx.offscreen(w, h, scale, draw).ok()?.as_chunks::<4>().0.iter().map(|p| p[3]).collect())
+    }
+    /// Each pixel as a sharp square of `cell` screen pixels, starting on a whole one.
+    pub fn pixels(&self, b: &Bitmap, x: f32, y: f32, cell: u32) {
+        let Some(img) = self.upload(b) else { return };
+        let snap = |v: f32, from: f32| ((v * self.scale + from).round() - from) / self.scale;
+        let k = cell as f32 / self.scale;
+        let to = r(rect(snap(x, self.base.M31), snap(y, self.base.M32), b.w as f32 * k, b.h as f32 * k));
+        unsafe { self.dc.DrawBitmap(&img, Some(&to), 1.0, D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, None, None) }
+    }
     pub fn clip(&mut self, a: Rect) {
         unsafe { self.dc.PushAxisAlignedClip(&r(a), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE) }
         self.clips.push(self.seen);

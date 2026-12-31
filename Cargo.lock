@@ -179,6 +179,7 @@ version = "0.14.0"
 dependencies = [
  "doca-access",
  "doca-i18n",
+ "doca-status",
  "doca-types",
  "smooth-compose",
  "smooth-motion",
@@ -259,6 +260,10 @@ dependencies = [
 name = "doca-widgets"
 version = "0.14.0"
 dependencies = [
+ "doca-i18n",
+ "doca-status",
+ "doca-store",
+ "doca-types",
  "smooth-compose",
  "smooth-shapes",
  "windows",

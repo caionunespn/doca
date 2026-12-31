@@ -1607,3 +1607,21 @@ Windows 不允许 Doca 读取通知。可在“设置”、“隐私和安全性
 
 > À direita
 右侧
+
+> Sem bateria
+没有电池
+
+> Carregando
+正在充电
+
+> Nada tocando
+没有播放内容
+
+> Nenhum aparelho
+没有设备
+
+> Escreva aqui
+在此书写
+
+> Este item não é um tema.
+此项目不是主题。

@@ -9,8 +9,12 @@ license.workspace = true
 [dependencies]
 windows.workspace = true
 windows-core.workspace = true
+smooth-compose.workspace = true
+smooth-shapes.workspace = true
+doca-i18n.workspace = true
+doca-status.workspace = true
+doca-store.workspace = true
+doca-types.workspace = true
 
 [dev-dependencies]
 windows-numerics.workspace = true
-smooth-compose.workspace = true
-smooth-shapes.workspace = true

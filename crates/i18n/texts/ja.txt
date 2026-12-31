@@ -1607,3 +1607,21 @@ HSL をコピー
 
 > À direita
 右
+
+> Sem bateria
+バッテリーなし
+
+> Carregando
+充電中
+
+> Nada tocando
+再生中の曲なし
+
+> Nenhum aparelho
+デバイスなし
+
+> Escreva aqui
+ここに書く
+
+> Este item não é um tema.
+このアイテムはテーマではありません。

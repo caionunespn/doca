@@ -1,0 +1,260 @@
+{
+ "item": {
+  "id": "uso",
+  "versao": 1,
+  "nome": "Uso do PC",
+  "autor": "Doca",
+  "descricao": "Processador e memória agora e nos últimos minutos",
+  "licenca": "CC0-1.0",
+  "doca_minima": "0.15.0"
+ },
+ "conteudo": {
+  "widget": {
+   "opcoes": [
+    {
+     "id": "grafico",
+     "nome": "Mostrar o gráfico",
+     "ligada": true
+    }
+   ],
+   "compacta": {
+    "tamanho": "F",
+    "raiz": {
+     "tipo": "linha",
+     "vao": 0,
+     "itens": [
+      {
+       "tipo": "espaco"
+      },
+      {
+       "tipo": "coluna",
+       "vao": 0,
+       "itens": [
+        {
+         "tipo": "texto",
+         "valor": "CPU",
+         "corpo": 11,
+         "cor": "suave"
+        },
+        {
+         "tipo": "texto",
+         "valor": "{processador}",
+         "corpo": 20,
+         "forte": true
+        }
+       ]
+      },
+      {
+       "tipo": "espaco"
+      },
+      {
+       "tipo": "coluna",
+       "vao": 0,
+       "itens": [
+        {
+         "tipo": "texto",
+         "valor": "RAM",
+         "corpo": 11,
+         "cor": "suave"
+        },
+        {
+         "tipo": "texto",
+         "valor": "{memoria}",
+         "corpo": 20,
+         "forte": true
+        }
+       ]
+      },
+      {
+       "tipo": "espaco"
+      }
+     ]
+    },
+    "em_pe": {
+     "tipo": "coluna",
+     "vao": 0,
+     "itens": [
+      {
+       "tipo": "espaco"
+      },
+      {
+       "tipo": "pilha",
+       "itens": [
+        {
+         "tipo": "coluna",
+         "vao": 0,
+         "itens": [
+          {
+           "tipo": "texto",
+           "valor": "CPU",
+           "corpo": 11,
+           "cor": "suave"
+          },
+          {
+           "tipo": "texto",
+           "valor": "{processador}",
+           "corpo": 20,
+           "forte": true
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "tipo": "espaco"
+      },
+      {
+       "tipo": "pilha",
+       "itens": [
+        {
+         "tipo": "coluna",
+         "vao": 0,
+         "itens": [
+          {
+           "tipo": "texto",
+           "valor": "RAM",
+           "corpo": 11,
+           "cor": "suave"
+          },
+          {
+           "tipo": "texto",
+           "valor": "{memoria}",
+           "corpo": 20,
+           "forte": true
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "tipo": "espaco"
+      }
+     ]
+    }
+   },
+   "completa": {
+    "tamanho": "M",
+    "raiz": {
+     "tipo": "coluna",
+     "vao": 8,
+     "itens": [
+      {
+       "tipo": "linha",
+       "vao": 26,
+       "itens": [
+        {
+         "tipo": "linha",
+         "vao": 8,
+         "itens": [
+          {
+           "tipo": "texto",
+           "valor": "CPU",
+           "corpo": 12,
+           "cor": "suave"
+          },
+          {
+           "tipo": "texto",
+           "valor": "{processador}",
+           "corpo": 20,
+           "forte": true
+          }
+         ]
+        },
+        {
+         "tipo": "linha",
+         "vao": 8,
+         "itens": [
+          {
+           "tipo": "texto",
+           "valor": "RAM",
+           "corpo": 12,
+           "cor": "suave"
+          },
+          {
+           "tipo": "texto",
+           "valor": "{memoria}",
+           "corpo": 20,
+           "forte": true
+          }
+         ]
+        },
+        {
+         "tipo": "espaco"
+        }
+       ]
+      },
+      {
+       "tipo": "se",
+       "opcao": "grafico",
+       "itens": [
+        {
+         "tipo": "grafico",
+         "dados": [
+          "processador",
+          "memoria"
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "em_pe": {
+     "tipo": "coluna",
+     "vao": 10,
+     "itens": [
+      {
+       "tipo": "coluna",
+       "vao": 0,
+       "itens": [
+        {
+         "tipo": "texto",
+         "valor": "CPU",
+         "corpo": 11,
+         "cor": "suave"
+        },
+        {
+         "tipo": "texto",
+         "valor": "{processador}",
+         "corpo": 20,
+         "forte": true
+        }
+       ]
+      },
+      {
+       "tipo": "coluna",
+       "vao": 0,
+       "itens": [
+        {
+         "tipo": "texto",
+         "valor": "RAM",
+         "corpo": 11,
+         "cor": "suave"
+        },
+        {
+         "tipo": "texto",
+         "valor": "{memoria}",
+         "corpo": 20,
+         "forte": true
+        }
+       ]
+      },
+      {
+       "tipo": "se",
+       "opcao": "grafico",
+       "itens": [
+        {
+         "tipo": "grafico",
+         "dados": [
+          "processador",
+          "memoria"
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   }
+  }
+ },
+ "imagens": []
+}

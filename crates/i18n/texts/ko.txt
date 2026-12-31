@@ -1607,3 +1607,21 @@ HSL 복사
 
 > À direita
 오른쪽
+
+> Sem bateria
+배터리 없음
+
+> Carregando
+충전 중
+
+> Nada tocando
+재생 중인 곡 없음
+
+> Nenhum aparelho
+기기 없음
+
+> Escreva aqui
+여기에 쓰세요
+
+> Este item não é um tema.
+이 항목은 테마가 아닙니다.

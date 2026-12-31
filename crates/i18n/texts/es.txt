@@ -1607,3 +1607,21 @@ A la izquierda
 
 > À direita
 A la derecha
+
+> Sem bateria
+Sin batería
+
+> Carregando
+Cargando
+
+> Nada tocando
+No suena nada
+
+> Nenhum aparelho
+Ningún dispositivo
+
+> Escreva aqui
+Escribe aquí
+
+> Este item não é um tema.
+Este elemento no es un tema.
