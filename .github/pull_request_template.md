@@ -1,20 +1,20 @@
-## O que muda
+## What changes
 
-<!-- O que a pessoa que usa a Doca vai notar. -->
+<!-- What someone using Doca will notice. -->
 
-## Por quê
+## Why
 
-<!-- Closes #… se houver. -->
+<!-- Closes #… if there is one. -->
 
-## Como foi conferido
+## How it was checked
 
 - [ ] `cargo test --workspace`
-- [ ] Vi funcionando na tela (print ou vídeo, se mudou o visual)
+- [ ] Seen working on the screen (add a screenshot or video if the look changed)
 
-## Segurança e privacidade
+## Security and privacy
 
-- [ ] Não pede administrador nem mexe em arquivo do sistema
-- [ ] Não faz pedido novo à internet, ou ele está explicado aqui
-- [ ] Nada do que a pessoa copia, digita ou recebe vai para disco, log ou rede
-- [ ] Se algo falhar no meio, a barra do Windows volta
-- [ ] Nenhum código copiado de projeto GPL
+- [ ] No admin rights and no changes to system files
+- [ ] No new internet request, or it is explained here
+- [ ] Nothing people copy, type or receive goes to disk, logs or the network
+- [ ] If something fails halfway, the Windows taskbar comes back
+- [ ] No code copied from a GPL project

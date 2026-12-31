@@ -11,7 +11,7 @@ fn align_to(b: &mut Vec<u8>) {
 }
 
 /// A VERSIONINFO node: size, value size, type, key, value and children, each part aligned to 4.
-fn no(key_id: &str, letters: bool, value: &[u8], children: &[Vec<u8>]) -> Vec<u8> {
+fn node(key_id: &str, letters: bool, value: &[u8], children: &[Vec<u8>]) -> Vec<u8> {
     let calc = if letters { value.len() / 2 } else { value.len() };
     let mut b = vec![0, 0];
     b.extend((calc as u16).to_le_bytes());
@@ -33,21 +33,21 @@ fn version(v: &str) -> Vec<u8> {
     let (high, low) = (n[0] << 16 | n[1], n[2] << 16);
     // VS_FIXEDFILEINFO: signature, format, file and product version, mask, flags, Windows, application.
     let fixed: Vec<u8> = [0xfeef04bd, 0x10000, high, low, high, low, 0x3f, 0, 0x40004, 1, 0, 0, 0].iter().flat_map(|d: &u32| d.to_le_bytes()).collect();
-    let pair = |k: &str, v: &str| no(k, true, &text(v), &[]);
+    let pair = |k: &str, v: &str| node(k, true, &text(v), &[]);
     let pairs = [
         pair("CompanyName", "Caio Nunes"),
         pair("FileDescription", "Doca"),
         pair("FileVersion", v),
         pair("InternalName", "doca"),
-        pair("LegalCopyright", "Caio Nunes, licença MIT"),
+        pair("LegalCopyright", "Caio Nunes, MIT license"),
         pair("OriginalFilename", "doca.exe"),
         pair("ProductName", "Doca"),
         pair("ProductVersion", v),
     ];
     // Brazilian Portuguese, Unicode.
-    let texts = no("StringFileInfo", true, &[], &[no("041604b0", true, &[], &pairs)]);
-    let tongue = no("VarFileInfo", true, &[], &[no("Translation", false, &[0x16, 0x04, 0xb0, 0x04], &[])]);
-    no("VS_VERSION_INFO", false, &fixed, &[texts, tongue])
+    let texts = node("StringFileInfo", true, &[], &[node("041604b0", true, &[], &pairs)]);
+    let tongue = node("VarFileInfo", true, &[], &[node("Translation", false, &[0x16, 0x04, 0xb0, 0x04], &[])]);
+    node("VS_VERSION_INFO", false, &fixed, &[texts, tongue])
 }
 
 /// A `.res` file item, with type and name by number.
@@ -77,11 +77,11 @@ fn icon(ico: &[u8]) -> Vec<u8> {
 
 fn main() {
     println!("cargo::rerun-if-changed=build.rs");
-    println!("cargo::rerun-if-changed=../../instalador/doca.ico");
+    println!("cargo::rerun-if-changed=../../installer/doca.ico");
     let output = std::env::var("OUT_DIR").expect("cargo sets OUT_DIR");
     let file = Path::new(&output).join("doca.res");
     // Every `.res` starts with an empty item; 16 is RT_VERSION.
-    let ico = std::fs::read("../../instalador/doca.ico").expect("instalador/doca.ico is missing");
+    let ico = std::fs::read("../../installer/doca.ico").expect("installer/doca.ico is missing");
     let contents = [resource(0, 0, 0, &[]), icon(&ico), resource(16, 1, 0x416, &version(env!("CARGO_PKG_VERSION")))].concat();
     std::fs::write(&file, contents).expect("could not write the resources");
     println!("cargo::rustc-link-arg-bins={}", file.display());

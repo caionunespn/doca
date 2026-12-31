@@ -7,10 +7,10 @@ use doca_i18n::t;
 const KEY_ID: &str = include_str!("store.pub");
 const RELEASES: &str = "/caionunespn/doca-loja/releases";
 /// Goes before what is signed, so a signature made for something else is no use here.
-const PURPOSE: &[u8] = b"Doca loja\n";
+const PURPOSE: &[u8] = b"Doca store\n";
 const LARGER: u64 = 1 << 20;
 
-/// The content of `catalogo.assinatura`. Only for the publisher.
+/// The content of `catalog.sig`. Only for the publisher.
 pub fn sign(private_key: &[u8], catalog: &[u8]) -> Result<String, String> {
     signature::sign(private_key, &[PURPOSE, catalog].concat()).map(|s| in_hex(&s) + "\n")
 }
@@ -32,21 +32,21 @@ impl Signed {
     }
 }
 
-/// Only while developing: a folder made by `loja montar` in place of GitHub.
+/// Only while developing: a folder made by `store build` in place of GitHub.
 fn nearby() -> Option<std::path::PathBuf> {
-    std::env::var_os("DOCA_LOJA").filter(|_| cfg!(debug_assertions)).map(Into::into)
+    std::env::var_os("DOCA_STORE").filter(|_| cfg!(debug_assertions)).map(Into::into)
 }
 
 /// The published catalog, already checked.
 pub fn catalog() -> Result<Signed, String> {
     if let Some(f) = nearby() {
-        return std::fs::read(f.join("catalogo.json")).map(|catalog| Signed { catalog, signature: vec![] }).map_err(|e| e.to_string());
+        return std::fs::read(f.join("catalog.json")).map(|catalog| Signed { catalog, signature: vec![] }).map_err(|e| e.to_string());
     }
     let get = |name: &str, limit| {
         let mut b = vec![];
         network::download(&format!("{RELEASES}/latest/download/{name}"), limit, &mut b).map(|_| b)
     };
-    let (catalog, signed) = (get("catalogo.json", LARGER)?, get("catalogo.assinatura", 1024)?);
+    let (catalog, signed) = (get("catalog.json", LARGER)?, get("catalog.sig", 1024)?);
     let s = Signed { catalog, signature: signed };
     if !s.is_ours() {
         return Err(t("O catálogo da loja não tem a assinatura certa").into());

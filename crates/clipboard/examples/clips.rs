@@ -1,8 +1,8 @@
-//! `copiados [segundos=6] [claro|escuro] [cheio|vazio|desligado] [roteiro]`. Shows made-up items and exits
+//! `clips [seconds=6] [light|dark] [full|empty|off] [script]`. Shows made-up items and exits
 //! on its own; neither reads nor changes the clipboard. Script steps, separated by spaces: a number waits
-//! that many ms; t=texto types; k=40 presses the key; h=16 sends the character (16 is Ctrl+P); m=200x200, c=200x200 and
-//! d=200x200 move, click and right-click; r=-120 turns the wheel; a opens; f closes; z redoes; x turns protection back on; p=nome captures only the
-//! window rectangle into %TEMP%\doca-copiados. Everything goes only to the windows here.
+//! that many ms; t=text types; k=40 presses the key; h=16 sends the character (16 is Ctrl+P); m=200x200, c=200x200 and
+//! d=200x200 move, click and right-click; r=-120 turns the wheel; a opens; f closes; z redoes; x turns protection back on; p=name captures only the
+//! window rectangle into %TEMP%\doca-clips. Everything goes only to the windows here.
 use doca_clipboard::{Clips, Fictitious};
 use doca_types::Image;
 use smooth_compose::Gfx;
@@ -93,7 +93,7 @@ unsafe fn take_photo(window: HWND, name: &str) -> Result<()> {
     v.extend(px);
     SelectObject(dc, before);
     let _ = (DeleteObject(b.into()), DeleteDC(dc), ReleaseDC(None, screen));
-    let folder = std::env::temp_dir().join("doca-copiados");
+    let folder = std::env::temp_dir().join("doca-clips");
     if let Err(e) = std::fs::create_dir_all(&folder).and_then(|_| std::fs::write(folder.join(format!("{name}.bmp")), v)) {
         println!("didn't save: {e}");
     }
@@ -143,7 +143,7 @@ fn main() -> Result<()> {
         let mut protected = 0;
         GetWindowDisplayAffinity(window, &mut protected)?;
         println!("left out of recordings: {}", protected == WDA_EXCLUDEFROMCAPTURE.0);
-        screen.demonstrate(arg(1) != "claro", arg(2) != "desligado", if matches!(arg(2), "" | "cheio") { items(&gfx)? } else { vec![] })?;
+        screen.demonstrate(arg(1) != "light", arg(2) != "off", if matches!(arg(2), "" | "full") { items(&gfx)? } else { vec![] })?;
 
         let (w, h) = (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
         let background = h - 140;

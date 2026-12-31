@@ -18,5 +18,5 @@ doca-update.workspace = true
 doca-widgets.workspace = true
 
 [[example]]
-name = "loja"
+name = "store"
 test = true

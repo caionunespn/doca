@@ -14,7 +14,7 @@ use windows::Win32::System::Com::COINIT_MULTITHREADED;
 type Answer<T> = std::result::Result<T, String>;
 
 /// The catalog and its signature, as they came, for when there is no internet.
-const SAVED: [&str; 2] = ["catalogo.json", "catalogo.assinatura"];
+const SAVED: [&str; 2] = ["catalog.json", "catalog.sig"];
 
 pub(super) struct Shop {
     window: doca_dock::Store,

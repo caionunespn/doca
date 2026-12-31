@@ -27,10 +27,10 @@ pub struct Notes(pub PathBuf);
 
 impl Notes {
     fn trial(&self) -> PathBuf {
-        self.0.join("teste.json")
+        self.0.join("trial.json")
     }
     fn first(&self) -> PathBuf {
-        self.0.join("antes.json")
+        self.0.join("before.json")
     }
     fn read(file: &Path) -> Option<Before> {
         serde_json::from_slice(&fs::read(file).ok()?).ok()
@@ -88,7 +88,7 @@ impl Notes {
         let Content::Theme(t) = &p.content else { return None };
         let name = t.wallpaper.as_ref()?;
         let kind = if name.ends_with(".png") { "png" } else { "jpg" };
-        let file = self.0.join(format!("papel-{}-{}.{kind}", p.info.id, p.info.version));
+        let file = self.0.join(format!("wallpaper-{}-{}.{kind}", p.info.id, p.info.version));
         let bytes = p.images.get(name)?;
         fs::create_dir_all(&self.0).and_then(|_| fs::write(&file, bytes)).ok()?;
         Some(file)
@@ -103,7 +103,7 @@ impl Notes {
     pub fn sweep(&self, used: Option<&Walls>) {
         for f in fs::read_dir(&self.0).into_iter().flatten().flatten() {
             let file = f.path();
-            let ours = f.file_name().to_string_lossy().starts_with("papel-");
+            let ours = f.file_name().to_string_lossy().starts_with("wallpaper-");
             if ours && !used.is_some_and(|w| w.each.iter().any(|(_, p)| *p == file)) {
                 let _ = fs::remove_file(file);
             }
@@ -185,13 +185,13 @@ mod tests {
             tint_strength: 60,
             font: ThemeFont::Mono,
             texture: Texture::Dots,
-            wallpaper: Some("papel.png".into()),
-            icons: [("explorer.exe".into(), "pasta.png".into())].into(),
+            wallpaper: Some("wallpaper.png".into()),
+            icons: [("explorer.exe".into(), "folder.png".into())].into(),
         };
         Package {
             info: ItemInfo { id: id.into(), version: 1, name: id.into(), author: "Doca".into(), description: "Teste".into(), license: License::Cc0, minimum: "0.15.0".into() },
             content: Content::Theme(Box::new(spec)),
-            images: ["papel.png", "pasta.png"].map(|n| (n.to_string(), PNG.to_vec())).into(),
+            images: ["wallpaper.png", "folder.png"].map(|n| (n.to_string(), PNG.to_vec())).into(),
         }
     }
     fn notes(name: &str) -> Notes {
@@ -209,7 +209,7 @@ mod tests {
         assert_eq!(n.trying(), None);
         n.begin(|| at(None, "a.jpg")).unwrap();
         // Another theme tried right after: what comes back is still from before the first.
-        assert_eq!(n.begin(|| at(None, "papel-x-1.png")).unwrap(), at(None, "a.jpg"));
+        assert_eq!(n.begin(|| at(None, "wallpaper-x-1.png")).unwrap(), at(None, "a.jpg"));
         assert_eq!(Notes(n.0.clone()).trying(), Some(at(None, "a.jpg")));
         n.undone();
         assert_eq!((n.trying(), n.before_themes()), (None, None));
@@ -221,7 +221,7 @@ mod tests {
         let n = notes("troca");
         n.begin(|| at(None, "a.jpg")).unwrap();
         n.keep();
-        n.begin(|| at(Some("um"), "papel-um-1.png")).unwrap();
+        n.begin(|| at(Some("um"), "wallpaper-um-1.png")).unwrap();
         n.keep();
         assert_eq!((n.trying(), n.before_themes()), (None, Some(at(None, "a.jpg"))));
         n.forget();
@@ -235,7 +235,7 @@ mod tests {
         let n = notes("nossa");
         n.begin(|| at(None, "a.jpg")).unwrap();
         n.keep();
-        let ours = n.0.join("papel-um-1.png").to_string_lossy().into_owned();
+        let ours = n.0.join("wallpaper-um-1.png").to_string_lossy().into_owned();
         n.begin(|| at(None, &ours)).unwrap();
         n.keep();
         assert_eq!(n.before_themes(), Some(at(None, "a.jpg")));
@@ -269,7 +269,7 @@ mod tests {
         // One picture for many programs is in the memory once.
         let mut many = theme("um");
         let Content::Theme(t) = &mut many.content else { panic!() };
-        t.icons = ["a.exe", "b.exe"].map(|k| (k.into(), "pasta.png".into())).into();
+        t.icons = ["a.exe", "b.exe"].map(|k| (k.into(), "folder.png".into())).into();
         icons.wear(Some(&many));
         assert!(Arc::ptr_eq(&icons.bytes(&app("x", "a.exe")).unwrap(), &icons.bytes(&app("x", "b.exe")).unwrap()));
         icons.wear(None);

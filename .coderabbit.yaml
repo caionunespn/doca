@@ -2,7 +2,7 @@
 language: en-US
 reviews:
   profile: chill
-  # Só comenta: quem aprova e faz o merge é uma pessoa.
+  # Only comments: a person approves and merges.
   auto_approvals:
     enabled: false
     allow_author_approval: false
@@ -15,5 +15,5 @@ reviews:
       instructions: >
         Look for real defects: Windows calls with unhandled errors, `unsafe` without a guarantee, leaked handles,
         anything that blocks the UI thread. The Windows taskbar must come back after any failure. What the person
-        copies, types or receives as a notification must never reach disk, logs or the network. Only `atualizacao`
+        copies, types or receives as a notification must never reach disk, logs or the network. Only `update`
         uses the internet. Do not ask for more comments or abstractions.

@@ -37,9 +37,9 @@ pub fn check(info: &ItemInfo, content: &Content) -> Result<(), Refused> {
         return bad("id");
     }
     if info.version == 0 || !good_version(&info.minimum) {
-        return bad("versao");
+        return bad("version");
     }
-    for (what, s, maximum) in [("nome", &info.name, 40), ("autor", &info.author, 40), ("descricao", &info.description, 140)] {
+    for (what, s, maximum) in [("name", &info.name, 40), ("author", &info.author, 40), ("description", &info.description, 140)] {
         if !good_line(s, maximum) {
             return bad(what);
         }
@@ -55,13 +55,13 @@ const ICONS: usize = 200;
 
 fn theme(t: &ThemeSpec) -> Result<(), Refused> {
     if t.magnifier > 90 || t.tint_strength > 60 || t.tint.len() > 2 {
-        return bad("lupa ou tinta");
+        return bad("magnify or tint");
     }
     if let Some(c) = std::iter::once(&t.accent).chain(&t.tint).find(|c| hex_color(c).is_none()) {
-        return bad(format!("cor {c}"));
+        return bad(format!("color {c}"));
     }
     if t.icons.len() > ICONS || t.icons.keys().any(|k| k.is_empty() || k.len() > 200 || k.contains(char::is_control) || *k != k.to_lowercase()) {
-        return bad("icones");
+        return bad("icons");
     }
     Ok(())
 }
@@ -70,7 +70,7 @@ fn widget(w: &WidgetSpec) -> Result<(), Refused> {
     let o = &w.options;
     let repeats = o.iter().enumerate().any(|(i, a)| o[..i].iter().any(|b| a.id == b.id));
     if o.len() > OPTIONS || repeats || o.iter().any(|o| !good_id(&o.id) || !good_line(&o.name, 40)) {
-        return bad("opcoes");
+        return bad("options");
     }
     [&w.compact, &w.full].into_iter().flat_map(|f| [Some(&f.root), f.upright.as_ref()]).flatten().try_for_each(|r| piece(r, o, 1, &mut 0))
 }
@@ -78,13 +78,13 @@ fn widget(w: &WidgetSpec) -> Result<(), Refused> {
 fn piece(p: &Piece, options: &[ItemOption], level: usize, n: &mut usize) -> Result<(), Refused> {
     *n += 1;
     if *n > PIECES || level > LEVELS {
-        return bad(format!("mais de {PIECES} peças ou {LEVELS} níveis"));
+        return bad(format!("more than {PIECES} pieces or {LEVELS} levels"));
     }
     match p {
-        Piece::Text { value, size, .. } if value.chars().count() > 200 || bits(value).is_none() || !(8..=100).contains(size) => return bad(format!("texto {value}")),
-        Piece::When { option, .. } if options.iter().all(|o| o.id != *option) => return bad(format!("opcao {option}")),
-        Piece::Icon { size, .. } if !(8..=100).contains(size) => return bad("icone"),
-        Piece::Chart { values } if values.is_empty() || values.len() > 3 => return bad("grafico"),
+        Piece::Text { value, size, .. } if value.chars().count() > 200 || bits(value).is_none() || !(8..=100).contains(size) => return bad(format!("text {value}")),
+        Piece::When { option, .. } if options.iter().all(|o| o.id != *option) => return bad(format!("option {option}")),
+        Piece::Icon { size, .. } if !(8..=100).contains(size) => return bad("icon"),
+        Piece::Chart { values } if values.is_empty() || values.len() > 3 => return bad("chart"),
         _ => {}
     }
     p.children().try_for_each(|c| piece(c, options, level + 1, n))

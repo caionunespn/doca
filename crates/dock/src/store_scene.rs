@@ -403,7 +403,7 @@ pub mod tests {
                 icons: Default::default(),
             }))
         } else {
-            Content::Widget(Box::new(WidgetSpec { options: vec![], compact: form(WidgetSize::P), full: form(WidgetSize::G) }))
+            Content::Widget(Box::new(WidgetSpec { options: vec![], compact: form(WidgetSize::Small), full: form(WidgetSize::Large) }))
         };
         let info = ItemInfo { id: id.into(), version: 1, name: name.into(), author: author.into(), description: "Um item".into(), license: License::Cc0, minimum: "0.15.0".into() };
         Card { info, content, thumb: None, state, mine: false, listed: true, full: true }

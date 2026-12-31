@@ -1,17 +1,17 @@
-A Doca usa código de outros projetos.
+Doca uses code from other projects.
 
-Smooth (crates compose, motion e shapes), MIT ou Apache-2.0:
+Smooth (crates compose, motion and shapes), MIT or Apache-2.0:
 https://github.com/fursonek/smooth
 
-ManagedShell, Apache-2.0 (a técnica da bandeja; texto em LICENSE-APACHE):
+ManagedShell, Apache-2.0 (the tray technique; text in LICENSE-APACHE):
 https://github.com/cairoshell/ManagedShell
-WinRust, MIT ou Apache-2.0 (a leitura dos botões das miniaturas):
+WinRust, MIT or Apache-2.0 (reading the thumbnail buttons):
 https://github.com/HuhDept/WinRust
 
-windows-rs (Microsoft), serde, serde_json, itoa, memchr, zmij, qrcodegen, accesskit, hashbrown, uuid e static_assertions,
-MIT, Apache-2.0 ou Unlicense; foldhash, Zlib.
+windows-rs (Microsoft), serde, serde_json, itoa, memchr, zmij, qrcodegen, accesskit, hashbrown, uuid and static_assertions,
+MIT, Apache-2.0 or Unlicense; foldhash, Zlib.
 
-VT323 (a fonte dos temas de terminal), SIL Open Font License 1.1:
+VT323 (the font of the terminal themes), SIL Open Font License 1.1:
 https://github.com/phoikoi/VT323
 
 ----- Smooth -----

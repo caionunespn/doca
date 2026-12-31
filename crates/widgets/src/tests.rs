@@ -48,7 +48,7 @@ fn long() -> Data {
 #[test]
 fn models_pass_the_store_rules() {
     let v = models::all();
-    assert_eq!(v.iter().map(|p| p.info.id.as_str()).collect::<Vec<_>>(), ["relogio", "calendario", "musica", "bateria", "uso", "notas"]);
+    assert_eq!(v.iter().map(|p| p.info.id.as_str()).collect::<Vec<_>>(), ["clock", "calendar", "music", "battery", "usage", "notes"]);
     for p in v {
         assert_eq!(Package::read(&p.write().unwrap()), Ok(p));
     }
@@ -150,13 +150,13 @@ fn only_what_changed_is_different() {
     a.music.as_mut().unwrap().playing = false;
     let mut b = a.clone();
     b.status.usage.processor = 0.9;
-    assert_eq!(ids(&a, &b), ["uso"]);
+    assert_eq!(ids(&a, &b), ["usage"]);
     let mut b = a.clone();
     b.status.hour = "14:33".into();
-    assert_eq!(ids(&a, &b), ["relogio"]);
+    assert_eq!(ids(&a, &b), ["clock"]);
 }
 
-/// `DOCA_FOTOS=folder cargo test -p doca-widgets pictures`: the models as they show, for looking at.
+/// `DOCA_PHOTOS=folder cargo test -p doca-widgets pictures`: the models as they show, for looking at.
 #[test]
 fn pictures_of_every_model() {
     use windows::Win32::System::WinRT::*;
@@ -169,7 +169,7 @@ fn pictures_of_every_model() {
     let palettes = [
         ("escuro", Palette::new(true, rgb(0x5b7cfa), 0.8), Texture::Smooth),
         ("claro", Palette::new(false, rgb(0x5b7cfa), 0.8), Texture::Smooth),
-        ("pontos", Palette::new(true, rgb(0xdc1f3a), 0.8).dressed(look), Texture::Dots),
+        ("dots", Palette::new(true, rgb(0xdc1f3a), 0.8).dressed(look), Texture::Dots),
     ];
     for (name, p, texture) in palettes {
         let mut v = vec![];
@@ -199,7 +199,7 @@ fn pictures_of_every_model() {
             })
             .unwrap();
         assert!(bgra.chunks(4).any(|c| c[..3] != bgra[..3]));
-        if let Ok(folder) = std::env::var("DOCA_FOTOS") {
+        if let Ok(folder) = std::env::var("DOCA_PHOTOS") {
             let file = std::path::Path::new(&folder).join(format!("{name}.bmp"));
             let mut out = vec![0u8; 54];
             out[..2].copy_from_slice(b"BM");

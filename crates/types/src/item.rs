@@ -7,18 +7,13 @@ use std::collections::BTreeMap;
 #[serde(deny_unknown_fields)]
 pub struct ItemInfo {
     pub id: String,
-    #[serde(rename = "versao")]
     pub version: u32,
-    #[serde(rename = "nome")]
     pub name: String,
-    #[serde(rename = "autor")]
     pub author: String,
-    #[serde(rename = "descricao")]
     pub description: String,
-    #[serde(rename = "licenca")]
     pub license: License,
     /// The oldest Doca that understands it, like "0.15.0".
-    #[serde(rename = "doca_minima")]
+    #[serde(rename = "min_doca")]
     pub minimum: String,
 }
 
@@ -34,7 +29,7 @@ pub enum License {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Content {
-    #[serde(rename = "tema")]
+    #[serde(rename = "theme")]
     Theme(Box<ThemeSpec>),
     #[serde(rename = "widget")]
     Widget(Box<WidgetSpec>),
@@ -44,47 +39,82 @@ pub enum Content {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ThemeSpec {
-    #[serde(rename = "claro_escuro")]
+    #[serde(rename = "mode", with = "ModeName")]
     pub theme: Theme,
-    #[serde(rename = "vidro")]
+    #[serde(rename = "glass", with = "GlassName")]
     pub pane: Pane,
-    #[serde(rename = "cantos")]
+    #[serde(with = "CornersName")]
     pub corners: Corners,
+    #[serde(with = "ZoomName")]
     pub zoom: Zoom,
     /// In percent, up to 90.
-    #[serde(rename = "lupa")]
+    #[serde(rename = "magnify")]
     pub magnifier: u8,
     /// `#rrggbb`, like the ones in `tint`.
-    #[serde(rename = "destaque")]
     pub accent: String,
-    #[serde(rename = "tinta", default)]
+    #[serde(default)]
     pub tint: Vec<String>,
     /// In percent, up to 60.
-    #[serde(rename = "forca_da_tinta", default)]
+    #[serde(default)]
     pub tint_strength: u8,
-    #[serde(rename = "fonte", default)]
+    #[serde(default)]
     pub font: ThemeFont,
-    #[serde(rename = "textura", default)]
+    #[serde(default)]
     pub texture: Texture,
     /// The name of one of the item's pictures.
-    #[serde(rename = "papel", default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wallpaper: Option<String>,
     /// From the program, "explorer.exe" or a Store app's id, to one of the item's pictures.
-    #[serde(rename = "icones", default)]
+    #[serde(default)]
     pub icons: BTreeMap<String, String>,
+}
+
+/// The settings of these four are saved in Portuguese since the first Doca. An item says them in English.
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "Theme", rename_all = "lowercase")]
+enum ModeName {
+    #[serde(rename = "auto")]
+    Automatic,
+    Light,
+    #[serde(rename = "dark")]
+    IsDark,
+}
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "Pane", rename_all = "lowercase")]
+enum GlassName {
+    #[serde(rename = "clear")]
+    Transparent,
+    Normal,
+    Frosted,
+}
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "Corners", rename_all = "lowercase")]
+enum CornersName {
+    Square,
+    #[serde(rename = "normal")]
+    Regular,
+    #[serde(rename = "round")]
+    Rounded,
+}
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "Zoom", rename_all = "lowercase")]
+enum ZoomName {
+    Wave,
+    #[serde(rename = "single")]
+    Icon,
 }
 
 /// Never a file: only typefaces Windows has, or that the store itself signs.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ThemeFont {
     #[default]
-    #[serde(rename = "padrao")]
+    #[serde(rename = "default")]
     Standard,
     #[serde(rename = "mono")]
     Mono,
-    #[serde(rename = "serifa")]
+    #[serde(rename = "serif")]
     Serif,
-    #[serde(rename = "tecnica")]
+    #[serde(rename = "technical")]
     Technical,
     #[serde(rename = "terminal")]
     Terminal,
@@ -93,9 +123,9 @@ pub enum ThemeFont {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Texture {
     #[default]
-    #[serde(rename = "lisa")]
+    #[serde(rename = "smooth")]
     Smooth,
-    #[serde(rename = "pontos")]
+    #[serde(rename = "dots")]
     Dots,
 }
 
@@ -103,11 +133,9 @@ pub enum Texture {
 #[serde(deny_unknown_fields)]
 pub struct WidgetSpec {
     /// What the person can turn on and off in it.
-    #[serde(rename = "opcoes", default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub options: Vec<ItemOption>,
-    #[serde(rename = "compacta")]
     pub compact: Form,
-    #[serde(rename = "completa")]
     pub full: Form,
 }
 
@@ -115,135 +143,112 @@ pub struct WidgetSpec {
 #[serde(deny_unknown_fields)]
 pub struct ItemOption {
     pub id: String,
-    #[serde(rename = "nome")]
     pub name: String,
-    #[serde(rename = "ligada", default)]
+    #[serde(default)]
     pub on: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Form {
-    #[serde(rename = "tamanho")]
     pub size: WidgetSize,
-    #[serde(rename = "raiz")]
     pub root: Piece,
     /// The one for when it stands. Without it, rows and columns of `root` trade places.
-    #[serde(rename = "em_pe", default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub upright: Option<Piece>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum WidgetSize {
-    F,
-    L,
-    P,
-    M,
-    G,
+    Tiny,
+    Strip,
+    Small,
+    Medium,
+    Large,
 }
 impl WidgetSize {
     /// In logical pixels.
     pub fn area(self) -> (f32, f32) {
         match self {
-            WidgetSize::F => (150.0, 67.0),
-            WidgetSize::L => (316.0, 67.0),
-            WidgetSize::P => (150.0, 150.0),
-            WidgetSize::M => (316.0, 150.0),
-            WidgetSize::G => (316.0, 316.0),
+            WidgetSize::Tiny => (150.0, 67.0),
+            WidgetSize::Strip => (316.0, 67.0),
+            WidgetSize::Small => (150.0, 150.0),
+            WidgetSize::Medium => (316.0, 150.0),
+            WidgetSize::Large => (316.0, 316.0),
         }
     }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "tipo", deny_unknown_fields)]
+#[serde(tag = "type", deny_unknown_fields)]
 pub enum Piece {
-    #[serde(rename = "coluna")]
+    #[serde(rename = "column")]
     Column {
-        #[serde(rename = "itens")]
         items: Vec<Piece>,
-        #[serde(rename = "vao", default)]
+        #[serde(default)]
         gap: u8,
     },
-    #[serde(rename = "linha")]
+    #[serde(rename = "row")]
     Row {
-        #[serde(rename = "itens")]
         items: Vec<Piece>,
-        #[serde(rename = "vao", default)]
+        #[serde(default)]
         gap: u8,
     },
-    #[serde(rename = "pilha")]
-    Stack {
-        #[serde(rename = "itens")]
-        items: Vec<Piece>,
-    },
+    #[serde(rename = "stack")]
+    Stack { items: Vec<Piece> },
     /// Its pieces go straight into whoever holds it: `items` with the option on, `otherwise` with it off.
-    #[serde(rename = "se")]
+    #[serde(rename = "if")]
     When {
-        #[serde(rename = "opcao")]
         option: String,
-        #[serde(rename = "itens")]
         items: Vec<Piece>,
-        #[serde(rename = "senao", default)]
+        #[serde(rename = "else", default)]
         otherwise: Vec<Piece>,
     },
     /// Takes what is left over.
-    #[serde(rename = "espaco")]
+    #[serde(rename = "space")]
     Space {},
-    #[serde(rename = "texto")]
+    #[serde(rename = "text")]
     Text {
-        /// Plain text, with data between braces: `{hora}`.
-        #[serde(rename = "valor")]
+        /// Plain text, with data between braces: `{time}`.
         value: String,
-        #[serde(rename = "corpo", default = "body")]
+        #[serde(default = "body")]
         size: u8,
-        #[serde(rename = "forte", default)]
+        #[serde(rename = "bold", default)]
         strong: bool,
-        #[serde(rename = "cor", default)]
+        #[serde(default)]
         color: PieceColor,
     },
-    #[serde(rename = "icone")]
+    #[serde(rename = "icon")]
     Icon {
-        #[serde(rename = "nome")]
         name: Glyph,
-        #[serde(rename = "corpo", default = "body")]
+        #[serde(default = "body")]
         size: u8,
-        #[serde(rename = "cor", default)]
+        #[serde(default)]
         color: PieceColor,
     },
-    #[serde(rename = "capa")]
+    #[serde(rename = "cover")]
     Cover {},
-    #[serde(rename = "barra")]
-    Bar {
-        #[serde(rename = "dado")]
-        value: Level,
-    },
-    #[serde(rename = "anel")]
-    Ring {
-        #[serde(rename = "dado")]
-        value: Level,
-    },
+    #[serde(rename = "bar")]
+    Bar { value: Level },
+    #[serde(rename = "ring")]
+    Ring { value: Level },
     /// The last minute, one line for each.
-    #[serde(rename = "grafico")]
-    Chart {
-        #[serde(rename = "dados")]
-        values: Vec<Level>,
-    },
-    #[serde(rename = "mes")]
+    #[serde(rename = "chart")]
+    Chart { values: Vec<Level> },
+    #[serde(rename = "month")]
     Month {
         /// The week starts on Monday.
-        #[serde(rename = "segunda", default)]
+        #[serde(default)]
         monday: bool,
     },
     /// The battery of the Bluetooth devices.
-    #[serde(rename = "aparelhos")]
+    #[serde(rename = "devices")]
     Devices {},
-    #[serde(rename = "notas")]
+    #[serde(rename = "notes")]
     Notes {},
-    #[serde(rename = "botao")]
-    Button {
-        #[serde(rename = "acao")]
-        action: PieceAction,
-    },
+    #[serde(rename = "button")]
+    Button { action: PieceAction },
 }
 
 fn body() -> u8 {
@@ -265,52 +270,52 @@ impl Piece {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PieceColor {
     #[default]
-    #[serde(rename = "texto")]
+    #[serde(rename = "text")]
     Text,
-    #[serde(rename = "suave")]
+    #[serde(rename = "dim")]
     Dim,
-    #[serde(rename = "destaque")]
+    #[serde(rename = "accent")]
     Accent,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Glyph {
-    #[serde(rename = "relogio")]
+    #[serde(rename = "clock")]
     Clock,
-    #[serde(rename = "calendario")]
+    #[serde(rename = "calendar")]
     Calendar,
-    #[serde(rename = "musica")]
+    #[serde(rename = "music")]
     Music,
-    #[serde(rename = "bateria")]
+    #[serde(rename = "battery")]
     Battery,
-    #[serde(rename = "processador")]
+    #[serde(rename = "cpu")]
     Processor,
-    #[serde(rename = "memoria")]
+    #[serde(rename = "memory")]
     Memory,
-    #[serde(rename = "nota")]
+    #[serde(rename = "note")]
     Note,
 }
 
 /// What goes from 0 to 1.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Level {
-    #[serde(rename = "bateria")]
+    #[serde(rename = "battery")]
     Battery,
-    #[serde(rename = "processador")]
+    #[serde(rename = "cpu")]
     Processor,
-    #[serde(rename = "memoria")]
+    #[serde(rename = "memory")]
     Memory,
-    #[serde(rename = "musica.posicao")]
+    #[serde(rename = "music.position")]
     Position,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PieceAction {
-    #[serde(rename = "musica.tocar")]
+    #[serde(rename = "music.play")]
     Play,
-    #[serde(rename = "musica.voltar")]
+    #[serde(rename = "music.previous")]
     Back,
-    #[serde(rename = "musica.avancar")]
+    #[serde(rename = "music.next")]
     Forward,
 }
 
@@ -332,18 +337,18 @@ pub enum Datum {
 }
 impl Datum {
     pub const ALL: [(&'static str, Datum); 12] = [
-        ("hora", Datum::Hour),
-        ("data", Datum::Date),
-        ("dia", Datum::Day),
-        ("semana", Datum::Weekday),
-        ("mes", Datum::Month),
-        ("bateria", Datum::Battery),
-        ("carregando", Datum::Charging),
-        ("processador", Datum::Processor),
-        ("memoria", Datum::Memory),
-        ("musica.titulo", Datum::Title),
-        ("musica.artista", Datum::Artist),
-        ("musica.posicao", Datum::Position),
+        ("time", Datum::Hour),
+        ("date", Datum::Date),
+        ("day", Datum::Day),
+        ("weekday", Datum::Weekday),
+        ("month", Datum::Month),
+        ("battery", Datum::Battery),
+        ("charging", Datum::Charging),
+        ("cpu", Datum::Processor),
+        ("memory", Datum::Memory),
+        ("music.title", Datum::Title),
+        ("music.artist", Datum::Artist),
+        ("music.position", Datum::Position),
     ];
 }
 
@@ -353,7 +358,7 @@ pub enum Bit {
     Datum(Datum),
 }
 
-/// The pieces of a text such as `{hora} · {dia}`; `None` with a brace out of place or data that doesn't exist.
+/// The pieces of a text such as `{time} · {day}`; `None` with a brace out of place or data that doesn't exist.
 pub fn bits(text: &str) -> Option<Vec<Bit>> {
     let (mut v, mut rest) = (vec![], text);
     while let Some(i) = rest.find(['{', '}']) {

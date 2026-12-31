@@ -18,27 +18,27 @@ pub struct Catalog {
 pub struct Entry {
     #[serde(rename = "item")]
     pub info: ItemInfo,
-    #[serde(rename = "conteudo")]
+    #[serde(rename = "content")]
     pub content: Content,
     /// A JPEG of up to 320x180, in base64.
-    #[serde(rename = "miniatura", default, skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "thumbnail", default, skip_serializing_if = "Option::is_none")]
     pub thumb: Option<String>,
     /// The catalog that brought this version of the item: its file is there.
-    #[serde(rename = "lancamento")]
+    #[serde(rename = "release")]
     pub release: u32,
-    #[serde(rename = "tamanho")]
+    #[serde(rename = "size")]
     pub size: u64,
     /// SHA-256, in hexadecimal.
-    #[serde(rename = "resumo")]
+    #[serde(rename = "sha256")]
     pub digest: String,
 }
 
 /// The items stay raw: one from a newer Doca doesn't hide the others.
 #[derive(Serialize, Deserialize)]
 struct Raw {
-    #[serde(rename = "numero")]
+    #[serde(rename = "number")]
     number: u32,
-    #[serde(rename = "itens")]
+    #[serde(rename = "items")]
     items: Vec<serde_json::Value>,
 }
 
@@ -90,14 +90,14 @@ mod tests {
 
     fn entry(id: &str) -> String {
         format!(
-            r#"{{"item":{{"id":"{id}","versao":1,"nome":"Relógio","autor":"Doca","descricao":"Só a hora","licenca":"CC0-1.0","doca_minima":"0.15.0"}},
-            "conteudo":{{"widget":{{"compacta":{{"tamanho":"F","raiz":{{"tipo":"texto","valor":"{{hora}}"}}}},"completa":{{"tamanho":"M","raiz":{{"tipo":"mes"}}}}}}}},
-            "miniatura":"/9j/4AAQ","lancamento":2,"tamanho":900,"resumo":"{}"}}"#,
+            r#"{{"item":{{"id":"{id}","version":1,"name":"Relógio","author":"Doca","description":"Só a hora","license":"CC0-1.0","min_doca":"0.15.0"}},
+            "content":{{"widget":{{"compact":{{"size":"tiny","root":{{"type":"text","value":"{{time}}"}}}},"full":{{"size":"medium","root":{{"type":"month"}}}}}}}},
+            "thumbnail":"/9j/4AAQ","release":2,"size":900,"sha256":"{}"}}"#,
             "0a".repeat(32)
         )
     }
     fn catalog(items: &[String]) -> Vec<u8> {
-        format!(r#"{{"numero":4,"itens":[{}]}}"#, items.join(",")).into_bytes()
+        format!(r#"{{"number":4,"items":[{}]}}"#, items.join(",")).into_bytes()
     }
     fn ids(items: &[String]) -> Vec<String> {
         Catalog::read(&catalog(items), 0).unwrap().items.into_iter().map(|e| e.info.id).collect()
@@ -105,7 +105,7 @@ mod tests {
 
     #[test]
     fn older_catalog_is_refused() {
-        let c = catalog(&[entry("relogio")]);
+        let c = catalog(&[entry("clock")]);
         assert_eq!(Catalog::read(&c, 5), Err(Refused::Old));
         let read = Catalog::read(&c, 4).unwrap();
         assert_eq!(Catalog::read(&read.write().unwrap(), 4), Ok(read));
@@ -114,20 +114,20 @@ mod tests {
 
     #[test]
     fn one_bad_entry_does_not_hide_the_others() {
-        let good = entry("relogio");
+        let good = entry("clock");
         for (from, to) in [
-            (r#""tipo":"mes""#, r#""tipo":"novidade""#),
+            (r#""type":"month""#, r#""type":"novidade""#),
             ("0a0a", "0A0A"),
-            (r#""lancamento":2"#, r#""lancamento":5"#),
-            (r#""lancamento":2"#, r#""lancamento":0"#),
-            (r#""tamanho":900"#, r#""tamanho":8388609"#),
+            (r#""release":2"#, r#""release":5"#),
+            (r#""release":2"#, r#""release":0"#),
+            (r#""size":900"#, r#""size":8388609"#),
             ("/9j/", "<svg"),
-            (r#""id":"relogio""#, r#""id":"../fora""#),
+            (r#""id":"clock""#, r#""id":"../fora""#),
         ] {
             let bad = good.replacen(from, to, 1);
             assert_ne!(bad, good);
-            assert_eq!(ids(&[bad, entry("mes"), entry("outro")]), ["mes", "outro"], "{to}");
+            assert_eq!(ids(&[bad, entry("month"), entry("outro")]), ["month", "outro"], "{to}");
         }
-        assert_eq!(ids(&[good.clone(), good]), ["relogio"]);
+        assert_eq!(ids(&[good.clone(), good]), ["clock"]);
     }
 }

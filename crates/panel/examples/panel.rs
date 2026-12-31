@@ -1,5 +1,5 @@
-//! `painel [segundos] [cena] [claro|escuro]`, with fake data. Each scene sends messages only to its own
-//! window and saves screenshots of the panel rectangle in `%TEMP%\doca-painel`. With no scene, or with `focused`, the panel takes
+//! `panel [seconds] [scene] [light|dark]`, with fake data. Each scene sends messages only to its own
+//! window and saves screenshots of the panel rectangle in `%TEMP%\doca-panel`. With no scene, or with `focused`, the panel takes
 //! the keyboard and really responds.
 use doca_panel::{Panel, Tab};
 use doca_types::*;
@@ -127,7 +127,7 @@ fn print(r: RECT, name: &str) -> Result<()> {
         did_copy?;
         // PNG doesn't take 32 bits without alpha.
         let px: Vec<u8> = px.chunks(4).flat_map(|p| [p[0], p[1], p[2]]).collect();
-        let folder = std::env::temp_dir().join("doca-painel");
+        let folder = std::env::temp_dir().join("doca-panel");
         let _ = std::fs::create_dir_all(&folder);
         let f: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;
         let s = f.CreateStream()?;
@@ -164,7 +164,7 @@ fn on_click(chunk: &'static str) -> [Step; 4] {
 fn opens(p: &Panel, tab: Tab, c: (i32, i32)) {
     let t = Instant::now();
     p.open(tab, (c.0, c.1, false));
-    println!("abriu em {:?}", t.elapsed());
+    println!("opened in {:?}", t.elapsed());
 }
 
 fn steps_script(scene: &str) -> Vec<Step> {
@@ -172,24 +172,24 @@ fn steps_script(scene: &str) -> Vec<Step> {
     let notices_open = || Does(|p, c| opens(p, Tab::Notices, c));
     let mut v = vec![Delay(200)];
     match scene {
-        "controles" => {
-            v.extend([controls_open(), Delay(900), Print("controles"), Does(|p, _| p.controls(&controls(3, false))), Delay(700), Print("sem-musica")]);
+        "controls" => {
+            v.extend([controls_open(), Delay(900), Print("controls"), Does(|p, _| p.controls(&controls(3, false))), Delay(700), Print("sem-music")]);
             v.extend(on_click("CurrentOutput"));
-            v.extend([Delay(700), Print("saidas")]);
+            v.extend([Delay(700), Print("outputs")]);
             v.extend(on_click("Output(\"s1\")"));
             v.push(Delay(300));
         }
         // Coming down from a bar at the top, already on Wi-Fi.
-        "alto" => v.extend([
+        "tall" => v.extend([
             Does(|p, c| {
                 p.open(Tab::ControlState, (c.0, 90, true));
                 println!("opened the list: {}, again: {}", p.show_wifi(), p.show_wifi());
             }),
             Delay(900),
             Does(|p, _| println!("{:?}", p.window().1)),
-            Print("alto"),
+            Print("tall"),
         ]),
-        "sem-fio" => {
+        "wireless" => {
             v.extend([controls_open(), Delay(900)]);
             v.extend(on_click("Open(Wifi)"));
             v.extend([Delay(700), Print("wifi")]);
@@ -198,33 +198,33 @@ fn steps_script(scene: &str) -> Vec<Step> {
             v.extend([Delay(700), Print("bluetooth")]);
             v.extend(on_click("Device(\"Caixa da sala\")"));
             v.extend(on_click("TurnOn(Bluetooth)"));
-            v.extend([Delay(700), Print("desligado")]);
+            v.extend([Delay(700), Print("off")]);
         }
-        "programas" => v.extend([
+        "programs" => v.extend([
             Does(|p, _| p.controls(&controls(8, true))),
             Does(|p, _| p.tray(&tray(14))),
             controls_open(),
             Delay(900),
             AtPlace(WM_MOUSEMOVE, 0, "Icon(\"b3\")", 0),
             Delay(400),
-            Print("programas"),
+            Print("programs"),
             AtPlace(WM_MOUSEWHEEL, (-240i16 as u16 as usize) << 16, "Program(\"p1\")", -115),
             Delay(700),
-            Print("programas-rolado"),
+            Print("programs-scrolled"),
         ]),
-        "avisos" => {
-            v.extend([notices_open(), Delay(900), Print("avisos")]);
+        "notices" => {
+            v.extend([notices_open(), Delay(900), Print("notices")]);
             v.extend(on_click("Remove(1)"));
             v.extend(on_click("MonthAfter"));
-            v.extend([AtPlace(WM_MOUSEWHEEL, (-360i16 as u16 as usize) << 16, "Group(\"Correio\")", 0), Delay(600), Print("avisos-rolado")]);
+            v.extend([AtPlace(WM_MOUSEWHEEL, (-360i16 as u16 as usize) << 16, "Group(\"Correio\")", 0), Delay(600), Print("notices-scrolled")]);
             v.extend(on_click("Month"));
             v.extend(on_click("Clear"));
-            v.extend([Does(|p, _| p.notices(Some(&[]))), Delay(700), Print("avisos-vazio"), Does(|p, _| p.notices(None)), Delay(700), Print("avisos-negado")]);
+            v.extend([Does(|p, _| p.notices(Some(&[]))), Delay(700), Print("notices-empty"), Does(|p, _| p.notices(None)), Delay(700), Print("notices-denied")]);
             v.extend(on_click("Permit"));
             v.push(Delay(500));
         }
         // Two separate wheel notches, six in a row, and a touchpad swipe with inertia; the pointer doesn't move.
-        "rola" => {
+        "scroll" => {
             v.extend([notices_open(), Delay(1000), Wheel(0), Delay(300)]);
             let wheel = Wheel;
             v.extend([wheel(-120), Delay(500), wheel(-120), Delay(500)]);
@@ -233,14 +233,14 @@ fn steps_script(scene: &str) -> Vec<Step> {
             (0..60).for_each(|i| v.extend([wheel(((40.0 * 0.94f32.powi(i)) as i16).max(1)), Delay(5)]));
             v.push(Delay(700));
         }
-        "troca" => {
+        "switch" => {
             v.extend([controls_open(), Delay(700)]);
             v.extend(on_click("Tab(Notices)"));
-            v.extend([Delay(700), Print("troca")]);
+            v.extend([Delay(700), Print("switch")]);
             v.extend(on_click("Tab(ControlState)"));
-            v.extend([Delay(600), Does(|p, _| p.rebuild()), Delay(700), Print("refeito")]);
+            v.extend([Delay(600), Does(|p, _| p.rebuild()), Delay(700), Print("rebuilt")]);
         }
-        "arraste" => {
+        "dragging" => {
             v.extend([controls_open(), Delay(700), AtPlace(WM_LBUTTONDOWN, 0, "Ctl(Volume)", 0)]);
             for i in 0..100 {
                 v.extend([AtPlace(WM_MOUSEMOVE, 1, "Ctl(Volume)", i - 40), Delay(10)]);
@@ -253,15 +253,15 @@ fn steps_script(scene: &str) -> Vec<Step> {
                     }));
                 }
             }
-            v.extend([Print("arraste"), AtPlace(WM_LBUTTONUP, 0, "Ctl(Volume)", 59), Delay(1100)]);
+            v.extend([Print("dragging"), AtPlace(WM_LBUTTONUP, 0, "Ctl(Volume)", 59), Delay(1100)]);
             v.extend([AtPlace(WM_LBUTTONDOWN, 0, "Ctl(Time)", 0), AtPlace(WM_MOUSEMOVE, 1, "Ctl(Time)", 40), Delay(50), AtPlace(WM_LBUTTONUP, 0, "Ctl(Time)", 40), Delay(300)]);
             v.extend([AtPlace(WM_MOUSEWHEEL, 120 << 16, "Ctl(Brightness)", 0), Delay(300)]);
         }
-        "teclado" => {
-            v.extend([controls_open(), Delay(500), Key(VK_TAB), Key(VK_TAB), Key(VK_DOWN), Key(VK_DOWN), Delay(300), Key(VK_DOWN), Delay(400), Print("teclado")]);
+        "keyboard" => {
+            v.extend([controls_open(), Delay(500), Key(VK_TAB), Key(VK_TAB), Key(VK_DOWN), Key(VK_DOWN), Delay(300), Key(VK_DOWN), Delay(400), Print("keyboard")]);
             v.extend([Key(VK_RIGHT), Key(VK_SPACE), Delay(300), Key(VK_ESCAPE), Delay(500)]);
         }
-        "bandeja" => {
+        "tray" => {
             v.extend([controls_open(), Delay(600)]);
             v.extend(on_click("Icon(\"b1\")"));
             v.extend([AtPlace(WM_LBUTTONDBLCLK, 0, "Icon(\"b1\")", 0), AtPlace(WM_LBUTTONUP, 0, "Icon(\"b1\")", 0), Delay(100)]);
@@ -269,7 +269,7 @@ fn steps_script(scene: &str) -> Vec<Step> {
             v.extend(on_click("Shortcut(1)"));
             v.push(Delay(500));
         }
-        "iguais" => v.extend([
+        "same" => v.extend([
             controls_open(),
             Delay(700),
             Does(|p, _| {
@@ -293,7 +293,7 @@ fn steps_script(scene: &str) -> Vec<Step> {
             Does(|p, _| println!("open after closing: {:?}", p.is_open())),
         ]),
         // A "program" that takes focus inside the action itself, like an icon's menu; then Esc.
-        "foco" => v.extend([
+        "focus" => v.extend([
             controls_open(),
             Delay(500),
             Does(|p, _| println!("really in front: {}", unsafe { GetForegroundWindow() }.0 as isize == p.window().0)),
@@ -315,7 +315,7 @@ fn main() -> Result<()> {
     let arg = |n| std::env::args().nth(n);
     let seconds: f32 = arg(1).and_then(|s| s.parse().ok()).unwrap_or(6.0);
     let scene = arg(2).unwrap_or_default();
-    let is_dark = arg(3).map(|t| t == "escuro");
+    let is_dark = arg(3).map(|t| t == "dark");
     unsafe {
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         // Must live as long as the thread.
@@ -326,7 +326,7 @@ fn main() -> Result<()> {
         let panel = Panel::fresh(
             &gfx,
             Rc::new({
-                let takes = scene == "foco";
+                let takes = scene == "focus";
                 move |a| {
                     println!("{:>5} {a:?}", start.elapsed().as_millis());
                     if takes && matches!(a, PanelAction::Tray(..)) {
@@ -338,7 +338,7 @@ fn main() -> Result<()> {
             }),
         )?;
         println!("new one in {:?}", start.elapsed());
-        let simulates = !matches!(scene.as_str(), "" | "foco");
+        let simulates = !matches!(scene.as_str(), "" | "focus");
         panel.force(is_dark, simulates);
         panel.controls(&controls(3, true));
         panel.tray(&tray(6));
@@ -388,7 +388,7 @@ fn main() -> Result<()> {
                         PostMessageW(w, WM_KEYDOWN, WPARAM(k.0 as usize), LPARAM(0))?;
                         free = Instant::now() + Duration::from_millis(30);
                     }
-                    Print(name) => print(r, &format!("{name}{}", if is_dark == Some(false) { "-claro" } else { "" }))?,
+                    Print(name) => print(r, &format!("{name}{}", if is_dark == Some(false) { "-light" } else { "" }))?,
                     Does(f) => f(&panel, corner),
                 }
             }

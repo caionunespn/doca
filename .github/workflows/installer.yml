@@ -1,0 +1,77 @@
+name: Installer
+
+# Builds the installer on GitHub. Started by hand on main, it also attests which code it came from and leaves it in a
+# draft release. `installer/release.sh` publishes it, on the computer that has the update key. The key never comes
+# here, and without it no installed Doca accepts what this workflow makes.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: [".github/workflows/installer.yml", "installer/doca.iss", "crates/doca/build.rs"]
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      # Without this the program would need Visual C++ installed.
+      RUSTFLAGS: -C target-feature=+crt-static
+    steps:
+      # No cache on purpose: nothing from outside the repository goes into what will be signed.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: rustup toolchain install stable --profile minimal
+      - if: github.event_name == 'workflow_dispatch'
+        run: cargo test --workspace --locked
+      - run: cargo build --release --locked -p doca
+      - name: Check the name and version
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          $exe = (Get-Item target/release/doca.exe).VersionInfo
+          if ($exe.ProductName -ne 'Doca' -or $exe.ProductVersion -ne $version) { throw "doca.exe says $($exe.ProductName) $($exe.ProductVersion), and should be Doca $version" }
+          if (-not (Select-String -Path installer/doca.iss -SimpleMatch "#define Version `"$version`"")) { throw "doca.iss is not at $version" }
+      - name: Inno Setup
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup --version 6.7.1 --no-progress -y }
+          & $iscc /Q installer\doca.iss
+          if ($LASTEXITCODE) { throw "Inno Setup failed" }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: unsigned-installer
+          path: target/installer/Doca-Setup-*.exe
+          if-no-files-found: error
+          retention-days: 7
+
+  # Apart, so the code of the project and its dependencies never runs with permission to write.
+  draft:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: installer
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: unsigned-installer }
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with: { subject-path: Doca-Setup-*.exe }
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          file=$(ls Doca-Setup-*.exe)
+          version=${file#Doca-Setup-}
+          version=${version%.exe}
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "::error::there is already a release v$version; delete the draft or change the version"
+            exit 1
+          fi
+          gh release create "v$version" "$file" --draft --target "$GITHUB_SHA" --title "Doca $version" --notes "Draft. Publish with installer/release.sh."

@@ -24,7 +24,7 @@ pub struct Config {
 
 /// Only while developing: a whole Doca apart from the one in use, with its own folder. It takes over nothing.
 pub fn apart() -> Option<PathBuf> {
-    std::env::var_os("DOCA_TESTE").filter(|_| cfg!(debug_assertions)).map(PathBuf::from)
+    std::env::var_os("DOCA_TEST").filter(|_| cfg!(debug_assertions)).map(PathBuf::from)
 }
 
 pub fn path() -> Option<PathBuf> {

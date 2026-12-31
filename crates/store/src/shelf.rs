@@ -54,47 +54,47 @@ mod tests {
     fn clock(id: &str, version: u32) -> Package {
         let form = |size| Form { size, root: Piece::Month { monday: false }, upright: None };
         Package {
-            info: ItemInfo { id: id.into(), version, name: format!("Item {id}"), author: "Doca".into(), description: "Um mês".into(), license: License::Cc0, minimum: "0.15.0".into() },
-            content: Content::Widget(Box::new(WidgetSpec { options: vec![], compact: form(WidgetSize::P), full: form(WidgetSize::G) })),
+            info: ItemInfo { id: id.into(), version, name: format!("Item {id}"), author: "Doca".into(), description: "A month".into(), license: License::Cc0, minimum: "0.15.0".into() },
+            content: Content::Widget(Box::new(WidgetSpec { options: vec![], compact: form(WidgetSize::Small), full: form(WidgetSize::Large) })),
             images: Default::default(),
         }
     }
     fn shelf(name: &str) -> (PathBuf, Shelf) {
-        let folder = std::env::temp_dir().join(format!("doca-loja-{name}-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("doca-store-{name}-{}", std::process::id()));
         (folder.clone(), Shelf::open(folder))
     }
 
     #[test]
     fn a_failed_install_keeps_the_old_version() {
-        let (folder, s) = shelf("versao");
+        let (folder, s) = shelf("version");
         assert!(s.list().is_empty() && !folder.exists());
-        s.install(&clock("mes", 1)).unwrap();
-        let mut bad = clock("mes", 2);
+        s.install(&clock("month", 1)).unwrap();
+        let mut bad = clock("month", 2);
         bad.info.name.clear();
         assert!(s.install(&bad).is_err());
-        assert_eq!(s.get("mes"), Some(clock("mes", 1)));
-        s.install(&clock("mes", 2)).unwrap();
+        assert_eq!(s.get("month"), Some(clock("month", 1)));
+        s.install(&clock("month", 2)).unwrap();
         s.install(&clock("abc", 1)).unwrap();
-        assert_eq!(s.list().iter().map(|i| (i.id.as_str(), i.version)).collect::<Vec<_>>(), [("abc", 1), ("mes", 2)]);
-        s.remove("mes").unwrap();
-        s.remove("mes").unwrap();
-        assert_eq!(s.get("mes"), None);
+        assert_eq!(s.list().iter().map(|i| (i.id.as_str(), i.version)).collect::<Vec<_>>(), [("abc", 1), ("month", 2)]);
+        s.remove("month").unwrap();
+        s.remove("month").unwrap();
+        assert_eq!(s.get("month"), None);
         fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]
     fn what_was_touched_outside_is_ignored() {
         let (folder, s) = shelf("fora");
-        s.install(&clock("mes", 1)).unwrap();
-        fs::copy(folder.join("mes.doca"), folder.join("outro.doca")).unwrap();
-        fs::write(folder.join("quebrado.doca"), "x").unwrap();
-        fs::write(folder.join("notas.txt"), "x").unwrap();
+        s.install(&clock("month", 1)).unwrap();
+        fs::copy(folder.join("month.doca"), folder.join("other.doca")).unwrap();
+        fs::write(folder.join("broken.doca"), "x").unwrap();
+        fs::write(folder.join("notes.txt"), "x").unwrap();
         assert_eq!(s.list().len(), 1);
         // Nothing outside the folder, not even with a good item there.
-        let inner = Shelf::open(folder.join("dentro"));
-        assert_eq!(inner.get("../mes"), None);
-        inner.remove("../mes").unwrap();
-        assert!(folder.join("mes.doca").exists());
+        let inner = Shelf::open(folder.join("inside"));
+        assert_eq!(inner.get("../month"), None);
+        inner.remove("../month").unwrap();
+        assert!(folder.join("month.doca").exists());
         fs::remove_dir_all(folder).unwrap();
     }
 }

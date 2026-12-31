@@ -79,7 +79,7 @@ Each release has an `atualizacao.txt` with the version, size and SHA-256 of the 
 
 ## Store
 
-An item is a `.doca` file: a line with the size, a JSON header and the pictures. `store` refuses unknown fields, pictures nobody uses, anything over the limits and whatever isn't PNG or JPEG, before decoding. No piece runs code, opens an address or reads anything beyond the list of data in `types/src/item.rs`. How to write one: [CRIAR.md](CRIAR.md).
+An item is a `.doca` file: a line with the size, a JSON header and the pictures. `store` refuses unknown fields, pictures nobody uses, anything over the limits and whatever isn't PNG or JPEG, before decoding. No piece runs code, opens an address or reads anything beyond the list of data in `types/src/item.rs`. How to write one: [CREATE.md](CREATE.md).
 
 The catalog is a JSON signed with a key of its own, not the one for releases, and carries the size and SHA-256 of each file. `update` downloads it when the store opens, and `doca` never accepts a number lower than the last one seen. With the store closed there is no window, thread or connection.
 

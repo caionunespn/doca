@@ -70,7 +70,7 @@ impl Table {
 
 #[test]
 fn a_drag_moves_and_says_where() {
-    let t = table(&["relogio"]);
+    let t = table(&["clock"]);
     let (before, k) = (t.area(2), t.scale());
     t.said.borrow_mut().clear();
     // To the middle of the screen, away from the edges that pull.
@@ -85,7 +85,7 @@ fn a_drag_moves_and_says_where() {
 
 #[test]
 fn a_short_slip_is_not_a_drag() {
-    let t = table(&["relogio"]);
+    let t = table(&["clock"]);
     let before = t.board();
     let (h, p) = t.of(2);
     t.send(h, WM_LBUTTONDOWN, p);
@@ -97,7 +97,7 @@ fn a_short_slip_is_not_a_drag() {
 
 #[test]
 fn near_another_it_attaches_and_leaves_by_dragging() {
-    let t = table(&["relogio", "bateria"]);
+    let t = table(&["clock", "battery"]);
     let (a, b, k) = (t.area(2), t.area(3), t.scale());
     // To its left side, almost touching.
     let to = ((a.x - b.w - 6 - b.x) as f32 * k, (a.y + 4 - b.y) as f32 * k);
@@ -117,7 +117,7 @@ fn near_another_it_attaches_and_leaves_by_dragging() {
 
 #[test]
 fn esc_puts_it_back_where_it_was() {
-    let t = table(&["relogio"]);
+    let t = table(&["clock"]);
     let (h, _) = t.of(2);
     let (mut a, mut b) = (RECT::default(), RECT::default());
     unsafe { GetWindowRect(h, &mut a) }.unwrap();
@@ -132,7 +132,7 @@ fn esc_puts_it_back_where_it_was() {
 
 #[test]
 fn over_another_it_goes_back() {
-    let t = table(&["calendario", "notas"]);
+    let t = table(&["calendar", "notes"]);
     let (before, a, b, k) = (t.board(), t.area(2), t.area(3), t.scale());
     t.drag(3, (((a.x + 40 - b.x) as f32 * k) as i32, ((a.y + 40 - b.y) as f32 * k) as i32));
     t.desk.0.st.borrow_mut().carry.as_mut().unwrap().hook = None;
@@ -142,7 +142,7 @@ fn over_another_it_goes_back() {
 
 #[test]
 fn repaints_only_what_changed_and_nothing_while_paused() {
-    let t = table(&["relogio", "uso", "notas"]);
+    let t = table(&["clock", "usage", "notes"]);
     t.desk.0.refresh();
     let hour = |h: &str| {
         let mut s = t.desk.0.st.borrow_mut();
@@ -167,7 +167,7 @@ fn repaints_only_what_changed_and_nothing_while_paused() {
 
 #[test]
 fn only_the_groups_that_changed_are_redone_and_none_is_left_behind() {
-    let t = table(&["relogio", "uso"]);
+    let t = table(&["clock", "usage"]);
     let (a, b) = (t.of(2).0, t.of(3).0);
     let mut items = t.items.clone();
     items[1].full = false;
@@ -187,7 +187,7 @@ fn only_the_groups_that_changed_are_redone_and_none_is_left_behind() {
 
 #[test]
 fn the_song_buttons_answer_and_the_reader_hears_them() {
-    let t = table(&["musica"]);
+    let t = table(&["music"]);
     t.desk.data(|d| d.music = Data::sample().music);
     let (h, _) = t.of(2);
     let view = t.desk.0.heard(h).unwrap();
@@ -203,7 +203,7 @@ fn the_song_buttons_answer_and_the_reader_hears_them() {
 
 #[test]
 fn a_saved_place_survives_what_comes_before_the_widgets() {
-    let t = table(&["relogio"]);
+    let t = table(&["clock"]);
     let mut b = t.board();
     b.get_mut(2).unwrap().below = false;
     let manner = Manner { appearance: Appearance::default(), texture: Texture::Smooth };

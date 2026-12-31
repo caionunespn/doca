@@ -20,18 +20,18 @@ pub struct Package {
 #[serde(deny_unknown_fields)]
 struct Header {
     item: ItemInfo,
-    #[serde(rename = "conteudo")]
+    #[serde(rename = "content")]
     content: Content,
-    #[serde(rename = "imagens", default)]
+    #[serde(rename = "images", default)]
     pictures: Vec<Picture>,
 }
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Picture {
-    #[serde(rename = "nome")]
+    #[serde(rename = "name")]
     name: String,
-    #[serde(rename = "tamanho")]
+    #[serde(rename = "size")]
     size: usize,
 }
 
@@ -58,7 +58,7 @@ impl Package {
             let (b, after) = rest.split_at_checked(p.size).ok_or(Refused::NotOne)?;
             rest = after;
             if images.insert(p.name.clone(), b.to_vec()).is_some() {
-                return Err(Refused::Header(format!("imagem {} repetida", p.name)));
+                return Err(Refused::Header(format!("picture {} twice", p.name)));
             }
         }
         if !rest.is_empty() {
@@ -98,11 +98,11 @@ impl Package {
         // One that nobody uses would be a way to carry something else.
         let used: BTreeSet<_> = icons.iter().copied().chain(wallpaper).collect();
         if let Some(n) = used.symmetric_difference(&self.images.keys().collect()).next() {
-            return Err(Refused::Header(format!("imagem {n} faltando ou sobrando")));
+            return Err(Refused::Header(format!("picture {n} missing or unused")));
         }
         for (n, b) in &self.images {
             if !item::good_picture_name(n) {
-                return Err(Refused::Header(format!("imagem {n}")));
+                return Err(Refused::Header(format!("picture {n}")));
             }
             image::check(n, b, if icons.contains(n) { image::ICON } else { image::WALLPAPER })?;
         }
@@ -116,21 +116,21 @@ mod tests {
 
     /// 1x1, opaque red.
     const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x01\0\0\0\x01\x08\x02\0\0\0\x90wS\xde\0\0\0\x0cIDAT\x08\xd7c\xf8\xcf\xc0\0\0\x03\x01\x01\0\x18\xdd\x8d\xb0\0\0\0\0IEND\xaeB`\x82";
-    const INFO: &str = r#"{"id":"sangue","versao":1,"nome":"Sangue","autor":"Doca","descricao":"Inspirado na linguagem Blood","licenca":"CC0-1.0","doca_minima":"0.15.0"}"#;
-    const THEME: &str = r##"{"tema":{"claro_escuro":"Escuro","vidro":"Fosco","cantos":"Retos","zoom":"Onda","lupa":60,"destaque":"#dc1f3a","tinta":["#0c0c0c"],"forca_da_tinta":60,"fonte":"mono","textura":"pontos","papel":"papel.png","icones":{"explorer.exe":"pasta.png"}}}"##;
+    const INFO: &str = r#"{"id":"sangue","version":1,"name":"Sangue","author":"Doca","description":"Inspirado na linguagem Blood","license":"CC0-1.0","min_doca":"0.15.0"}"#;
+    const THEME: &str = r##"{"theme":{"mode":"dark","glass":"frosted","corners":"square","zoom":"wave","magnify":60,"accent":"#dc1f3a","tint":["#0c0c0c"],"tint_strength":60,"font":"mono","texture":"dots","wallpaper":"wallpaper.png","icons":{"explorer.exe":"folder.png"}}}"##;
 
     fn raw(header: &str, rest: &[u8]) -> Vec<u8> {
         [format!("{MARK}{}\n", header.len()).as_bytes(), header.as_bytes(), rest].concat()
     }
     fn with(info: &str, content: &str, pictures: &[(&str, &[u8])]) -> Vec<u8> {
-        let list: Vec<_> = pictures.iter().map(|(n, b)| format!(r#"{{"nome":"{n}","tamanho":{}}}"#, b.len())).collect();
-        raw(&format!(r#"{{"item":{info},"conteudo":{content},"imagens":[{}]}}"#, list.join(",")), &pictures.iter().flat_map(|p| p.1).copied().collect::<Vec<_>>())
+        let list: Vec<_> = pictures.iter().map(|(n, b)| format!(r#"{{"name":"{n}","size":{}}}"#, b.len())).collect();
+        raw(&format!(r#"{{"item":{info},"content":{content},"images":[{}]}}"#, list.join(",")), &pictures.iter().flat_map(|p| p.1).copied().collect::<Vec<_>>())
     }
     fn theme() -> Vec<u8> {
-        with(INFO, THEME, &[("papel.png", PNG), ("pasta.png", PNG)])
+        with(INFO, THEME, &[("wallpaper.png", PNG), ("folder.png", PNG)])
     }
     fn widget(root: &str) -> Vec<u8> {
-        with(INFO, &format!(r#"{{"widget":{{"compacta":{{"tamanho":"F","raiz":{{"tipo":"mes"}}}},"completa":{{"tamanho":"M","raiz":{root}}}}}}}"#), &[])
+        with(INFO, &format!(r#"{{"widget":{{"compact":{{"size":"tiny","root":{{"type":"month"}}}},"full":{{"size":"medium","root":{root}}}}}}}"#), &[])
     }
     fn why(b: &[u8]) -> String {
         match Package::read(b) {
@@ -145,7 +145,7 @@ mod tests {
 
     #[test]
     fn what_is_written_is_read_back() {
-        let line = r#"{"tipo":"linha","vao":8,"itens":[{"tipo":"capa"},{"tipo":"texto","valor":"{hora} · {musica.titulo}","corpo":40,"forte":true,"cor":"suave"},{"tipo":"espaco"},{"tipo":"botao","acao":"musica.tocar"}]}"#;
+        let line = r#"{"type":"row","gap":8,"items":[{"type":"cover"},{"type":"text","value":"{time} · {music.title}","size":40,"bold":true,"color":"dim"},{"type":"space"},{"type":"button","action":"music.play"}]}"#;
         for b in [theme(), widget(line)] {
             let p = Package::read(&b).unwrap();
             assert_eq!(Package::read(&p.write().unwrap()), Ok(p));
@@ -154,13 +154,13 @@ mod tests {
 
     #[test]
     fn the_guide_only_shows_what_is_accepted() {
-        for guide in [include_str!("../../../docs/CRIAR.md"), include_str!("../../../docs/CRIAR.pt-BR.md")] {
+        for guide in [include_str!("../../../docs/CREATE.md"), include_str!("../../../docs/CREATE.pt-BR.md")] {
             let examples: Vec<_> = guide.split("```json").skip(1).map(|e| e.split("```").next().unwrap()).collect();
             assert_eq!(examples.len(), 2);
             for e in examples {
                 let sheet: serde_json::Value = serde_json::from_str(e).unwrap();
                 let pictures: Vec<_> = e.split('"').filter(|n| item::good_picture_name(n)).map(|n| (n, PNG)).collect();
-                let p = Package::read(&with(&sheet["item"].to_string(), &sheet["conteudo"].to_string(), &pictures));
+                let p = Package::read(&with(&sheet["item"].to_string(), &sheet["content"].to_string(), &pictures));
                 assert!(p.is_ok(), "{p:?}");
             }
             for (name, _) in doca_types::Datum::ALL {
@@ -171,12 +171,12 @@ mod tests {
 
     #[test]
     fn unknown_field_is_refused() {
-        assert!(why(&with(&INFO.replace("\"versao\"", "\"script\":\"x\",\"versao\""), THEME, &[])).contains("script"));
-        assert!(why(&widget(r#"{"tipo":"mes","comando":"x"}"#)).contains("comando"));
-        assert!(why(&widget(r#"{"tipo":"pagina"}"#)).contains("pagina"));
-        assert!(why(&widget(r#"{"tipo":"texto","valor":"{janelas}"}"#)).contains("janelas"));
-        assert!(why(&widget(r#"{"tipo":"texto","valor":"sobra }"}"#)).contains("sobra"));
-        assert!(why(&widget(r#"{"tipo":"botao","acao":"abrir"}"#)).contains("abrir"));
+        assert!(why(&with(&INFO.replace("\"version\"", "\"script\":\"x\",\"version\""), THEME, &[])).contains("script"));
+        assert!(why(&widget(r#"{"type":"month","command":"x"}"#)).contains("command"));
+        assert!(why(&widget(r#"{"type":"page"}"#)).contains("page"));
+        assert!(why(&widget(r#"{"type":"text","value":"{windows}"}"#)).contains("windows"));
+        assert!(why(&widget(r#"{"type":"text","value":"sobra }"}"#)).contains("sobra"));
+        assert!(why(&widget(r#"{"type":"button","action":"abrir"}"#)).contains("abrir"));
     }
 
     #[test]
@@ -185,10 +185,10 @@ mod tests {
         assert_eq!(Package::read(&raw(&" ".repeat(HEADER + 1), &[])), Err(Refused::TooBig));
         let names: Vec<_> = (0..=PICTURES).map(|i| format!("i{i}.png")).collect();
         assert_eq!(Package::read(&with(INFO, THEME, &names.iter().map(|n| (n.as_str(), PNG)).collect::<Vec<_>>())), Err(Refused::TooBig));
-        let many = |n: usize| widget(&format!(r#"{{"tipo":"coluna","itens":[{}]}}"#, vec![r#"{"tipo":"mes"}"#; n].join(",")));
+        let many = |n: usize| widget(&format!(r#"{{"type":"column","items":[{}]}}"#, vec![r#"{"type":"month"}"#; n].join(",")));
         assert!(Package::read(&many(63)).is_ok());
         why(&many(64));
-        let deep = |n: usize| widget(&format!("{}{}{}", r#"{"tipo":"pilha","itens":["#.repeat(n - 1), r#"{"tipo":"mes"}"#, "]}".repeat(n - 1)));
+        let deep = |n: usize| widget(&format!("{}{}{}", r#"{"type":"stack","items":["#.repeat(n - 1), r#"{"type":"month"}"#, "]}".repeat(n - 1)));
         assert!(Package::read(&deep(8)).is_ok());
         why(&deep(9));
         why(&deep(1000));
@@ -197,21 +197,21 @@ mod tests {
     #[test]
     fn options_only_switch_pieces() {
         let of = |options: &str, root: &str| {
-            let form = format!(r#"{{"tamanho":"M","raiz":{root},"em_pe":{root}}}"#);
-            with(INFO, &format!(r#"{{"widget":{{"opcoes":[{options}],"compacta":{form},"completa":{form}}}}}"#), &[])
+            let form = format!(r#"{{"size":"medium","root":{root},"upright":{root}}}"#);
+            with(INFO, &format!(r#"{{"widget":{{"options":[{options}],"compact":{form},"full":{form}}}}}"#), &[])
         };
-        let option = |id: &str| format!(r#"{{"id":"{id}","nome":"Mostrar a capa","ligada":true}}"#);
-        let when = r#"{"tipo":"se","opcao":"capa","itens":[{"tipo":"capa"}],"senao":[{"tipo":"mes","segunda":true}]}"#;
-        let good = of(&option("capa"), when);
+        let option = |id: &str| format!(r#"{{"id":"{id}","name":"Show the cover","on":true}}"#);
+        let when = r#"{"type":"if","option":"cover","items":[{"type":"cover"}],"else":[{"type":"month","monday":true}]}"#;
+        let good = of(&option("cover"), when);
         let p = Package::read(&good).unwrap();
         assert_eq!(Package::read(&p.write().unwrap()), Ok(p));
-        assert!(why(&of("", when)).contains("capa"));
-        assert!(why(&of(&[option("capa"), option("capa")].join(","), when)).contains("opcoes"));
-        let five: Vec<_> = (0..5).map(|i| option(&format!("opcao-{i}"))).collect();
-        assert!(why(&of(&five.join(","), r#"{"tipo":"mes"}"#)).contains("opcoes"));
+        assert!(why(&of("", when)).contains("cover"));
+        assert!(why(&of(&[option("cover"), option("cover")].join(","), when)).contains("options"));
+        let five: Vec<_> = (0..5).map(|i| option(&format!("option-{i}"))).collect();
+        assert!(why(&of(&five.join(","), r#"{"type":"month"}"#)).contains("options"));
         // What is hidden also counts.
-        let many = format!(r#"{{"tipo":"se","opcao":"capa","itens":[],"senao":[{}]}}"#, vec![r#"{"tipo":"mes"}"#; 64].join(","));
-        why(&of(&option("capa"), &many));
+        let many = format!(r#"{{"type":"if","option":"cover","items":[],"else":[{}]}}"#, vec![r#"{"type":"month"}"#; 64].join(","));
+        why(&of(&option("cover"), &many));
     }
 
     #[test]
@@ -219,7 +219,7 @@ mod tests {
         let good = theme();
         assert_eq!(Package::read(&good[..good.len() - 1]), Err(Refused::NotOne));
         assert_eq!(Package::read(&[&good[..], b"x"].concat()), Err(Refused::NotOne));
-        let header = |size: &str| format!(r#"{{"item":{INFO},"conteudo":{THEME},"imagens":[{{"nome":"papel.png","tamanho":{size}}},{{"nome":"pasta.png","tamanho":{size}}}]}}"#);
+        let header = |size: &str| format!(r#"{{"item":{INFO},"content":{THEME},"images":[{{"name":"wallpaper.png","size":{size}}},{{"name":"folder.png","size":{size}}}]}}"#);
         assert_eq!(Package::read(&raw(&header("18446744073709551615"), PNG)), Err(Refused::NotOne));
         for b in ["", "DOCA1 ", "DOCA1 5\n", "DOCA1 -1\n{}", "DOCA1 +2\n{}", "DOCA2 2\n{}", "DOCA1 99999999999999999999\n{}"] {
             assert_eq!(Package::read(b.as_bytes()), Err(Refused::NotOne), "{b:?}");
@@ -229,18 +229,18 @@ mod tests {
     #[test]
     fn bad_ids_are_refused() {
         for id in ["../x", "A-b", "ab", "con", "com1", "a.b", "ação", &"a".repeat(41)] {
-            assert_eq!(why(&with(&INFO.replace("sangue", id), THEME, &[("papel.png", PNG), ("pasta.png", PNG)])), "id", "{id}");
+            assert_eq!(why(&with(&INFO.replace("sangue", id), THEME, &[("wallpaper.png", PNG), ("folder.png", PNG)])), "id", "{id}");
         }
     }
 
     #[test]
     fn huge_picture_is_refused_before_decoding() {
-        let paper = |b: &[u8]| Package::read(&with(INFO, THEME, &[("papel.png", b), ("pasta.png", PNG)]));
+        let paper = |b: &[u8]| Package::read(&with(INFO, THEME, &[("wallpaper.png", b), ("folder.png", PNG)]));
         assert!(paper(&png(3840, 2160)).is_ok());
         for (w, h) in [(60000, 60000), (3841, 100), (0, 10)] {
-            assert_eq!(paper(&png(w, h)), Err(Refused::Picture("papel.png".into())));
+            assert_eq!(paper(&png(w, h)), Err(Refused::Picture("wallpaper.png".into())));
         }
-        assert_eq!(Package::read(&with(INFO, THEME, &[("papel.png", PNG), ("pasta.png", &png(513, 10))])), Err(Refused::Picture("pasta.png".into())));
+        assert_eq!(Package::read(&with(INFO, THEME, &[("wallpaper.png", PNG), ("folder.png", &png(513, 10))])), Err(Refused::Picture("folder.png".into())));
     }
 
     #[test]
@@ -248,24 +248,24 @@ mod tests {
         let jpeg = b"\xff\xd8\xff\xe0\0\x04ab\xff\xc0\0\x0b\x08\0\x10\0\x20\x01\x01\x11\0";
         assert_eq!(image::size(jpeg), Some((32, 16)));
         for b in [&b"BM\0\0\0\0"[..], b"GIF89a\x01\0\x01\0", b"<svg/>", b"", b"\xff\xd8\xff", b"\xff\xd8\xff\xe0\xff\xff", b"\x89PNG"] {
-            assert_eq!(Package::read(&with(INFO, THEME, &[("papel.png", b), ("pasta.png", PNG)])), Err(Refused::Picture("papel.png".into())));
+            assert_eq!(Package::read(&with(INFO, THEME, &[("wallpaper.png", b), ("folder.png", PNG)])), Err(Refused::Picture("wallpaper.png".into())));
         }
     }
 
     #[test]
     fn names_lose_control_characters() {
         for name in ["San\u{202e}gue", "San\u{200b}gue", "San\\ngue", " Sangue", "", &"a".repeat(41)] {
-            assert_eq!(why(&with(&INFO.replace("\"Sangue\"", &format!("\"{name}\"")), THEME, &[("papel.png", PNG), ("pasta.png", PNG)])), "nome", "{name:?}");
+            assert_eq!(why(&with(&INFO.replace("\"Sangue\"", &format!("\"{name}\"")), THEME, &[("wallpaper.png", PNG), ("folder.png", PNG)])), "name", "{name:?}");
         }
     }
 
     #[test]
     fn pictures_are_the_ones_it_uses() {
         // Missing, left over, repeated and with a path.
-        why(&with(INFO, THEME, &[("papel.png", PNG)]));
-        why(&with(INFO, THEME, &[("papel.png", PNG), ("pasta.png", PNG), ("outra.png", PNG)]));
-        why(&with(INFO, THEME, &[("papel.png", PNG), ("pasta.png", PNG), ("pasta.png", PNG)]));
-        why(&with(INFO, &THEME.replace("pasta.png", "../pasta.png"), &[("papel.png", PNG), ("../pasta.png", PNG)]));
+        why(&with(INFO, THEME, &[("wallpaper.png", PNG)]));
+        why(&with(INFO, THEME, &[("wallpaper.png", PNG), ("folder.png", PNG), ("outra.png", PNG)]));
+        why(&with(INFO, THEME, &[("wallpaper.png", PNG), ("folder.png", PNG), ("folder.png", PNG)]));
+        why(&with(INFO, &THEME.replace("folder.png", "../pasta.png"), &[("wallpaper.png", PNG), ("../pasta.png", PNG)]));
     }
 
     #[test]

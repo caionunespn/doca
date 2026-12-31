@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/midia/icone.png" width="112" alt="Ícone da Doca">
+<img src="docs/media/icon.png" width="112" alt="Ícone da Doca">
 
 # Doca
 
@@ -9,7 +9,7 @@
 Uma dock de vidro no lugar da barra de tarefas do Windows 11, com launchpad, painel de controles<br>e um Alt+Tab com busca. Sem administrador, sem conta e sem telemetria.
 
 [![Release](https://img.shields.io/github/v/release/caionunespn/doca?style=flat-square&color=4f7cff)](https://github.com/caionunespn/doca/releases/latest)
-[![CI](https://img.shields.io/github/actions/workflow/status/caionunespn/doca/checagens.yml?branch=main&style=flat-square&label=CI)](https://github.com/caionunespn/doca/actions/workflows/checagens.yml)
+[![CI](https://img.shields.io/github/actions/workflow/status/caionunespn/doca/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/caionunespn/doca/actions/workflows/ci.yml)
 [![Windows 11](https://img.shields.io/badge/Windows-11%20x64-0078d4?style=flat-square)](#instalar)
 [![Rust](https://img.shields.io/badge/Rust-100%25-b7410e?style=flat-square)](#compilar)
 [![MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-3fb950?style=flat-square)](LICENSE)
@@ -22,9 +22,9 @@ Uma dock de vidro no lugar da barra de tarefas do Windows 11, com launchpad, pai
 
 <br>
 
-<a href="docs/midia/doca.mp4"><img src="docs/midia/demo.webp" width="100%" alt="A barra do Windows vira a Doca; depois, o launchpad, o painel, os temas e as barras juntas"></a>
+<a href="docs/media/doca.mp4"><img src="docs/media/demo.webp" width="100%" alt="A barra do Windows vira a Doca; depois, o launchpad, o painel, os temas e as barras juntas"></a>
 
-<sub>▶ <a href="docs/midia/doca.mp4">Ver o vídeo completo</a> (1 min, com som, textos em inglês). É uma recriação fiel da Doca; os aplicativos, músicas e janelas são inventados.</sub>
+<sub>▶ <a href="docs/media/doca.mp4">Ver o vídeo completo</a> (1 min, com som, textos em inglês). É uma recriação fiel da Doca; os aplicativos, músicas e janelas são inventados.</sub>
 
 </div>
 
@@ -33,48 +33,48 @@ Uma dock de vidro no lugar da barra de tarefas do Windows 11, com launchpad, pai
 <table>
 <tr>
 <td width="50%" valign="top">
-<img src="docs/midia/dock.webp" width="100%" alt="Uma dock que acompanha o mouse">
+<img src="docs/media/dock.webp" width="100%" alt="Uma dock que acompanha o mouse">
 <h3>Uma dock que acompanha o mouse</h3>
 Os ícones crescem em onda sob o ponteiro, mostram avisos e progresso, e recebem os arquivos que você soltar.
 </td>
 <td width="50%" valign="top">
-<img src="docs/midia/janelas.webp" width="100%" alt="Espie qualquer janela">
+<img src="docs/media/windows.webp" width="100%" alt="Espie qualquer janela">
 <h3>Espie qualquer janela</h3>
 Pare numa prévia para ver a janela no tamanho real. Com o botão direito, encaixe, maximize ou leve a outro monitor.
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
-<img src="docs/midia/launchpad.webp" width="100%" alt="Todo aplicativo a um clique">
+<img src="docs/media/launchpad.webp" width="100%" alt="Todo aplicativo a um clique">
 <h3>Todo aplicativo a um clique</h3>
 Aperte a tecla Windows. Busque aplicativos, arquivos, configurações e contas, e solte um app sobre outro para criar uma pasta.
 </td>
 <td width="50%" valign="top">
-<img src="docs/midia/painel.webp" width="100%" alt="Todos os controles num painel">
+<img src="docs/media/panel.webp" width="100%" alt="Todos os controles num painel">
 <h3>Todos os controles num painel</h3>
 Música, Wi-Fi, Bluetooth, brilho, microfone, notificações, bandeja e o volume de cada programa.
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
-<img src="docs/midia/alt-tab.webp" width="100%" alt="Alt+Tab com busca">
+<img src="docs/media/alt-tab.webp" width="100%" alt="Alt+Tab com busca">
 <h3>Alt+Tab com busca</h3>
 Janelas ao vivo. Com o Alt apertado, digite para filtrar pelo título ou programa.
 </td>
 <td width="50%" valign="top">
-<img src="docs/midia/aparencia.webp" width="100%" alt="Do seu jeito">
+<img src="docs/media/appearance.webp" width="100%" alt="Do seu jeito">
 <h3>Do seu jeito</h3>
 Claro ou escuro, vidro transparente ou fosco, cantos, tamanho, zoom e uma cor que pode seguir a capa da música.
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
-<img src="docs/midia/posicao.webp" width="100%" alt="Onde você quiser">
+<img src="docs/media/position.webp" width="100%" alt="Onde você quiser">
 <h3>Onde você quiser</h3>
 Arraste a dock e a barra do relógio para onde quiser, cada uma deitada ou em pé.
 </td>
 <td width="50%" valign="top">
-<img src="docs/midia/juntar.webp" width="100%" alt="Ou junte as duas barras">
+<img src="docs/media/join.webp" width="100%" alt="Ou junte as duas barras">
 <h3>Ou junte as duas barras</h3>
 Encoste a barra do relógio na dos ícones e as duas viram uma só, do lado que você preferir.
 </td>
@@ -88,7 +88,7 @@ Clique com o botão direito num espaço vazio da Doca e escolha **Loja…**
 - **Temas.** Cores, fonte, cantos, ícones e papel de parede de uma vez. **Testar** veste a Doca na hora; **Voltar** devolve tudo como estava, inclusive o seu papel de parede.
 - **Widgets.** Relógio, calendário, música, bateria, uso do PC, notas e outros, cada um compacto ou completo, sobre a mesa ou acima das janelas. Encoste um no outro, ou na dock, e eles andam juntos.
 - **Sem repetir.** O que um widget já mostra pode sair da barra. Você escolhe.
-- **Faça o seu.** Transforme o seu visual num tema ou escreva um widget, e mande para a loja. [Veja como](docs/CRIAR.pt-BR.md).
+- **Faça o seu.** Transforme o seu visual num tema ou escreva um widget, e mande para a loja. [Veja como](docs/CREATE.pt-BR.md).
 
 ### Mais que uma barra
 
@@ -165,7 +165,7 @@ cmd /c "taskkill /f /im doca.exe & taskkill /f /im explorer.exe & start explorer
 | Dock pronta | 30 ms |
 | Launchpad pronto, com 120 aplicativos | 46 ms |
 
-Medido num Intel Core i5-11400H com 16 GB e Windows 11, com um monitor. Os dois últimos são o tempo que a Doca leva para preparar a janela, e não até ela aparecer no monitor. Meça no seu com o [`medir.ps1`](docs/medidas/medir.ps1).
+Medido num Intel Core i5-11400H com 16 GB e Windows 11, com um monitor. Os dois últimos são o tempo que a Doca leva para preparar a janela, e não até ela aparecer no monitor. Meça no seu com o [`benchmark.ps1`](docs/benchmark.ps1).
 
 ## Privacidade e segurança
 
@@ -190,10 +190,10 @@ Rust, com as ferramentas de C++ do Visual Studio ou o llvm-mingw, e o Inno Setup
 ```sh
 cargo test --workspace
 cargo build --release
-ISCC instalador\doca.iss
+ISCC installer\doca.iss
 ```
 
-O instalador sai em `target\instalador`. A versão está em `Cargo.toml` e em `instalador\doca.iss`, e o GitHub compila as versões publicadas. Ideias e problemas são bem-vindos em [Issues](https://github.com/caionunespn/doca/issues).
+O instalador sai em `target\installer`. A versão está em `Cargo.toml` e em `installer\doca.iss`, e o GitHub compila as versões publicadas. Ideias e problemas são bem-vindos em [Issues](https://github.com/caionunespn/doca/issues).
 
 Quer ajudar com o código? Comece por [Como contribuir](CONTRIBUTING.pt-BR.md) e [Como a Doca funciona](docs/ARCHITECTURE.pt-BR.md).
 
@@ -201,7 +201,7 @@ Quer ajudar com o código? Comece por [Como contribuir](CONTRIBUTING.pt-BR.md) e
 
 Criada por **Caio Nunes**, sob a [licença MIT](LICENSE).
 
-- `compose`, `motion` e `shapes` vêm do [Smooth](https://github.com/fursonek/smooth) (MIT ou Apache-2.0), e a técnica da bandeja, do [ManagedShell](https://github.com/cairoshell/ManagedShell) (Apache-2.0). Os textos das licenças estão em [`instalador/LICENCAS.txt`](instalador/LICENCAS.txt).
+- `compose`, `motion` e `shapes` vêm do [Smooth](https://github.com/fursonek/smooth) (MIT ou Apache-2.0), e a técnica da bandeja, do [ManagedShell](https://github.com/cairoshell/ManagedShell) (Apache-2.0). Os textos das licenças estão em [`installer/LICENSES.txt`](installer/LICENSES.txt).
 - A fonte dos temas de terminal é a [VT323](https://github.com/phoikoi/VT323), de Peter Hull (OFL 1.1).
 - Vídeo: música ["Future Bass - Stellar Echo"](https://freemusicarchive.org/music/aurosonmusic/single/future-bass-stellar-echo/), de AurosonMusic ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), editada; sons de Kenney e Joseph Sardin (CC0). O papel de parede e os ícones do Windows são da Microsoft.
 

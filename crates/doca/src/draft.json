@@ -1,0 +1,32 @@
+{
+  "item": {
+    "id": "my-widget",
+    "version": 1,
+    "name": "My widget",
+    "author": "Your name",
+    "description": "What it shows, in one sentence",
+    "license": "CC0-1.0",
+    "min_doca": "0.15.0"
+  },
+  "content": {
+    "widget": {
+      "compact": {
+        "size": "tiny",
+        "root": { "type": "text", "value": "{time}", "size": 40, "bold": true }
+      },
+      "full": {
+        "size": "medium",
+        "root": {
+          "type": "column",
+          "items": [
+            { "type": "text", "value": "{time}", "size": 48, "bold": true },
+            { "type": "space" },
+            { "type": "text", "value": "CPU {cpu}", "color": "dim" },
+            { "type": "bar", "value": "cpu" }
+          ],
+          "gap": 6
+        }
+      }
+    }
+  }
+}

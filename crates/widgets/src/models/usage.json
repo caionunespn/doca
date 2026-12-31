@@ -1,0 +1,260 @@
+{
+ "item": {
+  "id": "usage",
+  "version": 1,
+  "name": "Uso do PC",
+  "author": "Doca",
+  "description": "Processador e memória agora e nos últimos minutos",
+  "license": "CC0-1.0",
+  "min_doca": "0.15.0"
+ },
+ "content": {
+  "widget": {
+   "options": [
+    {
+     "id": "chart",
+     "name": "Mostrar o gráfico",
+     "on": true
+    }
+   ],
+   "compact": {
+    "size": "tiny",
+    "root": {
+     "type": "row",
+     "gap": 0,
+     "items": [
+      {
+       "type": "space"
+      },
+      {
+       "type": "column",
+       "gap": 0,
+       "items": [
+        {
+         "type": "text",
+         "value": "CPU",
+         "size": 11,
+         "color": "dim"
+        },
+        {
+         "type": "text",
+         "value": "{cpu}",
+         "size": 20,
+         "bold": true
+        }
+       ]
+      },
+      {
+       "type": "space"
+      },
+      {
+       "type": "column",
+       "gap": 0,
+       "items": [
+        {
+         "type": "text",
+         "value": "RAM",
+         "size": 11,
+         "color": "dim"
+        },
+        {
+         "type": "text",
+         "value": "{memory}",
+         "size": 20,
+         "bold": true
+        }
+       ]
+      },
+      {
+       "type": "space"
+      }
+     ]
+    },
+    "upright": {
+     "type": "column",
+     "gap": 0,
+     "items": [
+      {
+       "type": "space"
+      },
+      {
+       "type": "stack",
+       "items": [
+        {
+         "type": "column",
+         "gap": 0,
+         "items": [
+          {
+           "type": "text",
+           "value": "CPU",
+           "size": 11,
+           "color": "dim"
+          },
+          {
+           "type": "text",
+           "value": "{cpu}",
+           "size": 20,
+           "bold": true
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "space"
+      },
+      {
+       "type": "stack",
+       "items": [
+        {
+         "type": "column",
+         "gap": 0,
+         "items": [
+          {
+           "type": "text",
+           "value": "RAM",
+           "size": 11,
+           "color": "dim"
+          },
+          {
+           "type": "text",
+           "value": "{memory}",
+           "size": 20,
+           "bold": true
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "space"
+      }
+     ]
+    }
+   },
+   "full": {
+    "size": "medium",
+    "root": {
+     "type": "column",
+     "gap": 8,
+     "items": [
+      {
+       "type": "row",
+       "gap": 26,
+       "items": [
+        {
+         "type": "row",
+         "gap": 8,
+         "items": [
+          {
+           "type": "text",
+           "value": "CPU",
+           "size": 12,
+           "color": "dim"
+          },
+          {
+           "type": "text",
+           "value": "{cpu}",
+           "size": 20,
+           "bold": true
+          }
+         ]
+        },
+        {
+         "type": "row",
+         "gap": 8,
+         "items": [
+          {
+           "type": "text",
+           "value": "RAM",
+           "size": 12,
+           "color": "dim"
+          },
+          {
+           "type": "text",
+           "value": "{memory}",
+           "size": 20,
+           "bold": true
+          }
+         ]
+        },
+        {
+         "type": "space"
+        }
+       ]
+      },
+      {
+       "type": "if",
+       "option": "chart",
+       "items": [
+        {
+         "type": "chart",
+         "values": [
+          "cpu",
+          "memory"
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "upright": {
+     "type": "column",
+     "gap": 10,
+     "items": [
+      {
+       "type": "column",
+       "gap": 0,
+       "items": [
+        {
+         "type": "text",
+         "value": "CPU",
+         "size": 11,
+         "color": "dim"
+        },
+        {
+         "type": "text",
+         "value": "{cpu}",
+         "size": 20,
+         "bold": true
+        }
+       ]
+      },
+      {
+       "type": "column",
+       "gap": 0,
+       "items": [
+        {
+         "type": "text",
+         "value": "RAM",
+         "size": 11,
+         "color": "dim"
+        },
+        {
+         "type": "text",
+         "value": "{memory}",
+         "size": 20,
+         "bold": true
+        }
+       ]
+      },
+      {
+       "type": "if",
+       "option": "chart",
+       "items": [
+        {
+         "type": "chart",
+         "values": [
+          "cpu",
+          "memory"
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   }
+  }
+ },
+ "images": []
+}

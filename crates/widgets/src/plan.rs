@@ -74,7 +74,7 @@ impl Item {
     /// Shows how far the song is, which changes by itself.
     pub fn follows_song(&self) -> bool {
         any(&self.asks(false, ""), &|p| {
-            matches!(p, Piece::Bar { value: Level::Position } | Piece::Ring { value: Level::Position }) || matches!(p, Piece::Text { value, .. } if value.contains("{musica.posicao}"))
+            matches!(p, Piece::Bar { value: Level::Position } | Piece::Ring { value: Level::Position }) || matches!(p, Piece::Text { value, .. } if value.contains("{music.position}"))
         })
     }
 }
@@ -250,7 +250,7 @@ mod tests {
         (0, DOCK, Area { x: 468, y: 780, w: 600, h: 78 })
     }
     fn all() -> Vec<Item> {
-        ["relogio", "calendario", "musica", "bateria", "uso", "notas"].iter().enumerate().map(|(i, id)| item(i as u32 + 2, id, true)).collect()
+        ["clock", "calendar", "music", "battery", "usage", "notes"].iter().enumerate().map(|(i, id)| item(i as u32 + 2, id, true)).collect()
     }
     fn clear(spots: &[(u32, Area)]) -> bool {
         spots.iter().enumerate().all(|(i, a)| spots[i + 1..].iter().all(|b| !overlap(a.1, b.1)))
@@ -265,7 +265,7 @@ mod tests {
         assert_eq!(settle(&mut b, &all(), &screens, &[dock()]).0[0].len(), 7);
         assert_eq!(b, before);
         // Without room it says so, and doesn't cover anyone.
-        let many: Vec<_> = (2..32).map(|k| item(k, "calendario", true)).collect();
+        let many: Vec<_> = (2..32).map(|k| item(k, "calendar", true)).collect();
         let (spots, without) = settle(&mut Board::default(), &many, &screens, &[dock()]);
         assert!(clear(&spots[0]) && without.len() + spots[0].len() == 31 && !without.is_empty());
     }
@@ -293,26 +293,26 @@ mod tests {
     #[test]
     fn a_dock_on_each_monitor_keeps_the_widget_on_the_first() {
         let (mut b, screens) = (Board::default(), [screen("a"), screen("b")]);
-        settle(&mut b, &[item(2, "relogio", false)], &screens, &[dock()]);
+        settle(&mut b, &[item(2, "clock", false)], &screens, &[dock()]);
         b.get_mut(2).unwrap().place = Place::Held { to: DOCK, flank: Flank::Right, along: Along { align: Align::Middle, off: 0 } };
         let second = (1, DOCK, Area { x: 400, y: 700, w: 700, h: 100 });
-        let (spots, _) = settle(&mut b, &[item(2, "relogio", false)], &screens, &[dock(), second]);
+        let (spots, _) = settle(&mut b, &[item(2, "clock", false)], &screens, &[dock(), second]);
         assert!(spots[0].iter().any(|p| p.0 == 2) && spots[1].is_empty());
         // And nobody lands on the second one's dock.
         b.loosen(2, "b", screens[1].size, Area { x: 500, y: 720, w: 180, h: 60 });
-        let (spots, _) = settle(&mut b, &[item(2, "relogio", false)], &screens, &[dock(), second]);
+        let (spots, _) = settle(&mut b, &[item(2, "clock", false)], &screens, &[dock(), second]);
         assert!(spots[1].iter().all(|p| !overlap(p.1, second.2)) && spots[1].len() == 1);
     }
 
     #[test]
     fn attached_to_the_dock_it_goes_along() {
         let (mut b, screens) = (Board::default(), [screen("a")]);
-        settle(&mut b, &[item(2, "relogio", false)], &screens, &[dock()]);
+        settle(&mut b, &[item(2, "clock", false)], &screens, &[dock()]);
         b.get_mut(2).unwrap().place = Place::Held { to: DOCK, flank: Flank::Right, along: Along { align: Align::Middle, off: 0 } };
-        let at = |b: &mut Board, x| settle(b, &[item(2, "relogio", false)], &screens, &[(0, DOCK, Area { x, ..dock().2 })]).0[0].iter().find(|p| p.0 == 2).unwrap().1;
+        let at = |b: &mut Board, x| settle(b, &[item(2, "clock", false)], &screens, &[(0, DOCK, Area { x, ..dock().2 })]).0[0].iter().find(|p| p.0 == 2).unwrap().1;
         assert_eq!((at(&mut b, 468).x, at(&mut b, 400).x), (1068, 1000));
         // Without the dock it stays on the screen, and goes back to it later.
-        let (spots, _) = settle(&mut b, &[item(2, "relogio", false)], &screens, &[]);
+        let (spots, _) = settle(&mut b, &[item(2, "clock", false)], &screens, &[]);
         assert_eq!(spots[0].len(), 1);
         assert_eq!(at(&mut b, 468).x, 1068);
     }
@@ -320,10 +320,10 @@ mod tests {
     #[test]
     fn changing_form_keeps_it_inside_the_monitor() {
         let (mut b, screens) = (Board::default(), [screen("a")]);
-        settle(&mut b, &[item(2, "relogio", false), item(3, "notas", false)], &screens, &[]);
+        settle(&mut b, &[item(2, "clock", false), item(3, "notes", false)], &screens, &[]);
         b.loosen(2, "a", (1536, 864), Area { x: 1380, y: 790, w: 150, h: 67 });
         b.loosen(3, "a", (1536, 864), Area { x: 1220, y: 700, w: 150, h: 150 });
-        let (spots, _) = settle(&mut b, &[item(2, "relogio", true), item(3, "notas", false)], &screens, &[]);
+        let (spots, _) = settle(&mut b, &[item(2, "clock", true), item(3, "notes", false)], &screens, &[]);
         assert!(clear(&spots[0]) && spots[0].iter().all(|p| p.1.x >= 4 && p.1.right() <= 1532 && p.1.bottom() <= 860), "{spots:?}");
     }
 
@@ -335,10 +335,10 @@ mod tests {
         assert_eq!(duties(&v), Duties { calendar: true, music: true, usage: true, ..Default::default() });
         assert_eq!(duties(&v[..0]), Duties::default());
         // The clock shows the day too, and even so doesn't replace the calendar.
-        assert_eq!(item(2, "relogio", true).repeats(), Duties { clock: true, ..Default::default() });
-        assert_eq!(item(2, "notas", true).repeats(), Duties::default());
+        assert_eq!(item(2, "clock", true).repeats(), Duties { clock: true, ..Default::default() });
+        assert_eq!(item(2, "notes", true).repeats(), Duties::default());
         assert_eq!(
-            [item(2, "musica", true).follows_song(), item(2, "musica", false).follows_song(), item(2, "bateria", true).has_devices(), item(2, "bateria", false).has_devices()],
+            [item(2, "music", true).follows_song(), item(2, "music", false).follows_song(), item(2, "battery", true).has_devices(), item(2, "battery", false).has_devices()],
             [true, false, true, false]
         );
     }

@@ -4,8 +4,8 @@ updates:
     directory: /
     schedule: { interval: weekly }
     groups:
-      dependencias: { patterns: ["*"] }
-    # Cada versão dela muda nomes e tipos: trocar é uma migração à parte. Os avisos de segurança continuam.
+      dependencies: { patterns: ["*"] }
+    # Each version renames things: changing it is a migration of its own. Security alerts stay on.
     ignore:
       - dependency-name: "windows*"
         update-types: ["version-update:semver-major", "version-update:semver-minor"]

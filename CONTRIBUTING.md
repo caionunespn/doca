@@ -74,8 +74,8 @@ Texts live in the code in Portuguese, inside `t("…")` or `tf("… {}", …)`. 
 - To fix a translation, edit that line. You do not need to know Rust.
 - Keep every `{}`; it becomes a name or a number. If your language needs another order, number them all, as in `{2} {1}`. `\n` is a line break.
 - For a new text, add it to all the files. `cargo test -p doca-i18n` lists what is missing.
-- To see it, run an example with `DOCA_LINGUA` set. In PowerShell: `$env:DOCA_LINGUA = "de-DE"; cargo run -p doca-dock --example dock -- 10 ajustes`.
-- For a new language, also add it to `LANGUAGES` and `of_language` in `crates/i18n/src/lib.rs`, `Language` in `crates/types` and `instalador/doca.iss`.
+- To see it, run an example with `DOCA_LANG` set. In PowerShell: `$env:DOCA_LANG = "de-DE"; cargo run -p doca-dock --example dock -- 10 settings`.
+- For a new language, also add it to `LANGUAGES` and `of_language` in `crates/i18n/src/lib.rs`, `Language` in `crates/types` and `installer/doca.iss`.
 
 Most of these translations have not been reviewed by a native speaker yet, so corrections are very welcome.
 

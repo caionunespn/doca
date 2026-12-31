@@ -2,12 +2,12 @@
 use doca_store::Package;
 
 const TEXTS: [&str; 6] = [
-    include_str!("models/relogio.json"),
-    include_str!("models/calendario.json"),
-    include_str!("models/musica.json"),
-    include_str!("models/bateria.json"),
-    include_str!("models/uso.json"),
-    include_str!("models/notas.json"),
+    include_str!("models/clock.json"),
+    include_str!("models/calendar.json"),
+    include_str!("models/music.json"),
+    include_str!("models/battery.json"),
+    include_str!("models/usage.json"),
+    include_str!("models/notes.json"),
 ];
 
 pub fn all() -> Vec<Package> {

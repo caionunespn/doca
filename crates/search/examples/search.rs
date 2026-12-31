@@ -1,4 +1,4 @@
-//! Measures the search. Only counts and times: the file names are the person's. busca [textos...]
+//! Measures the search. Only counts and times: the file names are the person's. search [texts...]
 use doca_types::HitKind::*;
 use std::time::Instant;
 

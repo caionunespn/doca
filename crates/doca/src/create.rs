@@ -7,7 +7,7 @@ use std::sync::{Arc, Weak};
 use std::time::Duration;
 
 /// The first draft, to change.
-pub const DRAFT: &str = include_str!("modelo.json");
+pub const DRAFT: &str = include_str!("draft.json");
 /// Between one look at the draft and the next.
 const LOOKS: Duration = Duration::from_millis(400);
 
@@ -45,7 +45,7 @@ pub fn id_from(name: &str, taken: &dyn Fn(&str) -> bool) -> String {
     }
     let mut id: String = id.trim_matches('-').chars().take(32).collect();
     if !doca_store::good_id(&id) {
-        id = format!("tema-{id}").trim_end_matches('-').into();
+        id = format!("theme-{id}").trim_end_matches('-').into();
     }
     std::iter::once(id.clone()).chain((2..).map(|n| format!("{id}-{n}"))).find(|i| !taken(i)).unwrap_or(id)
 }
@@ -76,12 +76,12 @@ pub fn watch(file: PathBuf, put: impl Fn(Result<Package, Refused>) + Send + 'sta
     lives
 }
 
-/// `Documentos\Doca`, where what the person makes goes.
+/// `Documents\Doca`, where what the person makes goes.
 pub fn folder() -> Option<PathBuf> {
     use windows::Win32::System::Com::CoTaskMemFree;
     use windows::Win32::UI::Shell::{FOLDERID_Documents, SHGetKnownFolderPath, KF_FLAG_DEFAULT};
     if let Some(f) = crate::config::apart() {
-        return Some(f.join("Documentos"));
+        return Some(f.join("Documents"));
     }
     unsafe {
         let p = SHGetKnownFolderPath(&FOLDERID_Documents, KF_FLAG_DEFAULT, None).ok()?;
@@ -94,11 +94,11 @@ pub fn folder() -> Option<PathBuf> {
 /// A new file there, never over another.
 pub fn new_draft(folder: &Path) -> std::io::Result<PathBuf> {
     std::fs::create_dir_all(folder)?;
-    let names = std::iter::once("meu-widget".to_string()).chain((2..).map(|n| format!("meu-widget-{n}")));
+    let names = std::iter::once("my-widget".to_string()).chain((2..).map(|n| format!("my-widget-{n}")));
     for name in names {
         let file = folder.join(format!("{name}.json"));
         match std::fs::File::create_new(&file) {
-            Ok(mut f) => return std::io::Write::write_all(&mut f, DRAFT.replacen("meu-widget", &name, 1).as_bytes()).map(|_| file),
+            Ok(mut f) => return std::io::Write::write_all(&mut f, DRAFT.replacen("my-widget", &name, 1).as_bytes()).map(|_| file),
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
             Err(e) => return Err(e),
         }
@@ -137,11 +137,11 @@ mod tests {
         let base = theme_from(&LOOK, None, rgb(0x2f7bff), "meu".into(), "Meu", "Ana");
         let Content::Theme(s) = &base.content else { panic!() };
         let mut worn = (**s).clone();
-        worn.wallpaper = Some("papel.png".into());
-        worn.icons.insert("explorer.exe".into(), "pasta.png".into());
+        worn.wallpaper = Some("wallpaper.png".into());
+        worn.icons.insert("explorer.exe".into(), "folder.png".into());
         let bytes = theme_from(&LOOK, Some(&worn), rgb(0x2f7bff), "meu".into(), "Meu", "Ana").write().unwrap();
         let text = String::from_utf8_lossy(&bytes).to_lowercase();
-        for personal in [std::env::var("USERNAME").unwrap_or("?".into()).to_lowercase(), "\\\\".into(), ":/".into(), "papel".into(), "explorer".into()] {
+        for personal in [std::env::var("USERNAME").unwrap_or("?".into()).to_lowercase(), "\\\\".into(), ":/".into(), "wallpaper.png".into(), "explorer".into()] {
             assert!(!text.contains(&personal), "{personal}");
         }
     }
@@ -149,7 +149,7 @@ mod tests {
     #[test]
     fn names_become_good_ids() {
         let free = |_: &str| false;
-        for (name, id) in [("Meu tema 2!", "meu-tema-2"), ("Maré", "mare"), ("X", "tema-x"), ("夜", "tema"), ("con", "tema-con")] {
+        for (name, id) in [("Meu tema 2!", "meu-tema-2"), ("Maré", "mare"), ("X", "theme-x"), ("夜", "theme"), ("con", "theme-con")] {
             assert_eq!(id_from(name, &free), id);
             assert!(doca_store::good_id(id));
         }
@@ -160,19 +160,19 @@ mod tests {
     #[test]
     fn broken_draft_keeps_the_last_good() {
         assert!(read_draft(DRAFT.as_bytes()).is_ok());
-        let folder = std::env::temp_dir().join(format!("doca-rascunho-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("doca-draft-{}", std::process::id()));
         let file = new_draft(&folder).unwrap();
         let another = new_draft(&folder).unwrap();
-        assert!(another != file && read_draft(&std::fs::read(&another).unwrap()).unwrap().info.id == "meu-widget-2");
+        assert!(another != file && read_draft(&std::fs::read(&another).unwrap()).unwrap().info.id == "my-widget-2");
         let (sender, receives) = channel();
         let lives = watch(file.clone(), move |r| _ = sender.send(r));
         let next = || receives.recv_timeout(Duration::from_secs(5)).unwrap();
         assert!(next().is_ok());
-        std::fs::write(&file, DRAFT.replace("\"barra\"", "\"barr\"")).unwrap();
+        std::fs::write(&file, DRAFT.replace("\"bar\"", "\"baar\"")).unwrap();
         // It says what and where; who shows it only changes with a good one.
         let Err(Refused::Header(why)) = next() else { panic!() };
-        assert!(why.contains("barr") && why.contains("line"), "{why}");
-        std::fs::write(&file, DRAFT.replace("Meu widget", "Outro")).unwrap();
+        assert!(why.contains("baar") && why.contains("line"), "{why}");
+        std::fs::write(&file, DRAFT.replace("My widget", "Outro")).unwrap();
         assert_eq!(next().unwrap().info.name, "Outro");
         drop(lives);
         std::fs::remove_dir_all(folder).unwrap();

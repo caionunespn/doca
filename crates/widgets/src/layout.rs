@@ -75,7 +75,7 @@ pub fn area(size: WidgetSize, upright: bool) -> (f32, f32) {
 
 pub fn place(asks: &Asks, data: &Data, measure: Measure) -> Vec<Placing> {
     let (w, h) = area(asks.form.size, asks.upright);
-    let margin = if matches!(asks.form.size, WidgetSize::F | WidgetSize::L) { 12.0 } else { 18.0 };
+    let margin = if matches!(asks.form.size, WidgetSize::Tiny | WidgetSize::Strip) { 12.0 } else { 18.0 };
     let (root, turned) = match &asks.form.upright {
         Some(r) if asks.upright => (r, false),
         _ => (&asks.form.root, asks.upright),
@@ -149,7 +149,7 @@ impl Layout<'_> {
         let (s, real) = self.text(value);
         let size = if real { f32::from(size) } else { f32::from(size).min(13.0) };
         // Standing, the hour doesn't fit in one line.
-        if self.asks.upright && value == "{hora}" {
+        if self.asks.upright && value == "{time}" {
             let n: Vec<String> = s.split(|c: char| !c.is_numeric()).filter(|p| !p.is_empty()).take(2).map(Into::into).collect();
             if n.len() == 2 {
                 return (n, size);

@@ -79,7 +79,7 @@ Cada versão tem um `atualizacao.txt` com a versão, o tamanho e o SHA-256 do in
 
 ## Loja
 
-Um item é um arquivo `.doca`: uma linha com o tamanho, um cabeçalho JSON e as imagens. `store` recusa campo desconhecido, imagem que ninguém usa, tamanho acima do limite e qualquer coisa que não seja PNG ou JPEG, antes de decodificar. Não existe peça que rode código, abra endereço ou leia algo além da lista de dados em `types/src/item.rs`. Como escrever um: [CRIAR.pt-BR.md](CRIAR.pt-BR.md).
+Um item é um arquivo `.doca`: uma linha com o tamanho, um cabeçalho JSON e as imagens. `store` recusa campo desconhecido, imagem que ninguém usa, tamanho acima do limite e qualquer coisa que não seja PNG ou JPEG, antes de decodificar. Não existe peça que rode código, abra endereço ou leia algo além da lista de dados em `types/src/item.rs`. Como escrever um: [CREATE.pt-BR.md](CREATE.pt-BR.md).
 
 O catálogo é um JSON assinado com uma chave só dele, diferente da das versões, e traz o tamanho e o SHA-256 de cada arquivo. `update` o baixa quando a loja abre, e `doca` nunca aceita um número menor que o último visto. Com a loja fechada não há janela, thread nem conexão.
 

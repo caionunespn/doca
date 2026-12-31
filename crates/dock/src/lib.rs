@@ -323,7 +323,7 @@ fn ambience(theme: Option<bool>, manner: Appearance, side: Side, monitor: Option
             highlight_text: vivid(rgb((c & 0xff) << 16 | (c & 0xff00) | (c >> 16 & 0xff))),
             contrast,
             // With the screen off Windows stops the animations, and a photo would catch their first frame.
-            is_calm: !animate.as_bool() || is_saving() || cfg!(debug_assertions) && std::env::var_os("DOCA_CALMA").is_some(),
+            is_calm: !animate.as_bool() || is_saving() || cfg!(debug_assertions) && std::env::var_os("DOCA_CALM").is_some(),
             rises: 0,
             manner,
         })
