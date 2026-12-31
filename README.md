@@ -71,7 +71,7 @@ Light or dark, clear or frosted glass, corners, size, zoom, and a color that can
 <td width="50%" valign="top">
 <img src="docs/midia/posicao.webp" width="100%" alt="Put it anywhere">
 <h3>Put it anywhere</h3>
-Drag it to any of 25 spots on the screen, lying down or standing up.
+Drag the dock and the clock bar wherever you want, each lying down or standing up.
 </td>
 <td width="50%" valign="top">
 <img src="docs/midia/juntar.webp" width="100%" alt="Or snap both bars into one">
@@ -80,6 +80,15 @@ Drag the clock bar next to the icons and the two become one, on whichever side y
 </td>
 </tr>
 </table>
+
+### Themes and widgets
+
+Right-click an empty spot of Doca and choose **Store…**
+
+- **Themes.** Colors, font, corners, icons and wallpaper all at once. **Try** dresses Doca right away; **Go back** returns everything as it was, your wallpaper included.
+- **Widgets.** Clock, calendar, music, battery, PC usage, notes and more, each compact or full, on the desktop or above the windows. Put one against another, or against the dock, and they move together.
+- **No repeats.** What a widget already shows can leave the bar. You choose.
+- **Make your own.** Turn your look into a theme or write a widget, and send it to the store. [See how](docs/CRIAR.md).
 
 ### More than a taskbar
 
@@ -160,14 +169,15 @@ Measured on an Intel Core i5-11400H with 16 GB and Windows 11, one monitor. The 
 
 ## Privacy and security
 
-- **No telemetry, no account, no ads.** Doca only goes online to ask GitHub, when it opens and once a day, whether there is a new version. You can turn that off. GitHub sees what any connection shows, such as your IP address.
+- **No telemetry, no account, no ads.** Doca only goes online to ask GitHub, when it opens and once a day, whether there is a new version. You can turn that off. The store only talks to GitHub when you open it. GitHub sees what any connection shows, such as your IP address.
 - **Signed updates.** Doca refuses any update not signed with a key that is kept off GitHub.
+- **A theme or widget is only data.** It has no code, doesn't go online and can't see your windows, files, notifications or clipboard. Doca only takes the ones in the signed catalog, or a `.doca` file you open yourself.
 - **Clipboard history stays in memory.** It is gone in 8 hours or when Doca closes, and what password managers mark as secret is never kept. Text in screenshots is read by Windows, on your PC.
 - **The sign-in code card is off by default.** When on, Doca reads notification text to find the code, in memory only, and copies it only when you click.
 - **It does not see your Wi-Fi passwords:** new networks open the Windows dialog.
 - **No admin rights** and no code injected into other programs.
 
-On disk: the program in `%LOCALAPPDATA%\Programs\Doca`, and your preferences, pinned apps, spaces and icons in `%LOCALAPPDATA%\Doca`. Uninstalling removes both. A space keeps the apps and where their windows were, never window titles or open files.
+On disk: the program in `%LOCALAPPDATA%\Programs\Doca`, and your preferences, pinned apps, spaces, icons, themes, widgets and notes in `%LOCALAPPDATA%\Doca`. Uninstalling removes both. A space keeps the apps and where their windows were, never window titles or open files.
 
 Found a security problem? Please [report it privately](https://github.com/caionunespn/doca/security/advisories/new).
 

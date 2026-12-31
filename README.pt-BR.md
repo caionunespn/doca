@@ -71,7 +71,7 @@ Claro ou escuro, vidro transparente ou fosco, cantos, tamanho, zoom e uma cor qu
 <td width="50%" valign="top">
 <img src="docs/midia/posicao.webp" width="100%" alt="Onde você quiser">
 <h3>Onde você quiser</h3>
-Arraste para um dos 25 pontos da tela, deitada ou em pé.
+Arraste a dock e a barra do relógio para onde quiser, cada uma deitada ou em pé.
 </td>
 <td width="50%" valign="top">
 <img src="docs/midia/juntar.webp" width="100%" alt="Ou junte as duas barras">
@@ -80,6 +80,15 @@ Encoste a barra do relógio na dos ícones e as duas viram uma só, do lado que 
 </td>
 </tr>
 </table>
+
+### Temas e widgets
+
+Clique com o botão direito num espaço vazio da Doca e escolha **Loja…**
+
+- **Temas.** Cores, fonte, cantos, ícones e papel de parede de uma vez. **Testar** veste a Doca na hora; **Voltar** devolve tudo como estava, inclusive o seu papel de parede.
+- **Widgets.** Relógio, calendário, música, bateria, uso do PC, notas e outros, cada um compacto ou completo, sobre a mesa ou acima das janelas. Encoste um no outro, ou na dock, e eles andam juntos.
+- **Sem repetir.** O que um widget já mostra pode sair da barra. Você escolhe.
+- **Faça o seu.** Transforme o seu visual num tema ou escreva um widget, e mande para a loja. [Veja como](docs/CRIAR.pt-BR.md).
 
 ### Mais que uma barra
 
@@ -160,14 +169,15 @@ Medido num Intel Core i5-11400H com 16 GB e Windows 11, com um monitor. Os dois 
 
 ## Privacidade e segurança
 
-- **Sem telemetria, sem conta e sem anúncios.** A Doca só usa a internet para perguntar ao GitHub, ao abrir e uma vez por dia, se há versão nova. Dá para desligar. O GitHub vê o que toda conexão mostra, como o seu endereço IP.
+- **Sem telemetria, sem conta e sem anúncios.** A Doca só usa a internet para perguntar ao GitHub, ao abrir e uma vez por dia, se há versão nova. Dá para desligar. A loja só consulta o GitHub quando você a abre. O GitHub vê o que toda conexão mostra, como o seu endereço IP.
 - **Atualizações assinadas.** A Doca recusa a que não tiver a assinatura de uma chave que fica fora do GitHub.
+- **Um tema ou widget é só dados.** Não tem código, não usa a internet e não vê suas janelas, arquivos, notificações ou copiados. A Doca só aceita os que estão no catálogo assinado, ou um arquivo `.doca` que você mesmo abrir.
 - **Os copiados ficam só na memória.** Somem em 8 horas ou ao fechar, e o que os gerenciadores de senha marcam como secreto nunca é guardado. Quem lê o texto das capturas é o Windows, no seu computador.
 - **O aviso com o código de acesso vem desligado.** Ligado, a Doca lê o texto das notificações para achar o código, só na memória, e o copia apenas quando você clica.
 - **Ela não vê a senha do seu Wi-Fi:** uma rede nova abre a janela do Windows.
 - **Sem administrador** e sem código injetado em outros programas.
 
-No disco: o programa em `%LOCALAPPDATA%\Programs\Doca`, e as preferências, os fixados, os espaços e os ícones em `%LOCALAPPDATA%\Doca`. A desinstalação apaga os dois. Um espaço guarda os programas e o lugar das janelas, nunca os títulos nem os arquivos abertos.
+No disco: o programa em `%LOCALAPPDATA%\Programs\Doca`, e as preferências, os fixados, os espaços, os ícones, os temas, os widgets e as notas em `%LOCALAPPDATA%\Doca`. A desinstalação apaga os dois. Um espaço guarda os programas e o lugar das janelas, nunca os títulos nem os arquivos abertos.
 
 Achou um problema de segurança? [Conte em particular](https://github.com/caionunespn/doca/security/advisories/new).
 

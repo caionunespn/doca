@@ -11,7 +11,7 @@ flowchart LR
     end
     subgraph ui [Interface thread]
         Q[("Event queue")] --> D["doca: State"]
-        D --> V["dock, launchpad, panel, clipboard"]
+        D --> V["dock, launchpad, panel, clipboard, widgets"]
     end
     W -- Event --> Q
     V -- "…Action" --> Q
@@ -31,7 +31,9 @@ The visible parts do not know each other. The dock, for example, receives a list
 | --- | --- |
 | `doca` | Joins the parts: event loop, state, settings file, start-up |
 | `types` | Types the parts exchange, with no Windows code |
-| `dock` | The dock, the clock island, the settings window and the window switcher |
+| `dock` | The dock, the clock island, the settings and store windows and the window switcher |
+| `widgets` | The widgets on the screen: layout, drawing and the ones that come with Doca |
+| `store` | The format of store items: reads, checks and keeps them; never online |
 | `launchpad` | Full-screen app grid with folders and search |
 | `panel` | Glass panel: controls, background apps and notifications |
 | `clipboard` | Clipboard history and the last screenshot, in memory only |
@@ -46,7 +48,7 @@ The visible parts do not know each other. The dock, for example, receives a list
 | `search` | Calculator, settings and file search, all local |
 | `access` | What a screen reader hears in each window, and the finger on the screen |
 | `i18n` | The interface texts in each language; `t("…")` finds one by its Portuguese text |
-| `update` | Finds, checks and installs new versions; the only one online |
+| `update` | Finds, checks and downloads new versions and store items; the only one online |
 | `compose`, `motion`, `shapes` | Drawing, springs and colours, from [Smooth](https://github.com/fursonek/smooth) under MIT or Apache-2.0 |
 
 ## Drawing
@@ -75,6 +77,16 @@ Only `clipboard` reads the clipboard. It respects the marks password managers us
 
 Each release has an `atualizacao.txt` with the version, size and SHA-256 of the installer, signed with a key that never goes to GitHub. `update` checks the signature, refuses older versions, and keeps the downloaded file locked between checking and running it.
 
+## Store
+
+An item is a `.doca` file: a line with the size, a JSON header and the pictures. `store` refuses unknown fields, pictures nobody uses, anything over the limits and whatever isn't PNG or JPEG, before decoding. No piece runs code, opens an address or reads anything beyond the list of data in `types/src/item.rs`. How to write one: [CRIAR.md](CRIAR.md).
+
+The catalog is a JSON signed with a key of its own, not the one for releases, and carries the size and SHA-256 of each file. `update` downloads it when the store opens, and `doca` never accepts a number lower than the last one seen. With the store closed there is no window, thread or connection.
+
+Each block (dock, clock bar and widgets) has its own place in `types/src/block.rs`: loose on a monitor or attached to the side of another block. All the math is there, with no Windows code.
+
+Before changing the wallpaper, Doca writes the old one to disk. If it crashes during a trial, the next start gives it back.
+
 ## Where things are saved
 
 | What | Where |
@@ -82,3 +94,5 @@ Each release has an `atualizacao.txt` with the version, size and SHA-256 of the 
 | Program | `%LOCALAPPDATA%\Programs\Doca` |
 | Settings, pinned apps and folders | `%LOCALAPPDATA%\Doca\config.json` |
 | Icon cache | `%LOCALAPPDATA%\Doca\icones` |
+| Store items, and the last catalog | `%LOCALAPPDATA%\Doca\loja` |
+| Notes of the widgets | `%LOCALAPPDATA%\Doca\notas.json` |
