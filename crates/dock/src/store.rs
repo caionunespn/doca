@@ -36,8 +36,8 @@ const MARGIN: f32 = 36.0;
 const MAXIMUM: usize = 40;
 /// How much a notch of the wheel moves the list.
 const NOTCH: f32 = 96.0;
-/// Around the list, for the focus ring.
-const ROOM: f32 = 4.0;
+/// Around the list and each card, for the focus ring.
+const ROOM: f32 = 6.0;
 
 pub struct Store {
     d: Rc<Internal>,
@@ -64,7 +64,10 @@ struct Internal {
 /// What it wears, redone when the look changes.
 struct Dressed {
     front: Layer,
-    list: Layer,
+    /// What scrolls: a layer per card, only for those in sight or nearly, and one for what comes instead of them.
+    list: ContainerVisual,
+    cells: Vec<Option<Layer>>,
+    extra: Option<Layer>,
     frame: ContainerVisual,
     cursor: Caret,
     _style: GlassStyle,
@@ -325,10 +328,10 @@ impl State {
         pane.move_to(Shape { rect: rect(MARGIN, MARGIN, WIDTH, HEIGHT).scale(k), radius: amb.corner(22.0, HEIGHT) }, None)?;
         self.round = amb.corner(10.0, 100.0) / (10.0 * k);
         self.motion = Motion { reduced: amb.is_calm, ..Default::default() };
-        let (front, list, frame, cursor) = (d.gfx.layer()?, d.gfx.layer()?, d.gfx.compositor.CreateContainerVisual()?, Caret::new(&d.gfx, p.text)?);
+        let (front, list, frame, cursor) = (d.gfx.layer()?, d.gfx.compositor.CreateContainerVisual()?, d.gfx.compositor.CreateContainerVisual()?, Caret::new(&d.gfx, p.text)?);
         front.visual.SetOffset(Vector3 { X: (MARGIN * k).round(), Y: (MARGIN * k).round(), Z: 0.0 })?;
         frame.SetClip(&d.gfx.compositor.CreateInsetClip()?)?;
-        frame.Children()?.InsertAtTop(&list.visual)?;
+        frame.Children()?.InsertAtTop(&list)?;
         front.visual.Children()?.InsertAtTop(&cursor.visual)?;
         front.visual.Children()?.InsertAtBottom(&frame)?;
         pane.content.Children()?.InsertAtTop(&front.visual)?;
@@ -337,7 +340,7 @@ impl State {
         children.RemoveAll()?;
         children.InsertAtTop(&pane.root)?;
         self.p = p;
-        self.wears = Some(Dressed { front, list, frame, cursor, _style: style, _pane: pane });
+        self.wears = Some(Dressed { front, list, cells: vec![], extra: None, frame, cursor, _style: style, _pane: pane });
         // Another font has other widths.
         self.settle(&d.gfx);
         self.paint(None)
@@ -376,10 +379,14 @@ impl State {
         let _ = self.paint(None);
     }
 
-    fn scroll_to(&mut self, y: f32) {
-        let to = (y.clamp(0.0, self.furthest()) * self.scale).round() / self.scale;
-        let spring = (!self.motion.reduced).then_some(Spring::new(24.0, 1.0));
-        let _ = self.paint(Some((to, spring)));
+    /// Paints only the cards that come into sight, and says how many.
+    fn scroll_to(&mut self, y: f32) -> usize {
+        let to = self.stop(y);
+        self.lay(Some(to), false).unwrap_or(0)
+    }
+    /// The nearest place where the list can stop.
+    fn stop(&self, y: f32) -> f32 {
+        (y.clamp(0.0, self.furthest()) * self.scale).round() / self.scale
     }
     /// The focus somewhere, in sight.
     fn focus_on(&mut self, s: Spot) {
@@ -392,36 +399,121 @@ impl State {
         };
         let now = self.scroll.target();
         match area {
-            Some(a) if a.y - 8.0 < now => self.scroll_to(a.y - 8.0),
-            Some(a) if a.bottom() + 8.0 > now + l.h => self.scroll_to(a.bottom() + 8.0 - l.h),
+            Some(a) if a.y - 8.0 < now => _ = self.paint(Some(self.stop(a.y - 8.0))),
+            Some(a) if a.bottom() + 8.0 > now + l.h => _ = self.paint(Some(self.stop(a.bottom() + 8.0 - l.h))),
             _ => _ = self.paint(None),
         }
     }
 
+    /// What the pointer is on. Repaints only what that changes, and says how many cards.
+    fn point_at(&mut self, over: Option<Spot>, cell: Option<usize>) -> Result<usize> {
+        let old = (std::mem::replace(&mut self.over, over), std::mem::replace(&mut self.over_cell, cell));
+        let (mut cells, mut extra, mut front) = (vec![], false, false);
+        if old.1 != cell {
+            cells.extend(old.1.into_iter().chain(cell));
+        }
+        if old.0 != over {
+            for s in old.0.into_iter().chain(over) {
+                match s {
+                    Spot::Cell(i, _) | Spot::Form(i, _) => cells.push(i),
+                    Spot::Note | Spot::Empty => extra = true,
+                    _ => front = true,
+                }
+            }
+        }
+        cells.sort_unstable();
+        cells.dedup();
+        let Some(w) = &self.wears else { return Ok(0) };
+        let mut painted = 0;
+        for i in cells {
+            if let (Some(Some(l)), Some(c)) = (w.cells.get(i), self.plan.cells.get(i)) {
+                self.draw_cell(l, i, c)?;
+                painted += 1;
+            }
+        }
+        if let Some(l) = w.extra.as_ref().filter(|_| extra) {
+            self.draw_extra(l)?;
+        }
+        if front {
+            self.draw_front()?;
+        }
+        Ok(painted)
+    }
+
     /// Paints everything; `scrolls` also takes the list somewhere else.
-    fn paint(&mut self, scrolls: Option<(f32, Option<Spring>)>) -> Result<()> {
-        let Some(w) = &self.wears else { return Ok(()) };
+    fn paint(&mut self, scrolls: Option<f32>) -> Result<()> {
+        self.lay(scrolls, true)?;
+        self.draw_front()
+    }
+
+    /// Puts the list in its place, with every card that shows now, on the way or at the end of it. The ones already
+    /// painted stay as they are, unless `all`. Says how many were painted.
+    fn lay(&mut self, scrolls: Option<f32>, all: bool) -> Result<usize> {
+        let Some(mut w) = self.wears.take() else { return Ok(0) };
+        let r = self.lay_on(&mut w, scrolls, all);
+        self.wears = Some(w);
+        r
+    }
+    fn lay_on(&mut self, w: &mut Dressed, scrolls: Option<f32>, all: bool) -> Result<usize> {
         let k = self.scale;
-        // The list: what shows now and what will show at the end of the way, and no more.
         let l = self.list();
         let now = Instant::now();
         let (from, _) = self.scroll.at(now);
-        let to = scrolls.map_or(self.scroll.target(), |s| s.0);
+        let to = scrolls.unwrap_or(self.scroll.target());
         // Too far to see it all go by.
         let from = if (from - to).abs() > 2.0 * l.h { to + 2.0 * l.h * (from - to).signum() } else { from };
-        let first = (from.min(to) * k).floor() / k;
         w.frame.SetOffset(Vector3 { X: ((l.x - ROOM) * k).round(), Y: (l.y * k).round(), Z: 0.0 })?;
         w.frame.SetSize(Vector2 { X: ((l.w + 2.0 * ROOM) * k).round(), Y: (l.h * k).round() })?;
-        w.list.paint(l.w + 2.0 * ROOM, (from - to).abs() + l.h + 1.0, k, |q| {
-            let whole = rect(ROOM, -first, l.w, self.plan.height);
-            q.inner(whole, |q| self.paint_list(q));
-        })?;
-        if let Some((to, spring)) = scrolls {
-            self.scroll.glide(now, to, spring);
+
+        let children = w.list.Children()?;
+        let mut painted = 0;
+        let (top, end) = (from.min(to) - ROOM, from.max(to) + l.h + ROOM);
+        for gone in w.cells.drain(self.plan.cells.len().min(w.cells.len())..).flatten() {
+            children.Remove(&gone.visual)?;
+        }
+        w.cells.resize_with(self.plan.cells.len(), || None);
+        for (i, (c, slot)) in self.plan.cells.iter().zip(&mut w.cells).enumerate() {
+            let shows = c.area.y < end && c.area.bottom() > top;
+            // Painted before something changed, or too far to be worth keeping.
+            if !shows && (all || c.area.y > end + l.h || c.area.bottom() < top - l.h) {
+                if let Some(gone) = slot.take() {
+                    children.Remove(&gone.visual)?;
+                }
+            }
+            if !shows || !all && slot.as_ref().is_some_and(|l| !l.stale()) {
+                continue;
+            }
+            if slot.is_none() {
+                let l = w.front.gfx().layer()?;
+                children.InsertAtTop(&l.visual)?;
+                *slot = Some(l);
+            }
+            if let Some(l) = slot {
+                self.draw_cell(l, i, c)?;
+                painted += 1;
+            }
+        }
+        if self.plan.note.is_none() && self.plan.empty.is_none() {
+            if let Some(gone) = w.extra.take() {
+                children.Remove(&gone.visual)?;
+            }
+        } else if all || w.extra.as_ref().is_none_or(Layer::stale) {
+            if w.extra.is_none() {
+                let l = w.front.gfx().layer()?;
+                children.InsertAtTop(&l.visual)?;
+                w.extra = Some(l);
+            }
+            if let Some(l) = &w.extra {
+                self.draw_extra(l)?;
+            }
+        }
+
+        if let Some(to) = scrolls {
+            self.scroll.glide(now, to, (!self.motion.reduced).then_some(Spring::new(24.0, 1.0)));
         }
         let (_, speed) = self.scroll.at(now);
-        let v = &w.list.visual;
-        let (y0, y1) = (((first - from) * k), ((first - to) * k).round());
+        let v = &w.list;
+        let (y0, y1) = (-from * k, (-to * k).round());
         if self.scroll.settled(now) {
             v.StopAnimation(h!("Offset.Y"))?;
             v.SetOffset(Vector3 { X: 0.0, Y: y1, Z: 0.0 })?;
@@ -435,7 +527,27 @@ impl State {
             x.SetFinalValue(&single(y1)?)?;
             v.StartAnimation(h!("Offset.Y"), &x)?;
         }
+        Ok(painted)
+    }
 
+    /// `a`, in the list, on a layer of its own that starts on a whole pixel, so that nothing blurs.
+    fn draw_part(&self, on: &Layer, a: Rect, draw: impl FnOnce(&mut Painter)) -> Result<()> {
+        let k = self.scale;
+        let (x, y) = (((a.x + ROOM) * k).floor(), (a.y * k).floor());
+        on.visual.SetOffset(Vector3 { X: x, Y: y, Z: 0.0 })?;
+        let (x, y) = (x / k - ROOM, y / k);
+        on.paint(a.right() - x, a.bottom() - y, k, |q| q.inner(rect(-x, -y, self.list().w, self.plan.height), draw))
+    }
+    fn draw_cell(&self, on: &Layer, i: usize, c: &Cell) -> Result<()> {
+        self.draw_part(on, c.area.inset(-ROOM, -ROOM), |q| self.paint_cell(q, i, c))
+    }
+    fn draw_extra(&self, on: &Layer) -> Result<()> {
+        self.draw_part(on, rect(-ROOM, -ROOM, self.list().w + 2.0 * ROOM, self.list().h), |q| self.paint_extra(q))
+    }
+
+    fn draw_front(&self) -> Result<()> {
+        let Some(w) = &self.wears else { return Ok(()) };
+        let k = self.scale;
         let mut caret = None;
         w.front.paint(WIDTH, HEIGHT, k, |q| caret = self.paint_front(q))?;
         w.cursor.visual.SetIsVisible(caret.is_some())?;
@@ -571,7 +683,8 @@ impl State {
         caret
     }
 
-    fn paint_list(&self, q: &mut Painter) {
+    /// What comes instead of the cards, or before them.
+    fn paint_extra(&self, q: &mut Painter) {
         let p = &self.p;
         if let Some((a, at, b)) = &self.plan.note {
             q.fill(*a, self.corner(10.0), p.well);
@@ -583,11 +696,6 @@ impl State {
             q.text(text, rect(0.0, 110.0, self.list().w, 24.0), letter(14.0, 400, Align::Center, p.dim));
             if let Some((a, b)) = b {
                 self.paint_button(q, Spot::Empty, *a, b);
-            }
-        }
-        for (i, c) in self.plan.cells.iter().enumerate() {
-            if q.sees(c.area.inset(-6.0, -6.0)) {
-                self.paint_cell(q, i, c);
             }
         }
     }
@@ -1010,10 +1118,7 @@ impl Internal {
         {
             let e = &mut *self.st.borrow_mut();
             let (over, cell) = (e.at(x, y), e.cell_at(x, y));
-            if (over, cell) != (e.over, e.over_cell) {
-                (e.over, e.over_cell) = (over, cell);
-                let _ = e.paint(None);
-            }
+            let _ = e.point_at(over, cell);
         }
         let mut t = TRACKMOUSEEVENT { cbSize: size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: self.window, dwHoverTime: 0 };
         unsafe {
@@ -1121,7 +1226,7 @@ impl Internal {
             WM_MOUSEWHEEL => {
                 let e = &mut *self.st.borrow_mut();
                 let y = e.scroll.target() - f32::from((wp.0 >> 16) as i16) / WHEEL_DELTA as f32 * NOTCH;
-                (e.over, e.over_cell) = (None, None);
+                let _ = e.point_at(None, None);
                 e.scroll_to(y);
             }
             WM_MOUSEMOVE => {
@@ -1130,9 +1235,7 @@ impl Internal {
             }
             WM_MOUSELEAVE => {
                 let e = &mut *self.st.borrow_mut();
-                if e.over.take().is_some() | e.over_cell.take().is_some() {
-                    let _ = e.paint(None);
-                }
+                let _ = e.point_at(None, None);
             }
             WM_LBUTTONDOWN => {
                 let (x, y) = point();
@@ -1228,6 +1331,56 @@ mod tests {
         v.cards[0].state = CardState::Trying;
         v.bar = Some(Bar { title: "Tema 0".into(), line: String::new(), buttons: vec![Button::ask("Voltar", StoreRequest::Undo), Button::strong("Manter", StoreRequest::Keep)] });
         v
+    }
+
+    #[test]
+    #[ignore = "a measure: run in release"]
+    fn how_long_a_hover_takes() {
+        let mut v = view();
+        for c in v.cards.iter_mut().filter(|_| std::env::var_os("BARE").is_none()) {
+            let (w, h) = (320u32, 180u32);
+            let bgra: Vec<u8> = (0..w * h).flat_map(|i| [i as u8, (i / w) as u8, 90, 255]).collect();
+            c.thumb = Some(Arc::new(Image { width: w, height: h, bgra }));
+        }
+        let t = table(v);
+        let time = |what: &str, f: &mut dyn FnMut(usize)| {
+            let mut all: Vec<f32> = (0..60)
+                .map(|i| {
+                    let s = Instant::now();
+                    f(i);
+                    t.store.d.gfx.offscreen(1, 1, 1.0, |_| {}).unwrap();
+                    s.elapsed().as_secs_f32() * 1000.0
+                })
+                .collect();
+            all.sort_by(f32::total_cmp);
+            println!("{what}: median {:.1} ms, worst {:.1} ms", all[30], all[59]);
+        };
+        let (a, b) = (t.of(Spot::Cell(0, 0)), t.of(Spot::Cell(1, 0)));
+        time("hover", &mut |i| t.send(WM_MOUSEMOVE, 0, [a, b][i % 2]));
+        let turn = |i: usize| ((if (i / 3).is_multiple_of(2) { -120i16 } else { 120 }) as u16 as usize) << 16;
+        time("wheel", &mut |i| t.send(WM_MOUSEWHEEL, turn(i), a));
+    }
+
+    #[test]
+    fn pointing_and_scrolling_repaint_only_the_cards_involved() {
+        let mut v = view();
+        let more: Vec<_> = (0..12).flat_map(|_| v.cards.clone()).collect();
+        v.cards = more;
+        let t = table(v);
+        let e = &mut *t.store.d.st.borrow_mut();
+        assert!(e.furthest() > 2.0 * NOTCH, "{}", e.furthest());
+        assert_eq!([e.point_at(None, Some(0)), e.point_at(None, Some(0)), e.point_at(None, Some(1)), e.point_at(None, None)].map(|r| r.unwrap()), [1, 0, 2, 1]);
+        let far = |e: &State| e.wears.as_ref().unwrap().cells.iter().filter(|c| c.is_some()).count();
+        let all = e.plan.cells.len();
+        assert!(far(e) < all, "{all}");
+        // Down to the end, each card is painted once; the first ones are let go of on the way.
+        let (mut painted, before) = (0, far(e));
+        while e.scroll.target() < e.furthest() {
+            painted += e.scroll_to(e.scroll.target() + NOTCH);
+        }
+        assert_eq!(painted, all - before);
+        assert!(e.wears.as_ref().unwrap().cells.last().unwrap().is_some());
+        assert_eq!(e.scroll_to(e.scroll.target() - NOTCH), 0);
     }
 
     #[test]

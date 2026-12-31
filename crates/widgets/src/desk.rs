@@ -41,6 +41,9 @@ const RADIUS: f32 = 22.0;
 /// How far the pointer goes before a click becomes a drag, in pixels.
 const SLIP: i32 = 5;
 const TICK: usize = 1;
+/// From how far the edges of the screen pull what is in the hand, in logical pixels, and what is moved with the keys.
+const PULL: i32 = 28;
+const PULL_KEYS: i32 = 12;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum WidgetAction {
@@ -114,6 +117,10 @@ struct Carry {
     gone: (i32, i32),
     hook: Option<Hook>,
     screen: usize,
+    /// With the arrows, which pull less and only at the end: each press has to be seen.
+    by_keys: bool,
+    /// Whether an edge holds it, across and down.
+    stuck: (bool, bool),
 }
 
 /// The outline of where it will attach.
@@ -121,6 +128,8 @@ struct Hint {
     window: HWND,
     _target: DesktopWindowTarget,
     layer: Layer,
+    /// The size it was painted with, in pixels.
+    size: (i32, i32),
 }
 
 struct Look {
@@ -146,6 +155,8 @@ struct State {
     look: Option<Look>,
     /// The blurred wallpaper of each screen, only without Windows' transparency effects.
     walls: Vec<Option<Layer>>,
+    /// The glass of each screen.
+    styles: Vec<GlassStyle>,
     data: Data,
     notes: Notes,
     behind: Option<Behind>,
@@ -277,6 +288,7 @@ impl Desk {
             manner,
             look: None,
             walls: vec![],
+            styles: vec![],
             data: Data::now(status),
             notes: Notes::open(file),
             behind: None,
@@ -360,6 +372,7 @@ impl Desk {
             }
             (s.manner, s.look, s.screens, s.carry) = (manner, None, now, None);
             s.walls.clear();
+            s.styles.clear();
             if let Some(h) = s.hint.take() {
                 let _ = unsafe { DestroyWindow(h.window) };
             }
@@ -498,6 +511,11 @@ impl State {
         let measure = |s: &str, size: f32, weight: u16| gfx.shared.measure(s, size, weight, None);
         place(&i.asks(upright, self.notes.get(i.key)), &self.data, &measure)
     }
+    /// Whether it still is what the person chose, and lies the same way.
+    fn wears(&self, w: &Widget) -> bool {
+        let upright = self.board.get(w.item.key).is_some_and(|b| b.upright) && w.item.turns();
+        w.upright == upright && self.items.contains(&w.item)
+    }
     fn size_of(&self, b: &Block) -> (i32, i32) {
         let widget = self.items.iter().find(|i| i.key == b.key).map(|i| i.size(b.upright));
         widget.or_else(|| self.fixed.iter().find(|f| f.1 == b.key).map(|f| (f.2.w, f.2.h))).unwrap_or_default()
@@ -505,8 +523,8 @@ impl State {
 }
 
 impl Inside {
-    /// Settles everyone and redoes the windows of the groups that changed. `from` is where, in pixels, some widgets
-    /// come from.
+    /// Settles everyone and redoes the windows of the groups that changed. `from` is some widgets, and where, in
+    /// pixels, the first one comes from.
     fn arrange(&self, from: Option<(&[u32], (i32, i32))>) {
         if !self.st.borrow().shown {
             return;
@@ -523,6 +541,12 @@ impl Inside {
                 let flat = s.look.as_ref().is_some_and(|l| !l.transparent && !l.p.is_contrast);
                 s.walls = s.screens.iter().map(|q| if flat && !s.items.is_empty() { self.wall(q).ok() } else { None }).collect();
             }
+            if s.styles.len() != s.screens.len() {
+                match self.styles(s) {
+                    Ok(v) => s.styles = v,
+                    Err(e) => eprintln!("doca: {}", e.message()),
+                }
+            }
             let before = s.board.clone();
             let (spots, _) = settle(&mut s.board, &s.items, &s.screens, &s.fixed);
             s.spots = spots;
@@ -536,16 +560,28 @@ impl Inside {
                     let below = s.board.get(s.board.lead(g[0].0)).is_some_and(|b| b.below);
                     let mut g: Spots = g;
                     g.sort_by_key(|p| p.0);
+                    let bounds = Area::around(g.iter().map(|p| p.1));
+                    // In pixels a side may be one longer or shorter in another place, and then what is attached to the
+                    // dock, which has its own window, would show a gap.
+                    let exact = s.board.root(g[0].0) <= BAR;
                     let same = |o: &Group| {
+                        let (dx, dy) = (bounds.x - o.bounds.x, bounds.y - o.bounds.y);
                         o.screen == n
                             && o.below == below
                             && o.widgets.len() == g.len()
-                            && o.widgets.iter().zip(&g).all(|(w, p)| w.item.key == p.0 && w.area == p.1 && Some(&w.item) == s.items.iter().find(|i| i.key == p.0))
+                            && (!exact || (dx, dy) == (0, 0))
+                            && o.widgets.iter().zip(&g).all(|(w, p)| w.item.key == p.0 && w.area.moved(dx, dy) == p.1 && s.wears(w))
                     };
-                    let kept = old.iter().position(same).filter(|i| unsafe { GetPropW(old[*i].view, w!("DocaVez")) }.0 as u64 == s.generation + 1);
-                    let came = from.filter(|f| g.iter().any(|p| f.0.contains(&p.0))).map(|f| f.1);
+                    let kept = old.iter().position(same).filter(|i| self.is_fresh(s, &old[*i]));
+                    let came = from.and_then(|(keys, at)| {
+                        let r = pixels(&s.screens[n], spot(&g, *keys.first()?)?);
+                        Some((at.0 - r.left, at.1 - r.top))
+                    });
                     if let Some(i) = kept {
-                        let g = old.swap_remove(i);
+                        let mut o = old.swap_remove(i);
+                        o.bounds = bounds;
+                        o.widgets.iter_mut().zip(&g).for_each(|(w, p)| w.area = p.1);
+                        let g = o;
                         // It may have been let go on the way.
                         stands(&g, &s.screens[n]);
                         let _ = enters(&g, false, came, &s.motion(), s.screens[n].scale);
@@ -553,7 +589,7 @@ impl Inside {
                         continue;
                     }
                     let new = g.iter().all(|p| old.iter().all(|o| o.widgets.iter().all(|w| w.item.key != p.0)));
-                    match self.build(s, n, &g, below) {
+                    match self.build(s, n, &g, below, &mut old) {
                         Ok(b) => {
                             let _ = enters(&b, new, came, &s.motion(), s.screens[n].scale);
                             groups.push(b);
@@ -587,7 +623,26 @@ impl Inside {
         Ok(l)
     }
 
-    fn build(&self, s: &State, n: usize, g: &Spots, below: bool) -> Result<Group> {
+    fn styles(&self, s: &State) -> Result<Vec<GlassStyle>> {
+        let l = s.look.as_ref().ok_or_else(Error::empty)?;
+        let each = s.screens.iter().zip(&s.walls).map(|(q, wall)| {
+            let backdrop = match wall {
+                _ if l.transparent => Backdrop::Live,
+                Some(w) => Backdrop::Wallpaper(w.brush().cast()?),
+                None => Backdrop::Solid,
+            };
+            GlassStyle::new(&self.gfx, backdrop, q.scale, if l.p.dark { 0.85 } else { 0.5 })
+        });
+        each.collect()
+    }
+
+    /// Made with the look of now.
+    fn is_fresh(&self, s: &State, g: &Group) -> bool {
+        unsafe { GetPropW(g.view, w!("DocaVez")) }.0 as u64 == s.generation + 1
+    }
+
+    /// What is already painted in `old` is taken from there.
+    fn build(&self, s: &State, n: usize, g: &Spots, below: bool, old: &mut [Group]) -> Result<Group> {
         let (q, l) = (&s.screens[n], s.look.as_ref().ok_or_else(Error::empty)?);
         let k = q.scale;
         let bounds = Area::around(g.iter().map(|p| p.1));
@@ -613,14 +668,9 @@ impl Inside {
                 rect(a, b, (c - a).max(thin), (d - b).max(thin))
             })
             .collect();
-        let backdrop = match s.walls.get(n) {
-            _ if l.transparent => Backdrop::Live,
-            Some(Some(w)) => Backdrop::Wallpaper(w.brush().cast()?),
-            _ => Backdrop::Solid,
-        };
-        let style = GlassStyle::new(&self.gfx, backdrop, k, if l.p.dark { 0.85 } else { 0.5 })?;
+        let style = s.styles.get(n).ok_or_else(Error::empty)?;
         let size = ((w + 2 * m) as f32, (h + 2 * m) as f32);
-        let sheet = Sheet::new(&self.gfx, &style, &l.p, size, &blocks, &loops, (RADIUS * l.round * k).round(), &lines)?;
+        let sheet = Sheet::new(&self.gfx, style, &l.p, size, &blocks, &loops, (RADIUS * l.round * k).round(), &lines)?;
         sheet.at((r.left - m - q.at.0) as f32, (r.top - m - q.at.1) as f32)?;
 
         let owned = (Unfinished(window(WS_EX_LAYERED | WS_EX_TRANSPARENT)?), Unfinished(window(WINDOW_EX_STYLE(0))?));
@@ -646,12 +696,22 @@ impl Inside {
         for (key, area) in g {
             let Some(item) = s.items.iter().find(|i| i.key == *key) else { continue };
             let upright = s.board.get(*key).is_some_and(|b| b.upright) && item.turns();
-            let layer = self.gfx.layer()?;
             let at = inside(*area);
+            let fits = |w: &Widget| w.item.key == *key && (w.area.w, w.area.h) == (area.w, area.h) && w.over.is_none() && !w.layer.stale() && s.wears(w);
+            let painted = old.iter_mut().filter(|o| s.screens[o.screen].scale == k && self.is_fresh(s, o)).find_map(|o| {
+                let w = o.widgets.remove(o.widgets.iter().position(fits)?);
+                o.sheet.content.Children().and_then(|c| c.Remove(&w.layer.visual)).ok().map(|_| w)
+            });
+            let (layer, shows) = match painted {
+                Some(w) => (w.layer, w.places),
+                None => (self.gfx.layer()?, vec![]),
+            };
             layer.visual.SetOffset(Vector3 { X: at.x, Y: at.y, Z: 0.0 })?;
             sheet.content.Children()?.InsertAtTop(&layer.visual)?;
             let w = Widget { places: s.placing(item, upright, &self.gfx), item: item.clone(), area: *area, upright, layer, over: None };
-            draws(&w, l, k)?;
+            if w.places != shows || w.layer.stale() {
+                draws(&w, l, k)?;
+            }
             widgets.push(w);
         }
         let after = if below { HWND_BOTTOM } else { HWND_TOPMOST };
@@ -826,7 +886,7 @@ impl Inside {
                 let q = &s.screens[n];
                 s.board.pull(key, &q.id, q.size, &s.spots[n]);
             }
-            s.carry = Some(Carry { keys: keys.clone(), before, from, gone: (0, 0), hook: None, screen: n });
+            s.carry = Some(Carry { keys: keys.clone(), before, from, gone: (0, 0), hook: None, screen: n, by_keys: false, stuck: (false, false) });
             keys
         };
         self.arrange(None);
@@ -857,6 +917,17 @@ impl Inside {
         s.screens.iter().position(has).unwrap_or(c.screen)
     }
 
+    /// How far the edges of screen `n` pull the hand, in logical pixels. `None` when it would cover someone.
+    fn pulled(s: &State, c: &Carry, n: usize, hand: &Spots) -> Option<(i32, i32)> {
+        let whole = Area::around(hand.iter().map(|p| p.1));
+        let free = |d: &(i32, i32)| !hand.iter().any(|a| s.spots[n].iter().any(|b| !c.keys.contains(&b.0) && overlap(a.1.moved(d.0, d.1), b.1)));
+        let to = |pull: i32| {
+            let a = snapped(whole, s.screens[n].size, pull);
+            (a.x - whole.x, a.y - whole.y)
+        };
+        [to(if c.by_keys { PULL_KEYS } else { PULL }), to(0)].into_iter().find(free)
+    }
+
     fn carry_to(&self, gone: (i32, i32)) {
         let _dpi = Dpi::fresh();
         let s = &mut *self.st.borrow_mut();
@@ -865,17 +936,29 @@ impl Inside {
         let n = Self::screen_under(s, &c);
         let hand = Self::in_hand(s, &c);
         let q = &s.screens[n];
-        let all: Spots = s.spots[n].iter().filter(|p| !c.keys.contains(&p.0)).copied().chain(hand).collect();
+        let all: Spots = s.spots[n].iter().filter(|p| !c.keys.contains(&p.0)).copied().chain(hand.iter().copied()).collect();
         c.hook = s.board.hook(&c.keys, q.size, &all);
+        // Another widget comes before the edges.
+        let pulled = if c.hook.is_some() || c.by_keys { None } else { Self::pulled(s, &c, n, &hand) }.unwrap_or_default();
+        let whole = Area::around(hand.iter().map(|p| p.1));
+        let (at, to) = (pixels(&s.screens[c.screen], Area::around(s.spots[c.screen].iter().filter(|p| c.keys.contains(&p.0)).map(|p| p.1))), pixels(q, whole.moved(pulled.0, pulled.1)));
+        let was = std::mem::replace(&mut c.stuck, (pulled.0 != 0, pulled.1 != 0));
+        let gone = (if c.stuck.0 { to.left - at.left } else { gone.0 }, if c.stuck.1 { to.top - at.top } else { gone.1 });
         for g in s.groups.iter().filter(|g| g.widgets.iter().any(|w| c.keys.contains(&w.item.key))) {
             let r = pixels(&s.screens[g.screen], g.bounds);
             let m = (MARGIN * s.screens[g.screen].scale).round() as i32;
             let flags = SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER;
+            let mut old = RECT::default();
             unsafe {
+                let _ = GetWindowRect(g.hand, &mut old);
                 let at = &s.screens[g.screen].at;
                 let _ = g.sheet.at((r.left - m + gone.0 - at.0) as f32, (r.top - m + gone.1 - at.1) as f32);
                 let _ = SetWindowPos(g.view, None, r.left - m + gone.0, r.top - m + gone.1, 0, 0, flags);
                 let _ = SetWindowPos(g.hand, None, r.left + gone.0, r.top + gone.1, 0, 0, flags);
+            }
+            // Caught or let go: it gets there quickly, instead of jumping.
+            if was != c.stuck {
+                let _ = enters(g, false, Some((old.left - r.left - gone.0, old.top - r.top - gone.1)), &s.motion(), s.screens[g.screen].scale);
             }
         }
         let hint = c.hook.map(|h| pixels(q, h.area));
@@ -898,16 +981,20 @@ impl Inside {
             let layer = self.gfx.layer()?;
             target.SetRoot(&layer.visual)?;
             std::mem::forget(owned);
-            s.hint = Some(Hint { window: h, _target: target, layer });
+            s.hint = Some(Hint { window: h, _target: target, layer, size: (0, 0) });
         }
-        let Some(h) = &s.hint else { return Ok(()) };
+        let Some(h) = &mut s.hint else { return Ok(()) };
         let k = s.screens[n].scale;
         let (w, t) = ((r.right - r.left) as f32 / k, (r.bottom - r.top) as f32 / k);
-        h.layer.paint(w, t, k, |q| {
-            let radius = (RADIUS * l.round).min(t / 2.0);
-            q.fill(q.area(), radius, l.p.accent.alpha(0.18));
-            q.stroke(q.area(), radius, 2.0, l.p.accent);
-        })?;
+        let size = (r.right - r.left, r.bottom - r.top);
+        if h.size != size || h.layer.stale() {
+            h.layer.paint(w, t, k, |q| {
+                let radius = (RADIUS * l.round).min(t / 2.0);
+                q.fill(q.area(), radius, l.p.accent.alpha(0.18));
+                q.stroke(q.area(), radius, 2.0, l.p.accent);
+            })?;
+            h.size = size;
+        }
         unsafe { SetWindowPos(h.window, Some(HWND_TOPMOST), r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_NOOWNERZORDER) }
     }
 
@@ -922,25 +1009,28 @@ impl Inside {
             let q = s.screens[n].clone();
             let all: Spots = s.spots[n].iter().filter(|p| !c.keys.contains(&p.0)).copied().chain(hand.iter().copied()).collect();
             let before = s.board.clone();
-            let from: Vec<RECT> = hand.iter().map(|p| pixels(&q, p.1)).collect();
+            let corner = |r: RECT| (r.left, r.top);
+            let mut from = spot(&hand, c.keys[0]).map(|a| corner(pixels(&q, a)));
             if !keeps {
                 s.board = c.before;
             } else if let Some(h) = c.hook {
                 // The root goes to this screen, even though the hook is what counts.
                 s.board.attach(h, &all);
             } else {
-                let whole = Area::around(hand.iter().map(|p| p.1));
-                let to = snapped(whole, q.size);
-                let (dx, dy) = (to.x - whole.x, to.y - whole.y);
-                let covers = hand.iter().any(|a| s.spots[n].iter().any(|b| !c.keys.contains(&b.0) && overlap(a.1.moved(dx, dy), b.1)));
                 let root = s.board.root(c.keys[0]);
-                if covers {
-                    s.board = c.before;
-                } else if let Some((_, a)) = hand.iter().find(|p| p.0 == root) {
-                    s.board.loosen(root, &q.id, q.size, a.moved(dx, dy));
+                match (Self::pulled(s, &c, n, &hand), spot(&hand, root)) {
+                    (Some((dx, dy)), Some(a)) => {
+                        if !c.by_keys {
+                            // The edge already had it.
+                            from = spot(&hand, c.keys[0]).map(|a| corner(pixels(&q, a.moved(dx, dy))));
+                        }
+                        s.board.loosen(root, &q.id, q.size, a.moved(dx, dy));
+                    }
+                    (None, _) => s.board = c.before,
+                    _ => {}
                 }
             }
-            (c.keys, from.first().map(|r| (r.left, r.top)), s.board != before || !keeps)
+            (c.keys, from, s.board != before || !keeps)
         };
         self.arrange(gone.map(|g| (keys.as_slice(), g)));
         if changed {
@@ -983,36 +1073,36 @@ impl Inside {
                 let on = w.item.options.get(&o.id).copied().unwrap_or(o.on);
                 v.push(Row::Mark(translated(&o.name), on, M::Option(o.id.clone(), !on)));
             }
-            v.push(Row::Dash);
+            let mut lies = vec![];
             let turns = w.item.turns() || s.board.lead(key) == key && g.widgets.iter().any(|w| w.item.turns());
             if turns {
                 if s.board.clone().turn(key, &q.id, q.size, &size) {
-                    v.push(Row::Mark(t("Em pé").into(), block.upright, M::Turn));
+                    lies.push(Row::Mark(t("Em pé").into(), block.upright, M::Turn));
                 } else {
-                    v.push(Row::Title(t("Em pé: não cabe na tela").into()));
+                    lies.push(Row::Title(t("Em pé: não cabe na tela").into()));
                 }
             }
-            v.push(Row::Mark(t("Atrás das janelas").into(), lead.below, M::Below(!lead.below)));
+            lies.push(Row::Mark(t("Atrás das janelas").into(), lead.below, M::Below(!lead.below)));
             if lead.key > BAR {
                 let mut b = s.board.clone();
                 b.0.iter_mut().for_each(|b| b.reserves = b.key == lead.key);
                 let strip = b.strips(q.size, &s.spots[g.screen]);
                 let long = [q.size.0, q.size.1, q.size.0, q.size.1];
                 match strip.iter().zip(long).find(|p| *p.0 > 0) {
-                    Some((px, long)) if px * 5 > long * 2 && !lead.reserves => v.push(Row::Title(t("Reservar espaço: grande demais").into())),
-                    None if !lead.reserves => v.push(Row::Title(t("Reservar espaço: longe da borda").into())),
-                    _ => v.push(Row::Mark(t("Reservar espaço na tela").into(), lead.reserves, M::Reserve(!lead.reserves))),
+                    Some((px, long)) if px * 5 > long * 2 && !lead.reserves => lies.push(Row::Title(t("Reservar espaço: grande demais").into())),
+                    None if !lead.reserves => lies.push(Row::Title(t("Reservar espaço: longe da borda").into())),
+                    _ => lies.push(Row::Mark(t("Reservar espaço na tela").into(), lead.reserves, M::Reserve(!lead.reserves))),
                 }
             }
             if w.item.repeats(w.upright) != Duties::default() {
                 v.push(Row::Mark(t("Mostrar só aqui, e não na Doca").into(), w.item.leaves_doca, M::Leaves(!w.item.leaves_doca)));
             }
-            v.push(Row::Dash);
+            let mut moves = vec![Row::MenuOption(t("Mover com o teclado").into(), M::Move)];
             if s.board.group(key).len() > 1 {
-                v.push(Row::MenuOption(t("Soltar do grupo").into(), M::Loosen));
+                moves.push(Row::MenuOption(t("Soltar do grupo").into(), M::Loosen));
             }
-            v.push(Row::MenuOption(t("Mover com o teclado").into(), M::Move));
-            v.push(Row::MenuOption(t("Remover").into(), M::Remove));
+            let place = Row::Sub(t("Posição").into(), menu::grouped([lies, moves]));
+            let v = menu::grouped([v, vec![place], vec![Row::MenuOption(t("Remover").into(), M::Remove)]]);
             Some((v, g.hand, s.look.as_ref().is_some_and(|l| l.p.dark)))
         })() else {
             return;
@@ -1032,6 +1122,7 @@ impl Inside {
                 let mut p = POINT::default();
                 let _ = unsafe { GetCursorPos(&mut p) };
                 self.pick_up(key, (p.x, p.y));
+                self.st.borrow_mut().carry.iter_mut().for_each(|c| c.by_keys = true);
                 let hand = self.st.borrow().widget(key).map(|(g, _)| g.hand);
                 if let Some(h) = hand {
                     // The keys only arrive at the window in front.
@@ -1227,16 +1318,14 @@ fn stands(g: &Group, q: &Screen) {
     }
 }
 
-/// New ones appear; the ones that were dropped go to their place.
+/// New ones appear; the ones that were dropped go to their place, `from` pixels away.
 fn enters(g: &Group, new: bool, from: Option<(i32, i32)>, m: &Motion, k: f32) -> Result<()> {
     if new {
         return fade(&g.sheet.root, Some(0.0), 1.0, if m.reduced { Duration::ZERO } else { Duration::from_millis(180) }, Duration::ZERO);
     }
     let (Some(from), Some(spring)) = (from, m.panel()) else { return Ok(()) };
-    let mut r = RECT::default();
-    let _ = unsafe { GetWindowRect(g.hand, &mut r) };
     let reach = MARGIN * k;
-    let (dx, dy) = ((from.0 - r.left) as f32, (from.1 - r.top) as f32);
+    let (dx, dy) = (from.0 as f32, from.1 as f32);
     if dx.abs() > reach || dy.abs() > reach {
         return Ok(());
     }

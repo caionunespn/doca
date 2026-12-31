@@ -141,8 +141,8 @@ Doca 的 Alt+Tab
 > atalho trocar janelas teclado
 快捷键 切换窗口 键盘
 
-> Teclas e sistema
-快捷键与系统
+> Geral
+常规
 
 > Ativação
 激活
@@ -405,8 +405,8 @@ Doca 设置
 > dom
 日
 
-> Downloads na dock
-在程序坞显示下载
+> Downloads
+下载
 
 > Efeitos visuais
 视觉效果
@@ -672,8 +672,8 @@ MIT 许可证
 > Lixeira
 回收站
 
-> Lixeira na dock
-在程序坞显示回收站
+> Mostrar na dock
+在程序坞中显示
 
 > Localização
 位置
@@ -1041,8 +1041,8 @@ usb 端口
 > Procurar
 检查
 
-> Procurar atualização
-检查更新
+> Configurações do Windows
+Windows 设置
 
 > Procurar todo dia
 每天检查
@@ -1548,8 +1548,8 @@ Windows 不允许 Doca 读取通知。可在“设置”、“隐私和安全性
 > Trocar as suas configurações, os fixados, as pastas e os espaços pelos do arquivo?\nOs de agora ficam guardados em config.antes.json.
 要用文件中的内容替换您的设置、固定项、文件夹和空间吗？\n当前内容会保存在 config.antes.json 中。
 
-> Cópia
-备份
+> Ferramentas
+工具
 
 > Volume
 音量

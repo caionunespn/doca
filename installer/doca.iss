@@ -1,5 +1,5 @@
 ﻿; To build: cargo build --release && ISCC installer\doca.iss  ->  target\installer\Doca-Setup-<version>.exe
-#define Version "0.15.0"
+#define Version "0.15.1"
 
 [Setup]
 AppId={{7C0B8F5E-3D0A-4E0E-9E55-D0CA00000001}

@@ -238,3 +238,103 @@ fn a_group_keeps_its_shape_on_a_screen_of_another_scale() {
     let there = carried(&screen((0, 0), 1.0), &screen((1920, 0), 2.0), &held, (320, 60));
     assert_eq!(there, [(2, a(100, 50)), (3, a(200, 50)), (4, a(100, 110))]);
 }
+
+/// Drags a widget to where its corner would be at `to`, in logical pixels, and says where its window went.
+fn carry(t: &Table, key: u32, to: (i32, i32)) -> RECT {
+    let (a, k) = (t.area(key), t.scale());
+    t.drag(key, (((to.0 - a.x) as f32 * k).round() as i32, ((to.1 - a.y) as f32 * k).round() as i32));
+    shown(t, key)
+}
+fn shown(t: &Table, key: u32) -> RECT {
+    let mut r = RECT::default();
+    unsafe { GetWindowRect(t.of(key).0, &mut r) }.unwrap();
+    r
+}
+
+#[test]
+fn it_sticks_to_the_edges_while_in_the_hand() {
+    let t = table(&["clock"]);
+    let (a, q) = (t.area(2), t.desk.0.st.borrow().screens[0].clone());
+    let put = |x: i32, y: i32| pixels(&q, Area { x, y, ..a });
+    let corner = |r: RECT| (r.left, r.top);
+    // Near the corner, still held: already in place, and dropping it changes nothing.
+    assert_eq!(corner(carry(&t, 2, (24 + 18, 24 + 15))), corner(put(24, 24)));
+    t.let_go();
+    assert_eq!((t.area(2).x, t.area(2).y, corner(shown(&t, 2))), (24, 24, corner(put(24, 24))));
+    // Past the edge it stays on the screen; pulled away, it lets go.
+    assert_eq!(corner(carry(&t, 2, (-60, 300))), corner(put(4, 300)));
+    let from = t.desk.0.st.borrow().carry.as_ref().unwrap().from;
+    t.send(t.desk.center(), WM_MOUSEMOVE, (from.0 + (200.0 * q.scale) as i32, from.1 + (200.0 * q.scale) as i32));
+    let r = shown(&t, 2);
+    assert!((r.left - put(224, 224).left).abs() <= 2 && (r.top - put(224, 224).top).abs() <= 2, "{r:?}");
+    t.let_go();
+}
+
+#[test]
+fn moving_alone_keeps_the_window_and_what_is_painted() {
+    let t = table(&["clock", "battery"]);
+    let (h, k) = (t.of(2).0, t.scale());
+    t.drag(2, (-(400.0 * k) as i32, (260.0 * k) as i32));
+    t.let_go();
+    assert_eq!(t.of(2).0, h);
+    let (r, a) = (shown(&t, 2), t.area(2));
+    let p = pixels(&t.desk.0.st.borrow().screens[0], a);
+    assert_eq!((r.left, r.top), (p.left, p.top));
+}
+
+#[test]
+#[ignore = "a measure: run in release"]
+fn how_long_a_move_takes() {
+    let t = table(&["clock", "calendar", "music", "battery"]);
+    let (_, p) = t.of(2);
+    t.drag(2, (-400, 200));
+    for (what, x) in [("free", -500), ("near another", 0)] {
+        let mut all: Vec<f32> = (0..120)
+            .map(|i| {
+                let s = std::time::Instant::now();
+                t.send(t.desk.center(), WM_MOUSEMOVE, (p.0 + x + i % 9, p.1 + 20 + i % 7));
+                s.elapsed().as_secs_f32() * 1000.0
+            })
+            .collect();
+        all.sort_by(f32::total_cmp);
+        println!("{what}: median {:.2} ms, worst {:.2} ms", all[60], all[119]);
+    }
+    // What the person sees: one move per frame, going around.
+    for what in ["alone", "moving"] {
+        let mut all: Vec<f32> = (0..300)
+            .map(|i| {
+                let s = std::time::Instant::now();
+                if what == "moving" {
+                    t.send(t.desk.center(), WM_MOUSEMOVE, (p.0 - 700 + i * 2, p.1 + 200 + i % 90));
+                }
+                let _ = unsafe { windows::Win32::Graphics::Dwm::DwmFlush() };
+                s.elapsed().as_secs_f32() * 1000.0
+            })
+            .collect();
+        all.sort_by(f32::total_cmp);
+        println!("frame, {what}: median {:.1} ms, p95 {:.1} ms, worst {:.1} ms", all[150], all[285], all[299]);
+    }
+    t.let_go();
+    drop(t);
+    for (what, names) in [("alone", &["clock"][..]), ("attached to others", &["clock", "calendar", "music", "battery"])] {
+        how_long_to_pick_up(what, &table(names));
+    }
+}
+fn how_long_to_pick_up(what: &str, t: &Table) {
+    println!("{what}:");
+    t.drag(2, (-400, 200));
+    t.let_go();
+    let (mut picks, mut drops) = (vec![], vec![]);
+    for i in 0..20 {
+        let s = std::time::Instant::now();
+        t.drag(2, (if i % 2 == 0 { 200 } else { -200 }, if i % 2 == 0 { 60 } else { -60 }));
+        picks.push(s.elapsed().as_secs_f32() * 1000.0);
+        let s = std::time::Instant::now();
+        t.let_go();
+        drops.push(s.elapsed().as_secs_f32() * 1000.0);
+    }
+    for (what, v) in [("pick up", &mut picks), ("drop", &mut drops)] {
+        v.sort_by(f32::total_cmp);
+        println!("{what}: median {:.1} ms, worst {:.1} ms", v[10], v[19]);
+    }
+}
