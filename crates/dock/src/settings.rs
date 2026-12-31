@@ -678,7 +678,7 @@ impl Settings {
         }
         let e = &mut *self.d.st.borrow_mut();
         (e.o, e.maximum) = (o, maximum);
-        let same_as = e.amb.is_some_and(|a| (a.manner, a.is_dark, a.transparent, a.highlight_text, a.contrast) == (amb.manner, amb.is_dark, amb.transparent, amb.highlight_text, amb.contrast));
+        let same_as = e.p == p && e.amb.is_some_and(|a| (a.manner, a.is_dark, a.transparent, a.highlight_text, a.contrast) == (amb.manner, amb.is_dark, amb.transparent, amb.highlight_text, amb.contrast));
         let _ = if same_as { e.paint() } else { e.dress(&self.d, amb, p) };
     }
 }

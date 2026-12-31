@@ -66,6 +66,7 @@ Source: "..\target\release\doca.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "doca.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "LICENCAS.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\crates\compose\LICENSE-APACHE"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\crates\compose\fonts\VT323-OFL.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\Doca"; Filename: "{app}\doca.exe"; IconFilename: "{app}\doca.ico"

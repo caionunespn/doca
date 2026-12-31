@@ -250,9 +250,9 @@ mod tests {
         unsafe {
             let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED);
         }
-        let i = image::decode(PNG, image::ICON).unwrap();
+        let i = image::decode(PNG, image::ICON, None).unwrap();
         assert_eq!((i.width, i.height, &i.bgra[..]), (1, 1, &[0, 0, 255, 255][..]));
         // It says it is a picture, and has nothing inside.
-        assert!(image::decode(&png(10, 10), image::ICON).is_err());
+        assert!(image::decode(&png(10, 10), image::ICON, None).is_err());
     }
 }

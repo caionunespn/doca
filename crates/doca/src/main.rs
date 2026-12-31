@@ -10,9 +10,12 @@ mod space_requests;
 mod spaces;
 mod start;
 mod state;
+mod store;
+mod theme;
 mod timer;
 mod tips;
 mod volume;
+mod wallpaper;
 
 use config::Config;
 use doca_apps::Uninstaller;
@@ -40,6 +43,7 @@ use std::time::{Duration, Instant};
 use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromPoint, HMONITOR, MONITORINFO, MONITOR_DEFAULTTONEAREST};
+use windows::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED};
 use windows::Win32::System::Diagnostics::Debug::MessageBeep;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Power::RegisterPowerSettingNotification;
@@ -211,6 +215,10 @@ struct Doca {
     store: StoreConfig,
     blocks: Board,
     shelf: Shelf,
+    notes: theme::Notes,
+    theme_icons: theme::Icons,
+    /// The theme being tried, not yet installed.
+    trial: Option<doca_store::Package>,
     status: Status,
     titles: Vec<(Window, String)>,
     fullscreen: bool,
@@ -1120,6 +1128,7 @@ impl Doca {
         }
     }
     fn import(&mut self, c: Config) {
+        self.end_trial();
         let before = self.config();
         if let Some(a) = &self.file {
             // Without the copy, nothing changes.
@@ -1137,7 +1146,9 @@ impl Doca {
         self.state.folders = c.folders;
         self.state.bring_spaces(c.spaces);
         self.launchpad.folders(&self.state.folders);
+        self.theme_from_file();
         self.apply(c.options);
+        self.settle_in(true);
         self.save();
     }
 }
@@ -1343,9 +1354,16 @@ fn run(side_by_side: bool, seconds: Option<u32>, did_not_update: bool) -> Result
         let spins = volume::begin(move |id, v| f.put(Event::AppVolume(id, v)));
         let f = queue.clone();
         let folder = file.as_ref().map_or_else(|| std::env::temp_dir().join("Doca"), |a| a.with_file_name("icones"));
-        std::thread::spawn(move || requests.iter().for_each(|a| f.put(Event::Icon(a.id.clone(), icons::obtain(&folder, &a, SIDE, doca_apps::icon)))));
+        let theme_icons = theme::Icons::default();
+        let worn = theme_icons.clone();
+        std::thread::spawn(move || {
+            // To read the theme's pictures.
+            _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+            requests.iter().for_each(|a| f.put(Event::Icon(a.id.clone(), worn.of(&a, SIDE).or_else(|| icons::obtain(&folder, &a, SIDE, doca_apps::icon)))))
+        });
 
-        let shelf = Shelf::open(file.as_ref().map_or_else(|| std::env::temp_dir().join("Doca"), |a| a.to_path_buf()).with_file_name("loja"));
+        let store_folder = file.as_ref().map_or_else(|| std::env::temp_dir().join("Doca"), |a| a.to_path_buf()).with_file_name("loja");
+        let shelf = Shelf::open(store_folder.clone());
 
         options.replace_taskbar &= !side_by_side;
         options.touch_edge();
@@ -1379,6 +1397,9 @@ fn run(side_by_side: bool, seconds: Option<u32>, did_not_update: bool) -> Result
             // Side by side is only for trying out: it doesn't change what was chosen.
             store,
             blocks,
+            notes: theme::Notes(store_folder),
+            theme_icons,
+            trial: None,
             shelf,
             file: file.filter(|_| !side_by_side),
             first_time,
@@ -1421,6 +1442,9 @@ fn run(side_by_side: bool, seconds: Option<u32>, did_not_update: bool) -> Result
         }
         let f = queue.clone();
         doca.clips.on_link(Rc::new(move |l| f.put(Event::Link(l))));
+        doca.start_store();
+        // A trial cut short gave back the appearance.
+        options.appearance = doca.options.appearance;
         doca.create_docks()?;
         doca.launchpad.folders(&doca.state.folders);
         doca.apply(options);
@@ -1456,6 +1480,7 @@ fn run(side_by_side: bool, seconds: Option<u32>, did_not_update: bool) -> Result
 
         run_loop(&mut doca, &receives);
 
+        doca.end_trial();
         doca.take_over(false);
         loads::release_all();
         Ok(())

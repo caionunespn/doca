@@ -38,8 +38,8 @@ pub fn check(name: &str, b: &[u8], limit: (u32, u32)) -> Result<(), Refused> {
     fits.then_some(()).ok_or_else(|| Refused::Picture(name.into()))
 }
 
-/// Needs COM on this thread.
-pub fn decode(b: &[u8], limit: (u32, u32)) -> Result<Image, Refused> {
+/// Needs COM on this thread. `fit` is the size it comes out at.
+pub fn decode(b: &[u8], limit: (u32, u32), fit: Option<(u32, u32)>) -> Result<Image, Refused> {
     check("", b, limit)?;
     let read = || -> windows::core::Result<Image> {
         unsafe {
@@ -57,6 +57,15 @@ pub fn decode(b: &[u8], limit: (u32, u32)) -> Result<Image, Refused> {
             if size(b) != Some((width, height)) {
                 return Err(windows::Win32::Foundation::E_BOUNDS.into());
             }
+            let source = match fit {
+                Some(f) if f != (width, height) => {
+                    let smaller = maker.CreateBitmapScaler()?;
+                    smaller.Initialize(&source, f.0, f.1, WICBitmapInterpolationModeFant)?;
+                    (width, height) = f;
+                    smaller.cast()?
+                }
+                _ => source,
+            };
             let mut bgra = vec![0; width as usize * height as usize * 4];
             source.CopyPixels(std::ptr::null(), width * 4, &mut bgra)?;
             Ok(Image { width, height, bgra })

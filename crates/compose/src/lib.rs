@@ -13,5 +13,5 @@ pub mod thumbs;
 pub use contrast::contrast;
 pub use gfx::{Gfx, Layer};
 pub use glass::{Backdrop, Glass, GlassStyle, Shape};
-pub use painter::{Align, Bitmap, Painter, TextStyle};
+pub use painter::{Align, Bitmap, Face, Painter, TextStyle};
 pub use thumbs::Thumbs;

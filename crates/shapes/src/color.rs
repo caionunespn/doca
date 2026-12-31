@@ -1,5 +1,6 @@
 //! Colours: the accent taken from the wallpaper and the palettes built from it.
 use serde::{Deserialize, Serialize};
+use std::cell::Cell;
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Color {
@@ -218,7 +219,59 @@ pub struct Palette {
     pub is_contrast: bool,
 }
 
+/// The colors of a store theme, over the usual palette.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Look {
+    pub accent: Color,
+    /// Top and bottom of the glass.
+    pub tint: Option<(Color, Color)>,
+    /// How much of the tint, up to 1.
+    pub strength: f32,
+}
+
+thread_local! {
+    static LOOK: Cell<Option<Look>> = const { Cell::new(None) };
+}
+
+impl Look {
+    /// For everything painted by this thread from now on.
+    pub fn wear(look: Option<Look>) {
+        LOOK.set(look);
+    }
+    pub fn worn() -> Option<Look> {
+        LOOK.get()
+    }
+}
+
 impl Palette {
+    /// The text color stays Doca's: only the glass and the accent change, and the accent only as far as it can be seen.
+    pub fn dressed(self, l: Look) -> Self {
+        if self.is_contrast {
+            return self;
+        }
+        let toward = if self.dark { Color::WHITE } else { Color::BLACK };
+        let k = l.strength.clamp(0.0, 1.0);
+        let tints = |c: Color, t: Color| c.mix(t.alpha(c.a), k);
+        let tint = l.tint.map_or(self.tint, |(a, b)| (tints(self.tint.0, a), tints(self.tint.1, b)));
+        let mut solid = l.tint.map_or(self.solid, |(a, _)| tints(self.solid, a));
+        // A tint in the middle of the scale would leave no room for any text.
+        while self.text.contrast(solid) < 7.0 {
+            solid = solid.mix(if self.dark { Color::BLACK } else { Color::WHITE }, 0.07);
+        }
+        let mut accent = l.accent.alpha(1.0);
+        while accent.contrast(solid) < 3.6 {
+            accent = accent.mix(toward, 0.07);
+        }
+        let on_accent = [Color::WHITE, rgb(0x101014)].into_iter().find(|c| c.contrast(accent) >= 4.5).unwrap_or(Color::BLACK);
+        let clear = |c: Color| {
+            let mut c = c;
+            while self.text.contrast(c.alpha(1.0)) < 7.0 {
+                c = c.mix(if self.dark { Color::BLACK } else { Color::WHITE }.alpha(c.a), 0.07);
+            }
+            c
+        };
+        Self { accent, on_accent, tint: (clear(tint.0), clear(tint.1)), solid, ..self }
+    }
     pub fn new(dark: bool, accent: Color, strength: f32) -> Self {
         let (h, _, _) = accent.hsl();
         let strength = strength.clamp(0.3, 0.95);
@@ -278,9 +331,15 @@ impl Palette {
             }
         }
     }
-    /// The usual colors, or the contrast theme's when one is on.
+    /// The usual colors, dressed in the store theme in use, or the contrast theme's when one is on.
     pub fn under(theme: Option<Contrast>, dark: bool, accent: Color, strength: f32) -> Self {
-        theme.map_or_else(|| Self::new(dark, accent, strength), Self::contrast)
+        match theme {
+            Some(c) => Self::contrast(c),
+            None => {
+                let p = Self::new(dark, accent, strength);
+                Look::worn().map_or(p, |l| p.dressed(l))
+            }
+        }
     }
     /// Only the theme's colors, and nothing that lets the desktop through.
     pub fn contrast(c: Contrast) -> Self {
@@ -398,6 +457,37 @@ mod tests {
         let (h, ..) = accent_bgra(&red_bgra).unwrap().hsl();
         assert!(h < 15.0 || h > 345.0, "{h}");
         assert_eq!(accent_bgra(&[80, 80, 80, 255].repeat(100)), None);
+    }
+    #[test]
+    fn text_stays_readable_with_any_theme() {
+        // Over the whitest and the blackest wallpaper, with frosted glass.
+        let over = |c: Color, below: Color| below.mix(c.alpha(1.0), c.a);
+        for h in (0..360).step_by(5) {
+            for (s, l) in [(1.0, 0.5), (0.9, 0.2), (0.6, 0.85), (0.0, 0.5), (0.0, 0.0), (0.0, 1.0)] {
+                for dark in [true, false] {
+                    for strength in [0.0, 0.45, 0.9] {
+                        let c = Color::from_hsl(h as f32, s, l);
+                        let p = Palette::new(dark, rgb(0x5b7cfa), if dark { 0.84 } else { 0.80 }).dressed(Look { accent: c, tint: Some((c, c)), strength });
+                        let what = format!("{} dark {dark} {strength}", c.hex());
+                        assert!(p.on_accent.contrast(p.accent) >= 4.5 && p.accent.contrast(p.solid) >= 3.5, "{what}");
+                        for below in [Color::WHITE, Color::BLACK] {
+                            assert!([p.tint.0, p.tint.1].iter().all(|t| p.text.contrast(over(*t, below)) >= 4.5), "{what}");
+                        }
+                        assert!(p.text.contrast(p.solid) >= 6.9, "{what}");
+                    }
+                }
+            }
+        }
+    }
+    #[test]
+    fn contrast_theme_ignores_the_look() {
+        let c = Contrast { window: rgb(0), text: rgb(0xffffff), highlight: rgb(0xd6b4fd), highlight_text: rgb(0x2b2b2b), link: rgb(0x8080ff) };
+        let usual = Palette::under(None, true, rgb(0x5b7cfa), 0.5);
+        Look::wear(Some(Look { accent: rgb(0xdc1f3a), tint: None, strength: 0.0 }));
+        assert_eq!(Palette::under(Some(c), true, rgb(0x5b7cfa), 0.5), Palette::contrast(c));
+        assert_ne!(Palette::under(None, true, rgb(0x5b7cfa), 0.5).accent, usual.accent);
+        Look::wear(None);
+        assert_eq!(Palette::under(None, true, rgb(0x5b7cfa), 0.5), usual);
     }
     #[test]
     fn text_is_readable_on_every_accent() {
