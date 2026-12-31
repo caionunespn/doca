@@ -27,6 +27,18 @@ impl<T> Row<T> {
     }
 }
 
+/// One menu, with a line between each group and the next. An empty group leaves no trace.
+pub fn grouped<T>(groups: impl IntoIterator<Item = Vec<Row<T>>>) -> Vec<Row<T>> {
+    let mut v = vec![];
+    for g in groups.into_iter().filter(|g| !g.is_empty()) {
+        if !v.is_empty() {
+            v.push(Row::Dash);
+        }
+        v.extend(g);
+    }
+    v
+}
+
 /// Without this the menu comes out white next to a dark dock. Undocumented: if it goes away, it's just white again.
 fn theme(is_dark: bool) {
     unsafe {
@@ -94,6 +106,12 @@ pub fn open<T>(owner: HWND, rows: Vec<Row<T>>, (x, y): (i32, i32), side: Side, i
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn lines_only_between_groups() {
+        let one = |n: i32| vec![super::Row::MenuOption(n.to_string(), n)];
+        let v = super::grouped([vec![], one(1), vec![], one(2), vec![]]);
+        assert!(matches!(v[..], [super::Row::MenuOption(_, 1), super::Row::Dash, super::Row::MenuOption(_, 2)]));
+    }
     #[test]
     fn captions() {
         assert_eq!(super::caption("A & B").to_string(), "A && B");

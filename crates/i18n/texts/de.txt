@@ -141,8 +141,8 @@ tastenkürzel launchpad start tastatur
 > atalho trocar janelas teclado
 tastenkürzel fenster wechseln tastatur
 
-> Teclas e sistema
-Kürzel & System
+> Geral
+Allgemein
 
 > Ativação
 Aktivierung
@@ -405,8 +405,8 @@ Wie Windows
 > dom
 So
 
-> Downloads na dock
-Downloads im Dock
+> Downloads
+Downloads
 
 > Efeitos visuais
 Visuelle Effekte
@@ -672,8 +672,8 @@ Alles löschen
 > Lixeira
 Papierkorb
 
-> Lixeira na dock
-Papierkorb im Dock
+> Mostrar na dock
+Im Dock anzeigen
 
 > Localização
 Position
@@ -1041,8 +1041,8 @@ Suche läuft…
 > Procurar
 Suchen
 
-> Procurar atualização
-Nach Updates suchen
+> Configurações do Windows
+Windows-Einstellungen
 
 > Procurar todo dia
 Täglich suchen
@@ -1548,8 +1548,8 @@ Diese Datei enthält keine Doca-Einstellungen.
 > Trocar as suas configurações, os fixados, as pastas e os espaços pelos do arquivo?\nOs de agora ficam guardados em config.antes.json.
 Einstellungen, angeheftete Apps, Ordner und Bereiche durch die aus der Datei ersetzen?\nDie jetzigen bleiben in config.antes.json.
 
-> Cópia
-Sicherung
+> Ferramentas
+Werkzeuge
 
 > Volume
 Lautstärke

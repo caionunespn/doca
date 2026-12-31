@@ -141,8 +141,8 @@ atajo launchpad inicio teclado
 > atalho trocar janelas teclado
 atajo cambiar ventanas teclado
 
-> Teclas e sistema
-Atajos y sistema
+> Geral
+General
 
 > Ativação
 Activación
@@ -405,8 +405,8 @@ El de Windows
 > dom
 dom
 
-> Downloads na dock
-Descargas en la dock
+> Downloads
+Descargas
 
 > Efeitos visuais
 Efectos visuales
@@ -672,8 +672,8 @@ Borrar todo
 > Lixeira
 Papelera
 
-> Lixeira na dock
-Papelera en la dock
+> Mostrar na dock
+Mostrar en el dock
 
 > Localização
 Ubicación
@@ -1041,8 +1041,8 @@ Buscando…
 > Procurar
 Buscar
 
-> Procurar atualização
-Buscar actualizaciones
+> Configurações do Windows
+Configuración de Windows
 
 > Procurar todo dia
 Buscar cada día
@@ -1548,8 +1548,8 @@ Este archivo no tiene configuración de Doca.
 > Trocar as suas configurações, os fixados, as pastas e os espaços pelos do arquivo?\nOs de agora ficam guardados em config.antes.json.
 ¿Reemplazar tu configuración, los fijados, las carpetas y los espacios por los del archivo?\nLos actuales quedan guardados en config.antes.json.
 
-> Cópia
-Copia
+> Ferramentas
+Herramientas
 
 > Volume
 Volumen

@@ -141,8 +141,8 @@ Doca の Alt+Tab
 > atalho trocar janelas teclado
 ショートカット ウィンドウ 切り替え キーボード
 
-> Teclas e sistema
-ショートカット等
+> Geral
+一般
 
 > Ativação
 ライセンス認証
@@ -405,8 +405,8 @@ Windows と同じ
 > dom
 日
 
-> Downloads na dock
-ドックにダウンロードを表示
+> Downloads
+ダウンロード
 
 > Efeitos visuais
 視覚効果
@@ -672,8 +672,8 @@ MIT ライセンス
 > Lixeira
 ごみ箱
 
-> Lixeira na dock
-ドックにごみ箱を表示
+> Mostrar na dock
+ドックに表示
 
 > Localização
 位置情報
@@ -1041,8 +1041,8 @@ print screen 切り取り サムネイル 画像 テキスト コピー ocr
 > Procurar
 確認
 
-> Procurar atualização
-更新を確認
+> Configurações do Windows
+Windows の設定
 
 > Procurar todo dia
 毎日確認する
@@ -1548,8 +1548,8 @@ HSL をコピー
 > Trocar as suas configurações, os fixados, as pastas e os espaços pelos do arquivo?\nOs de agora ficam guardados em config.antes.json.
 設定、ピン留め、フォルダー、スペースをファイルの内容に置き換えますか？\n現在の内容は config.antes.json に保存されます。
 
-> Cópia
-バックアップ
+> Ferramentas
+ツール
 
 > Volume
 音量

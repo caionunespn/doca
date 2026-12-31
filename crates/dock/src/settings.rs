@@ -234,7 +234,7 @@ fn drop_on_mini(o: &Options, screen: Rect, clock: bool, p: (f32, f32)) -> Option
 }
 
 /// The name, the icon and the rows of each group.
-const GROUPS: [(&str, char, &[Row]); 7] = [
+const GROUPS: [(&str, char, &[Row]); 6] = [
     (
         "Aparência",
         '\u{E790}',
@@ -247,11 +247,11 @@ const GROUPS: [(&str, char, &[Row]); 7] = [
                 put: |o, i| o.appearance.theme = THEMES[i],
             },
             Row {
-                name: "Vidro",
-                words: "transparência opacidade",
-                kind: Kind::Choice(&["Transparente", "Normal", "Fosco"]),
-                read: |o| placement(&PANES, &o.appearance.pane),
-                put: |o, i| o.appearance.pane = PANES[i],
+                name: "Mais temas",
+                words: "loja widgets papel de parede ícones personalizar visual baixar",
+                kind: Kind::Asks("Abrir a loja", || DockAction::Store(StoreRequest::Open)),
+                read: |_| 0,
+                put: |_, _| {},
             },
             Row {
                 name: "Cor",
@@ -259,6 +259,13 @@ const GROUPS: [(&str, char, &[Row]); 7] = [
                 kind: Kind::PaletteColors,
                 read: |o| placement(&PALETTE_COLORS.map(|c| c.0), &o.appearance.color),
                 put: |o, i| o.appearance.color = PALETTE_COLORS[i].0,
+            },
+            Row {
+                name: "Vidro",
+                words: "transparência opacidade",
+                kind: Kind::Choice(&["Transparente", "Normal", "Fosco"]),
+                read: |o| placement(&PANES, &o.appearance.pane),
+                put: |o, i| o.appearance.pane = PANES[i],
             },
             Row {
                 name: "Cantos",
@@ -287,13 +294,6 @@ const GROUPS: [(&str, char, &[Row]); 7] = [
                 kind: Kind::Slide(0, 90, MAGNIFIER, |o| o.appearance.magnifier),
                 read: |o| usize::from(o.appearance.magnifier / MAGNIFIER),
                 put: |o, i| o.appearance.magnifier = i as u8 * MAGNIFIER,
-            },
-            Row {
-                name: "Mais temas",
-                words: "loja widgets papel de parede ícones personalizar visual baixar",
-                kind: Kind::Asks("Abrir a loja", || DockAction::Store(StoreRequest::Open)),
-                read: |_| 0,
-                put: |_, _| {},
             },
         ],
     ),
@@ -379,24 +379,6 @@ const GROUPS: [(&str, char, &[Row]); 7] = [
             },
             Row { name: "Download concluído", words: "baixar arquivo navegador terminou pasta", kind: Kind::TurnsOn, read: |o| o.tell_download.into(), put: |o, i| o.tell_download = i > 0 },
             Row { name: "Pendrive e disco externo", words: "ejetar remover usb hd", kind: Kind::TurnsOn, read: |o| o.tell_drive.into(), put: |o, i| o.tell_drive = i > 0 },
-        ],
-    ),
-    (
-        "Teclas e sistema",
-        '\u{E765}',
-        &[
-            Row {
-                name: "Idioma",
-                // In all languages, for someone who landed on one they can't read.
-                words: "língua tradução language idioma langue sprache 言語 语言 언어",
-                kind: Kind::Tongue,
-                read: of_language,
-                put: |o, i| o.language = doca_i18n::everything()[i].0,
-            },
-            Row { name: "Tecla Windows abre os aplicativos", words: "atalho launchpad iniciar teclado", kind: Kind::TurnsOn, read: |o| o.windows_key.into(), put: |o, i| o.windows_key = i > 0 },
-            Row { name: "Alt+Tab da Doca", words: "atalho trocar janelas teclado", kind: Kind::TurnsOn, read: |o| o.alt_tab.into(), put: |o, i| o.alt_tab = i > 0 },
-            Row { name: "Iniciar com o Windows", words: "ligar abrir junto", kind: Kind::TurnsOn, read: |o| o.start_with_windows.into(), put: |o, i| o.start_with_windows = i > 0 },
-            Row { name: "Guardar o que copio", words: "copiados área de transferência histórico", kind: Kind::TurnsOn, read: |o| o.keep_clips.into(), put: |o, i| o.keep_clips = i > 0 },
             Row {
                 name: "Mostrar a captura de tela na dock",
                 words: "print printscreen recorte miniatura imagem copiar texto ocr",
@@ -407,12 +389,24 @@ const GROUPS: [(&str, char, &[Row]); 7] = [
         ],
     ),
     (
-        "Cópia",
-        '\u{E74E}',
+        "Geral",
+        '\u{E713}',
         &[
-            Row { name: "Configurações iniciais", words: "restaurar reset resetar padrão voltar redefinir", kind: Kind::Restores, read: |_| 0, put: |o, _| *o = Options::default() },
+            Row {
+                name: "Idioma",
+                // In all languages, for someone who landed on one they can't read.
+                words: "língua tradução language idioma langue sprache 言語 语言 언어",
+                kind: Kind::Tongue,
+                read: of_language,
+                put: |o, i| o.language = doca_i18n::everything()[i].0,
+            },
+            Row { name: "Iniciar com o Windows", words: "ligar abrir junto", kind: Kind::TurnsOn, read: |o| o.start_with_windows.into(), put: |o, i| o.start_with_windows = i > 0 },
+            Row { name: "Tecla Windows abre os aplicativos", words: "atalho launchpad iniciar teclado", kind: Kind::TurnsOn, read: |o| o.windows_key.into(), put: |o, i| o.windows_key = i > 0 },
+            Row { name: "Alt+Tab da Doca", words: "atalho trocar janelas teclado", kind: Kind::TurnsOn, read: |o| o.alt_tab.into(), put: |o, i| o.alt_tab = i > 0 },
+            Row { name: "Guardar o que copio", words: "copiados área de transferência histórico", kind: Kind::TurnsOn, read: |o| o.keep_clips.into(), put: |o, i| o.keep_clips = i > 0 },
             Row { name: "Exportar configurações", words: "salvar cópia backup arquivo json", kind: Kind::Asks("Exportar", || DockAction::ExportSettings), read: |_| 0, put: |_, _| {} },
             Row { name: "Importar configurações", words: "trazer restaurar cópia backup arquivo json", kind: Kind::Asks("Importar", || DockAction::ImportSettings), read: |_| 0, put: |_, _| {} },
+            Row { name: "Configurações iniciais", words: "restaurar reset resetar padrão voltar redefinir", kind: Kind::Restores, read: |_| 0, put: |o, _| *o = Options::default() },
         ],
     ),
     (
@@ -505,8 +499,6 @@ impl Row {
 fn area(i: usize) -> Rect {
     rect(LATERAL + M, TOP_Y + i as f32 * ROW, WIDTH - LATERAL - 2.0 * M, ROW)
 }
-/// The restore button, always visible at the foot of the sidebar.
-const RESTORES: Rect = rect(10.0, HEIGHT - 50.0, LATERAL - 20.0, 36.0);
 fn group_area(i: usize) -> Rect {
     rect(10.0, TOP_Y + i as f32 * 40.0, LATERAL - 20.0, 36.0)
 }
@@ -519,7 +511,6 @@ enum Target {
     Group(usize),
     Map(Which),
     Query,
-    Restore,
     Close,
 }
 
@@ -790,7 +781,6 @@ impl State {
                 Kind::Opens(what, _) | Kind::Asks(what, _) => parts.push(Part::new(Heard::Button, format!("{name}: {}", t(what)), c)),
             }
         }
-        parts.push(Part::new(Heard::Button, t(if self.certainty { "Restaurar mesmo?" } else { "Restaurar" }), RESTORES));
         parts.push(Part::new(Heard::Button, t("Fechar"), X));
         parts.iter_mut().for_each(|p| (p.area, p.ends) = (p.area.offset(MARGIN, MARGIN).scale(self.scale), p.ends * self.scale));
         Hears { title: t("Configurações da Doca").into(), parts, focus }
@@ -820,9 +810,6 @@ impl State {
         }
         if QUERY.contains(x, y) {
             return Some(Target::Query);
-        }
-        if RESTORES.contains(x, y) {
-            return Some(Target::Restore);
         }
         if let Some(i) = (0..GROUPS.len()).find(|&i| group_area(i).contains(x, y)) {
             return Some(Target::Group(i));
@@ -900,16 +887,6 @@ impl State {
                 q.icon(*icon, rect(a.x + 6.0, a.y, 26.0, a.h), 15.0, if this_one { p.accent } else { p.text });
                 q.text(t(name), rect(a.x + 38.0, a.y, a.w - 42.0, a.h - 1.0), letter(12.5, if this_one { 600 } else { 400 }, Align::Left, p.text));
             }
-            if self.under_pointer == Some(Target::Restore) || self.certainty {
-                q.fill(RESTORES, 10.0, if self.certainty { p.bad.alpha(0.22) } else { p.glow });
-            }
-            let color = if self.certainty { p.bad } else { p.dim };
-            q.icon('\u{E777}', rect(RESTORES.x + 6.0, RESTORES.y, 26.0, RESTORES.h), 14.0, color);
-            q.text(
-                t(if self.certainty { "Restaurar mesmo?" } else { "Restaurar" }),
-                rect(RESTORES.x + 38.0, RESTORES.y, RESTORES.w - 42.0, RESTORES.h - 1.0),
-                letter(12.5, if self.certainty { 600 } else { 400 }, Align::Left, color),
-            );
             if self.under_pointer == Some(Target::Close) {
                 q.fill(X, 9.0, p.track);
             }
@@ -1303,7 +1280,6 @@ impl Internal {
             let e = &mut *self.st.borrow_mut();
             e.pressed = e.at_place(x, y);
             e.certainty &= match e.pressed {
-                Some(Target::Restore) => true,
                 Some(Target::Value(q, _)) => matches!(row(q).kind, Kind::Restores),
                 _ => false,
             };
@@ -1345,7 +1321,6 @@ impl Internal {
             Some(Target::Value(q, _)) if was == target && matches!(row(q).kind, Kind::Tongue) => self.choose_language(q),
             Some(Target::Value(q, v)) if was == target => self.change(q, v),
             Some(Target::Group(g)) if was == target => self.opens_group(g),
-            Some(Target::Restore) if was == target => self.restore(),
             Some(Target::Map(q)) => {
                 let new_one = {
                     let e = self.st.borrow();
@@ -1720,7 +1695,6 @@ mod tests {
             let a = group_area(g);
             assert_eq!(e.at_place(a.cx(), a.cy()), Some(Target::Group(g)));
         }
-        assert_eq!(e.at_place(RESTORES.cx(), RESTORES.cy()), Some(Target::Restore));
         let magnifier = GROUPS[0].2.iter().find(|l| l.name == "Tamanho do zoom").unwrap();
         assert_eq!((magnifier.on_track(-50.0), magnifier.on_track(999.0)), (0, 9));
         assert_eq!((e.at_place(X.cx(), X.cy()), e.at_place(QUERY.cx(), QUERY.cy())), (Some(Target::Close), Some(Target::Query)));

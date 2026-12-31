@@ -23,11 +23,11 @@ mod wheel;
 use doca_access::{Kind as Heard, Part, View as Hears};
 use doca_i18n::{t, tf};
 use doca_types::{
-    App, Appearance, Collapse, ControlCommand, DesktopRequest, DockAction, ItemDock, Joint, Music, OfApp, Opened, Options, PowerAction, Recent, Side, Snap, Status, StoreRequest, Theme, Timer,
-    TimerRequest, TipAction, Update, Volume, Window, SIZES,
+    App, Appearance, Collapse, ControlCommand, DesktopRequest, DockAction, ItemDock, Joint, Music, OfApp, Opened, Options, PowerAction, Side, Snap, Status, StoreRequest, Theme, Timer, TimerRequest,
+    TipAction, Update, Volume, Window, SIZES,
 };
 pub use floating::Floater;
-use menu::Row;
+use menu::{grouped, Row};
 use painting::{Corner, Piece};
 use peeker::Peeker;
 use preview::{Mini, Spot};
@@ -151,8 +151,6 @@ enum Choice {
     Rename(App),
     Settings,
     Over,
-    /// With the result showing, in About.
-    FindAll,
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -1299,42 +1297,41 @@ impl State {
         }
         let Target::Elem(id) = over else {
             let o = self.options;
-            let store = Row::MenuOption(t("Loja…").into(), Choice::Action(DockAction::Store(StoreRequest::Open)));
-            let mut out = vec![Row::MenuOption(t("Configurações…").into(), Choice::Settings), store, Row::Sub(t("Timer").into(), self.of_timer()), self.of_spaces()];
-            if (o.column, o.row, o.clock_column, o.clock_row, o.joint) != (0, 0, 2, 0, Joint::Absent) {
-                v.push(Row::MenuOption(t("Voltar ao lugar normal").into(), DockAction::Options(Options { column: 0, row: 0, clock_column: 2, clock_row: 0, joint: Joint::Absent, ..o })));
-            }
-            let of_clock = self.gone[ICONS] || matches!(over, Target::Piece(_) | Target::Border(CLOCK_GRIP));
-            v.push(Row::Sub(if of_clock { t("Lugar da barra") } else { t("Lugar da dock") }.into(), self.of_places(of_clock)));
-            v.push(Row::Dash);
-            v.push(Row::MenuOption(t("Mostrar a área de trabalho").into(), DockAction::ShowDesktop));
-            v.push(Row::Sub(t("Áreas de trabalho").into(), self.of_desktops()));
-            v.push(Row::Mark(t("Lixeira na dock").into(), self.items.iter().any(|i| i.app.trash()), DockAction::ToggleTrash));
-            let downloads = self.items.iter().any(|i| i.app.folder().is_some_and(|p| p.ends_with("Downloads")));
-            v.push(Row::Mark(t("Downloads na dock").into(), downloads, DockAction::ToggleDownloads));
-            v.push(Row::Dash);
+            let op = |name: &str, a| Row::MenuOption(name.into(), Choice::Action(a));
+            let update = match &self.update {
+                Update::HasSome(version) => vec![op(&tf("Atualizar para a {}", &[version]), DockAction::Refresh)],
+                _ => vec![],
+            };
+            let desktops = [vec![op(t("Mostrar a área de trabalho"), DockAction::ShowDesktop)], action(self.of_desktops())];
+            let mut tools = vec![Row::Sub(t("Timer").into(), self.of_timer())];
             if o.keep_clips {
-                v.push(Row::MenuOption(t("Copiados").into(), DockAction::OpenClips));
+                tools.push(op(t("Copiados"), DockAction::OpenClips));
             }
-            v.push(Row::MenuOption(t("Pegar uma cor da tela").into(), DockAction::PickColor));
-            v.push(Row::MenuOption(t("Gerenciador de Tarefas").into(), DockAction::OpenTaskManager));
-            v.push(Row::Dash);
-            out.extend(action(v));
-            if let Update::HasSome(version) = &self.update {
-                out.push(Row::MenuOption(tf("Atualizar para a {}", &[version]), Choice::Action(DockAction::Refresh)));
-            } else {
-                out.push(Row::MenuOption(t("Procurar atualização").into(), Choice::FindAll));
+            tools.extend([op(t("Pegar uma cor da tela"), DockAction::PickColor), op(t("Gerenciador de Tarefas"), DockAction::OpenTaskManager)]);
+            let of_clock = self.gone[ICONS] || matches!(over, Target::Piece(_) | Target::Border(CLOCK_GRIP));
+            let mut places = vec![action(self.of_places(of_clock))];
+            if (o.column, o.row, o.clock_column, o.clock_row, o.joint) != (0, 0, 2, 0, Joint::Absent) {
+                places.push(vec![op(t("Voltar ao lugar normal"), DockAction::Options(Options { column: 0, row: 0, clock_column: 2, clock_row: 0, joint: Joint::Absent, ..o }))]);
             }
-            out.push(Row::MenuOption(t("Sobre a Doca").into(), Choice::Over));
-            out.push(Row::MenuOption(t("Sair da Doca").into(), Choice::Action(DockAction::Quit)));
-            return out;
+            let downloads = self.items.iter().any(|i| i.app.folder().is_some_and(|p| p.ends_with("Downloads")));
+            let shown = vec![
+                Row::Mark(t("Lixeira").into(), self.items.iter().any(|i| i.app.trash()), Choice::Action(DockAction::ToggleTrash)),
+                Row::Mark(t("Downloads").into(), downloads, Choice::Action(DockAction::ToggleDownloads)),
+            ];
+            return grouped([
+                update,
+                vec![Row::MenuOption(t("Configurações…").into(), Choice::Settings), op(t("Loja…"), DockAction::Store(StoreRequest::Open))],
+                vec![Row::Sub(t("Áreas de trabalho").into(), grouped(desktops)), self.of_spaces(), Row::Sub(t("Ferramentas").into(), tools)],
+                vec![Row::Sub(if of_clock { t("Lugar da barra") } else { t("Lugar da dock") }.into(), grouped(places)), Row::Sub(t("Mostrar na dock").into(), shown)],
+                vec![Row::MenuOption(t("Sobre a Doca").into(), Choice::Over), op(t("Sair da Doca"), DockAction::Quit)],
+            ]);
         };
         let Some(i) = self.items.iter().find(|i| i.app.id == *id) else {
             let op = |name: &str, a| Row::MenuOption(name.into(), a);
             return action(vec![
                 op(t("Abrir Launchpad"), DockAction::OpenLaunchpad),
                 Row::Dash,
-                op(t("Configurações"), DockAction::OpenSetting("ms-settings:")),
+                op(t("Configurações do Windows"), DockAction::OpenSetting("ms-settings:")),
                 op(t("Aplicativos instalados"), DockAction::OpenSetting("ms-settings:appsfeatures")),
                 op(t("Gerenciador de Tarefas"), DockAction::OpenTaskManager),
                 Row::Dash,
@@ -1350,67 +1347,46 @@ impl State {
             return spaces::rows(&i.app, true);
         }
         if i.app.group().is_some() {
-            v.push(Row::MenuOption(t("Abrir todos").into(), DockAction::Clicked(id.clone())));
-            v.push(Row::Dash);
-            v.extend(recents.into_iter().map(|r| Row::MenuOption(r.name, DockAction::Clicked(r.target))));
-            v.push(Row::Dash);
-            v.push(Row::MenuOption(t("Tirar da dock").into(), DockAction::Unpin(id.clone())));
-            return action(v);
+            let all = Row::MenuOption(t("Abrir todos").into(), DockAction::Clicked(id.clone()));
+            let each = recents.into_iter().map(|r| Row::MenuOption(r.name, DockAction::Clicked(r.target))).collect();
+            return action(grouped([vec![all], each, vec![Row::MenuOption(t("Tirar da dock").into(), DockAction::Unpin(id.clone()))]]));
         }
-        let open = |r: Recent| Row::MenuOption(doca_types::file_label(&r.name, 60), DockAction::OpenRecent(id.clone(), r));
+        let op = |name: &str, a| Row::MenuOption(name.into(), a);
+        let recents: Vec<_> = recents.into_iter().map(|r| Row::MenuOption(doca_types::file_label(&r.name, 60), DockAction::OpenRecent(id.clone(), r))).collect();
         if i.app.folder().is_some() || i.app.trash() {
-            v.extend(recents.into_iter().map(open));
-            if !v.is_empty() {
-                v.push(Row::Dash);
-            }
-            v.push(Row::MenuOption(t("Abrir").into(), DockAction::Clicked(id.clone())));
+            let mut first = vec![op(t("Abrir"), DockAction::Clicked(id.clone()))];
             if i.app.trash() {
-                v.push(Row::MenuOption(t("Esvaziar Lixeira…").into(), DockAction::EmptyTrash));
+                first.push(op(t("Esvaziar Lixeira…"), DockAction::EmptyTrash));
             }
-            v.push(Row::MenuOption(t("Tirar da dock").into(), DockAction::Unpin(id.clone())));
-            return action(v);
+            return action(grouped([first, recents, vec![op(t("Tirar da dock"), DockAction::Unpin(id.clone()))]]));
         }
-        for j in &i.windows {
-            let t = self.titles.iter().find(|t| t.0 == *j).map(|t| t.1.trim()).filter(|t| !t.is_empty());
-            v.push(Row::MenuOption(t.unwrap_or(&i.app.name).into(), DockAction::SwitchTo(*j)));
-        }
-        if !v.is_empty() {
-            v.push(Row::Dash);
-        }
-        if !recents.is_empty() {
-            v.push(Row::Title(t("Recentes").into()));
-            v.extend(recents.into_iter().map(open));
-            v.push(Row::Dash);
-        }
+        let title = |j: &Window| self.titles.iter().find(|t| t.0 == *j).map(|t| t.1.trim()).filter(|t| !t.is_empty()).unwrap_or(&i.app.name);
+        let windows = i.windows.iter().map(|j| op(title(j), DockAction::SwitchTo(*j))).collect();
+        let recents = if recents.is_empty() { recents } else { [vec![Row::Title(t("Recentes").into())], recents].into_iter().flatten().collect() };
         // The name is for the program to choose: same as ours, one of the two would be redundant.
-        if !tasks.iter().any(|x| x.name == t("Nova janela")) {
-            v.push(Row::MenuOption(t("Nova janela").into(), DockAction::NewWindow(id.clone())));
-        }
-        if !tasks.is_empty() {
-            v.extend(tasks.into_iter().map(|t| Row::MenuOption(t.name.clone(), DockAction::OpenTask(t))));
-            v.push(Row::Dash);
-        }
-        v.push(if i.pinned { Row::MenuOption(t("Desafixar").into(), DockAction::Unpin(id.clone())) } else { Row::MenuOption(t("Fixar").into(), DockAction::PinApp(id.clone())) });
-        v.push(Row::Dash);
+        let has_new = tasks.iter().any(|x| x.name == t("Nova janela"));
+        let new = (!has_new).then(|| op(t("Nova janela"), DockAction::NewWindow(id.clone())));
+        let starts = new.into_iter().chain(tasks.into_iter().map(|t| Row::MenuOption(t.name.clone(), DockAction::OpenTask(t)))).collect();
+        let mut more = vec![];
         if i.app.exe.is_some() {
-            v.push(Row::MenuOption(t("Executar como administrador").into(), DockAction::AsAdmin(id.clone())));
-            v.push(Row::MenuOption(t("Mostrar na pasta").into(), DockAction::ShowFolder(id.clone())));
+            more.extend([op(t("Executar como administrador"), DockAction::AsAdmin(id.clone())), op(t("Mostrar na pasta"), DockAction::ShowFolder(id.clone()))]);
         }
         if !i.app.of_windows_ui() {
-            v.push(Row::MenuOption(t("Desinstalar…").into(), DockAction::Uninstall(id.clone())));
-        }
-        if !i.windows.is_empty() {
-            v.push(Row::Dash);
-            if let [j] = i.windows[..] {
-                v.push(Row::Sub(t("Encaixar janela").into(), snaps(j)));
-                v.push(Row::MenuOption(t("Janela flutuante").into(), DockAction::FloatWindow(j)));
-            }
-            let close = if i.windows.len() > 1 { t("Fechar janelas") } else { t("Fechar janela") };
-            v.push(Row::MenuOption(close.into(), DockAction::CloseWindows(id.clone())));
-            if !i.app.of_windows_ui() {
-                v.push(Row::MenuOption(t("Forçar fechamento…").into(), DockAction::ForceClose(id.clone())));
+            more.push(op(t("Desinstalar…"), DockAction::Uninstall(id.clone())));
+            if !i.windows.is_empty() {
+                more.push(op(t("Forçar fechamento…"), DockAction::ForceClose(id.clone())));
             }
         }
+        let mut app = vec![if i.pinned { op(t("Desafixar"), DockAction::Unpin(id.clone())) } else { op(t("Fixar"), DockAction::PinApp(id.clone())) }];
+        if !more.is_empty() {
+            app.push(Row::Sub(t("Mais opções").into(), more));
+        }
+        let (window, close) = match i.windows[..] {
+            [] => (vec![], vec![]),
+            [j] => (vec![Row::Sub(t("Encaixar janela").into(), snaps(j)), op(t("Janela flutuante"), DockAction::FloatWindow(j))], vec![op(t("Fechar janela"), DockAction::CloseWindows(id.clone()))]),
+            _ => (vec![], vec![op(t("Fechar janelas"), DockAction::CloseWindows(id.clone()))]),
+        };
+        v = grouped([windows, recents, starts, window, app, close]);
         action(v)
     }
 }
@@ -2385,10 +2361,6 @@ impl Internal {
             Some(Choice::Rename(a)) => self.ask_name(a, (x, y)),
             Some(Choice::Settings) => self.open_settings(false),
             Some(Choice::Over) => self.open_settings(true),
-            Some(Choice::FindAll) => {
-                self.open_settings(true);
-                (self.action)(DockAction::CheckUpdate);
-            }
             None => {}
         }
     }

@@ -191,7 +191,7 @@ fn beside(me: Area, holder: Area, flank: Flank, there: &[(u32, Area)], screen: (
 /// Where each block of a monitor is.
 pub type Spots = Vec<(u32, Area)>;
 
-fn spot(s: &[(u32, Area)], key: u32) -> Option<Area> {
+pub fn spot(s: &[(u32, Area)], key: u32) -> Option<Area> {
     s.iter().find(|p| p.0 == key).map(|p| p.1)
 }
 
@@ -459,12 +459,13 @@ pub fn free_place(size: (i32, i32), screen: (i32, i32), taken: &[Area]) -> Optio
     xs.iter().rev().flat_map(|x| ys.iter().map(|y| Area { x: *x, y: *y, w: size.0, h: size.1 })).find(clear)
 }
 
-/// Pulls a loose block to the edges and to the middle of the screen when it is nearly there, and never lets it out.
-pub fn snapped(a: Area, screen: (i32, i32)) -> Area {
-    const PULL: i32 = 12;
+/// Pulls a loose block to the edges, from up to `pull` away, and to the middle of the screen, from closer. Never lets
+/// it out.
+pub fn snapped(a: Area, screen: (i32, i32), pull: i32) -> Area {
     let along = |at: i32, long: i32, whole: i32| {
-        let near = [APART, whole - APART - long, (whole - long) / 2, EDGE, whole - EDGE - long].into_iter().filter(|t| (t - at).abs() <= PULL).min_by_key(|t| (t - at).abs());
-        near.unwrap_or(at).min(whole - EDGE - long).max(EDGE)
+        let edges = [APART, whole - APART - long, EDGE, whole - EDGE - long].map(|t| (t, pull));
+        let near = edges.into_iter().chain([((whole - long) / 2, pull.min(12))]).filter(|(t, p)| (t - at).abs() <= *p).min_by_key(|(t, _)| (t - at).abs());
+        near.map_or(at, |n| n.0).min(whole - EDGE - long).max(EDGE)
     };
     Area { x: along(a.x, a.w, screen.0), y: along(a.y, a.h, screen.1), ..a }
 }
@@ -546,9 +547,11 @@ mod tests {
     #[test]
     fn a_loose_block_sticks_to_edges_and_middle() {
         let at = |x, y| {
-            let a = snapped(Area { x, y, w: 100, h: 100 }, (1000, 800));
+            let a = snapped(Area { x, y, w: 100, h: 100 }, (1000, 800), 28);
             (a.x, a.y)
         };
+        // The edges pull from farther than the middle does.
+        assert_eq!([at(52, 330), at(53, 648), at(10, 338)], [(24, 330), (53, 676), (4, 350)]);
         assert_eq!([at(30, 341), at(-50, 900), at(200, 200)], [(24, 350), (4, 696), (200, 200)]);
     }
 

@@ -141,8 +141,8 @@ raccourci launchpad démarrer clavier
 > atalho trocar janelas teclado
 raccourci changer fenêtre clavier
 
-> Teclas e sistema
-Touches, système
+> Geral
+Général
 
 > Ativação
 Activation
@@ -405,8 +405,8 @@ Celle de Windows
 > dom
 dim
 
-> Downloads na dock
-Téléchargements dans le dock
+> Downloads
+Téléchargements
 
 > Efeitos visuais
 Effets visuels
@@ -672,8 +672,8 @@ Tout effacer
 > Lixeira
 Corbeille
 
-> Lixeira na dock
-Corbeille dans le dock
+> Mostrar na dock
+Afficher dans le dock
 
 > Localização
 Localisation
@@ -1041,8 +1041,8 @@ Recherche…
 > Procurar
 Rechercher
 
-> Procurar atualização
-Rechercher une mise à jour
+> Configurações do Windows
+Paramètres de Windows
 
 > Procurar todo dia
 Vérifier chaque jour
@@ -1548,8 +1548,8 @@ Ce fichier ne contient pas de paramètres de Doca.
 > Trocar as suas configurações, os fixados, as pastas e os espaços pelos do arquivo?\nOs de agora ficam guardados em config.antes.json.
 Remplacer vos paramètres, les éléments épinglés, les dossiers et les espaces par ceux du fichier ?\nLes actuels restent dans config.antes.json.
 
-> Cópia
-Sauvegarde
+> Ferramentas
+Outils
 
 > Volume
 Volume

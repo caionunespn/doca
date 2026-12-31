@@ -141,8 +141,8 @@ Doca의 Alt+Tab
 > atalho trocar janelas teclado
 단축키 창 전환 키보드
 
-> Teclas e sistema
-단축키·시스템
+> Geral
+일반
 
 > Ativação
 정품 인증
@@ -405,8 +405,8 @@ Windows와 동일
 > dom
 일
 
-> Downloads na dock
-독에 다운로드 표시
+> Downloads
+다운로드
 
 > Efeitos visuais
 시각 효과
@@ -672,8 +672,8 @@ MIT 라이선스
 > Lixeira
 휴지통
 
-> Lixeira na dock
-독에 휴지통 표시
+> Mostrar na dock
+독에 표시
 
 > Localização
 위치
@@ -1041,8 +1041,8 @@ print screen 캡처 미리 보기 이미지 텍스트 복사 ocr
 > Procurar
 확인
 
-> Procurar atualização
-업데이트 확인
+> Configurações do Windows
+Windows 설정
 
 > Procurar todo dia
 매일 확인
@@ -1548,8 +1548,8 @@ HSL 복사
 > Trocar as suas configurações, os fixados, as pastas e os espaços pelos do arquivo?\nOs de agora ficam guardados em config.antes.json.
 설정, 고정된 앱, 폴더, 스페이스를 파일의 내용으로 바꿀까요?\n현재 내용은 config.antes.json에 보관됩니다.
 
-> Cópia
-백업
+> Ferramentas
+도구
 
 > Volume
 음량

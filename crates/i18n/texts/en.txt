@@ -141,8 +141,8 @@ shortcut launchpad start keyboard
 > atalho trocar janelas teclado
 shortcut switch windows keyboard
 
-> Teclas e sistema
-Keys & system
+> Geral
+General
 
 > Ativação
 Activation
@@ -405,8 +405,8 @@ Same as Windows
 > dom
 Sun
 
-> Downloads na dock
-Downloads in the dock
+> Downloads
+Downloads
 
 > Efeitos visuais
 Visual effects
@@ -672,8 +672,8 @@ Clear all
 > Lixeira
 Recycle Bin
 
-> Lixeira na dock
-Recycle Bin in the dock
+> Mostrar na dock
+Show in the dock
 
 > Localização
 Location
@@ -1041,8 +1041,8 @@ Searching…
 > Procurar
 Check
 
-> Procurar atualização
-Check for updates
+> Configurações do Windows
+Windows settings
 
 > Procurar todo dia
 Check every day
@@ -1548,8 +1548,8 @@ This file doesn't have Doca settings.
 > Trocar as suas configurações, os fixados, as pastas e os espaços pelos do arquivo?\nOs de agora ficam guardados em config.antes.json.
 Replace your settings, pinned apps, folders and spaces with the ones in the file?\nThe current ones are kept in config.antes.json.
 
-> Cópia
-Backup
+> Ferramentas
+Tools
 
 > Volume
 Volume
