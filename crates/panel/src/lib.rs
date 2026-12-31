@@ -4,7 +4,6 @@ mod hand;
 mod painting;
 mod plan;
 mod scene;
-mod wallpaper;
 
 use ambience::{Ambience, Dpi};
 use doca_access::{Part, View as Hears};
@@ -325,6 +324,11 @@ impl Panel {
             e.info_data.controls = c.clone();
         }
         self.d.did_arrive(Tab::ControlState);
+    }
+    /// Whether the month shows next to the notifications.
+    pub fn month(&self, shows: bool) {
+        self.d.st.borrow_mut().info_data.no_month = !shows;
+        self.d.did_arrive(Tab::Notices);
     }
     pub fn tray(&self, icons: &[TrayIcon]) {
         {

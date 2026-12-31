@@ -1625,3 +1625,75 @@ Aucun appareil
 
 > Este item não é um tema.
 Cet élément n’est pas un thème.
+
+> Escrever
+Écrire
+
+> Compacto
+Compact
+
+> Completo
+Complet
+
+> Em pé
+Vertical
+
+> Em pé: não cabe na tela
+Vertical : ne tient pas à l’écran
+
+> Atrás das janelas
+Derrière les fenêtres
+
+> Reservar espaço na tela
+Réserver de l’espace à l’écran
+
+> Reservar espaço: grande demais
+Réserver de l’espace : trop grand
+
+> Reservar espaço: longe da borda
+Réserver de l’espace : loin du bord
+
+> Mostrar só aqui, e não na Doca
+Afficher seulement ici, pas dans Doca
+
+> Soltar do grupo
+Détacher du groupe
+
+> Mover com o teclado
+Déplacer avec le clavier
+
+> Remover
+Retirer
+
+> Relógio
+Horloge
+
+> Calendário
+Calendrier
+
+> Música
+Musique
+
+> Bateria
+Batterie
+
+> Uso do PC
+Utilisation du PC
+
+> Notas
+Notes
+
+> Mostrar a data
+Afficher la date
+
+> Semana começa na segunda
+La semaine commence le lundi
+
+> Mostrar a capa
+Afficher la pochette
+
+> Mostrar os aparelhos
+Afficher les appareils
+
+> Mostrar o gráfico
+Afficher le graphique

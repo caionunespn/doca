@@ -1625,3 +1625,75 @@ HSL をコピー
 
 > Este item não é um tema.
 このアイテムはテーマではありません。
+
+> Escrever
+書く
+
+> Compacto
+コンパクト
+
+> Completo
+フル
+
+> Em pé
+縦向き
+
+> Em pé: não cabe na tela
+縦向き: 画面に収まりません
+
+> Atrás das janelas
+ウィンドウの後ろ
+
+> Reservar espaço na tela
+画面に場所を確保
+
+> Reservar espaço: grande demais
+場所の確保: 大きすぎます
+
+> Reservar espaço: longe da borda
+場所の確保: 端から離れています
+
+> Mostrar só aqui, e não na Doca
+ここだけに表示し、Docaには出さない
+
+> Soltar do grupo
+グループから外す
+
+> Mover com o teclado
+キーボードで移動
+
+> Remover
+削除
+
+> Relógio
+時計
+
+> Calendário
+カレンダー
+
+> Música
+ミュージック
+
+> Bateria
+バッテリー
+
+> Uso do PC
+PCの使用状況
+
+> Notas
+メモ
+
+> Mostrar a data
+日付を表示
+
+> Semana começa na segunda
+週の始まりを月曜日にする
+
+> Mostrar a capa
+ジャケットを表示
+
+> Mostrar os aparelhos
+デバイスを表示
+
+> Mostrar o gráfico
+グラフを表示

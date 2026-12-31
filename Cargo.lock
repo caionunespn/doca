@@ -55,6 +55,7 @@ dependencies = [
  "doca-tray",
  "doca-types",
  "doca-update",
+ "doca-widgets",
  "doca-windows",
  "qrcodegen",
  "serde",
@@ -123,6 +124,7 @@ dependencies = [
  "doca-i18n",
  "doca-search",
  "doca-types",
+ "doca-widgets",
  "qrcodegen",
  "smooth-compose",
  "smooth-motion",
@@ -260,11 +262,15 @@ dependencies = [
 name = "doca-widgets"
 version = "0.14.0"
 dependencies = [
+ "doca-access",
  "doca-i18n",
  "doca-status",
  "doca-store",
+ "doca-taskbar",
  "doca-types",
+ "serde_json",
  "smooth-compose",
+ "smooth-motion",
  "smooth-shapes",
  "windows",
  "windows-core",

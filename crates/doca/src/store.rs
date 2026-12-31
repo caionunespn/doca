@@ -30,6 +30,7 @@ impl Doca {
             Content::Theme(t) => Some(&**t),
             _ => None,
         });
+        self.texture = spec.map_or(Texture::Smooth, |t| t.texture);
         Look::wear(spec.and_then(theme::look));
         self.gfx.shared.set_face(theme::face(spec.map_or(ThemeFont::Standard, |t| t.font)));
         let before = self.theme_icons.clone_now();

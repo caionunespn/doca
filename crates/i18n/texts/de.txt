@@ -1625,3 +1625,75 @@ Hier schreiben
 
 > Este item não é um tema.
 Dieses Element ist kein Design.
+
+> Escrever
+Schreiben
+
+> Compacto
+Kompakt
+
+> Completo
+Vollständig
+
+> Em pé
+Hochkant
+
+> Em pé: não cabe na tela
+Hochkant: passt nicht auf den Bildschirm
+
+> Atrás das janelas
+Hinter den Fenstern
+
+> Reservar espaço na tela
+Platz auf dem Bildschirm freihalten
+
+> Reservar espaço: grande demais
+Platz freihalten: zu groß
+
+> Reservar espaço: longe da borda
+Platz freihalten: zu weit vom Rand
+
+> Mostrar só aqui, e não na Doca
+Nur hier anzeigen, nicht in Doca
+
+> Soltar do grupo
+Von der Gruppe lösen
+
+> Mover com o teclado
+Mit der Tastatur bewegen
+
+> Remover
+Entfernen
+
+> Relógio
+Uhr
+
+> Calendário
+Kalender
+
+> Música
+Musik
+
+> Bateria
+Akku
+
+> Uso do PC
+PC-Auslastung
+
+> Notas
+Notizen
+
+> Mostrar a data
+Datum anzeigen
+
+> Semana começa na segunda
+Woche beginnt am Montag
+
+> Mostrar a capa
+Cover anzeigen
+
+> Mostrar os aparelhos
+Geräte anzeigen
+
+> Mostrar o gráfico
+Diagramm anzeigen

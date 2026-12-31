@@ -1625,3 +1625,75 @@ HSL 복사
 
 > Este item não é um tema.
 이 항목은 테마가 아닙니다.
+
+> Escrever
+쓰기
+
+> Compacto
+간단히
+
+> Completo
+전체
+
+> Em pé
+세로
+
+> Em pé: não cabe na tela
+세로: 화면에 맞지 않음
+
+> Atrás das janelas
+창 뒤
+
+> Reservar espaço na tela
+화면 공간 확보
+
+> Reservar espaço: grande demais
+공간 확보: 너무 큼
+
+> Reservar espaço: longe da borda
+공간 확보: 가장자리에서 멂
+
+> Mostrar só aqui, e não na Doca
+Doca 말고 여기에만 표시
+
+> Soltar do grupo
+그룹에서 분리
+
+> Mover com o teclado
+키보드로 이동
+
+> Remover
+제거
+
+> Relógio
+시계
+
+> Calendário
+캘린더
+
+> Música
+음악
+
+> Bateria
+배터리
+
+> Uso do PC
+PC 사용량
+
+> Notas
+메모
+
+> Mostrar a data
+날짜 표시
+
+> Semana começa na segunda
+월요일부터 시작
+
+> Mostrar a capa
+앨범 표지 표시
+
+> Mostrar os aparelhos
+기기 표시
+
+> Mostrar o gráfico
+그래프 표시

@@ -30,4 +30,5 @@ doca-notices.workspace = true
 doca-panel.workspace = true
 doca-clipboard.workspace = true
 doca-search.workspace = true
+doca-widgets.workspace = true
 doca-hotkeys.workspace = true

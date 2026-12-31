@@ -134,19 +134,19 @@ pub struct Area {
 }
 
 impl Area {
-    fn right(self) -> i32 {
+    pub fn right(self) -> i32 {
         self.x + self.w
     }
-    fn bottom(self) -> i32 {
+    pub fn bottom(self) -> i32 {
         self.y + self.h
     }
-    fn moved(self, dx: i32, dy: i32) -> Area {
+    pub fn moved(self, dx: i32, dy: i32) -> Area {
         Area { x: self.x + dx, y: self.y + dy, ..self }
     }
     fn overlaps(self, o: Area, slack: i32) -> bool {
         self.right().min(o.right()) - self.x.max(o.x) > slack && self.bottom().min(o.bottom()) - self.y.max(o.y) > slack
     }
-    fn around(v: impl IntoIterator<Item = Area>) -> Area {
+    pub fn around(v: impl IntoIterator<Item = Area>) -> Area {
         v.into_iter()
             .reduce(|a, b| {
                 let (x, y) = (a.x.min(b.x), a.y.min(b.y));
@@ -421,6 +421,41 @@ impl Board {
     }
 }
 
+/// What a new block keeps from the others and from the edges.
+const APART: i32 = 24;
+
+/// The first place for something this big, from the top right corner down and then leftward. `None`: no room.
+pub fn free_place(size: (i32, i32), screen: (i32, i32), taken: &[Area]) -> Option<Area> {
+    let ends = |f: &dyn Fn(&Area) -> [i32; 2], first: i32, last: i32| {
+        let mut v: Vec<i32> = taken.iter().flat_map(f).chain([first, last]).filter(|x| (APART..=last.max(first)).contains(x)).collect();
+        v.sort_unstable();
+        v.dedup();
+        v
+    };
+    let (right, low) = (screen.0 - APART - size.0, screen.1 - APART - size.1);
+    if right < APART || low < APART {
+        return None;
+    }
+    let xs = ends(&|a| [a.x - APART - size.0, a.right() + APART], APART, right);
+    let ys = ends(&|a| [a.bottom() + APART, a.y - APART - size.1], APART, low);
+    let clear = |a: &Area| taken.iter().all(|t| !Area { x: a.x - APART, y: a.y - APART, w: a.w + 2 * APART, h: a.h + 2 * APART }.overlaps(*t, 0));
+    xs.iter().rev().flat_map(|x| ys.iter().map(|y| Area { x: *x, y: *y, w: size.0, h: size.1 })).find(clear)
+}
+
+/// Pulls a loose block to the edges and to the middle of the screen when it is nearly there, and never lets it out.
+pub fn snapped(a: Area, screen: (i32, i32)) -> Area {
+    const PULL: i32 = 12;
+    let along = |at: i32, long: i32, whole: i32| {
+        let near = [APART, whole - APART - long, (whole - long) / 2, EDGE, whole - EDGE - long].into_iter().filter(|t| (t - at).abs() <= PULL).min_by_key(|t| (t - at).abs());
+        near.unwrap_or(at).min(whole - EDGE - long).max(EDGE)
+    };
+    Area { x: along(a.x, a.w, screen.0), y: along(a.y, a.h, screen.1), ..a }
+}
+
+pub fn overlap(a: Area, b: Area) -> bool {
+    a.overlaps(b, SLACK)
+}
+
 /// The outline of attached blocks, clockwise, one list per loop. A hole comes out counterclockwise.
 pub fn outline(v: &[Area]) -> Vec<Vec<(i32, i32)>> {
     let cuts = |f: &dyn Fn(&Area) -> [i32; 2]| {
@@ -473,6 +508,32 @@ pub fn outline(v: &[Area]) -> Vec<Vec<(i32, i32)>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn new_widget_never_covers_another() {
+        let screen = (1536, 864);
+        let mut v = vec![];
+        for i in 0..40 {
+            let size = [(316, 150), (150, 150), (316, 316), (158, 67)][i % 4];
+            let Some(a) = free_place(size, screen, &v) else { continue };
+            assert!(v.iter().all(|b| !a.overlaps(*b, 0)) && a.x >= 24 && a.y >= 24 && a.right() <= 1512 && a.bottom() <= 840, "{a:?}");
+            v.push(a);
+        }
+        assert!(v.len() >= 12, "{}", v.len());
+        assert_eq!((v[0].x, v[0].y), (1536 - 24 - 316, 24));
+        // Full: says so instead of covering.
+        assert_eq!(free_place((316, 316), screen, &[Area { x: 0, y: 0, w: 1536, h: 700 }]), None);
+        assert_eq!(free_place((3000, 10), screen, &[]), None);
+    }
+
+    #[test]
+    fn a_loose_block_sticks_to_edges_and_middle() {
+        let at = |x, y| {
+            let a = snapped(Area { x, y, w: 100, h: 100 }, (1000, 800));
+            (a.x, a.y)
+        };
+        assert_eq!([at(30, 341), at(-50, 900), at(200, 200)], [(24, 350), (4, 696), (200, 200)]);
+    }
 
     const SCREEN: (i32, i32) = (1536, 864);
     const M: &str = "m";

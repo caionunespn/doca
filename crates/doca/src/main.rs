@@ -16,6 +16,7 @@ mod timer;
 mod tips;
 mod volume;
 mod wallpaper;
+mod widgets;
 
 use config::Config;
 use doca_apps::Uninstaller;
@@ -30,6 +31,7 @@ use doca_store::Shelf;
 use doca_tray::Tray;
 use doca_types::*;
 use doca_update::NewOne;
+use doca_widgets::{Desk, Duties, Item, Manner, WidgetAction};
 use smooth_compose::energy::is_saving;
 use smooth_compose::Gfx;
 use state::{Action, State};
@@ -88,6 +90,9 @@ enum Event {
     Second,
     Marks(HashMap<Window, Mark>),
     Music(Option<Music>),
+    Widget(WidgetAction),
+    /// The charge of each Bluetooth device.
+    Devices(Vec<(String, u8)>),
     /// The app id and how its volume ended up.
     AppVolume(String, Volume),
     Loads(Vec<Load>),
@@ -219,6 +224,12 @@ struct Doca {
     theme_icons: theme::Icons,
     /// The theme being tried, not yet installed.
     trial: Option<doca_store::Package>,
+    /// Of the theme being worn.
+    texture: Texture,
+    desk: Desk,
+    duties: Duties,
+    /// While it exists, the charges of the devices are read from time to time.
+    asks_devices: Option<Arc<()>>,
     status: Status,
     titles: Vec<(Window, String)>,
     fullscreen: bool,
@@ -265,6 +276,7 @@ impl Doca {
                     self.fullscreen = fullscreen;
                     self.state.windows(js);
                     self.docks.iter().for_each(|d| d.titles(&self.titles));
+                    self.desk.pause(fullscreen);
                     _ = self.docks.first().map(|d| d.show(!fullscreen));
                     if fullscreen {
                         self.docks.iter().for_each(Dock::drop_capture);
@@ -308,7 +320,10 @@ impl Doca {
                 }
                 Event::Panel(a) => self.panel_action(a),
                 Event::Hits(text, hits) => self.launchpad.hits(&text, &hits),
-                Event::ControlState(c) => self.panel.controls(&c),
+                Event::ControlState(mut c) => {
+                    c.music = c.music.filter(|_| !self.duties.music);
+                    self.panel.controls(&c)
+                }
                 Event::Tray(icons) => self.panel.tray(&icons),
                 Event::Notices(notices) => self.panel.notices(Some(&notices)),
                 Event::NoticeReader(Ok(a)) => self.notices = self.panel.is_open().map(|_| a),
@@ -335,8 +350,11 @@ impl Doca {
                 }
                 Event::Music(m) => {
                     self.docks.iter().for_each(|d| d.music(m.as_ref()));
+                    self.desk.data(|d| d.music(m.clone()));
                     self.music = m;
                 }
+                Event::Widget(a) => self.widget_action(a),
+                Event::Devices(v) => self.desk.data(|d| d.devices = v),
                 Event::AppVolume(id, v) => self.docks.iter().for_each(|d| d.app_volume(&id, v)),
                 Event::Trash(is_blank) => {
                     if self.trash_is_empty.replace(is_blank).is_some_and(|was| was != is_blank) {
@@ -637,6 +655,7 @@ impl Doca {
         }
         s.drives = self.drives.clone().filter(|_| self.options.tell_drive).unwrap_or_default();
         self.docks.iter().for_each(|d| d.status(&s));
+        self.desk.data(|d| d.status(s.clone()));
         self.status = s;
     }
 
@@ -980,8 +999,12 @@ impl Doca {
         if new_ones.tell_drive != before.tell_drive {
             self.show_status(self.status.clone());
         }
+        if new_ones.appearance != before.appearance && !other_language {
+            self.desk.rebuild(self.manner());
+        }
         self.settle_in(other_language);
         if other_language {
+            self.show_widgets();
             // The date also changes.
             self.show_status(with_names(doca_status::read()));
         }
@@ -1061,6 +1084,7 @@ impl Doca {
             dock.titles(&self.titles);
             dock.status(&self.status);
             dock.music(self.music.as_ref());
+            dock.leave(self.duties);
             dock.update(&self.update);
             dock.timer(self.timer.as_ref().map(|t| t.see(Instant::now())));
             let groups = self.groups.clone();
@@ -1097,6 +1121,10 @@ impl Doca {
                 doca_taskbar::reserve(d.window(), self.options.side, d.height());
             }
         }
+        if redo {
+            self.desk.rebuild(self.manner());
+        }
+        self.around();
         if !redo {
             return;
         }
@@ -1147,6 +1175,7 @@ impl Doca {
         self.state.bring_spaces(c.spaces);
         self.launchpad.folders(&self.state.folders);
         self.theme_from_file();
+        self.show_widgets();
         self.apply(c.options);
         self.settle_in(true);
         self.save();
@@ -1306,7 +1335,8 @@ fn create_central() -> Result<HWND> {
 fn run(side_by_side: bool, seconds: Option<u32>, did_not_update: bool) -> Result<()> {
     unsafe {
         _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-        let _only_one = CreateMutexW(None, false, w!("Local\\DocaUnica"))?;
+        let apart = config::apart().is_some();
+        let _only_one = CreateMutexW(None, false, if apart { w!("Local\\DocaTeste") } else { w!("Local\\DocaUnica") })?;
         if GetLastError() == ERROR_ALREADY_EXISTS {
             return Ok(());
         }
@@ -1314,7 +1344,9 @@ fn run(side_by_side: bool, seconds: Option<u32>, did_not_update: bool) -> Result
             std::thread::spawn(|| failed(t("A atualização não terminou. A Doca continua na versão de antes.")));
         }
         // Left over from a time when not even the guard managed to give it back.
-        doca_taskbar::restore();
+        if !apart {
+            doca_taskbar::restore();
+        }
 
         let _dispatcher =
             CreateDispatcherQueueController(DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA })?;
@@ -1365,13 +1397,21 @@ fn run(side_by_side: bool, seconds: Option<u32>, did_not_update: bool) -> Result
         let store_folder = file.as_ref().map_or_else(|| std::env::temp_dir().join("Doca"), |a| a.to_path_buf()).with_file_name("loja");
         let shelf = Shelf::open(store_folder.clone());
 
-        options.replace_taskbar &= !side_by_side;
+        options.replace_taskbar &= !side_by_side && !apart;
+        if apart {
+            (options.windows_key, options.alt_tab, options.keep_clips, options.show_capture, options.tell_code, options.start_with_windows) = Default::default();
+        }
         options.touch_edge();
         let mut state = State::default();
         state.pinned_apps = pinned_apps;
         state.folders = folders;
         state.bring_spaces(spaces);
         state.windows(doca_windows::enumerate_all());
+        let status = doca_status::read();
+        let f = queue.clone();
+        let manner = Manner { appearance: options.appearance, texture: Texture::Smooth };
+        let notes = file.as_ref().filter(|_| !side_by_side).map(|a| a.with_file_name("notas.json"));
+        let desk = Desk::new(&gfx, manner, status.clone(), notes, Rc::new(move |a| f.put(Event::Widget(a))))?;
         let mut doca = Doca {
             queue: queue.clone(),
             state,
@@ -1400,13 +1440,17 @@ fn run(side_by_side: bool, seconds: Option<u32>, did_not_update: bool) -> Result
             notes: theme::Notes(store_folder),
             theme_icons,
             trial: None,
+            texture: Texture::Smooth,
+            desk,
+            duties: Duties::default(),
+            asks_devices: None,
             shelf,
             file: file.filter(|_| !side_by_side),
             first_time,
             hiding: false,
             // `apply` only touches the registry when the option changes, and here it was only read.
             options,
-            status: doca_status::read(),
+            status,
             titles: vec![],
             fullscreen: doca_windows::is_fullscreen(),
             postponed_screen: false,
@@ -1449,6 +1493,7 @@ fn run(side_by_side: bool, seconds: Option<u32>, did_not_update: bool) -> Result
         doca.launchpad.folders(&doca.state.folders);
         doca.apply(options);
         doca.settle_in(true);
+        doca.show_widgets();
         doca.handle_msg(vec![Event::OpenWindows(doca_windows::enumerate_all(), doca.fullscreen)]);
         doca.list_apps();
         doca.read_drives();
@@ -1481,7 +1526,9 @@ fn run(side_by_side: bool, seconds: Option<u32>, did_not_update: bool) -> Result
         run_loop(&mut doca, &receives);
 
         doca.end_trial();
-        doca.take_over(false);
+        if !apart {
+            doca.take_over(false);
+        }
         loads::release_all();
         Ok(())
     }

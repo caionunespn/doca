@@ -1625,3 +1625,75 @@ Write here
 
 > Este item não é um tema.
 This item is not a theme.
+
+> Escrever
+Write
+
+> Compacto
+Compact
+
+> Completo
+Full
+
+> Em pé
+Upright
+
+> Em pé: não cabe na tela
+Upright: does not fit on the screen
+
+> Atrás das janelas
+Behind windows
+
+> Reservar espaço na tela
+Reserve space on the screen
+
+> Reservar espaço: grande demais
+Reserve space: too big
+
+> Reservar espaço: longe da borda
+Reserve space: away from the edge
+
+> Mostrar só aqui, e não na Doca
+Show only here, not in Doca
+
+> Soltar do grupo
+Detach from the group
+
+> Mover com o teclado
+Move with the keyboard
+
+> Remover
+Remove
+
+> Relógio
+Clock
+
+> Calendário
+Calendar
+
+> Música
+Music
+
+> Bateria
+Battery
+
+> Uso do PC
+PC usage
+
+> Notas
+Notes
+
+> Mostrar a data
+Show the date
+
+> Semana começa na segunda
+Week starts on Monday
+
+> Mostrar a capa
+Show the cover
+
+> Mostrar os aparelhos
+Show the devices
+
+> Mostrar o gráfico
+Show the chart

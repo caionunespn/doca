@@ -3,10 +3,10 @@
 use crate::ambience::Ambience;
 use crate::painting;
 use crate::plan::*;
-use crate::wallpaper;
 use crate::Tab;
 use smooth_compose::glass::{fade, go, put, scale, single, span};
 use smooth_compose::parts::{glide, soft_edges, Frame};
+use smooth_compose::wallpaper;
 use smooth_compose::{Align, Backdrop, Gfx, Glass, GlassStyle, Layer, Shape, TextStyle};
 use smooth_motion::{Animated, Motion, Spring};
 use smooth_shapes::color::Palette;
@@ -116,7 +116,11 @@ impl Scene {
         if !p.is_contrast {
             p.rim = p.rim.alpha(if amb.is_dark { 0.30 } else { 0.95 });
         }
-        let wallpaper = if amb.transparent { None } else { wallpaper::blurred(gfx, amb.width as f32, amb.height as f32).ok() };
+        let screen = if amb.transparent { None } else { wallpaper::blurred(gfx, amb.width as f32, amb.height as f32).ok() };
+        if let Some(l) = &screen {
+            l.brush().SetScale(v2(wallpaper::ENLARGE, wallpaper::ENLARGE))?;
+        }
+        let wallpaper = screen;
         let background = || -> Result<Backdrop> {
             Ok(match &wallpaper {
                 _ if amb.transparent => Backdrop::Live,

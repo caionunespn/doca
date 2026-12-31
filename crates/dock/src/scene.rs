@@ -5,11 +5,11 @@ use crate::painting::{self, Corner, Piece};
 use crate::pane::Pane;
 use crate::preview::Preview;
 use crate::side;
-use crate::wallpaper;
 use doca_types::{Appearance, Collapse, ColorChoice, Corners, ItemDock, Joint, Mark, Options, Pane as Manner, Side, Zoom};
 use smooth_compose::glass::{fade, go, scale, ui_color};
 use smooth_compose::parts::{glide, Frame};
 use smooth_compose::play::hop;
+use smooth_compose::wallpaper;
 use smooth_compose::{Align, Backdrop, Gfx, GlassStyle, Layer, TextStyle};
 use smooth_motion::{Motion, Spring};
 use smooth_shapes::color::{accent_bgra, rgb, Color, Contrast, Palette};
@@ -399,7 +399,11 @@ impl Scene {
         }
         // shortcut: upright without Windows transparency effects the glass is flat; the wallpaper would have to be
         // turned too.
-        let wallpaper = if amb.transparent || amb.side != Side::Bottom { None } else { wallpaper.or_else(|| wallpaper::blurred(gfx, m.width, amb.height as f32).and_then(|l| l.brush().cast()).ok()) };
+        let wallpaper = if amb.transparent || amb.side != Side::Bottom {
+            None
+        } else {
+            wallpaper.or_else(|| wallpaper::blurred(gfx, m.width, amb.height as f32).and_then(|l| l.stretch().and_then(|_| l.brush().cast())).ok())
+        };
         let background = || match &wallpaper {
             _ if amb.transparent => Backdrop::Live,
             Some(b) => Backdrop::Wallpaper(b.clone()),

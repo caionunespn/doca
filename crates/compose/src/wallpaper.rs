@@ -1,6 +1,6 @@
-//! The glass for those who turned off Windows transparency effects: there the live blur comes out black, so the
-//! background is the wallpaper, blurred just once. What is behind the panel doesn't show.
-use smooth_compose::{Bitmap, Gfx, Layer};
+//! The glass for people who turned off Windows transparency effects: there the live blur comes out black, so the
+//! background is the wallpaper, blurred just once. What's behind the window doesn't show.
+use crate::{Bitmap, Gfx, Layer};
 use smooth_shapes::rect;
 use std::rc::Rc;
 use windows::core::*;
@@ -8,12 +8,9 @@ use windows::Win32::Foundation::GENERIC_READ;
 use windows::Win32::Graphics::Imaging::*;
 use windows::Win32::System::Com::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
-use windows_numerics::Vector2;
 
 /// How many screen pixels become one: half of the blur comes from this.
 const REDUCES: f32 = 16.0;
-/// A quarter of the size is enough for something this smooth.
-const ENLARGE: f32 = 4.0;
 
 fn read(width: f32, height: f32) -> Result<(usize, usize, Vec<u8>)> {
     unsafe {
@@ -51,7 +48,10 @@ fn blurs(px: &[u8], n: usize, step: usize, radius: isize) -> Vec<u8> {
         .collect()
 }
 
-/// The wallpaper of the whole monitor. Whoever uses the brush offsets it to their window's corner.
+/// How much bigger the monitor is than what `blurred` paints: this is enough for something this smooth.
+pub const ENLARGE: f32 = 4.0;
+
+/// The wallpaper of the whole monitor, blurred and still reduced.
 pub fn blurred(gfx: &Rc<Gfx>, width: f32, height: f32) -> Result<Layer> {
     let (w, h, mut px) = read(width, height)?;
     for _ in 0..3 {
@@ -67,7 +67,6 @@ pub fn blurred(gfx: &Rc<Gfx>, width: f32, height: f32) -> Result<Layer> {
     let b = Bitmap::new(w as u32, h as u32, px);
     let l = gfx.layer()?;
     l.paint(width, height, 1.0 / ENLARGE, |q| q.image(&b, rect(0.0, 0.0, width, height), 0.0, 1.0))?;
-    l.brush().SetScale(Vector2 { X: ENLARGE, Y: ENLARGE })?;
     Ok(l)
 }
 

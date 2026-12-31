@@ -7,6 +7,11 @@ use windows_core::{Error, Result};
 
 const KEEP: SET_WINDOW_POS_FLAGS = SET_WINDOW_POS_FLAGS(SWP_NOMOVE.0 | SWP_NOSIZE.0 | SWP_NOACTIVATE.0 | SWP_NOOWNERZORDER.0);
 
+/// Whether it is one of the windows kept behind.
+pub fn holds(h: HWND) -> bool {
+    LAYER.with_borrow(|v| v.contains(&h))
+}
+
 /// For `WM_WINDOWPOSCHANGING`: whatever tries to bring the window forward, it goes to the back.
 pub fn keep_below(pos: &mut WINDOWPOS) {
     if !pos.flags.contains(SWP_NOZORDER) && !RAISING.get() {
@@ -41,6 +46,8 @@ fn covered(h: HWND) -> bool {
 thread_local! {
     static RAISING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static LAYER: RefCell<Vec<HWND>> = const { RefCell::new(vec![]) };
+    /// The clock that looks again, and how many times it already did.
+    static AGAIN: std::cell::Cell<(usize, u32)> = const { std::cell::Cell::new((0, 0)) };
 }
 
 fn settle() {
@@ -70,6 +77,25 @@ fn settle() {
 
 unsafe extern "system" fn changed(_: HWINEVENTHOOK, _: u32, _: HWND, _: i32, _: i32, _: u32, _: u32) {
     settle();
+    // Explorer raises the desktop a little after giving it the focus.
+    if is_desktop(&class_name(GetForegroundWindow())) && !LAYER.with_borrow(Vec::is_empty) {
+        AGAIN.with(|a| {
+            let _ = KillTimer(None, a.replace((0, 0)).0);
+            a.set((SetTimer(None, 0, 80, Some(again)), 0));
+        });
+    }
+}
+
+unsafe extern "system" fn again(_: HWND, _: u32, id: usize, _: u32) {
+    settle();
+    AGAIN.with(|a| {
+        let n = a.get().1 + 1;
+        a.set((id, n));
+        if n >= 8 {
+            let _ = KillTimer(None, id);
+            a.set((0, 0));
+        }
+    });
 }
 
 /// While it exists, `windows` stay behind the others. For the thread that owns them, which needs a message loop.
@@ -84,7 +110,6 @@ impl Layer {
         settle();
         Ok(Layer(hook))
     }
-    /// Again, because Explorer raises the desktop a little after giving it the focus.
     pub fn check(&self) {
         settle();
     }

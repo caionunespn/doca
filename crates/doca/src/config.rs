@@ -22,7 +22,15 @@ pub struct Config {
     pub blocks: Board,
 }
 
+/// Only while developing: a whole Doca apart from the one in use, with its own folder. It takes over nothing.
+pub fn apart() -> Option<PathBuf> {
+    std::env::var_os("DOCA_TESTE").filter(|_| cfg!(debug_assertions)).map(PathBuf::from)
+}
+
 pub fn path() -> Option<PathBuf> {
+    if let Some(f) = apart() {
+        return Some(f.join("config.json"));
+    }
     Some(PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("Doca").join("config.json"))
 }
 

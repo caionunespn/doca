@@ -1,4 +1,4 @@
-//! The native menu of the icons.
+//! The native menu of the icons and of the widgets.
 use doca_types::Side;
 use windows::core::*;
 use windows::Win32::Foundation::*;

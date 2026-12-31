@@ -4,7 +4,7 @@ mod capture;
 mod drop_on;
 mod floating;
 mod loads;
-mod menu;
+use doca_widgets::{menu, Duties};
 mod painting;
 mod pane;
 mod peeker;
@@ -16,7 +16,6 @@ mod side;
 mod spaces;
 mod switcher;
 mod time;
-mod wallpaper;
 mod wheel;
 
 use doca_access::{Kind as Heard, Part, View as Hears};
@@ -216,6 +215,8 @@ struct State {
     status: Status,
     music: Option<Music>,
     timer: Option<Timer>,
+    /// What a widget shows in place of the bar.
+    left: Duties,
     update: Update,
     brought: Option<Brought>,
     visible: bool,
@@ -351,7 +352,7 @@ impl Dock {
                 target.SetRoot(&root)?;
                 let mut scene = Scene::new_one(gfx, amb, None)?;
                 let status = Status::default();
-                scene.status(Corner { s: &status, music: None, timer: None, level: false, new_one: false }, None)?;
+                scene.status(Corner { s: &status, music: None, timer: None, level: false, new_one: false, left: Duties::default() }, None)?;
                 scene.items(&[], &[], false)?;
                 scene.outside()?;
                 root.Children()?.InsertAtTop(&scene.screen)?;
@@ -373,6 +374,7 @@ impl Dock {
                     status,
                     music: None,
                     timer: None,
+                    left: Duties::default(),
                     update: Update::default(),
                     level: false,
                     brought: None,
@@ -495,6 +497,23 @@ impl Dock {
     pub fn music(&self, m: Option<&Music>) {
         self.d.st.borrow_mut().music = m.cloned();
         self.d.new_corner();
+    }
+    /// What a widget now shows in place of the bar.
+    pub fn leave(&self, d: Duties) {
+        if std::mem::replace(&mut self.d.st.borrow_mut().left, d) != d {
+            self.d.new_corner();
+        }
+    }
+    /// Each bar as it is at rest and in view, on screen: the icons' and the clock's.
+    pub fn bars(&self) -> [RECT; 2] {
+        let e = self.d.st.borrow();
+        let c = &e.scene;
+        let joined = c.joint != Joint::Absent;
+        [c.target(), c.status_rect].map(|r| {
+            let r = if joined { c.plate_rect() } else { r };
+            let (a, b) = (self.d.on_screen(r.x, r.y), self.d.on_screen(r.right(), r.bottom()));
+            RECT { left: a.0.min(b.0), top: a.1.min(b.1), right: a.0.max(b.0), bottom: a.1.max(b.1) }
+        })
     }
     /// The timer that is counting.
     pub fn timer(&self, t: Option<Timer>) {
@@ -750,7 +769,7 @@ fn order_of(items: &[ItemDock]) -> Vec<String> {
 
 impl State {
     fn paint_corner(&mut self) -> Result<()> {
-        self.scene.status(Corner { s: &self.status, music: self.music.as_ref(), timer: self.timer.as_ref(), level: self.level, new_one: self.has_new_version() }, None)
+        self.scene.status(Corner { s: &self.status, music: self.music.as_ref(), timer: self.timer.as_ref(), level: self.level, new_one: self.has_new_version(), left: self.left }, None)
     }
 
     fn mode(&self, which: usize) -> Collapse {
@@ -759,7 +778,7 @@ impl State {
     /// The same corner, with or without its grip dots: depends on whether it is snapped.
     fn tidy_corner(&mut self) -> Result<()> {
         let spring = self.scene.motion.panel();
-        self.scene.status(Corner { s: &self.status, music: self.music.as_ref(), timer: self.timer.as_ref(), level: self.level, new_one: self.has_new_version() }, spring)
+        self.scene.status(Corner { s: &self.status, music: self.music.as_ref(), timer: self.timer.as_ref(), level: self.level, new_one: self.has_new_version(), left: self.left }, spring)
     }
     /// Which bars this point calls. Hidden together, they come back together.
     fn calls(&self, x: f32, y: f32) -> [bool; 2] {
@@ -786,7 +805,7 @@ impl State {
         }
         self.level &= !sim;
         let spring = if sim { self.scene.motion.retreat() } else { self.scene.motion.panel() };
-        self.scene.status(Corner { s: &self.status, music: self.music.as_ref(), timer: self.timer.as_ref(), level: self.level, new_one: self.has_new_version() }, spring)
+        self.scene.status(Corner { s: &self.status, music: self.music.as_ref(), timer: self.timer.as_ref(), level: self.level, new_one: self.has_new_version(), left: self.left }, spring)
     }
     fn press_down(&self, target: &Target, sim: bool) -> Result<()> {
         let c = &self.scene;
@@ -955,11 +974,14 @@ impl State {
                 let volume = self.volume_app.as_ref().filter(|v| v.0 == *c).map(|v| wheel::text(&name, v.1));
                 Some((volume.unwrap_or(name), x, true))
             }),
-            Some(Target::Piece(p)) => painting::hint(*p, Corner { s: &self.status, music: self.music.as_ref(), timer: self.timer.as_ref(), level: self.level, new_one: self.has_new_version() })
-                .and_then(|t| {
-                    let r = self.scene.pieces.iter().find(|x| x.0 == *p)?.1;
-                    Some((t, self.scene.status_rect.x + r.cx(), false))
-                }),
+            Some(Target::Piece(p)) => {
+                painting::hint(*p, Corner { s: &self.status, music: self.music.as_ref(), timer: self.timer.as_ref(), level: self.level, new_one: self.has_new_version(), left: self.left }).and_then(
+                    |t| {
+                        let r = self.scene.pieces.iter().find(|x| x.0 == *p)?.1;
+                        Some((t, self.scene.status_rect.x + r.cx(), false))
+                    },
+                )
+            }
             _ => None,
         };
         let mini = if let Some(Target::Thumbnail(j, on_x)) = under_pointer { Some((*j, *on_x)) } else { None };
@@ -1262,7 +1284,7 @@ impl Internal {
             }));
         }
         if !e.is_hidden[CLOCK] {
-            let corner = Corner { s: &e.status, music: e.music.as_ref(), timer: e.timer.as_ref(), level: e.level, new_one: e.has_new_version() };
+            let corner = Corner { s: &e.status, music: e.music.as_ref(), timer: e.timer.as_ref(), level: e.level, new_one: e.has_new_version(), left: e.left };
             let r = c.status_rect;
             parts.extend(c.pieces.iter().filter(|p| p.0 != Piece::Level).filter_map(|(p, b)| Some(Part::new(Heard::Button, painting::hint(*p, corner)?, rect(r.x + b.x, r.y, b.w, r.h)))));
         }
@@ -1377,7 +1399,7 @@ impl Internal {
                 c.raise_clock = raise_clock;
                 c.placements(&e.options)?;
                 c.hour_only = e.scene.hour_only;
-                c.status(Corner { s: &e.status, music: e.music.as_ref(), timer: e.timer.as_ref(), level: e.level, new_one: e.has_new_version() }, None)?;
+                c.status(Corner { s: &e.status, music: e.music.as_ref(), timer: e.timer.as_ref(), level: e.level, new_one: e.has_new_version(), left: e.left }, None)?;
                 c.items(&[], &e.items, false)?;
                 if e.scene.compact {
                     c.compact(true, false)?;

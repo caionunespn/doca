@@ -1625,3 +1625,75 @@ Windows 不允许 Doca 读取通知。可在“设置”、“隐私和安全性
 
 > Este item não é um tema.
 此项目不是主题。
+
+> Escrever
+书写
+
+> Compacto
+紧凑
+
+> Completo
+完整
+
+> Em pé
+竖向
+
+> Em pé: não cabe na tela
+竖向：屏幕放不下
+
+> Atrás das janelas
+在窗口后面
+
+> Reservar espaço na tela
+在屏幕上预留空间
+
+> Reservar espaço: grande demais
+预留空间：太大
+
+> Reservar espaço: longe da borda
+预留空间：离边缘太远
+
+> Mostrar só aqui, e não na Doca
+只在这里显示，不在 Doca 中显示
+
+> Soltar do grupo
+从组中分离
+
+> Mover com o teclado
+用键盘移动
+
+> Remover
+移除
+
+> Relógio
+时钟
+
+> Calendário
+日历
+
+> Música
+音乐
+
+> Bateria
+电池
+
+> Uso do PC
+电脑使用情况
+
+> Notas
+便笺
+
+> Mostrar a data
+显示日期
+
+> Semana começa na segunda
+每周从星期一开始
+
+> Mostrar a capa
+显示封面
+
+> Mostrar os aparelhos
+显示设备
+
+> Mostrar o gráfico
+显示图表

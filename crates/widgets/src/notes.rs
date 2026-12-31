@@ -1,0 +1,79 @@
+//! What the person writes in the notes. Stays in this computer's folder, out of the items and of the exported file.
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::PathBuf;
+
+/// In characters.
+pub const LONGEST: usize = 4000;
+
+pub struct Notes {
+    file: Option<PathBuf>,
+    all: BTreeMap<u32, String>,
+}
+
+impl Notes {
+    /// Without a file it only lasts until it closes.
+    pub fn open(file: Option<PathBuf>) -> Notes {
+        let all = file.as_ref().and_then(|f| serde_json::from_slice(&fs::read(f).ok()?).ok()).unwrap_or_default();
+        Notes { file, all }
+    }
+    pub fn get(&self, key: u32) -> &str {
+        self.all.get(&key).map_or("", String::as_str)
+    }
+    pub fn set(&mut self, key: u32, text: &str) -> std::io::Result<()> {
+        let text: String = text.replace("\r\n", "\n").chars().take(LONGEST).collect();
+        if self.get(key) == text {
+            return Ok(());
+        }
+        self.all.insert(key, text);
+        self.save()
+    }
+    fn save(&self) -> std::io::Result<()> {
+        let Some(f) = &self.file else { return Ok(()) };
+        let fresh = f.with_extension("novo");
+        fs::create_dir_all(f.parent().unwrap_or(f))?;
+        fs::write(&fresh, serde_json::to_vec(&self.all)?)?;
+        fs::rename(fresh, f)
+    }
+    /// Removing the widget doesn't erase what was written: the next notes put on the screen bring it back.
+    pub fn adopt(&mut self, key: u32, on_screen: &[u32]) {
+        if self.all.contains_key(&key) {
+            return;
+        }
+        let left = self.all.iter().rev().find(|(k, s)| !on_screen.contains(k) && !s.trim().is_empty()).map(|(k, _)| *k);
+        if let Some(s) = left.and_then(|k| self.all.remove(&k)) {
+            self.all.insert(key, s);
+            let _ = self.save().map_err(|e| eprintln!("doca: {e}"));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn notes_survive_a_crash() {
+        let folder = std::env::temp_dir().join(format!("doca-notas-{}", std::process::id()));
+        let file = folder.join("notas.json");
+        let mut n = Notes::open(Some(file.clone()));
+        n.set(3, "um\r\ndois").unwrap();
+        n.set(4, &"é".repeat(5000)).unwrap();
+        let again = Notes::open(Some(file.clone()));
+        assert_eq!((again.get(3), again.get(4).chars().count(), again.get(9)), ("um\ndois", LONGEST, ""));
+        // A half-written file never takes the place of the good one.
+        fs::write(file.with_extension("novo"), "{").unwrap();
+        assert_eq!(Notes::open(Some(file.clone())).get(3), "um\ndois");
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn removed_notes_come_back_in_the_next_one() {
+        let mut n = Notes::open(None);
+        n.set(3, "não perca").unwrap();
+        n.adopt(5, &[3, 5]);
+        assert_eq!(n.get(5), "");
+        n.adopt(7, &[7]);
+        assert_eq!((n.get(7), n.get(3)), ("não perca", ""));
+    }
+}
