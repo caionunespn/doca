@@ -98,27 +98,35 @@ fn largest(blocks: &[Rect]) -> Vec<Rect> {
     v.iter().filter(|a| !v.iter().any(|b| within(a, b))).copied().collect()
 }
 
-/// How far `(x, y)` is from the blocks taken as one shape, with its outer corners rounded.
-fn away(largest: &[Rect], radius: f32, x: f32, y: f32) -> f32 {
+/// The inner corners: the point itself and the middle and radius of the curve that fills it.
+fn inner(loops: &[Loop], radius: f32) -> Vec<((f32, f32), (f32, f32), f32)> {
+    let each = loops.iter().filter(|l| l.len() > 2).flat_map(|l| l.iter().zip(corners(l, radius)));
+    each.filter(|(_, c)| !c.3).map(|(p, (a, b, r, _))| (*p, (a.0 + b.0 - p.0, a.1 + b.1 - p.1), r)).collect()
+}
+
+/// How far `(x, y)` is from the outline of the blocks taken as one shape.
+fn away(largest: &[Rect], inner: &[((f32, f32), (f32, f32), f32)], radius: f32, x: f32, y: f32) -> f32 {
     let from = |b: &Rect| {
         let r = radius.min(b.w / 2.0).min(b.h / 2.0);
         let (qx, qy) = ((x - b.cx()).abs() - b.w / 2.0 + r, (y - b.cy()).abs() - b.h / 2.0 + r);
         (qx.max(0.0).powi(2) + qy.max(0.0).powi(2)).sqrt() + qx.max(qy).min(0.0) - r
     };
-    largest.iter().map(from).fold(f32::MAX, f32::min)
+    let between = |v: f32, a: f32, b: f32| v >= a.min(b) && v <= a.max(b);
+    let curves = inner.iter().filter(|(p, c, _)| between(x, p.0, c.0) && between(y, p.1, c.1)).map(|(_, c, r)| r - ((x - c.0).powi(2) + (y - c.1).powi(2)).sqrt());
+    largest.iter().map(from).chain(curves).fold(f32::MAX, f32::min)
 }
 
 /// One shadow for all the blocks: one each would add up, or leave a gap, where they meet.
-fn shadow(gfx: &Rc<Gfx>, s: &GlassStyle, blocks: &[Rect], bounds: Rect, radius: f32) -> Result<SpriteVisual> {
+fn shadow(gfx: &Rc<Gfx>, s: &GlassStyle, blocks: &[Rect], loops: &[Loop], bounds: Rect, radius: f32) -> Result<SpriteVisual> {
     // It is all soft, so a quarter of the pixels each way is enough.
     const STEP: f32 = 4.0;
-    let (reach, v) = (s.shadow_reach, largest(blocks));
+    let (reach, v, pits) = (s.shadow_reach, largest(blocks), inner(loops, radius));
     let a = bounds.inset(-reach, -reach);
     let (w, h) = ((a.w / STEP).ceil() as u32, (a.h / STEP).ceil() as u32);
     let mut px = Vec::with_capacity((w * h * 4) as usize);
     for y in 0..h {
         for x in 0..w {
-            let d = away(&v, radius, a.x + (x as f32 + 0.5) * STEP, a.y + (y as f32 + 0.5) * STEP);
+            let d = away(&v, &pits, radius, a.x + (x as f32 + 0.5) * STEP, a.y + (y as f32 + 0.5) * STEP);
             px.extend_from_slice(&[0, 0, 0, shade(d, reach, s.strength)]);
         }
     }
@@ -166,7 +174,7 @@ impl Sheet {
             v.SetSize(Vector2 { X: b.w + 2.0 * reach, Y: b.h + 2.0 * reach })?;
             root.Children()?.InsertAtTop(&v)?;
         } else {
-            root.Children()?.InsertAtTop(&shadow(gfx, s, blocks, bounds, radius)?)?;
+            root.Children()?.InsertAtTop(&shadow(gfx, s, blocks, loops, bounds, radius)?)?;
         }
         let body = c.CreateContainerVisual()?;
         body.SetSize(whole)?;
@@ -235,12 +243,18 @@ mod tests {
         // Two side by side, and one below the second.
         let v = largest(&[b(0.0, 0.0, 200.0, 100.0), b(200.0, 0.0, 200.0, 100.0), b(200.0, 100.0, 200.0, 100.0)]);
         assert_eq!(v, [b(0.0, 0.0, 400.0, 100.0), b(200.0, 0.0, 200.0, 200.0)]);
+        let pits = inner(&[vec![(0.0, 0.0), (400.0, 0.0), (400.0, 200.0), (200.0, 200.0), (200.0, 100.0), (0.0, 100.0)]], 22.0);
+        assert_eq!(pits, [((200.0, 100.0), (178.0, 122.0), 22.0)]);
+        // On the curve of the inner corner, and before it.
+        let on = 22.0 * std::f32::consts::FRAC_1_SQRT_2;
+        assert!(away(&v, &pits, 22.0, 178.0 + on, 122.0 - on).abs() < 0.01);
+        assert!((away(&v, &pits, 22.0, 178.0, 122.0) - 22.0).abs() < 0.01);
         // As far from the edge at the seams as anywhere else.
         for (x, y) in [(100.0, -10.0), (200.0, -10.0), (410.0, 100.0), (100.0, 110.0)] {
-            assert!((away(&v, 22.0, x, y) - 10.0).abs() < 0.01, "{x} {y}");
+            assert!((away(&v, &pits, 22.0, x, y) - 10.0).abs() < 0.01, "{x} {y}");
         }
         // The outer corners stay round.
-        assert!(away(&v, 22.0, 0.0, 0.0) > 5.0);
+        assert!(away(&v, &pits, 22.0, 0.0, 0.0) > 5.0);
     }
 
     #[test]

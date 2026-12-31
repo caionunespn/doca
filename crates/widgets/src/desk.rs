@@ -83,6 +83,8 @@ struct Group {
     sheet: Sheet,
     widgets: Vec<Widget>,
     below: bool,
+    /// Another group took a widget from it: its window no longer has its shape.
+    torn: bool,
 }
 
 impl Drop for Group {
@@ -566,7 +568,8 @@ impl Inside {
                     let exact = s.board.root(g[0].0) <= BAR;
                     let same = |o: &Group| {
                         let (dx, dy) = (bounds.x - o.bounds.x, bounds.y - o.bounds.y);
-                        o.screen == n
+                        !o.torn
+                            && o.screen == n
                             && o.below == below
                             && o.widgets.len() == g.len()
                             && (!exact || (dx, dy) == (0, 0))
@@ -698,8 +701,9 @@ impl Inside {
             let upright = s.board.get(*key).is_some_and(|b| b.upright) && item.turns();
             let at = inside(*area);
             let fits = |w: &Widget| w.item.key == *key && (w.area.w, w.area.h) == (area.w, area.h) && w.over.is_none() && !w.layer.stale() && s.wears(w);
-            let painted = old.iter_mut().filter(|o| s.screens[o.screen].scale == k && self.is_fresh(s, o)).find_map(|o| {
+            let painted = old.iter_mut().filter(|o| self.is_fresh(s, o) && s.screens[o.screen].scale == k).find_map(|o| {
                 let w = o.widgets.remove(o.widgets.iter().position(fits)?);
+                o.torn = true;
                 o.sheet.content.Children().and_then(|c| c.Remove(&w.layer.visual)).ok().map(|_| w)
             });
             let (layer, shows) = match painted {
@@ -720,7 +724,7 @@ impl Inside {
             SetWindowPos(hand, Some(after), r.left, r.top, w, h, SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_SHOWWINDOW)?;
         }
         std::mem::forget(owned);
-        Ok(Group { screen: n, bounds, view, hand, _target: target, sheet, widgets, below })
+        Ok(Group { screen: n, bounds, view, hand, _target: target, sheet, widgets, below, torn: false })
     }
 
     /// Paints only the widgets where something changed, and says how many.

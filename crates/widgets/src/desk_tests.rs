@@ -262,12 +262,47 @@ fn it_sticks_to_the_edges_while_in_the_hand() {
     t.let_go();
     assert_eq!((t.area(2).x, t.area(2).y, corner(shown(&t, 2))), (24, 24, corner(put(24, 24))));
     // Past the edge it stays on the screen; pulled away, it lets go.
-    assert_eq!(corner(carry(&t, 2, (-60, 300))), corner(put(4, 300)));
+    // Far from the middle, which pulls too.
+    let low = q.size.1 / 4;
+    assert_eq!(corner(carry(&t, 2, (-60, low))), corner(put(4, low)));
     let from = t.desk.0.st.borrow().carry.as_ref().unwrap().from;
     t.send(t.desk.center(), WM_MOUSEMOVE, (from.0 + (200.0 * q.scale) as i32, from.1 + (200.0 * q.scale) as i32));
     let r = shown(&t, 2);
     assert!((r.left - put(224, 224).left).abs() <= 2 && (r.top - put(224, 224).top).abs() <= 2, "{r:?}");
     t.let_go();
+}
+
+/// Each one attached to that side of the one before.
+fn attached(ids: &[&str], flank: Flank) -> Table {
+    let t = table(ids);
+    let mut b = t.board();
+    for i in &t.items[1..] {
+        b.get_mut(i.key).unwrap().place = Place::Held { to: i.key - 1, flank, along: Along { align: Align::Start, off: 0 } };
+    }
+    t.desk.show(t.items.clone(), Some(&b));
+    assert_eq!(t.desk.windows().len(), 1);
+    t
+}
+
+#[test]
+fn whoever_stays_gets_a_window_of_its_size() {
+    for flank in [Flank::Above, Flank::Below, Flank::Left, Flank::Right] {
+        let t = attached(&["clock", "battery"], flank);
+        t.drag(3, (-300, 40));
+        t.let_go();
+        for key in [2, 3] {
+            let (r, p) = (shown(&t, key), pixels(&t.desk.0.st.borrow().screens[0], t.area(key)));
+            assert!((r.right - r.left - p.right + p.left).abs() <= 1 && (r.bottom - r.top - p.bottom + p.top).abs() <= 1, "{key}: {r:?} {p:?}");
+        }
+    }
+}
+
+#[test]
+fn a_monitor_that_left_takes_no_one_along() {
+    let t = table(&["clock"]);
+    t.desk.0.st.borrow_mut().groups[0].screen = 7;
+    t.desk.rebuild(Manner { appearance: Appearance::default(), texture: Texture::Smooth });
+    assert_eq!((t.desk.windows().len(), t.desk.0.st.borrow().groups[0].screen), (1, 0));
 }
 
 #[test]
@@ -316,18 +351,21 @@ fn how_long_a_move_takes() {
     }
     t.let_go();
     drop(t);
-    for (what, names) in [("alone", &["clock"][..]), ("attached to others", &["clock", "calendar", "music", "battery"])] {
-        how_long_to_pick_up(what, &table(names));
-    }
-}
-fn how_long_to_pick_up(what: &str, t: &Table) {
-    println!("{what}:");
+    println!("alone:");
+    let t = table(&["clock"]);
     t.drag(2, (-400, 200));
     t.let_go();
+    how_long_to_pick_up(&t, 2);
+    drop(t);
+    // Out of the group and back to it.
+    println!("attached to others:");
+    how_long_to_pick_up(&attached(&["clock", "music", "battery"], Flank::Below), 4);
+}
+fn how_long_to_pick_up(t: &Table, key: u32) {
     let (mut picks, mut drops) = (vec![], vec![]);
     for i in 0..20 {
         let s = std::time::Instant::now();
-        t.drag(2, (if i % 2 == 0 { 200 } else { -200 }, if i % 2 == 0 { 60 } else { -60 }));
+        t.drag(key, if i % 2 == 0 { (-600, 60) } else { (600, -60) });
         picks.push(s.elapsed().as_secs_f32() * 1000.0);
         let s = std::time::Instant::now();
         t.let_go();
