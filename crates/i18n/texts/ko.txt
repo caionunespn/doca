@@ -627,6 +627,12 @@ Windows와 함께 시작
 > junho
 6월
 
+> Pontinhos de arrastar as barras
+바를 끄는 점
+
+> esconder mostrar alça mover pegador limpar
+숨기기 표시 손잡이 이동 깔끔
+
 > Juntar o relógio
 시계 합치기
 

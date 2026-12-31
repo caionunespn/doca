@@ -627,6 +627,12 @@ julio
 > junho
 junio
 
+> Pontinhos de arrastar as barras
+Puntos para arrastrar las barras
+
+> esconder mostrar alça mover pegador limpar
+ocultar mostrar asa mover agarre limpiar
+
 > Juntar o relógio
 Unir el reloj
 

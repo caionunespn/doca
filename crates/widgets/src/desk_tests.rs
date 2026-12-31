@@ -84,6 +84,18 @@ fn a_drag_moves_and_says_where() {
 }
 
 #[test]
+fn removing_the_leader_leaves_the_other_where_it_was() {
+    let t = table(&["calendar", "clock"]);
+    let mut b = t.board();
+    b.get_mut(3).unwrap().place = Place::Held { to: 2, flank: Flank::Left, along: Along { align: Align::Middle, off: 0 } };
+    t.desk.show(t.items.clone(), Some(&b));
+    let before = t.area(3);
+    assert!(touches(before, t.area(2)).is_some());
+    t.desk.show(t.items[1..].to_vec(), None);
+    assert_eq!(t.area(3), before);
+}
+
+#[test]
 fn a_short_slip_is_not_a_drag() {
     let t = table(&["clock"]);
     let before = t.board();
@@ -216,4 +228,13 @@ fn a_saved_place_survives_what_comes_before_the_widgets() {
     assert_eq!((said.get(), desk.windows().len(), desk.board()), (0, 0, b.clone()));
     desk.show(t.items.clone(), None);
     assert_eq!(desk.board().get(2), b.get(2));
+}
+
+#[test]
+fn a_group_keeps_its_shape_on_a_screen_of_another_scale() {
+    let screen = |at, scale| Screen { id: String::new(), handle: 0, at, size: (1920, 1080), scale };
+    let a = |x, y| Area { x, y, w: 100, h: 60 };
+    let held = [(2, a(1800, 40)), (3, a(1900, 40)), (4, a(1800, 100))];
+    let there = carried(&screen((0, 0), 1.0), &screen((1920, 0), 2.0), &held, (320, 60));
+    assert_eq!(there, [(2, a(100, 50)), (3, a(200, 50)), (4, a(100, 110))]);
 }

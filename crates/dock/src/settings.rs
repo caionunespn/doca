@@ -316,6 +316,7 @@ const GROUPS: [(&str, char, &[Row]); 7] = [
                 read: |o| joint_on_screen(o.side, o.joint),
                 put: |o, i| o.joint = screen_joint(o.side, i),
             },
+            Row { name: "Pontinhos de arrastar as barras", words: "esconder mostrar alça mover pegador limpar", kind: Kind::TurnsOn, read: |o| o.grips.into(), put: |o, i| o.grips = i > 0 },
         ],
     ),
     (
@@ -1649,7 +1650,7 @@ mod tests {
         assert_eq!(names("orientacao"), ["Orientação"]);
         assert_eq!(names("escuro"), ["Tema"]);
         assert_eq!(names("juntar"), ["Juntar o relógio"]);
-        assert!(names("xyz").is_empty() && names("esconder").len() == 2 && names(" ").len() == GROUPS[0].2.len());
+        assert!(names("xyz").is_empty() && names("esconder").len() == 3 && names(" ").len() == GROUPS[0].2.len());
     }
 
     /// What has a fixed width, in every language and with the font of every theme.

@@ -67,5 +67,7 @@ fn main() -> Result<()> {
             desk.show(items.clone(), None);
         }
     }
+    drop(desk);
+    doca_widgets::draw::drop_cover();
     Ok(())
 }

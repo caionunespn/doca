@@ -8,7 +8,7 @@ const KEY_ID: &str = include_str!("store.pub");
 const RELEASES: &str = "/caionunespn/doca-loja/releases";
 /// Goes before what is signed, so a signature made for something else is no use here.
 const PURPOSE: &[u8] = b"Doca store\n";
-const LARGER: u64 = 1 << 20;
+pub const LARGER: u64 = 1 << 20;
 
 /// The content of `catalog.sig`. Only for the publisher.
 pub fn sign(private_key: &[u8], catalog: &[u8]) -> Result<String, String> {

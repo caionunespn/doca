@@ -203,8 +203,8 @@ fn main() -> Result<()> {
         GetMonitorInfoW(MonitorFromPoint(POINT::default(), MONITOR_DEFAULTTOPRIMARY), &mut m).ok()?;
         let strip = arg(4).map(|_| strip(m.rcWork)).transpose()?;
         // Repositioning puts the dock back on top of the strip.
-        dock.gap(0);
-        dock.gap(m.rcMonitor.bottom - m.rcWork.bottom);
+        dock.gap(0, 0);
+        dock.gap(m.rcMonitor.bottom - m.rcWork.bottom, 0);
         let fake_ones = windows()?;
         let mut list = items(&fake_ones);
         dock.status(&Status {

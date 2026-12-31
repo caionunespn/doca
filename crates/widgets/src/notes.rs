@@ -10,6 +10,8 @@ pub const LONGEST: usize = 4000;
 pub struct Notes {
     file: Option<PathBuf>,
     all: BTreeMap<u32, String>,
+    /// The last write failed.
+    unsaved: bool,
 }
 
 impl Notes {
@@ -19,7 +21,7 @@ impl Notes {
             Some(Ok(b)) => serde_json::from_slice(&b).ok(),
             Some(Err(e)) if e.kind() != ErrorKind::NotFound => {
                 eprintln!("doca: {e}");
-                return Notes { file: None, all: BTreeMap::new() };
+                return Notes { file: None, all: BTreeMap::new(), unsaved: false };
             }
             _ => Some(BTreeMap::new()),
         };
@@ -27,20 +29,25 @@ impl Notes {
         if all.is_none() {
             file = file.filter(|f| fs::rename(f, f.with_extension("estragado.json")).is_ok());
         }
-        Notes { file, all: all.unwrap_or_default() }
+        Notes { file, all: all.unwrap_or_default(), unsaved: false }
     }
     pub fn get(&self, key: u32) -> &str {
         self.all.get(&key).map_or("", String::as_str)
     }
     pub fn set(&mut self, key: u32, text: &str) -> std::io::Result<()> {
         let text: String = text.replace("\r\n", "\n").chars().take(LONGEST).collect();
-        if self.get(key) == text {
+        if self.get(key) == text && !self.unsaved {
             return Ok(());
         }
         self.all.insert(key, text);
         self.save()
     }
-    fn save(&self) -> std::io::Result<()> {
+    fn save(&mut self) -> std::io::Result<()> {
+        let r = self.write();
+        self.unsaved = r.is_err();
+        r
+    }
+    fn write(&self) -> std::io::Result<()> {
         let Some(f) = &self.file else { return Ok(()) };
         let fresh = f.with_extension("novo");
         fs::create_dir_all(f.parent().unwrap_or(f))?;
@@ -63,6 +70,20 @@ impl Notes {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_same_text_is_saved_after_a_failure() {
+        let folder = std::env::temp_dir().join(format!("doca-notas-falha-{}", std::process::id()));
+        let file = folder.join("notas.json");
+        let mut n = Notes::open(Some(file.clone()));
+        // A file where the folder should be.
+        fs::write(&folder, "").unwrap();
+        assert!(n.set(3, "um").is_err() && n.set(3, "um").is_err());
+        fs::remove_file(&folder).unwrap();
+        n.set(3, "um").unwrap();
+        assert_eq!(Notes::open(Some(file)).get(3), "um");
+        fs::remove_dir_all(folder).unwrap();
+    }
 
     #[test]
     fn notes_survive_a_crash() {

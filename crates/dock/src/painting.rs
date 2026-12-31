@@ -68,7 +68,7 @@ pub enum Piece {
 
 /// Each part of the right island with its place, and the island width.
 /// `upright`: the parts go one below the other, and the time is the only text that fits.
-pub fn pieces(Corner { s, music, timer, level, new_one, left }: Corner, letters: &Shared, upright: bool) -> (Vec<(Piece, Rect)>, f32) {
+pub fn pieces(Corner { s, music, timer, level, new_one, left }: Corner, letters: &Shared, upright: bool, grips: bool) -> (Vec<(Piece, Rect)>, f32) {
     let music = music.is_some() && !left.music;
     // Fixed width: with each second's own width, the island would jitter.
     let left_over = timer.map_or(0.0, |t| {
@@ -86,7 +86,7 @@ pub fn pieces(Corner { s, music, timer, level, new_one, left }: Corner, letters:
     let mut x = GAP;
     let mut v = vec![];
     let all_of = [
-        (Piece::Grip, true, GRIP),
+        (Piece::Grip, grips, GRIP),
         (Piece::Cover, music, BUTTON),
         (Piece::PlayIt, music, BUTTON - 4.0),
         (Piece::NextOne, music, BUTTON - 4.0),
@@ -128,19 +128,19 @@ pub fn level_at(x: f32, a: Rect, upright: bool) -> f32 {
     }
 }
 
-/// What is left at each end with only the time showing: `held_one` on the icons, it has no grip dots.
-pub fn clock_margin(held_one: bool) -> f32 {
-    if held_one {
+/// What is left at each end with only the time showing: `bare` when held on the icons, or without the grip dots.
+pub fn clock_margin(bare: bool) -> f32 {
+    if bare {
         GAP
     } else {
         TO_THE_GRIP
     }
 }
 /// Of the `pieces`, only the grip dots and the time, with the time in the middle of the island's new width.
-pub fn hour_only(pieces: Vec<(Piece, Rect)>, held_one: bool) -> (Vec<(Piece, Rect)>, f32) {
-    let at_tip = |p| if p == Piece::Clock { clock_margin(held_one) } else { GAP };
-    let v: Vec<_> = pieces.into_iter().filter(|p| p.0 == Piece::Clock || p.0 == Piece::Grip && !held_one).map(|(p, r)| (p, rect(at_tip(p), r.y, r.w, r.h))).collect();
-    let w = v.last().map_or(0.0, |p| p.1.right()) + clock_margin(held_one);
+pub fn hour_only(pieces: Vec<(Piece, Rect)>, bare: bool) -> (Vec<(Piece, Rect)>, f32) {
+    let at_tip = |p| if p == Piece::Clock { clock_margin(bare) } else { GAP };
+    let v: Vec<_> = pieces.into_iter().filter(|p| p.0 == Piece::Clock || p.0 == Piece::Grip && !bare).map(|(p, r)| (p, rect(at_tip(p), r.y, r.w, r.h))).collect();
+    let w = v.last().map_or(0.0, |p| p.1.right()) + clock_margin(bare);
     (v, w)
 }
 
@@ -530,18 +530,18 @@ mod tests {
         fn so(s: &Status) -> Corner<'_> {
             Corner { s, music: None, timer: None, level: false, new_one: false, left: Duties::default() }
         }
-        assert_eq!(pieces(so(&s), &letters, false).0.iter().map(|p| p.0).collect::<Vec<_>>(), [Piece::Grip, Piece::Usage, Piece::Network, Piece::Clock, Piece::TableTop]);
+        assert_eq!(pieces(so(&s), &letters, false, true).0.iter().map(|p| p.0).collect::<Vec<_>>(), [Piece::Grip, Piece::Usage, Piece::Network, Piece::Clock, Piece::TableTop]);
         s.volume = Some(Volume { level: 0.5, muted: false });
         s.battery = Some(Battery { charge: 0.5, charging: false });
         let music = Music { title: "a".into(), artist: String::new(), cover: None, playing: true, position: 0.0, duration: 0.0, can_go_back: false, can_advance: false };
         let timer = Timer { left_over: 9, total: 60, paused: false, ended: false, rest_time: false };
-        let (v, w) = pieces(Corner { music: Some(&music), timer: Some(&timer), ..so(&s) }, &letters, false);
+        let (v, w) = pieces(Corner { music: Some(&music), timer: Some(&timer), ..so(&s) }, &letters, false, true);
         assert_eq!(v.len(), 11);
-        assert_eq!(pieces(Corner { new_one: true, ..so(&s) }, &letters, false).0[1].0, Piece::NewOne);
+        assert_eq!(pieces(Corner { new_one: true, ..so(&s) }, &letters, false, true).0[1].0, Piece::NewOne);
         assert!(v.windows(2).all(|p| p[0].1.right() == p[1].1.x) && v[10].1.right() < w);
         assert_eq!(hint(Piece::Sound, so(&s)).as_deref(), Some("Volume 50%"));
         // Open, the volume doesn't change the width or move the sound from its place.
-        let (is_open, wn) = pieces(Corner { music: Some(&music), timer: Some(&timer), level: true, ..so(&s) }, &letters, false);
+        let (is_open, wn) = pieces(Corner { music: Some(&music), timer: Some(&timer), level: true, ..so(&s) }, &letters, false, true);
         let (sound, level) = (is_open[is_open.len() - 2], is_open[is_open.len() - 1]);
         assert!(wn == w && v.contains(&sound) && level.0 == Piece::Level && level.1.right() == v[10].1.right());
         let a = level.1;
@@ -552,11 +552,15 @@ mod tests {
             let (h, w) = hour_only(v.clone(), held_one);
             assert_eq!((h.len(), h.last().unwrap().1.cx()), (if held_one { 1 } else { 2 }, w / 2.0));
         }
+        // Without the dots everything moves up, and nothing else changes.
+        let (dotless, bare) = pieces(so(&s), &letters, false, false);
+        let (dotted, wide) = pieces(so(&s), &letters, false, true);
+        assert_eq!((dotless.len() + 1, dotless[0].0, dotless[0].1.x, wide - bare), (dotted.len(), dotted[1].0, dotted[0].1.x, GRIP));
         let zoom = || vec![Who { id: "zoom".into(), name: "Zoom".into() }];
         s.camera = zoom();
         s.mic = Some(Mic { who: zoom(), muted: false });
         s.keyboard = Some(Keyboard { current: 1, everything: ["PT", "EN"].map(|x| Script { id: 0, abbreviation: x.into(), name: x.to_lowercase() }).into() });
-        assert_eq!(pieces(so(&s), &letters, false).0[1..5].iter().map(|p| p.0).collect::<Vec<_>>(), [Piece::Mic, Piece::Camera, Piece::Usage, Piece::Keyboard]);
+        assert_eq!(pieces(so(&s), &letters, false, true).0[1..5].iter().map(|p| p.0).collect::<Vec<_>>(), [Piece::Mic, Piece::Camera, Piece::Usage, Piece::Keyboard]);
         assert_eq!([Piece::Mic, Piece::Keyboard].map(|p| hint(p, so(&s)).unwrap()), ["Microfone em uso: Zoom. Clique para calar", "en"]);
         s.usage = Usage { processor: 0.12, memory: 0.6 };
         assert_eq!(hint(Piece::Usage, so(&s)).as_deref(), Some("Processador 12%, memória 60%"));
@@ -570,7 +574,7 @@ mod tests {
             let s = Status { hour: "14:32".into(), battery: Some(Battery { charge, charging }), ..Default::default() };
             let c = Corner { s: &s, music: Some(&music), timer: None, level: false, new_one: false, left: all };
             assert_eq!(hint(Piece::Clock, c).as_deref(), Some("Notificações"));
-            pieces(c, &letters, false).0.iter().map(|p| p.0).collect::<Vec<_>>()
+            pieces(c, &letters, false, true).0.iter().map(|p| p.0).collect::<Vec<_>>()
         };
         assert_eq!(shown(0.8, false), [Piece::Grip, Piece::Network, Piece::Clock, Piece::TableTop]);
         assert!(shown(0.19, false).contains(&Piece::Battery));

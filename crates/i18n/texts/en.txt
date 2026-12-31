@@ -627,6 +627,12 @@ July
 > junho
 June
 
+> Pontinhos de arrastar as barras
+Dots to drag the bars by
+
+> esconder mostrar alça mover pegador limpar
+hide show handle grip move clean
+
 > Juntar o relógio
 Join the clock
 

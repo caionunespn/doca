@@ -141,7 +141,7 @@ mod tests {
         worn.icons.insert("explorer.exe".into(), "folder.png".into());
         let bytes = theme_from(&LOOK, Some(&worn), rgb(0x2f7bff), "meu".into(), "Meu", "Ana").write().unwrap();
         let text = String::from_utf8_lossy(&bytes).to_lowercase();
-        for personal in [std::env::var("USERNAME").unwrap_or("?".into()).to_lowercase(), "\\\\".into(), ":/".into(), "wallpaper.png".into(), "explorer".into()] {
+        for personal in ["users".to_string(), "\\\\".into(), ":/".into(), "wallpaper.png".into(), "explorer".into()] {
             assert!(!text.contains(&personal), "{personal}");
         }
     }

@@ -247,6 +247,8 @@ struct Doca {
     shop: Option<shop::Shop>,
     /// The theme being tried, not yet installed.
     trial: Option<doca_store::Package>,
+    /// How it looked before the trial.
+    untried: Appearance,
     /// Of the theme being worn.
     texture: Texture,
     desk: Desk,
@@ -1142,12 +1144,16 @@ impl Doca {
             // Again: Explorer creates visible bars when it restarts or gains a monitor.
             report_error(doca_taskbar::hide());
         }
+        if redo {
+            self.desk.reserve_again();
+        }
         for (d, &m) in self.docks.iter().zip(&self.monitors) {
             let reservation = self.hiding && self.stays_at_edge() && !self.options.windows_underneath;
             if !reservation {
                 doca_taskbar::release(d.window());
             }
-            d.gap(if self.hiding || self.options.side != Side::Bottom { 0 } else { real_taskbar(m) });
+            let below = |s: Side| if self.hiding || s != Side::Bottom { 0 } else { real_taskbar(m) };
+            d.gap(below(self.options.side), below(self.options.side_of(true)));
             if redo {
                 d.rebuild();
             }
@@ -1193,9 +1199,10 @@ impl Doca {
         }
     }
     fn save(&self) {
-        if let Some(a) = &self.file {
-            report_error(config::save(a, &self.config()).map_err(|e| e.to_string()));
-        }
+        report_error(self.try_save());
+    }
+    fn try_save(&self) -> std::result::Result<(), String> {
+        self.file.as_ref().map_or(Ok(()), |a| config::save(a, &self.config()).map_err(|e| e.to_string()))
     }
     fn import(&mut self, c: Config) {
         self.end_trial();
@@ -1488,6 +1495,7 @@ fn run(side_by_side: bool, seconds: Option<u32>, did_not_update: bool, item: Opt
             theme_icons,
             shop: None,
             trial: None,
+            untried: Appearance::default(),
             texture: Texture::Smooth,
             desk,
             duties: Duties::default(),

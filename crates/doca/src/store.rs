@@ -66,6 +66,9 @@ impl Doca {
             }
         }
         let a = theme::appearance(spec);
+        if self.trial.is_none() {
+            self.untried = self.options.appearance;
+        }
         self.put_on(Some(&p), a);
         self.trial = Some(p);
         Ok(())
@@ -74,9 +77,13 @@ impl Doca {
     pub(super) fn keep_theme(&mut self) -> std::result::Result<(), String> {
         let Some(p) = &self.trial else { return Ok(()) };
         self.shelf.install(p)?;
-        self.store.theme = Some(p.info.id.clone());
+        let was = self.store.theme.replace(p.info.id.clone());
+        if let Err(e) = self.try_save() {
+            // Still a trial, and it can still be undone.
+            self.store.theme = was;
+            return Err(e);
+        }
         self.trial = None;
-        self.save();
         // Only after it is saved: closing here gives the old theme back, and never half of each.
         self.notes.keep();
         self.notes.sweep(wallpaper::read().as_ref());
@@ -88,9 +95,10 @@ impl Doca {
         if self.trial.take().is_none() {
             return;
         }
-        let Some(b) = self.notes.trying() else { return };
-        self.notes.give_back(&b);
         let p = self.theme_in_use();
+        // Without a file, the notes belong to the other Doca.
+        let Some(b) = self.file.as_ref().and_then(|_| self.notes.trying()) else { return self.put_on(p.as_ref(), self.untried) };
+        self.notes.give_back(&b);
         self.put_on(p.as_ref(), b.appearance);
         self.save();
         self.notes.undone();
@@ -127,7 +135,7 @@ impl Doca {
             if let Some(picture) = self.notes.picture(p) {
                 let w = w.swap(|p| self.notes.is_ours(p), &w.all(&picture));
                 say(wallpaper::set(&w));
-                self.notes.sweep(Some(&w));
+                self.notes.sweep(wallpaper::read().as_ref());
             }
         }
         self.put_on(Some(p), a);

@@ -288,7 +288,7 @@ pub fn monitors() -> Vec<isize> {
     v
 }
 
-fn ambience(theme: Option<bool>, manner: Appearance, side: Side, monitor: Option<isize>) -> Result<Ambience> {
+fn ambience(theme: Option<bool>, manner: Appearance, side: Side, grips: bool, monitor: Option<isize>) -> Result<Ambience> {
     let _dpi = Dpi::fresh();
     let palette_colors = h!(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
     unsafe {
@@ -324,6 +324,7 @@ fn ambience(theme: Option<bool>, manner: Appearance, side: Side, monitor: Option
             contrast,
             // With the screen off Windows stops the animations, and a photo would catch their first frame.
             is_calm: !animate.as_bool() || is_saving() || cfg!(debug_assertions) && std::env::var_os("DOCA_CALM").is_some(),
+            grips,
             rises: 0,
             manner,
         })
@@ -365,7 +366,7 @@ impl Dock {
         Dock::at_place(gfx, Some(monitor), action)
     }
     fn at_place(gfx: &Rc<Gfx>, monitor: Option<isize>, action: Rc<dyn Fn(DockAction)>) -> Result<Dock> {
-        let amb = ambience(None, Appearance::default(), Side::Bottom, monitor)?;
+        let amb = ambience(None, Appearance::default(), Side::Bottom, true, monitor)?;
         let _dpi = Dpi::fresh();
         unsafe {
             // WS_EX_LAYERED is what lets the click pass through to other programs' windows too.
@@ -749,7 +750,7 @@ impl Dock {
         let manner;
         let comes_back = {
             let e = &mut *d.st.borrow_mut();
-            manner = (e.options.appearance, e.options.side) != (o.appearance, o.side);
+            manner = (e.options.appearance, e.options.side, e.options.grips) != (o.appearance, o.side, o.grips);
             let was = [e.mode(ICONS), e.mode(CLOCK)];
             e.options = *o;
             let _ = e.scene.placements(o).and_then(|_| e.tidy_corner());
@@ -855,8 +856,11 @@ impl Dock {
         ((m.island + m.gap + (below + above) as f32) * f32::from(e.size()) / f32::from(e.painted_one)) as i32
     }
 
-    /// Physical pixels to leave free below the dock.
-    pub fn gap(&self, px: i32) {
+    /// Physical pixels to leave free below the dock, and below the clock bar when it is in a drawing of its own.
+    pub fn gap(&self, px: i32, clock: i32) {
+        if let Some(b) = &*self.bar.borrow() {
+            b.gap(clock, 0);
+        }
         let was = std::mem::replace(&mut self.d.st.borrow_mut().gap, px);
         if was != px {
             self.d.place_it(false);
@@ -1575,7 +1579,7 @@ impl Internal {
             let e = &mut *d.st.borrow_mut();
             // If something fails, the old scene stays on screen.
             let new_one = (|| -> Result<(Scene, u8)> {
-                let mut amb = ambience(d.theme.get(), e.options.appearance, e.options.side, d.monitor)?;
+                let mut amb = ambience(d.theme.get(), e.options.appearance, e.options.side, e.options.grips, d.monitor)?;
                 let size = e.size_at(amb.width, amb.scale);
                 amb.scale *= f32::from(size) / 100.0;
                 amb.rises = calc::row(e.options.row, amb.filled());

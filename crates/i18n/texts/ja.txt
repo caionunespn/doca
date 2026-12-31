@@ -627,6 +627,12 @@ Windows と同時に起動
 > junho
 6月
 
+> Pontinhos de arrastar as barras
+バーを動かすための点
+
+> esconder mostrar alça mover pegador limpar
+隠す 表示 つまみ 移動 すっきり
+
 > Juntar o relógio
 時計をつなげる
 

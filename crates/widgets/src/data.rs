@@ -3,10 +3,12 @@ use doca_i18n::t;
 use doca_status::calendar::{self, Month, Written};
 use doca_types::*;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 /// Points in the chart: one every three seconds, two minutes in all.
 pub const POINTS: usize = 40;
+/// A little less than the three seconds between readings: other news, like the volume, also arrives in between.
+const SAMPLE: Duration = Duration::from_millis(2500);
 
 #[derive(Clone, Debug)]
 pub struct Data {
@@ -18,13 +20,24 @@ pub struct Data {
     pub written: Written,
     /// Processor and memory, the oldest first.
     pub history: [Vec<f32>; 2],
+    /// When the last point went into the chart.
+    sampled: Instant,
     /// Name and charge, from 0 to 100, of what is connected through Bluetooth.
     pub devices: Vec<(String, u8)>,
 }
 
 impl Data {
     pub fn now(status: Status) -> Data {
-        let mut d = Data { status: Status::default(), music: None, since: Instant::now(), month: calendar::today(), written: calendar::written(), history: Default::default(), devices: vec![] };
+        let mut d = Data {
+            status: Status::default(),
+            music: None,
+            since: Instant::now(),
+            month: calendar::today(),
+            written: calendar::written(),
+            history: Default::default(),
+            sampled: Instant::now(),
+            devices: vec![],
+        };
         d.status(status);
         d
     }
@@ -33,11 +46,14 @@ impl Data {
         if s.hour != self.status.hour || s.date != self.status.date {
             (self.month, self.written) = (calendar::today(), calendar::written());
         }
-        for (v, n) in self.history.iter_mut().zip([s.usage.processor, s.usage.memory]) {
-            if v.len() >= POINTS {
-                v.remove(0);
+        if self.history[0].is_empty() || self.sampled.elapsed() >= SAMPLE {
+            self.sampled = Instant::now();
+            for (v, n) in self.history.iter_mut().zip([s.usage.processor, s.usage.memory]) {
+                if v.len() >= POINTS {
+                    v.remove(0);
+                }
+                v.push(n);
             }
-            v.push(n);
         }
         self.status = s;
     }
@@ -107,6 +123,7 @@ impl Data {
                 can_advance: true,
             }),
             since: Instant::now(),
+            sampled: Instant::now(),
             month: (Month { year: 2026, month: 12 }, 31),
             written: Written { day: "31".into(), weekday: "quinta-feira".into(), month: "dezembro".into(), whole: "quinta-feira, 31 de dezembro".into() },
             history: [wave(0.22, 1.0), wave(0.46, 3.0)],
@@ -118,4 +135,19 @@ impl Data {
 pub fn capital(s: &str) -> String {
     let mut c = s.chars();
     c.next().map(|a| a.to_uppercase().chain(c).collect()).unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn many_notices_in_a_row_are_one_point_in_the_chart() {
+        let mut d = Data::now(Status::default());
+        (0..30).for_each(|_| d.status(Status::default()));
+        assert_eq!(d.history[0].len(), 1);
+        d.sampled -= SAMPLE;
+        d.status(Status::default());
+        assert_eq!(d.history[0].len(), 2);
+    }
 }

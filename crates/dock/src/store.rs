@@ -1182,6 +1182,7 @@ mod tests {
             highlight_text: Color::WHITE,
             contrast: None,
             is_calm: true,
+            grips: true,
             rises: 0,
             manner: Appearance::default(),
             side: Side::Bottom,

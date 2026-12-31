@@ -388,6 +388,9 @@ pub struct Options {
     /// The clock bar's own side of the screen, when it doesn't follow the icons'. Its points count from there.
     #[serde(rename = "relogio_lado")]
     pub clock_side: Option<Side>,
+    /// The dots the bars are dragged by.
+    #[serde(rename = "pontinhos")]
+    pub grips: bool,
     /// Behind every window, instead of in front.
     #[serde(rename = "icones_atras")]
     pub icons_behind: bool,
@@ -758,6 +761,7 @@ impl Default for Options {
             joint: Joint::Absent,
             other: Placement::default(),
             clock_side: None,
+            grips: true,
             icons_behind: false,
             clock_behind: false,
             windows_key: true,

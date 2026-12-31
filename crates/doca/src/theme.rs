@@ -69,7 +69,8 @@ impl Notes {
         let Some(now) = wallpaper::read().filter(|w| self.has_ours(w)) else { return };
         if let Some(w) = b.walls.as_ref().map(|w| now.swap(|p| self.is_ours(p), w)) {
             wallpaper::say(wallpaper::set(&w));
-            self.sweep(Some(&w));
+            // What is there now, and not what was asked for: it may have failed.
+            self.sweep(wallpaper::read().as_ref());
         }
     }
     /// Only after everything was given back.
@@ -88,8 +89,10 @@ impl Notes {
         let Content::Theme(t) = &p.content else { return None };
         let name = t.wallpaper.as_ref()?;
         let kind = if name.ends_with(".png") { "png" } else { "jpg" };
-        let file = self.0.join(format!("wallpaper-{}-{}.{kind}", p.info.id, p.info.version));
         let bytes = p.images.get(name)?;
+        // By what is in it: a changed picture, even with the same version, never lands on the one in use.
+        let digest = doca_update::in_hex(&doca_update::signature::digest(&bytes[..]).ok()?);
+        let file = self.0.join(format!("wallpaper-{}-{}.{kind}", p.info.id, &digest[..16]));
         fs::create_dir_all(&self.0).and_then(|_| fs::write(&file, bytes)).ok()?;
         Some(file)
     }
@@ -99,12 +102,13 @@ impl Notes {
     pub fn has_ours(&self, w: &Walls) -> bool {
         w.each.iter().any(|(_, p)| self.is_ours(p))
     }
-    /// Deletes the pictures of themes no longer on the screen.
+    /// Deletes the pictures of themes no longer on the screen. Without knowing what is there, none.
     pub fn sweep(&self, used: Option<&Walls>) {
+        let Some(used) = used else { return };
         for f in fs::read_dir(&self.0).into_iter().flatten().flatten() {
             let file = f.path();
             let ours = f.file_name().to_string_lossy().starts_with("wallpaper-");
-            if ours && !used.is_some_and(|w| w.each.iter().any(|(_, p)| *p == file)) {
+            if ours && !used.each.iter().any(|(_, p)| *p == file) {
                 let _ = fs::remove_file(file);
             }
         }
@@ -251,6 +255,12 @@ mod tests {
         n.sweep(Some(&Walls { each: vec![("m".into(), file.clone())], fit: 0 }));
         assert!(file.exists());
         n.sweep(None);
+        assert!(file.exists());
+        // The same version with another picture doesn't touch the one on the screen.
+        let mut edited = theme("um");
+        edited.images.insert("wallpaper.png".into(), b"another".to_vec());
+        assert!(n.picture(&edited).unwrap() != file && fs::read(&file).unwrap() == PNG);
+        n.sweep(Some(&Walls { each: vec![("m".into(), "a.jpg".into())], fit: 0 }));
         n.undone();
         assert_eq!(fs::read_dir(&n.0).unwrap().count(), 0);
         fs::remove_dir_all(&n.0).unwrap();

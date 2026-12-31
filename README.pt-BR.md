@@ -134,7 +134,7 @@ Versões novas aparecem como uma seta ao lado do relógio e só instalam quando 
 <summary><b>Dicas e detalhes</b></summary>
 <br>
 
-- **Mover e mudar o tamanho:** arraste os pontinhos à esquerda do primeiro ícone para mover; arraste as pontas ou o separador para mudar o tamanho. A barra do relógio tem os seus pontinhos.
+- **Mover e mudar o tamanho:** arraste os pontinhos à esquerda do primeiro ícone para mover; arraste as pontas ou o separador para mudar o tamanho. A barra do relógio tem os seus pontinhos. Dá para escondê-los em **Configurações → Posição**.
 - **Configurações:** botão direito no fundo da dock, **Configurações…**. Cada mudança vale na hora, e **Restaurar** volta tudo ao começo.
 - **Ícones:** arraste para mudar de lugar. Um programa aberto, arrastado para o meio dos fixados, fica fixado. O botão direito mostra os arquivos recentes.
 - **Arquivos:** solte num programa para abrir, numa pasta para mover ou na Lixeira.

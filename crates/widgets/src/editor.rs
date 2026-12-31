@@ -48,7 +48,8 @@ impl Editor {
             let _ = DwmSetWindowAttribute(window, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark as *const _ as _, 4);
             let m = (8.0 * k) as i32;
             let styles = WS_CHILD | WS_VISIBLE | WINDOW_STYLE((ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN) as u32);
-            let field = CreateWindowExW(WINDOW_EX_STYLE(0), w!("EDIT"), &HSTRING::from(text.replace('\n', "\r\n")), styles, m, m, w - 2 * m, h - 2 * m, Some(window), None, Some(inst), None)?;
+            let field = CreateWindowExW(WINDOW_EX_STYLE(0), w!("EDIT"), &HSTRING::from(text.replace('\n', "\r\n")), styles, m, m, w - 2 * m, h - 2 * m, Some(window), None, Some(inst), None)
+                .inspect_err(|_| _ = DestroyWindow(window))?;
             let font = CreateFontW(-(13.0 * k).round() as i32, 0, 0, 0, 400, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, 0, &HSTRING::from(face));
             SendMessageW(field, WM_SETFONT, Some(WPARAM(font.0 as usize)), Some(LPARAM(1)));
             SendMessageW(field, EM_SETLIMITTEXT, Some(WPARAM(crate::notes::LONGEST)), None);

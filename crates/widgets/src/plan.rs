@@ -51,8 +51,8 @@ impl Item {
         w != h
     }
     /// What of Doca this widget shows too.
-    pub fn repeats(&self) -> Duties {
-        let asks = self.asks(false, "");
+    pub fn repeats(&self, upright: bool) -> Duties {
+        let asks = self.asks(upright, "");
         let has = |is: &dyn Fn(&Piece) -> bool| any(&asks, is);
         let says = |wanted: &[Datum]| has(&|p| matches!(p, Piece::Text { value, .. } if bits(value).unwrap_or_default().iter().any(|b| matches!(b, Bit::Datum(d) if wanted.contains(d)))));
         let fills =
@@ -65,17 +65,19 @@ impl Item {
             usage: says(&[Datum::Processor, Datum::Memory]) || fills(&[Level::Processor, Level::Memory]),
         }
     }
+    /// Lying or standing.
+    fn uses(&self, is: &dyn Fn(&Piece) -> bool) -> bool {
+        [false, true].iter().any(|u| any(&self.asks(*u, ""), is))
+    }
     pub fn has_notes(&self) -> bool {
-        any(&self.asks(false, ""), &|p| matches!(p, Piece::Notes {}))
+        self.uses(&|p| matches!(p, Piece::Notes {}))
     }
     pub fn has_devices(&self) -> bool {
-        any(&self.asks(false, ""), &|p| matches!(p, Piece::Devices {}))
+        self.uses(&|p| matches!(p, Piece::Devices {}))
     }
     /// Shows how far the song is, which changes by itself.
     pub fn follows_song(&self) -> bool {
-        any(&self.asks(false, ""), &|p| {
-            matches!(p, Piece::Bar { value: Level::Position } | Piece::Ring { value: Level::Position }) || matches!(p, Piece::Text { value, .. } if value.contains("{music.position}"))
-        })
+        self.uses(&|p| matches!(p, Piece::Bar { value: Level::Position } | Piece::Ring { value: Level::Position }) || matches!(p, Piece::Text { value, .. } if value.contains("{music.position}")))
     }
 }
 
@@ -89,8 +91,9 @@ pub struct Duties {
     pub usage: bool,
 }
 
-pub fn duties<'a>(items: impl IntoIterator<Item = &'a Item>) -> Duties {
-    items.into_iter().filter(|i| i.leaves_doca).map(Item::repeats).fold(Duties::default(), |a, b| Duties {
+/// Each one with whether it stands.
+pub fn duties<'a>(items: impl IntoIterator<Item = (&'a Item, bool)>) -> Duties {
+    items.into_iter().filter(|i| i.0.leaves_doca).map(|(i, upright)| i.repeats(upright)).fold(Duties::default(), |a, b| Duties {
         clock: a.clock || b.clock,
         calendar: a.calendar || b.calendar,
         music: a.music || b.music,
@@ -102,7 +105,7 @@ pub fn duties<'a>(items: impl IntoIterator<Item = &'a Item>) -> Duties {
 /// Whether a widget starts by taking its part out of Doca. A maximized window covers the widgets, and without the time
 /// or the battery the person would be lost.
 pub fn starts_leaving(i: &Item) -> bool {
-    let r = i.repeats();
+    let r = i.repeats(false);
     r.calendar || r.music || r.usage
 }
 
@@ -126,8 +129,9 @@ pub fn settle(board: &mut Board, items: &[Item], screens: &[Screen], fixed: &[(u
     board.mend(&first.id);
     let gone: Vec<u32> = board.0.iter().map(|b| b.key).filter(|k| *k > BAR && items.iter().all(|i| i.key != *k)).collect();
     for k in gone {
-        let spots: Spots = screens.iter().flat_map(|s| board.solve(&s.id, s.size, &size)).collect();
-        board.remove(k, &first.id, first.size, &spots);
+        let on = screens.iter().map(|s| (s, board.solve(&s.id, s.size, &size))).find(|(_, v)| v.iter().any(|p| p.0 == k));
+        let (s, spots) = on.unwrap_or((first, vec![]));
+        board.remove(k, &s.id, s.size, &spots);
     }
     for (s, key, a) in &fixed {
         if board.get(*key).is_none() {
@@ -190,7 +194,8 @@ pub fn settle(board: &mut Board, items: &[Item], screens: &[Screen], fixed: &[(u
 
     let mut without = vec![];
     for i in items.iter().filter(|i| board.get(i.key).is_none()).collect::<Vec<_>>() {
-        let place = screens.iter().enumerate().find_map(|(n, s)| Some((n, s, free_place(i.size(false), s.size, &spots[n].iter().map(|p| p.1).collect::<Vec<_>>())?)));
+        let taken = |n: usize| spots[n].iter().map(|p| p.1).chain(others.iter().filter(|f| f.0 == n).map(|f| f.2)).collect::<Vec<_>>();
+        let place = screens.iter().enumerate().find_map(|(n, s)| Some((n, s, free_place(i.size(false), s.size, &taken(n))?)));
         let Some((n, s, a)) = place else {
             without.push(i.key);
             continue;
@@ -252,6 +257,9 @@ mod tests {
     fn all() -> Vec<Item> {
         ["clock", "calendar", "music", "battery", "usage", "notes"].iter().enumerate().map(|(i, id)| item(i as u32 + 2, id, true)).collect()
     }
+    fn all_of(v: &[Item]) -> Duties {
+        duties(v.iter().map(|i| (i, false)))
+    }
     fn clear(spots: &[(u32, Area)]) -> bool {
         spots.iter().enumerate().all(|(i, a)| spots[i + 1..].iter().all(|b| !overlap(a.1, b.1)))
     }
@@ -305,6 +313,27 @@ mod tests {
     }
 
     #[test]
+    fn a_new_widget_leaves_the_other_dock_alone() {
+        let screens = [screen("a")];
+        // Two docks on the same monitor only for a moment, with the second one where a widget would go.
+        let corner = settle(&mut Board::default(), &[item(2, "clock", false)], &screens, &[dock()]).0[0].iter().find(|p| p.0 == 2).unwrap().1;
+        let (spots, _) = settle(&mut Board::default(), &[item(2, "clock", false)], &screens, &[dock(), (0, DOCK, corner)]);
+        assert!(!overlap(spots[0].iter().find(|p| p.0 == 2).unwrap().1, corner));
+    }
+
+    #[test]
+    fn removing_the_holder_keeps_the_others_on_their_monitor() {
+        let (mut b, screens) = (Board::default(), [screen("a"), screen("b")]);
+        let v = [item(2, "clock", false), item(3, "clock", false)];
+        settle(&mut b, &v, &screens, &[]);
+        b.loosen(2, "b", screens[1].size, Area { x: 500, y: 400, w: 150, h: 67 });
+        b.get_mut(3).unwrap().place = Place::Held { to: 2, flank: Flank::Below, along: Along { align: Align::Start, off: 0 } };
+        settle(&mut b, &v, &screens, &[]);
+        let now = settle(&mut b, &v[1..], &screens, &[]).0;
+        assert_eq!((now[0].len(), now[1].iter().map(|p| p.0).collect::<Vec<_>>()), (0, vec![3]));
+    }
+
+    #[test]
     fn attached_to_the_dock_it_goes_along() {
         let (mut b, screens) = (Board::default(), [screen("a")]);
         settle(&mut b, &[item(2, "clock", false)], &screens, &[dock()]);
@@ -330,13 +359,13 @@ mod tests {
     #[test]
     fn what_leaves_doca_comes_back() {
         let mut v = all();
-        assert_eq!(duties(&v), Duties { clock: true, calendar: true, music: true, battery: true, usage: true });
+        assert_eq!(all_of(&v), Duties { clock: true, calendar: true, music: true, battery: true, usage: true });
         v.iter_mut().for_each(|i| i.leaves_doca = starts_leaving(i));
-        assert_eq!(duties(&v), Duties { calendar: true, music: true, usage: true, ..Default::default() });
-        assert_eq!(duties(&v[..0]), Duties::default());
+        assert_eq!(all_of(&v), Duties { calendar: true, music: true, usage: true, ..Default::default() });
+        assert_eq!(all_of(&v[..0]), Duties::default());
         // The clock shows the day too, and even so doesn't replace the calendar.
-        assert_eq!(item(2, "clock", true).repeats(), Duties { clock: true, ..Default::default() });
-        assert_eq!(item(2, "notes", true).repeats(), Duties::default());
+        assert_eq!(item(2, "clock", true).repeats(false), Duties { clock: true, ..Default::default() });
+        assert_eq!(item(2, "notes", true).repeats(false), Duties::default());
         assert_eq!(
             [item(2, "music", true).follows_song(), item(2, "music", false).follows_song(), item(2, "battery", true).has_devices(), item(2, "battery", false).has_devices()],
             [true, false, true, false]

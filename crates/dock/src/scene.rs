@@ -51,6 +51,8 @@ pub struct Ambience {
     /// The Windows contrast theme, which rules over the rest.
     pub contrast: Option<Contrast>,
     pub is_calm: bool,
+    /// The dots the bars are dragged by.
+    pub grips: bool,
     /// How far the dock is above its normal place, in pixels.
     pub rises: i32,
     pub manner: Appearance,
@@ -71,7 +73,8 @@ impl Ambience {
     }
     /// Upright, the preview and the label ask for more space away from the edge.
     fn metrics(&self) -> Metrics {
-        Metrics::new_ones(self.width, self.scale, self.grows(), self.upright())
+        let m = Metrics::new_ones(self.width, self.scale, self.grows(), self.upright());
+        Metrics { grip: if self.grips { m.grip } else { 0.0 }, ..m }
     }
     /// The top of the dock windows, with `gap` free pixels below them.
     pub fn top_y(&self, gap: i32, m: &Metrics) -> i32 {
@@ -443,7 +446,9 @@ impl Scene {
 
         let grip = gfx.layer()?;
         let (w, h) = (m.grip, (18.0 * k).round());
-        grip.paint(w / k, h / k, k, |q| painting::grip(q, q.area(), false, &p))?;
+        if amb.grips {
+            grip.paint(w / k, h / k, k, |q| painting::grip(q, q.area(), false, &p))?;
+        }
         let e =
             c.CreateExpressionAnimationWithExpression(&HSTRING::from(format!("Vector3({}, {}, 0)", calc::formula(&format!("(l.a + {})", m.indent)), (m.background - (m.island + h) / 2.0).round())))?;
         e.SetReferenceParameter(h!("l"), &lens)?;
@@ -464,6 +469,7 @@ impl Scene {
         let where_to = side::to_screen(amb.side, h / k, rect(painting::TO_THE_GRIP - 14.0, 0.0, 14.0, h / k));
         let (lw, lh) = if amb.upright() { (h / k, grip_w / k) } else { (grip_w / k, h / k) };
         clock_grip.paint(lw, lh, k, |q| painting::grip(q, where_to, amb.upright(), &p))?;
+        grip_foot.SetIsVisible(amb.grips)?;
         grip_foot.SetTransformMatrix(side::unflip(amb.side, h))?;
         grip_foot.Children()?.InsertAtTop(&clock_grip.visual)?;
         for v in [&highlighter.visual.cast::<Visual>()?, &crop.cast()?, &grip_foot.cast()?] {
@@ -969,7 +975,7 @@ impl Scene {
         }
         let k = self.amb.scale;
         let (side, upright) = (self.amb.side, self.amb.upright());
-        let (mut pieces, mut w) = painting::pieces(s, &self.gfx.shared, upright);
+        let (mut pieces, mut w) = painting::pieces(s, &self.gfx.shared, upright, self.amb.grips);
         let h = (painting::STATUS_HEIGHT * k).round();
         self.whole.w = (w * k).ceil();
         self.logical_clock = w;
@@ -977,14 +983,15 @@ impl Scene {
         let (lw, lh) = if upright { (h / k, self.whole.w / k) } else { (self.whole.w / k, h / k) };
         self.status_sheet.paint(lw, lh, k, |q| painting::status(q, s, &seen_ones, upright, &self.p, cover_color))?;
         // With only the time, the slack on the right matches the grip dots' and doesn't show the neighbor.
-        let (mut runs, mut spare, mut margin) = (0.0, 0.0, (painting::TO_THE_GRIP * k).round());
+        let (mut runs, mut spare, mut margin) = (0.0, 0.0, (painting::clock_margin(!self.amb.grips) * k).round());
         let held_one = self.joint != Joint::Absent;
+        let bare = held_one || !self.amb.grips;
         if self.hour_only {
-            margin = (painting::clock_margin(held_one) * k).round();
+            margin = (painting::clock_margin(bare) * k).round();
             spare = margin;
             let hour = |v: &[(Piece, Rect)]| v.iter().find(|p| p.0 == Piece::Clock).map_or(0.0, |p| p.1.x);
             let was = hour(&pieces);
-            (pieces, w) = painting::hour_only(pieces, held_one);
+            (pieces, w) = painting::hour_only(pieces, bare);
             runs = ((hour(&pieces) - was) * k).round();
         }
         fade(&self.clock_grip, None, f32::from(!(self.hour_only && held_one)), self.motion.content_in(), Duration::ZERO)?;
@@ -1522,6 +1529,7 @@ mod tests {
                 highlight_text: Color::WHITE,
                 contrast: None,
                 is_calm: false,
+                grips: true,
                 rises: 0,
                 manner: Appearance::default(),
                 side: Side::Bottom,
@@ -1550,6 +1558,7 @@ mod tests {
                     highlight_text: Color::WHITE,
                     contrast: None,
                     is_calm: false,
+                    grips: true,
                     rises: 0,
                     manner,
                     side: Side::Bottom,
@@ -1578,6 +1587,7 @@ mod tests {
                 highlight_text: Color::WHITE,
                 contrast: None,
                 is_calm: false,
+                grips: true,
                 rises: 0,
                 manner: Appearance::default(),
                 side,

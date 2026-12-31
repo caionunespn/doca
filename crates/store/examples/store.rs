@@ -148,7 +148,11 @@ fn assemble(items: &Path, out: &Path, number: &str, before: Option<&Path>) -> An
         }
         entries.push(Entry { thumb: p.picture().map(|i| thumb(&i)).transpose()?, info: p.info, content: p.content, release, size: b.len() as u64, digest });
     }
-    put("catalog.json", &Catalog { number, items: entries }.write().map_err(why)?)
+    let catalog = Catalog { number, items: entries }.write().map_err(why)?;
+    if catalog.len() as u64 > doca_update::store::LARGER {
+        return Err(format!("the catalog has {} bytes, and Doca only reads up to {}", catalog.len(), doca_update::store::LARGER));
+    }
+    put("catalog.json", &catalog)
 }
 
 /// The best quality that fits.

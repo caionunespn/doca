@@ -627,6 +627,12 @@ Juli
 > junho
 Juni
 
+> Pontinhos de arrastar as barras
+Punkte zum Ziehen der Leisten
+
+> esconder mostrar alça mover pegador limpar
+ausblenden anzeigen griff verschieben aufräumen
+
 > Juntar o relógio
 Uhr verbinden
 

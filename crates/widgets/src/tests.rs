@@ -213,4 +213,5 @@ fn pictures_of_every_model() {
             std::fs::write(file, out).unwrap();
         }
     }
+    crate::draw::drop_cover();
 }

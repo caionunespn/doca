@@ -42,7 +42,32 @@ pub(super) struct Shop {
 struct Draft {
     file: PathBuf,
     error: Option<String>,
+    /// The item it already is, or may take the place of.
+    id: Option<String>,
+    /// Waiting for the person to let it take the place of another.
+    asked: Option<Package>,
     _watch: Arc<()>,
+}
+
+#[derive(Debug, PartialEq)]
+enum Next {
+    Install,
+    Ask,
+    Wait,
+}
+
+impl Draft {
+    /// `takes`: there is another item with this id in the computer.
+    fn next(&mut self, p: &Package, takes: bool) -> Next {
+        if !takes || self.id.as_ref() == Some(&p.info.id) {
+            (self.id, self.asked) = (Some(p.info.id.clone()), None);
+            return Next::Install;
+        }
+        match self.asked.replace(p.clone()) {
+            Some(a) if a.info.id == p.info.id => Next::Wait,
+            _ => Next::Ask,
+        }
+    }
 }
 
 /// Why something was downloaded.
@@ -68,6 +93,12 @@ pub(super) enum Arrived {
     Note(String),
     /// The person was asked, and said yes.
     Sure(StoreRequest),
+    /// The same, for the draft to take the place of the item with this id.
+    SureDraft(String),
+}
+
+fn replaces(name: &str) -> String {
+    tf("Você já tem {}, e este item fica no lugar dele. A versão que está aí não dá para baixar de novo. Substituir?", &[&name])
 }
 
 /// For the person, not for who wrote the file.
@@ -440,16 +471,20 @@ impl Doca {
         self.shelf.get(&p.info.id).filter(|old| old != p).map(|old| old.info.name)
     }
     fn ask_replace(&self, name: &str, r: StoreRequest) {
-        self.ask_first(tf("Você já tem {}, e este item fica no lugar dele. A versão que está aí não dá para baixar de novo. Substituir?", &[&name]), r);
+        self.ask_first(replaces(name), r);
     }
     fn ask_first(&self, text: String, r: StoreRequest) {
+        self.ask(text, Arrived::Sure(r));
+    }
+    /// `then` arrives if the answer is yes.
+    fn ask(&self, text: String, then: Arrived) {
         if let Some(s) = &self.shop {
             s.window.wait();
         }
         let queue = self.queue.clone();
         std::thread::spawn(move || {
             if confirm(&text) {
-                queue.put(Event::Store(Arrived::Sure(r)));
+                queue.put(Event::Store(then));
             }
         });
     }
@@ -577,7 +612,7 @@ impl Doca {
         let (queue, name) = (self.queue.clone(), file.clone());
         let watch = create::watch(file.clone(), move |r| queue.put(Event::Store(Arrived::Draft(name.clone(), r))));
         if let Some(s) = &mut self.shop {
-            s.draft = Some(Draft { file: file.clone(), error: None, _watch: watch });
+            s.draft = Some(Draft { file: file.clone(), error: None, id: None, asked: None, _watch: watch });
         }
         self.in_shop_thread(move || {
             // Notepad when nothing opens this kind of file, or when what opens it can't write it.
@@ -645,6 +680,13 @@ impl Doca {
                     self.fail_in_shop(r);
                 }
             }
+            Arrived::SureDraft(id) => {
+                let Some(d) = &mut s.draft else { return };
+                if let Some(p) = d.asked.take_if(|p| p.info.id == id) {
+                    (d.id, d.error) = (Some(id), None);
+                    self.draft_is_good(p);
+                }
+            }
             Arrived::Opened(_) | Arrived::Sure(_) => {}
         }
         self.show_shop();
@@ -654,7 +696,13 @@ impl Doca {
     fn draft_is_good(&mut self, p: Package) {
         let id = p.info.id.clone();
         let of_others = models::get(&id).is_some() || self.shop.as_ref().and_then(|s| s.catalog.as_ref()).is_some_and(|c| c.items.iter().any(|e| e.info.id == id));
-        let r = if of_others { Err(tf("Já existe um item com o identificador {}", &[&id])) } else { self.shelf.install(&p) };
+        let exists = || tf("Já existe um item com o identificador {}", &[&id]);
+        let old = self.replaced(Some(&p)).filter(|_| !of_others);
+        let next = self.shop.as_mut().and_then(|s| s.draft.as_mut()).filter(|_| !of_others).map(|d| d.next(&p, old.is_some()));
+        if let (Some(Next::Ask), Some(name)) = (&next, &old) {
+            self.ask(replaces(name), Arrived::SureDraft(id.clone()));
+        }
+        let r = if matches!(next, Some(Next::Install)) { self.shelf.install(&p) } else { Err(exists()) };
         match r {
             Err(e) => _ = self.shop.as_mut().and_then(|s| s.draft.as_mut()).map(|d| d.error = Some(e)),
             Ok(()) if self.store.widgets.iter().any(|w| w.item == id) => self.show_widgets(),
@@ -665,5 +713,24 @@ impl Doca {
             }
         }
         self.count_again();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_draft_asks_once_before_taking_the_place_of_another() {
+        let p = models::get("clock").unwrap();
+        let mut d = Draft { file: PathBuf::new(), error: None, id: None, asked: None, _watch: Arc::new(()) };
+        assert_eq!([d.next(&p, true), d.next(&p, true)], [Next::Ask, Next::Wait]);
+        // Another id is another question.
+        let other = models::get("notes").unwrap();
+        assert_eq!(d.next(&other, true), Next::Ask);
+        // After the yes, and also over the one the draft itself put there.
+        d.id = Some("clock".into());
+        assert_eq!(d.next(&p, true), Next::Install);
+        assert_eq!([d.next(&other, false), d.next(&other, true)], [Next::Install, Next::Install]);
     }
 }

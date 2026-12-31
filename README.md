@@ -134,7 +134,7 @@ New versions show up as an arrow next to the clock and install only when you cli
 <summary><b>Tips and details</b></summary>
 <br>
 
-- **Move and resize:** drag the dots to the left of the first icon to move the dock; drag its ends or the separator to resize it. The clock bar has its own dots.
+- **Move and resize:** drag the dots to the left of the first icon to move the dock; drag its ends or the separator to resize it. The clock bar has its own dots. You can hide them in **Settings → Position**.
 - **Settings:** right-click the empty part of the dock, then **Settings…**. Every change applies at once.
 - **Icons:** drag to reorder. Drag an open app among the pinned ones to pin it. Right-click for recent files.
 - **Files:** drop them on an app to open, on a folder to move, or on the Recycle Bin.

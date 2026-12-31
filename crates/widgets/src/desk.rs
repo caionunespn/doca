@@ -93,6 +93,17 @@ impl Drop for Group {
     }
 }
 
+/// A window of something still being built: an error on the way takes it along.
+struct Unfinished(HWND);
+impl Drop for Unfinished {
+    fn drop(&mut self) {
+        unsafe {
+            SetWindowLongPtrW(self.0, GWLP_USERDATA, 0);
+            let _ = DestroyWindow(self.0);
+        }
+    }
+}
+
 /// What is being moved, with the pointer or with the arrows.
 struct Carry {
     keys: Vec<u32>,
@@ -119,6 +130,9 @@ struct Look {
     transparent: bool,
     calm: bool,
 }
+
+/// In the order of `Board::strips`.
+const EDGES: [Side; 4] = [Side::Left, Side::Top, Side::Right, Side::Bottom];
 
 struct State {
     items: Vec<Item>,
@@ -226,6 +240,16 @@ fn pixels(s: &Screen, a: Area) -> RECT {
     RECT { left: s.at.0 + e(a.x), top: s.at.1 + e(a.y), right: s.at.0 + e(a.x + a.w), bottom: s.at.1 + e(a.y + a.h) }
 }
 
+/// `held`, moved `gone` pixels from one screen to another. Only the corner of the group comes from the pixels: at another
+/// scale each widget keeps its logical size, and so must the distance between them.
+fn carried(from: &Screen, to: &Screen, held: &[(u32, Area)], gone: (i32, i32)) -> Spots {
+    let whole = Area::around(held.iter().map(|p| p.1));
+    let r = pixels(from, whole);
+    let e = |px: i32, at: i32| ((px - at) as f32 / to.scale).round() as i32;
+    let (dx, dy) = (e(r.left + gone.0, to.at.0) - whole.x, e(r.top + gone.1, to.at.1) - whole.y);
+    held.iter().map(|(k, a)| (*k, a.moved(dx, dy))).collect()
+}
+
 fn window(style: WINDOW_EX_STYLE) -> Result<HWND> {
     unsafe {
         let inst: HINSTANCE = GetModuleHandleW(None)?.into();
@@ -282,10 +306,17 @@ impl Desk {
             for i in items.iter().filter(|i| i.has_notes()) {
                 s.notes.adopt(i.key, &keys);
             }
-            s.items = items;
             if let Some(b) = board {
                 s.board = b.clone();
+            } else {
+                // While it is still known where they were: whoever was attached to one stays in place.
+                for (q, spots) in s.screens.iter().zip(&s.spots) {
+                    for (k, _) in spots.iter().filter(|p| p.0 > BAR && items.iter().all(|i| i.key != p.0)) {
+                        s.board.remove(*k, &q.id, q.size, spots);
+                    }
+                }
             }
+            s.items = items;
             s.shown = true;
         }
         self.0.arrange(None);
@@ -358,12 +389,20 @@ impl Desk {
         self.0.refresh();
         beat(self.0.center, &self.0.st.borrow());
     }
+    /// Explorer may have restarted, and forgotten the strips.
+    pub fn reserve_again(&self) {
+        let _dpi = Dpi::fresh();
+        let v: Vec<_> = self.0.st.borrow().strips.iter().map(|s| (s.1, s.2, s.3)).collect();
+        for (i, px, h) in v {
+            doca_taskbar::reserve(h.0 as Window, EDGES[i], px);
+        }
+    }
     pub fn board(&self) -> Board {
         self.0.st.borrow().board.clone()
     }
     pub fn duties(&self) -> Duties {
         let s = self.0.st.borrow();
-        duties(s.groups.iter().flat_map(|g| g.widgets.iter().map(|w| &w.item)))
+        duties(s.groups.iter().flat_map(|g| g.widgets.iter().map(|w| (&w.item, w.upright))))
     }
     /// Some widget lists the Bluetooth devices.
     pub fn wants_devices(&self) -> bool {
@@ -584,8 +623,8 @@ impl Inside {
         let sheet = Sheet::new(&self.gfx, &style, &l.p, size, &blocks, &loops, (RADIUS * l.round * k).round(), &lines)?;
         sheet.at((r.left - m - q.at.0) as f32, (r.top - m - q.at.1) as f32)?;
 
-        let view = window(WS_EX_LAYERED | WS_EX_TRANSPARENT)?;
-        let hand = window(WINDOW_EX_STYLE(0))?;
+        let owned = (Unfinished(window(WS_EX_LAYERED | WS_EX_TRANSPARENT)?), Unfinished(window(WINDOW_EX_STYLE(0))?));
+        let (view, hand) = (owned.0 .0, owned.1 .0);
         let target = unsafe {
             let _ = DwmSetWindowAttribute(view, DWMWA_USE_HOSTBACKDROPBRUSH, &BOOL(1) as *const _ as _, 4);
             // Remembers with which look it was made.
@@ -620,6 +659,7 @@ impl Inside {
             let _ = SetWindowPos(view, Some(after), r.left - m, r.top - m, w + 2 * m, h + 2 * m, SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_SHOWWINDOW);
             let _ = SetWindowPos(hand, Some(after), r.left, r.top, w, h, SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_SHOWWINDOW);
         }
+        std::mem::forget(owned);
         Ok(Group { screen: n, bounds, view, hand, _target: target, sheet, widgets, below })
     }
 
@@ -635,9 +675,12 @@ impl Inside {
             for w in &mut g.widgets {
                 let v = s.placing(&w.item, w.upright, &self.gfx);
                 if v != w.places || w.layer.stale() {
-                    w.places = v;
+                    let was = std::mem::replace(&mut w.places, v);
                     painted += 1;
-                    let _ = s.look.as_ref().map(|l| draws(w, l, s.screens[g.screen].scale));
+                    if s.look.as_ref().is_some_and(|l| draws(w, l, s.screens[g.screen].scale).is_err()) {
+                        // Still different, so that it is painted again next time.
+                        w.places = was;
+                    }
                 }
             }
         }
@@ -672,7 +715,7 @@ impl Inside {
             }
             let Ok(h) = window(WS_EX_TRANSPARENT) else { continue };
             let _ = unsafe { SetWindowPos(h, None, at.0, at.1, 1, 1, SWP_NOACTIVATE | SWP_NOZORDER) };
-            doca_taskbar::reserve(h.0 as Window, [Side::Left, Side::Top, Side::Right, Side::Bottom][i], px);
+            doca_taskbar::reserve(h.0 as Window, EDGES[i], px);
             s.strips.push((m, i, px, h));
         }
     }
@@ -686,7 +729,7 @@ impl Inside {
         for w in &g.widgets {
             let at = rect((w.area.x - g.bounds.x) as f32, (w.area.y - g.bounds.y) as f32, w.area.w as f32, w.area.h as f32);
             let said = spoken(&w.places);
-            parts.push(Part::new(Heard::Picture, if said.is_empty() { w.item.name.clone() } else { format!("{}: {said}", w.item.name) }, at.scale(k)));
+            parts.push(Part::new(Heard::Picture, if said.is_empty() { translated(&w.item.name) } else { format!("{}: {said}", translated(&w.item.name)) }, at.scale(k)));
             for p in &w.places {
                 let name = match &p.what {
                     What::Button { action: PieceAction::Play, playing: true, .. } => t("Pausar"),
@@ -748,7 +791,7 @@ impl Inside {
             let q = &s.screens[g.screen];
             let inset = 8;
             let a = Area { x: w.area.x + inset, y: w.area.y + inset, w: w.area.w - 2 * inset, h: w.area.h - 2 * inset };
-            (pixels(q, a), q.scale, l.p, w.item.name.clone(), s.notes.get(key).to_string())
+            (pixels(q, a), q.scale, l.p, translated(&w.item.name), s.notes.get(key).to_string())
         };
         let me = self.me.borrow().clone();
         let said = Rc::new(move |text: String, last: bool| {
@@ -788,10 +831,11 @@ impl Inside {
         };
         self.arrange(None);
         let s = self.st.borrow();
-        for g in s.groups.iter().filter(|g| g.widgets.iter().any(|w| keys.contains(&w.item.key))) {
-            // In the hand it is in front of the others.
+        // In the hand it is in front of the others. The ones behind the windows stay as they are: with the desktop in
+        // front (Win+D), the back is behind it.
+        for g in s.groups.iter().filter(|g| !g.below && g.widgets.iter().any(|w| keys.contains(&w.item.key))) {
             for h in [g.view, g.hand] {
-                let _ = unsafe { SetWindowPos(h, Some(if g.below { HWND_BOTTOM } else { HWND_TOPMOST }), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) };
+                let _ = unsafe { SetWindowPos(h, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) };
             }
         }
     }
@@ -799,15 +843,8 @@ impl Inside {
     /// Where each one in the hand is, in logical pixels of the screen under it.
     fn in_hand(s: &State, c: &Carry) -> Spots {
         let (from, to) = (&s.screens[c.screen], &s.screens[Self::screen_under(s, c)]);
-        s.spots[c.screen]
-            .iter()
-            .filter(|p| c.keys.contains(&p.0))
-            .map(|(k, a)| {
-                let r = pixels(from, *a);
-                let e = |px: i32, at: i32| ((px - at) as f32 / to.scale).round() as i32;
-                (*k, Area { x: e(r.left + c.gone.0, to.at.0), y: e(r.top + c.gone.1, to.at.1), ..*a })
-            })
-            .collect()
+        let held: Spots = s.spots[c.screen].iter().filter(|p| c.keys.contains(&p.0)).copied().collect();
+        carried(from, to, &held, c.gone)
     }
     /// The screen with the middle of what is in the hand.
     fn screen_under(s: &State, c: &Carry) -> usize {
@@ -855,10 +892,12 @@ impl Inside {
         };
         let Some(l) = &s.look else { return Ok(()) };
         if s.hint.is_none() {
-            let h = window(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST)?;
+            let owned = Unfinished(window(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST)?);
+            let h = owned.0;
             let target = unsafe { self.gfx.compositor.cast::<ICompositorDesktopInterop>()?.CreateDesktopWindowTarget(h, true)? };
             let layer = self.gfx.layer()?;
             target.SetRoot(&layer.visual)?;
+            std::mem::forget(owned);
             s.hint = Some(Hint { window: h, _target: target, layer });
         }
         let Some(h) = &s.hint else { return Ok(()) };
@@ -932,7 +971,7 @@ impl Inside {
             let block = s.board.get(key)?;
             let lead = s.board.get(s.board.lead(key))?;
             let size = |b: &Block| s.size_of(b);
-            let mut v = vec![Row::Title(w.item.name.clone())];
+            let mut v = vec![Row::Title(translated(&w.item.name))];
             if w.item.has_notes() {
                 v.push(Row::MenuOption(t("Escrever").into(), M::Write));
             }
@@ -965,7 +1004,7 @@ impl Inside {
                     _ => v.push(Row::Mark(t("Reservar espaço na tela").into(), lead.reserves, M::Reserve(!lead.reserves))),
                 }
             }
-            if w.item.repeats() != Duties::default() {
+            if w.item.repeats(w.upright) != Duties::default() {
                 v.push(Row::Mark(t("Mostrar só aqui, e não na Doca").into(), w.item.leaves_doca, M::Leaves(!w.item.leaves_doca)));
             }
             v.push(Row::Dash);
@@ -1016,7 +1055,7 @@ impl Inside {
                         M::Reserve(on) => {
                             let _ = s.board.get_mut(lead).map(|b| b.reserves = on);
                             // No window covers it anymore, so it can take over the time and the battery too.
-                            leaves = s.widget(key).filter(|(_, w)| on && !w.item.leaves_doca && !starts_leaving(&w.item) && w.item.repeats() != Duties::default()).map(|_| key);
+                            leaves = s.widget(key).filter(|(_, w)| on && !w.item.leaves_doca && !starts_leaving(&w.item) && w.item.repeats(w.upright) != Duties::default()).map(|_| key);
                         }
                         _ => {
                             s.board.pull(key, &q.id, q.size, &s.spots[n]);

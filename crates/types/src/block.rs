@@ -13,6 +13,8 @@ const ALIGNS: i32 = 26;
 /// Blocks attach only along at least this much, and overlap at most `SLACK`: attached, some grow a little.
 const CONTACT: i32 = 20;
 const SLACK: i32 = 10;
+/// Farther than any screen goes.
+const FAR: i32 = 1 << 16;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Align {
@@ -41,7 +43,8 @@ impl Along {
             Align::Middle => free / 2,
             Align::End => free,
         };
-        start.saturating_add(self.off)
+        // The file may have been edited by hand, and a chain of these is added up.
+        start.saturating_add(self.off.clamp(-FAR, FAR))
     }
     /// The one nearest to `x`, which is kept exactly.
     fn from(x: i32, whole: i32, part: i32) -> Along {
@@ -172,6 +175,19 @@ pub fn touches(a: Area, b: Area) -> Option<Flank> {
     }
 }
 
+/// `me`, on this flank of `holder`, slid along it only as far as it takes not to cover the ones already there: one of
+/// them may have grown.
+fn beside(me: Area, holder: Area, flank: Flank, there: &[(u32, Area)], screen: (i32, i32)) -> Area {
+    let covers = |m: &Area| there.iter().any(|p| m.overlaps(p.1, SLACK));
+    if !covers(&me) {
+        return me;
+    }
+    let next_to = |p: &(u32, Area)| if flank.beside() { [(me.x, p.1.y - me.h), (me.x, p.1.bottom())] } else { [(p.1.x - me.w, me.y), (p.1.right(), me.y)] };
+    let places = there.iter().flat_map(next_to).map(|(x, y)| Area { x, y, ..me }).filter(|m| !covers(m) && touches(*m, holder).is_some());
+    let out = |m: &Area| m.x < EDGE || m.y < EDGE || m.right() > screen.0 - EDGE || m.bottom() > screen.1 - EDGE;
+    places.min_by_key(|m| (out(m), (m.x - me.x).abs() + (m.y - me.y).abs())).unwrap_or(me)
+}
+
 /// Where each block of a monitor is.
 pub type Spots = Vec<(u32, Area)>;
 
@@ -274,7 +290,8 @@ impl Board {
                         Flank::Above => (a.x + along.at(a.w, w), a.y - h),
                         Flank::Below => (a.x + along.at(a.w, w), a.bottom()),
                     };
-                    out.push((b.key, Area { x, y, w, h }));
+                    let me = beside(Area { x, y, w, h }, a, flank, &out[from..], screen);
+                    out.push((b.key, me));
                 }
             }
             let g = Area::around(out[from..].iter().map(|p| p.1));
@@ -602,6 +619,32 @@ mod tests {
         b.loosen(2, M, SCREEN, Area { x: 1500, y: 800, w: 316, h: 158 });
         let g = Area::around(b.group(2).iter().map(|k| at(&b, *k)));
         assert!(g.x >= EDGE && g.y >= EDGE && g.right() <= SCREEN.0 - EDGE && g.bottom() <= SCREEN.1 - EDGE);
+    }
+
+    #[test]
+    fn one_that_grew_pushes_its_neighbor_along() {
+        let mut b = Board(vec![free(DOCK, 400, 700), held(2, DOCK, Flank::Above), held(3, DOCK, Flank::Above)]);
+        let grown = |big: i32| move |b: &Block| [(600, 80), (big, 60), (100, 60)][[DOCK, 2, 3].iter().position(|k| *k == b.key).unwrap()];
+        if let Place::Held { along, .. } = &mut b.get_mut(3).unwrap().place {
+            along.off = 120;
+        }
+        let at = |big: i32| b.solve(M, SCREEN, &grown(big)).iter().map(|p| p.1).collect::<Vec<_>>();
+        let x = at(100)[0].x;
+        assert_eq!((at(100)[2].x, at(200)[1].x, at(200)[2].x), (x + 120, x, x + 200));
+        assert_eq!(touches(at(200)[2], at(200)[0]), Some(Flank::Above));
+    }
+
+    /// The file may have been edited by hand.
+    #[test]
+    fn huge_distances_do_not_overflow() {
+        let mut b = column();
+        for k in &mut b.0 {
+            match &mut k.place {
+                Place::Held { along, .. } => along.off = i32::MAX,
+                Place::Free { x, y, .. } => (x.off, y.off) = (i32::MAX, i32::MIN),
+            }
+        }
+        assert_eq!(solve(&b).len(), b.0.len());
     }
 
     #[test]

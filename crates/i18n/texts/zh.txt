@@ -627,6 +627,12 @@ Doca 有新版本
 > junho
 6月
 
+> Pontinhos de arrastar as barras
+用于拖动栏的圆点
+
+> esconder mostrar alça mover pegador limpar
+隐藏 显示 手柄 移动 简洁
+
 > Juntar o relógio
 合并时钟
 

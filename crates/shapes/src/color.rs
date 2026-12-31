@@ -263,14 +263,18 @@ impl Palette {
             accent = accent.mix(toward, 0.07);
         }
         let on_accent = [Color::WHITE, rgb(0x101014)].into_iter().find(|c| c.contrast(accent) >= 4.5).unwrap_or(Color::BLACK);
-        let clear = |c: Color| {
+        // Over the worst wallpaper, as readable as Doca's own glass of the same thickness, or enough.
+        let worst = if self.dark { Color::WHITE } else { Color::BLACK };
+        let reads = |c: Color| self.text.contrast(worst.mix(c.alpha(1.0), c.a));
+        let clear = |c: Color, own: Color| {
             let mut c = c;
-            while self.text.contrast(c.alpha(1.0)) < 7.0 {
+            let least = reads(own).min(4.5);
+            while self.text.contrast(c.alpha(1.0)) < 7.0 || reads(c) < least {
                 c = c.mix(if self.dark { Color::BLACK } else { Color::WHITE }.alpha(c.a), 0.07);
             }
             c
         };
-        Self { accent, on_accent, tint: (clear(tint.0), clear(tint.1)), solid, ..self }
+        Self { accent, on_accent, tint: (clear(tint.0, self.tint.0), clear(tint.1, self.tint.1)), solid, ..self }
     }
     pub fn new(dark: bool, accent: Color, strength: f32) -> Self {
         let (h, _, _) = accent.hsl();
@@ -474,6 +478,23 @@ mod tests {
                             assert!([p.tint.0, p.tint.1].iter().all(|t| p.text.contrast(over(*t, below)) >= 4.5), "{what}");
                         }
                         assert!(p.text.contrast(p.solid) >= 6.9, "{what}");
+                    }
+                }
+            }
+        }
+    }
+    #[test]
+    fn a_theme_never_reads_worse_than_doca_on_thin_glass() {
+        let over = |c: Color, below: Color| below.mix(c.alpha(1.0), c.a);
+        for (dark, below) in [(true, Color::WHITE), (false, Color::BLACK)] {
+            for strength in [0.3, 0.46, 0.6, 0.84] {
+                let plain = Palette::new(dark, rgb(0x5b7cfa), strength);
+                for h in (0..360).step_by(20) {
+                    let c = Color::from_hsl(h as f32, 0.6, 0.5);
+                    let p = plain.dressed(Look { accent: c, tint: Some((c, c)), strength: 0.9 });
+                    for (t, was) in [(p.tint.0, plain.tint.0), (p.tint.1, plain.tint.1)] {
+                        let least = p.text.contrast(over(was, below)).min(4.5);
+                        assert!(p.text.contrast(over(t, below)) >= least, "{} dark {dark} {strength}", c.hex());
                     }
                 }
             }
