@@ -16,6 +16,15 @@ pub struct Walls {
     pub fit: i32,
 }
 
+/// A test Doca never touches the real desktop: it has a file that says what would be there, with `null` for what
+/// can't be given back.
+fn pretend() -> Option<PathBuf> {
+    crate::config::apart().map(|f| f.join("parede.json"))
+}
+fn pretend_set(file: &Path, w: &Walls) -> Result<()> {
+    std::fs::write(file, serde_json::to_vec(&Some(w)).unwrap_or_default()).map_err(Error::from)
+}
+
 fn desktop() -> Result<IDesktopWallpaper> {
     unsafe {
         // Already on in the interface's thread.
@@ -34,6 +43,10 @@ fn taken(s: PWSTR) -> String {
 
 /// `None` when it couldn't be given back later: a slide show, or Windows' own picture of the day.
 pub fn read() -> Option<Walls> {
+    if let Some(f) = pretend() {
+        let known = std::fs::read(f).ok().and_then(|b| serde_json::from_slice::<Option<Walls>>(&b).ok());
+        return known.unwrap_or_else(|| Some(Walls { each: vec![("teste".into(), "antes.jpg".into())], fit: DWPOS_FILL.0 }));
+    }
     let (mut kind, mut n) = (0u32, 4u32);
     let key = w!(r"Software\Microsoft\Windows\CurrentVersion\Explorer\Wallpapers");
     let known = unsafe { RegGetValueW(HKEY_CURRENT_USER, key, w!("BackgroundType"), RRF_RT_REG_DWORD, None, Some(&mut kind as *mut u32 as _), Some(&mut n)) }.is_ok();
@@ -63,6 +76,9 @@ pub fn read() -> Option<Walls> {
 
 /// A monitor that is gone, or a picture that no longer exists, doesn't stop the others.
 pub fn set(w: &Walls) -> Result<()> {
+    if let Some(f) = pretend() {
+        return pretend_set(&f, w);
+    }
     unsafe {
         let d = desktop()?;
         let mut worst = Ok(());
@@ -75,6 +91,18 @@ pub fn set(w: &Walls) -> Result<()> {
         }
         d.SetPosition(DESKTOP_WALLPAPER_POSITION(w.fit))?;
         worst
+    }
+}
+
+/// On every monitor, when what is there now can't be read.
+pub fn everywhere(picture: &Path) -> Result<()> {
+    if let Some(f) = pretend() {
+        return pretend_set(&f, &Walls { each: vec![("teste".into(), picture.into())], fit: DWPOS_FILL.0 });
+    }
+    unsafe {
+        let d = desktop()?;
+        d.SetWallpaper(PCWSTR::null(), &HSTRING::from(picture))?;
+        d.SetPosition(DWPOS_FILL)
     }
 }
 

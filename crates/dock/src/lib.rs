@@ -14,6 +14,8 @@ mod scene;
 mod settings;
 mod side;
 mod spaces;
+mod store;
+mod store_scene;
 mod switcher;
 mod time;
 mod wheel;
@@ -21,15 +23,16 @@ mod wheel;
 use doca_access::{Kind as Heard, Part, View as Hears};
 use doca_i18n::{t, tf};
 use doca_types::{
-    App, Appearance, Collapse, ControlCommand, DesktopRequest, DockAction, ItemDock, Joint, Music, OfApp, Opened, Options, PowerAction, Recent, Side, Snap, Status, Theme, Timer, TimerRequest,
-    TipAction, Update, Volume, Window, SIZES,
+    App, Appearance, Collapse, ControlCommand, DesktopRequest, DockAction, ItemDock, Joint, Music, OfApp, Opened, Options, PowerAction, Recent, Side, Snap, Status, StoreRequest, Theme, Timer,
+    TimerRequest, TipAction, Update, Volume, Window, SIZES,
 };
 pub use floating::Floater;
 use menu::Row;
 use painting::{Corner, Piece};
 use peeker::Peeker;
 use preview::{Mini, Spot};
-use scene::{same_icon, Ambience, Kind, Scene, WhereTo};
+pub use scene::Ambience;
+use scene::{same_icon, Kind, Scene, WhereTo};
 use settings::Settings;
 use smooth_compose::{contrast, energy::is_saving};
 use smooth_compose::{Gfx, Thumbs};
@@ -40,6 +43,8 @@ use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant};
+pub use store::Store;
+pub use store_scene::{Bar, Button, Card, CardState, Net, StoreView, Tab};
 use switcher::Switcher;
 use time::AskTime;
 use windows::core::*;
@@ -317,7 +322,8 @@ fn ambience(theme: Option<bool>, manner: Appearance, side: Side, monitor: Option
             transparent: number(palette_colors, h!("EnableTransparency")) != Some(0) && !is_saving() && contrast.is_none(),
             highlight_text: vivid(rgb((c & 0xff) << 16 | (c & 0xff00) | (c >> 16 & 0xff))),
             contrast,
-            is_calm: !animate.as_bool() || is_saving(),
+            // With the screen off Windows stops the animations, and a photo would catch their first frame.
+            is_calm: !animate.as_bool() || is_saving() || cfg!(debug_assertions) && std::env::var_os("DOCA_CALMA").is_some(),
             rises: 0,
             manner,
         })
@@ -777,6 +783,13 @@ impl Dock {
     /// Goes back above a window of ours that just opened, so a click on the dock doesn't land on it.
     pub fn bring_on_top(&self) {
         self.d.place_it(false);
+    }
+    /// For a window of ours in the middle of this monitor: how it looks, and the top of the dock on the screen.
+    pub fn for_window(&self) -> (Ambience, Palette, i32) {
+        let d = &self.d;
+        let (amb, p) = d.for_small_window();
+        let top_y = d.above(d.st.borrow().scene.plate_rect().y);
+        (amb, p, top_y)
     }
     /// The settings window, the same one as in the background menu.
     pub fn open_settings(&self) {
@@ -1276,7 +1289,8 @@ impl State {
         }
         let Target::Elem(id) = over else {
             let o = self.options;
-            let mut out = vec![Row::MenuOption(t("Configurações…").into(), Choice::Settings), Row::Sub(t("Timer").into(), self.of_timer()), self.of_spaces()];
+            let store = Row::MenuOption(t("Loja…").into(), Choice::Action(DockAction::Store(StoreRequest::Open)));
+            let mut out = vec![Row::MenuOption(t("Configurações…").into(), Choice::Settings), store, Row::Sub(t("Timer").into(), self.of_timer()), self.of_spaces()];
             if (o.column, o.row, o.clock_column, o.clock_row, o.joint) != (0, 0, 2, 0, Joint::Absent) {
                 v.push(Row::MenuOption(t("Voltar ao lugar normal").into(), DockAction::Options(Options { column: 0, row: 0, clock_column: 2, clock_row: 0, joint: Joint::Absent, ..o })));
             }

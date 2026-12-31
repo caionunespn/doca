@@ -12,15 +12,17 @@ use windows::Win32::UI::Shell::{FileOpenDialog, FileSaveDialog, IFileDialog, SIG
 const MAXIMUM: u64 = 1 << 20;
 
 /// Windows' own dialog; `None` if the person gives up. Call off the UI thread.
-fn ask_file(save: bool) -> Option<PathBuf> {
+/// `name` is of the file to save, and its ending is the kind.
+pub fn ask_file(kind: &str, save: Option<&str>) -> Option<PathBuf> {
     unsafe {
         let com = CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok();
         let ask = || -> Result<PathBuf> {
-            let d: IFileDialog = CoCreateInstance(if save { &FileSaveDialog } else { &FileOpenDialog }, None, CLSCTX_ALL)?;
-            d.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: w!("JSON"), pszSpec: w!("*.json") }])?;
-            d.SetDefaultExtension(w!("json"))?;
-            if save {
-                d.SetFileName(w!("Doca.json"))?;
+            let d: IFileDialog = CoCreateInstance(if save.is_some() { &FileSaveDialog } else { &FileOpenDialog }, None, CLSCTX_ALL)?;
+            let (name, ending) = (HSTRING::from(kind.to_uppercase()), HSTRING::from(format!("*.{kind}")));
+            d.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: PCWSTR(name.as_ptr()), pszSpec: PCWSTR(ending.as_ptr()) }])?;
+            d.SetDefaultExtension(&HSTRING::from(kind))?;
+            if let Some(n) = save {
+                d.SetFileName(&HSTRING::from(n))?;
             }
             d.Show(None)?;
             let name = d.GetResult()?.GetDisplayName(SIGDN_FILESYSPATH)?;
@@ -37,13 +39,13 @@ fn ask_file(save: bool) -> Option<PathBuf> {
 }
 
 pub fn export(c: &Config) -> std::result::Result<(), String> {
-    let Some(file) = ask_file(true) else { return Ok(()) };
+    let Some(file) = ask_file("json", Some("Doca.json")) else { return Ok(()) };
     crate::config::save(&file, c).map_err(|e| tf("Não deu para salvar o arquivo: {}", &[&e]))
 }
 
 /// `None` if the person gives up.
 pub fn import() -> std::result::Result<Option<Config>, String> {
-    let Some(file) = ask_file(false) else { return Ok(None) };
+    let Some(file) = ask_file("json", None) else { return Ok(None) };
     bring(&file).map(Some).ok_or_else(|| t("Este arquivo não tem configurações da Doca.").into())
 }
 

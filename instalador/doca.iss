@@ -1,5 +1,5 @@
 ﻿; Gerar: cargo build --release && ISCC instalador\doca.iss  ->  target\instalador\Doca-Setup-<versão>.exe
-#define Versao "0.14.0"
+#define Versao "0.15.0"
 
 [Setup]
 AppId={{7C0B8F5E-3D0A-4E0E-9E55-D0CA00000001}
@@ -15,6 +15,7 @@ ArchitecturesAllowed=x64os
 ArchitecturesInstallIn64BitMode=x64os
 MinVersion=10.0.22000
 CloseApplications=no
+ChangesAssociations=yes
 OutputDir=..\target\instalador
 OutputBaseFilename=Doca-Setup-{#Versao}
 SetupIconFile=doca.ico
@@ -67,6 +68,13 @@ Source: "doca.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "LICENCAS.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\crates\compose\LICENSE-APACHE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\crates\compose\fonts\VT323-OFL.txt"; DestDir: "{app}"; Flags: ignoreversion
+
+; Só para quem instalou; abrir um .doca mostra o item na loja e não instala nada.
+[Registry]
+Root: HKCU; Subkey: "Software\Classes\.doca"; ValueType: string; ValueData: "Doca.Item"; Flags: uninsdeletevalue uninsdeletekeyifempty
+Root: HKCU; Subkey: "Software\Classes\Doca.Item"; ValueType: string; ValueData: "Doca"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\Doca.Item\DefaultIcon"; ValueType: string; ValueData: "{app}\doca.ico"
+Root: HKCU; Subkey: "Software\Classes\Doca.Item\shell\open\command"; ValueType: string; ValueData: """{app}\doca.exe"" ""%1"""
 
 [Icons]
 Name: "{autoprograms}\Doca"; Filename: "{app}\doca.exe"; IconFilename: "{app}\doca.ico"

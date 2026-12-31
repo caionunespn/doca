@@ -5,7 +5,8 @@ mod item;
 mod package;
 mod shelf;
 
-pub use catalog::{Catalog, Entry};
+pub use catalog::{Catalog, Entry, THUMB};
+pub use item::good_id;
 pub use package::Package;
 pub use shelf::Shelf;
 

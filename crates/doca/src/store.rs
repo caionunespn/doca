@@ -115,6 +115,20 @@ impl Doca {
         self.shelf.remove(&id).map_err(|e| e.to_string())
     }
 
+    /// A newer version of the theme in use. What the person changed since stays.
+    pub(super) fn renew_theme(&mut self, p: &Package, old: Appearance, new: Appearance) {
+        let a = if self.options.appearance == old { new } else { self.options.appearance };
+        if let Some(w) = wallpaper::read().filter(|w| w.each.iter().any(|(_, p)| self.notes.is_ours(p))) {
+            if let Some(picture) = self.notes.picture(p) {
+                let w = w.all(&picture);
+                say(wallpaper::set(&w));
+                self.notes.sweep(Some(&w));
+            }
+        }
+        self.put_on(Some(p), a);
+        self.save();
+    }
+
     /// The wallpaper, if the one there now came from a theme.
     fn give_back(&self, b: &Before) {
         let ours = wallpaper::read().is_some_and(|w| w.each.iter().any(|(_, p)| self.notes.is_ours(p)));

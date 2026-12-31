@@ -7,7 +7,7 @@ use crate::switcher::finds;
 use crate::Dpi;
 use doca_access::{Kind as Heard, Part, View as Hears};
 use doca_i18n::{t, tf};
-use doca_types::{Collapse, ColorChoice, Corners, DockAction, Joint, Options, Page, Pane, Side, TextEdit, Theme, Update, Zoom, SIZES};
+use doca_types::{Collapse, ColorChoice, Corners, DockAction, Joint, Options, Page, Pane, Side, StoreRequest, TextEdit, Theme, Update, Zoom, SIZES};
 use smooth_compose::glass::{fade, go, scale};
 use smooth_compose::parts::Caret;
 use smooth_compose::{Align, Backdrop, Gfx, Glass, GlassStyle, Layer, Painter, Shape, TextStyle};
@@ -31,7 +31,7 @@ use windows::UI::Composition::Desktop::DesktopWindowTarget;
 use windows_numerics::{Vector2, Vector3};
 
 const WIDTH: f32 = 640.0;
-const HEIGHT: f32 = 408.0;
+const HEIGHT: f32 = 454.0;
 const MARGIN: f32 = 36.0;
 const M: f32 = 18.0;
 /// The column of groups.
@@ -287,6 +287,13 @@ const GROUPS: [(&str, char, &[Row]); 7] = [
                 kind: Kind::Slide(0, 90, MAGNIFIER, |o| o.appearance.magnifier),
                 read: |o| usize::from(o.appearance.magnifier / MAGNIFIER),
                 put: |o, i| o.appearance.magnifier = i as u8 * MAGNIFIER,
+            },
+            Row {
+                name: "Mais temas",
+                words: "loja widgets papel de parede ícones personalizar visual baixar",
+                kind: Kind::Asks("Abrir a loja", || DockAction::Store(StoreRequest::Open)),
+                read: |_| 0,
+                put: |_, _| {},
             },
         ],
     ),
@@ -1686,7 +1693,7 @@ mod tests {
             assert_eq!(e.at_place(a.cx(), a.cy()), Some(Target::Group(g)));
         }
         assert_eq!(e.at_place(RESTORES.cx(), RESTORES.cy()), Some(Target::Restore));
-        let magnifier = GROUPS[0].2.last().unwrap();
+        let magnifier = GROUPS[0].2.iter().find(|l| l.name == "Tamanho do zoom").unwrap();
         assert_eq!((magnifier.on_track(-50.0), magnifier.on_track(999.0)), (0, 9));
         assert_eq!((e.at_place(X.cx(), X.cy()), e.at_place(QUERY.cx(), QUERY.cy())), (Some(Target::Close), Some(Target::Query)));
     }

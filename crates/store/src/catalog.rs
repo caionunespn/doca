@@ -1,10 +1,10 @@
 //! What the store offers. The bytes only get here with the right signature; see `doca_update::store`.
-use crate::{item, package::TOTAL, Refused};
-use doca_types::{Content, ItemInfo};
+use crate::{image, item, package::TOTAL, Refused};
+use doca_types::{Content, Image, ItemInfo};
 use serde::{Deserialize, Serialize};
 
-/// In base64: a JPEG of up to 6 KB.
-const THUMB: usize = 8 << 10;
+/// In base64: a JPEG of up to 12 KB.
+pub const THUMB: usize = 16 << 10;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Catalog {
@@ -20,7 +20,7 @@ pub struct Entry {
     pub info: ItemInfo,
     #[serde(rename = "conteudo")]
     pub content: Content,
-    /// A 160x90 JPEG, in base64.
+    /// A JPEG of up to 320x180, in base64.
     #[serde(rename = "miniatura", default, skip_serializing_if = "Option::is_none")]
     pub thumb: Option<String>,
     /// The catalog that brought this version of the item: its file is there.
@@ -43,6 +43,9 @@ struct Raw {
 }
 
 impl Entry {
+    pub fn picture(&self) -> Option<Image> {
+        image::decode(&image::from_base64(self.thumb.as_ref()?)?, image::THUMB, None).ok()
+    }
     fn good(&self, number: u32) -> bool {
         let hex = |b: u8| matches!(b, b'0'..=b'9' | b'a'..=b'f');
         let base64 = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'=');

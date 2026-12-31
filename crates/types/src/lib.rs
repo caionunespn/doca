@@ -933,6 +933,8 @@ pub enum HitKind {
     Timer,
     SettingPage,
     File,
+    /// Doca's own store.
+    Store,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -1015,8 +1017,37 @@ pub enum DockAction {
     /// Download and install the one found.
     Refresh,
     OpenPage(Page),
+    Store(StoreRequest),
     /// "Sair da Doca", in the background menu.
     Quit,
+}
+
+/// What the store window asks for. The text is the item's id.
+#[derive(Clone, Debug, PartialEq)]
+pub enum StoreRequest {
+    Open,
+    /// The window is gone, and with it what was being tried.
+    Closed,
+    Reload,
+    Try(String),
+    Keep,
+    Undo,
+    /// The theme's wallpaper over one that Windows changes by itself, and that can't be given back.
+    Wallpaper,
+    /// A widget to the desktop: complete, or compact.
+    Add(String, bool),
+    Form(String, bool),
+    TakeOff(String),
+    Update(String),
+    Remove(String),
+    Export(String),
+    Send(String),
+    Import,
+    /// The look of now as a theme, with its name and who made it.
+    SaveLook(String, String),
+    NewWidget,
+    /// Closes the message, or stops following the draft.
+    Dismiss,
 }
 
 /// The card of who is weighing things down.
@@ -1050,6 +1081,8 @@ pub enum Page {
     Project,
     License,
     WhatsNew,
+    /// How to send an item.
+    Community,
 }
 
 impl Page {
@@ -1058,6 +1091,7 @@ impl Page {
             Page::Project => "https://github.com/caionunespn/doca",
             Page::License => "https://github.com/caionunespn/doca/blob/main/LICENSE",
             Page::WhatsNew => "https://github.com/caionunespn/doca/releases/latest",
+            Page::Community => "https://github.com/caionunespn/doca-loja",
         }
     }
 }

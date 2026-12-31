@@ -20,22 +20,47 @@ fn check(catalog: &[u8], signed: &[u8], key_id: &str) -> bool {
     read().is_some_and(|(key, signed)| signature::check(&key, &[PURPOSE, catalog].concat(), &signed))
 }
 
+/// A catalog and what proves where it came from. Together they can be kept, and checked again later.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Signed {
+    pub catalog: Vec<u8>,
+    pub signature: Vec<u8>,
+}
+impl Signed {
+    pub fn is_ours(&self) -> bool {
+        nearby().is_some() || check(&self.catalog, &self.signature, KEY_ID)
+    }
+}
+
+/// Only while developing: a folder made by `loja montar` in place of GitHub.
+fn nearby() -> Option<std::path::PathBuf> {
+    std::env::var_os("DOCA_LOJA").filter(|_| cfg!(debug_assertions)).map(Into::into)
+}
+
 /// The published catalog, already checked.
-pub fn catalog() -> Result<Vec<u8>, String> {
+pub fn catalog() -> Result<Signed, String> {
+    if let Some(f) = nearby() {
+        return std::fs::read(f.join("catalogo.json")).map(|catalog| Signed { catalog, signature: vec![] }).map_err(|e| e.to_string());
+    }
     let get = |name: &str, limit| {
         let mut b = vec![];
         network::download(&format!("{RELEASES}/latest/download/{name}"), limit, &mut b).map(|_| b)
     };
     let (catalog, signed) = (get("catalogo.json", LARGER)?, get("catalogo.assinatura", 1024)?);
-    if !check(&catalog, &signed, KEY_ID) {
+    let s = Signed { catalog, signature: signed };
+    if !s.is_ours() {
         return Err(t("O catálogo da loja não tem a assinatura certa").into());
     }
-    Ok(catalog)
+    Ok(s)
 }
 
 /// An item's file. `id`, `size` and `digest` come from the signed catalog.
 pub fn package(release: u32, id: &str, size: u64, digest: &str) -> Result<Vec<u8>, String> {
     let mut b = vec![];
+    if let Some(f) = nearby() {
+        b = std::fs::read(f.join(format!("{id}.doca"))).map_err(|e| e.to_string())?;
+        return matches(&b, size, digest).map(|_| b);
+    }
     network::download(&format!("{RELEASES}/download/c{release}/{id}.doca"), size, &mut b)?;
     matches(&b, size, digest)?;
     Ok(b)

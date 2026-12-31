@@ -182,6 +182,9 @@ impl Layer {
     pub fn stale(&self) -> bool {
         self.painted.get() != self.gfx.generation()
     }
+    pub fn gfx(&self) -> &Rc<Gfx> {
+        &self.gfx
+    }
     pub fn brush(&self) -> &CompositionSurfaceBrush {
         &self.brush
     }

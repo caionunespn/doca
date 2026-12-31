@@ -12,3 +12,11 @@ windows-core.workspace = true
 doca-types.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+
+[dev-dependencies]
+doca-update.workspace = true
+doca-widgets.workspace = true
+
+[[example]]
+name = "loja"
+test = true

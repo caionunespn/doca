@@ -82,6 +82,12 @@ impl Package {
         Ok(out)
     }
 
+    /// Its wallpaper, the size of the store's previews.
+    pub fn picture(&self) -> Option<doca_types::Image> {
+        let Content::Theme(t) = &self.content else { return None };
+        image::decode(self.images.get(t.wallpaper.as_ref()?)?, image::WALLPAPER, Some(image::THUMB)).ok()
+    }
+
     /// The same for what comes in and what goes out.
     fn check(&self) -> Result<(), Refused> {
         item::check(&self.info, &self.content)?;

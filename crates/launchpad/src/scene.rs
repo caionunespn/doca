@@ -681,6 +681,7 @@ impl CardView {
                 let (glyph, de, until) = match t {
                     HitKind::Calc => ('\u{e8ef}', rgb(0xffb340), rgb(0xf07f13)),
                     HitKind::Timer => ('\u{e916}', rgb(0x38bdf8), rgb(0x0284c7)),
+                    HitKind::Store => ('\u{e74c}', rgb(0xa78bfa), rgb(0x6d4fe0)),
                     HitKind::SettingPage => ('\u{e713}', rgb(0x9aa3b2), rgb(0x5d6677)),
                     HitKind::File => ('\u{e8a5}', rgb(0x6fb1ff), rgb(0x2f6fe0)),
                 };

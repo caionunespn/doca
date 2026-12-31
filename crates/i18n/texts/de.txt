@@ -1718,3 +1718,174 @@ Ebene unter über vorne hinten Desktop
 
 > camada abaixo acima frente fundo área de trabalho relógio
 Ebene unter über vorne hinten Desktop Uhr
+
+> Abrir arquivo…
+Datei öffnen…
+
+> Adicionar
+Hinzufügen
+
+> Arquivo salvo
+Datei gespeichert
+
+> Baixando…
+Wird geladen…
+
+> Buscar na loja
+Im Store suchen
+
+> Buscar nos instalados
+Installierte durchsuchen
+
+> Buscar um tema
+Design suchen
+
+> Buscar um widget
+Widget suchen
+
+> Cancelar
+Abbrechen
+
+> Como enviar para a loja
+So reichst du etwas im Store ein
+
+> Concluir
+Fertig
+
+> Criar
+Erstellen
+
+> Em uso
+In Verwendung
+
+> Entendi
+Verstanden
+
+> Enviar
+Einreichen
+
+> Este arquivo não é um item da Doca, ou veio pela metade
+Diese Datei ist kein Doca-Element oder unvollständig
+
+> Este arquivo é maior do que a Doca aceita
+Diese Datei ist größer, als Doca zulässt
+
+> Já existe um item com o identificador {}
+Es gibt bereits ein Element mit der Kennung {}
+
+> Limpar busca
+Suche löschen
+
+> Loja da Doca
+Doca-Store
+
+> Loja
+Store
+
+> Loja…
+Store…
+
+> Manter
+Behalten
+
+> Nada instalado ainda
+Noch nichts installiert
+
+> Nada por aqui ainda
+Hier ist noch nichts
+
+> Nome do tema
+Name des Designs
+
+> Novo widget
+Neues Widget
+
+> Não há espaço livre na tela para mais este widget
+Auf dem Bildschirm ist kein Platz mehr für dieses Widget
+
+> O Windows está trocando o seu papel de parede sozinho, e a Doca não consegue ligar isso de novo depois. Usar o papel do tema mesmo assim?
+Windows wechselt dein Hintergrundbild automatisch, und Doca kann das später nicht wieder einschalten. Trotzdem das Bild des Designs verwenden?
+
+> O catálogo é mais antigo do que um já visto
+Der Katalog ist älter als ein bereits bekannter
+
+> O item tem um erro: {}
+Das Element enthält einen Fehler: {}
+
+> O papel de parede ficou, porque é o Windows que o troca
+Dein Hintergrundbild blieb, weil Windows es selbst wechselt
+
+> O widget muda na tela a cada vez que você salva o arquivo
+Das Widget ändert sich bei jedem Speichern der Datei
+
+> Precisa da Doca {}
+Benötigt Doca {}
+
+> Remover {}? Este item não está na loja, então não dá para baixar de novo.
+{} entfernen? Dieses Element ist nicht im Store und kann daher nicht erneut geladen werden.
+
+> Salvar meu visual como tema…
+Mein Aussehen als Design speichern…
+
+> Salvar
+Speichern
+
+> Sem contato com a loja. Estes são os itens que a Doca já conhece.
+Store nicht erreichbar. Diese Elemente kennt Doca bereits.
+
+> Seu nome ou apelido
+Dein Name oder Spitzname
+
+> Temas e widgets
+Designs und Widgets
+
+> Tentar de novo
+Erneut versuchen
+
+> Testando {}
+{} wird ausprobiert
+
+> Testando
+Wird probiert
+
+> Testar
+Ausprobieren
+
+> Trocar também
+Auch wechseln
+
+> Uma imagem do item não serve: {}
+Ein Bild des Elements ist unbrauchbar: {}
+
+> Voltar
+Zurück
+
+> Widget
+Widget
+
+> loja temas widgets personalizar visual
+store designs widgets anpassen aussehen
+
+> {} está em Instalados
+{} ist unter „Installiert“
+
+> Ícones
+Symbole
+
+> Fonte
+Schriftart
+
+> Papel de parede
+Hintergrundbild
+
+> Mais temas
+Weitere Designs
+
+> loja widgets papel de parede ícones personalizar visual baixar
+store widgets hintergrundbild symbole anpassen aussehen herunterladen
+
+> Textura
+Textur
+
+> Abrir a loja
+Store öffnen

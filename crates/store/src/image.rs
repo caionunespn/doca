@@ -7,6 +7,28 @@ use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_INPROC_SERVER};
 
 pub const ICON: (u32, u32) = (512, 512);
 pub const WALLPAPER: (u32, u32) = (3840, 2160);
+/// Of the store's previews.
+pub const THUMB: (u32, u32) = (320, 180);
+
+const LETTERS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+pub fn to_base64(b: &[u8]) -> String {
+    let four = |c: &[u8]| {
+        let n = c.iter().fold(0u32, |n, b| n << 8 | u32::from(*b)) << (8 * (3 - c.len()));
+        std::array::from_fn::<char, 4, _>(|i| if i <= c.len() { LETTERS[(n >> (18 - 6 * i)) as usize & 63] as char } else { '=' })
+    };
+    b.chunks(3).flat_map(four).collect()
+}
+pub fn from_base64(s: &str) -> Option<Vec<u8>> {
+    let s = s.trim_end_matches('=').as_bytes();
+    let mut out = vec![];
+    for c in s.chunks(4) {
+        let n = c.iter().try_fold(0u32, |n, l| Some(n << 6 | LETTERS.iter().position(|x| x == l)? as u32))? << (6 * (4 - c.len()));
+        // One letter alone isn't a whole byte.
+        out.extend(&n.to_be_bytes()[1..c.len().max(1)]);
+    }
+    (s.len() % 4 != 1).then_some(out)
+}
 
 /// Width and height, as the file declares them.
 pub fn size(b: &[u8]) -> Option<(u32, u32)> {
@@ -72,4 +94,17 @@ pub fn decode(b: &[u8], limit: (u32, u32), fit: Option<(u32, u32)>) -> Result<Im
         }
     };
     read().map_err(|_| Refused::Picture(String::new()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn base64_goes_and_comes_back() {
+        for (b, s) in [(&b""[..], ""), (b"f", "Zg=="), (b"fo", "Zm8="), (b"foo", "Zm9v"), (b"\xff\xfe\0", "//4A")] {
+            assert_eq!((to_base64(b).as_str(), from_base64(s).as_deref()), (s, Some(b)));
+        }
+        assert!(from_base64("Z").is_none() && from_base64("Zg-_").is_none());
+    }
 }

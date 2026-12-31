@@ -1718,3 +1718,174 @@ layer below above front back desktop
 
 > camada abaixo acima frente fundo área de trabalho relógio
 layer below above front back desktop clock
+
+> Abrir arquivo…
+Open file…
+
+> Adicionar
+Add
+
+> Arquivo salvo
+File saved
+
+> Baixando…
+Downloading…
+
+> Buscar na loja
+Search the store
+
+> Buscar nos instalados
+Search installed items
+
+> Buscar um tema
+Search themes
+
+> Buscar um widget
+Search widgets
+
+> Cancelar
+Cancel
+
+> Como enviar para a loja
+How to submit to the store
+
+> Concluir
+Done
+
+> Criar
+Create
+
+> Em uso
+In use
+
+> Entendi
+Got it
+
+> Enviar
+Submit
+
+> Este arquivo não é um item da Doca, ou veio pela metade
+This file is not a Doca item, or it is incomplete
+
+> Este arquivo é maior do que a Doca aceita
+This file is larger than Doca accepts
+
+> Já existe um item com o identificador {}
+There is already an item with the id {}
+
+> Limpar busca
+Clear search
+
+> Loja da Doca
+Doca store
+
+> Loja
+Store
+
+> Loja…
+Store…
+
+> Manter
+Keep
+
+> Nada instalado ainda
+Nothing installed yet
+
+> Nada por aqui ainda
+Nothing here yet
+
+> Nome do tema
+Theme name
+
+> Novo widget
+New widget
+
+> Não há espaço livre na tela para mais este widget
+There is no free space on the screen for this widget
+
+> O Windows está trocando o seu papel de parede sozinho, e a Doca não consegue ligar isso de novo depois. Usar o papel do tema mesmo assim?
+Windows is changing your wallpaper by itself, and Doca cannot turn that back on later. Use the theme's wallpaper anyway?
+
+> O catálogo é mais antigo do que um já visto
+The catalog is older than one already seen
+
+> O item tem um erro: {}
+The item has an error: {}
+
+> O papel de parede ficou, porque é o Windows que o troca
+Your wallpaper stayed, because Windows is the one changing it
+
+> O widget muda na tela a cada vez que você salva o arquivo
+The widget changes on the screen each time you save the file
+
+> Precisa da Doca {}
+Needs Doca {}
+
+> Remover {}? Este item não está na loja, então não dá para baixar de novo.
+Remove {}? This item is not in the store, so it cannot be downloaded again.
+
+> Salvar meu visual como tema…
+Save my look as a theme…
+
+> Salvar
+Save
+
+> Sem contato com a loja. Estes são os itens que a Doca já conhece.
+Cannot reach the store. These are the items Doca already knows.
+
+> Seu nome ou apelido
+Your name or nickname
+
+> Temas e widgets
+Themes and widgets
+
+> Tentar de novo
+Try again
+
+> Testando {}
+Trying {}
+
+> Testando
+Trying
+
+> Testar
+Try
+
+> Trocar também
+Change it too
+
+> Uma imagem do item não serve: {}
+An image in the item cannot be used: {}
+
+> Voltar
+Go back
+
+> Widget
+Widget
+
+> loja temas widgets personalizar visual
+store themes widgets customize look
+
+> {} está em Instalados
+{} is in Installed
+
+> Ícones
+Icons
+
+> Fonte
+Font
+
+> Papel de parede
+Wallpaper
+
+> Mais temas
+More themes
+
+> loja widgets papel de parede ícones personalizar visual baixar
+store widgets wallpaper icons customize look download
+
+> Textura
+Texture
+
+> Abrir a loja
+Open the store

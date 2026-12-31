@@ -1718,3 +1718,174 @@ couche dessous dessus devant derrière bureau
 
 > camada abaixo acima frente fundo área de trabalho relógio
 couche dessous dessus devant derrière bureau horloge
+
+> Abrir arquivo…
+Ouvrir un fichier…
+
+> Adicionar
+Ajouter
+
+> Arquivo salvo
+Fichier enregistré
+
+> Baixando…
+Téléchargement…
+
+> Buscar na loja
+Rechercher dans la boutique
+
+> Buscar nos instalados
+Rechercher parmi les éléments installés
+
+> Buscar um tema
+Rechercher un thème
+
+> Buscar um widget
+Rechercher un widget
+
+> Cancelar
+Annuler
+
+> Como enviar para a loja
+Comment proposer à la boutique
+
+> Concluir
+Terminer
+
+> Criar
+Créer
+
+> Em uso
+Utilisé
+
+> Entendi
+Compris
+
+> Enviar
+Proposer
+
+> Este arquivo não é um item da Doca, ou veio pela metade
+Ce fichier n'est pas un élément de Doca, ou il est incomplet
+
+> Este arquivo é maior do que a Doca aceita
+Ce fichier dépasse la taille acceptée par Doca
+
+> Já existe um item com o identificador {}
+Un élément porte déjà l'identifiant {}
+
+> Limpar busca
+Effacer la recherche
+
+> Loja da Doca
+Boutique de Doca
+
+> Loja
+Boutique
+
+> Loja…
+Boutique…
+
+> Manter
+Conserver
+
+> Nada instalado ainda
+Rien d'installé pour l'instant
+
+> Nada por aqui ainda
+Rien ici pour l'instant
+
+> Nome do tema
+Nom du thème
+
+> Novo widget
+Nouveau widget
+
+> Não há espaço livre na tela para mais este widget
+Il n'y a plus de place à l'écran pour ce widget
+
+> O Windows está trocando o seu papel de parede sozinho, e a Doca não consegue ligar isso de novo depois. Usar o papel do tema mesmo assim?
+Windows change votre fond d'écran automatiquement, et Doca ne pourra pas réactiver cela ensuite. Utiliser quand même celui du thème ?
+
+> O catálogo é mais antigo do que um já visto
+Le catalogue est plus ancien qu'un catalogue déjà vu
+
+> O item tem um erro: {}
+L'élément contient une erreur : {}
+
+> O papel de parede ficou, porque é o Windows que o troca
+Votre fond d'écran est resté, car c'est Windows qui le change
+
+> O widget muda na tela a cada vez que você salva o arquivo
+Le widget change à l'écran à chaque enregistrement du fichier
+
+> Precisa da Doca {}
+Nécessite Doca {}
+
+> Remover {}? Este item não está na loja, então não dá para baixar de novo.
+Supprimer {} ? Cet élément n'est pas dans la boutique, il ne pourra donc pas être téléchargé à nouveau.
+
+> Salvar meu visual como tema…
+Enregistrer mon style comme thème…
+
+> Salvar
+Enregistrer
+
+> Sem contato com a loja. Estes são os itens que a Doca já conhece.
+Boutique injoignable. Voici les éléments que Doca connaît déjà.
+
+> Seu nome ou apelido
+Votre nom ou pseudo
+
+> Temas e widgets
+Thèmes et widgets
+
+> Tentar de novo
+Réessayer
+
+> Testando {}
+Essai de {}
+
+> Testando
+À l'essai
+
+> Testar
+Essayer
+
+> Trocar também
+Le changer aussi
+
+> Uma imagem do item não serve: {}
+Une image de l'élément est inutilisable : {}
+
+> Voltar
+Revenir
+
+> Widget
+Widget
+
+> loja temas widgets personalizar visual
+boutique thèmes widgets personnaliser style
+
+> {} está em Instalados
+{} est dans Installés
+
+> Ícones
+Icônes
+
+> Fonte
+Police
+
+> Papel de parede
+Fond d'écran
+
+> Mais temas
+Plus de thèmes
+
+> loja widgets papel de parede ícones personalizar visual baixar
+boutique widgets fond d'écran icônes personnaliser style télécharger
+
+> Textura
+Texture
+
+> Abrir a loja
+Ouvrir la boutique

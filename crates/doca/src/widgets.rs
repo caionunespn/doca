@@ -78,13 +78,14 @@ impl Doca {
         }
         self.show_widgets();
         self.save();
+        self.show_shop();
     }
 
     /// Puts one more on the screen, in a free place. `false` if none is left.
-    pub(super) fn add_widget(&mut self, id: &str) -> bool {
+    pub(super) fn add_widget(&mut self, id: &str, full: bool) -> bool {
         // The keys of the removed ones aren't used again while there are others, or its notes would go to another.
         let key = self.store.widgets.iter().map(|p| p.key).max().unwrap_or(BAR) + 1;
-        let mut p = Placed { key, item: id.into(), full: false, leaves_doca: false, options: Default::default() };
+        let mut p = Placed { key, item: id.into(), full, leaves_doca: false, options: Default::default() };
         let Some(i) = self.package(id).and_then(|k| Item::new(&p, k)) else { return false };
         if !self.desk.has_room(i.size(false)) {
             return false;
