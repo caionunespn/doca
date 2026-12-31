@@ -1,0 +1,238 @@
+//! A `.doca` file: a line with the header's length, the header in JSON, and the pictures one after the other.
+use crate::{image, item, Refused};
+use doca_types::{Content, ItemInfo};
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
+
+const MARK: &str = "DOCA1 ";
+pub const TOTAL: usize = 8 << 20;
+const HEADER: usize = 64 << 10;
+const PICTURES: usize = 65;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Package {
+    pub info: ItemInfo,
+    pub content: Content,
+    pub images: BTreeMap<String, Vec<u8>>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Header {
+    item: ItemInfo,
+    #[serde(rename = "conteudo")]
+    content: Content,
+    #[serde(rename = "imagens", default)]
+    pictures: Vec<Picture>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Picture {
+    #[serde(rename = "nome")]
+    name: String,
+    #[serde(rename = "tamanho")]
+    size: usize,
+}
+
+impl Package {
+    pub fn read(bytes: &[u8]) -> Result<Package, Refused> {
+        if bytes.len() > TOTAL {
+            return Err(Refused::TooBig);
+        }
+        let from = bytes.strip_prefix(MARK.as_bytes()).ok_or(Refused::NotOne)?;
+        // Twenty digits hold any length; without a line end by then, it isn't one of ours.
+        let end = from.iter().take(21).position(|b| *b == b'\n').ok_or(Refused::NotOne)?;
+        let digits = std::str::from_utf8(&from[..end]).ok().filter(|d| d.bytes().all(|b| b.is_ascii_digit()));
+        let size: usize = digits.and_then(|d| d.parse().ok()).ok_or(Refused::NotOne)?;
+        if size > HEADER {
+            return Err(Refused::TooBig);
+        }
+        let (header, mut rest) = from[end + 1..].split_at_checked(size).ok_or(Refused::NotOne)?;
+        let header: Header = serde_json::from_slice(header).map_err(|e| Refused::Header(e.to_string()))?;
+        if header.pictures.len() > PICTURES {
+            return Err(Refused::TooBig);
+        }
+        let mut images = BTreeMap::new();
+        for p in header.pictures {
+            let (b, after) = rest.split_at_checked(p.size).ok_or(Refused::NotOne)?;
+            rest = after;
+            if images.insert(p.name.clone(), b.to_vec()).is_some() {
+                return Err(Refused::Header(format!("imagem {} repetida", p.name)));
+            }
+        }
+        if !rest.is_empty() {
+            return Err(Refused::NotOne);
+        }
+        let p = Package { info: header.item, content: header.content, images };
+        p.check()?;
+        Ok(p)
+    }
+
+    pub fn write(&self) -> Result<Vec<u8>, Refused> {
+        self.check()?;
+        let pictures = self.images.iter().map(|(n, b)| Picture { name: n.clone(), size: b.len() }).collect();
+        let header = serde_json::to_vec(&Header { item: self.info.clone(), content: self.content.clone(), pictures }).map_err(|e| Refused::Header(e.to_string()))?;
+        let mut out = format!("{MARK}{}\n", header.len()).into_bytes();
+        out.extend(&header);
+        self.images.values().for_each(|b| out.extend(b));
+        if header.len() > HEADER || out.len() > TOTAL || self.images.len() > PICTURES {
+            return Err(Refused::TooBig);
+        }
+        Ok(out)
+    }
+
+    /// The same for what comes in and what goes out.
+    fn check(&self) -> Result<(), Refused> {
+        item::check(&self.info, &self.content)?;
+        let (wallpaper, icons) = match &self.content {
+            Content::Theme(t) => (t.wallpaper.as_ref(), t.icons.values().collect()),
+            Content::Widget(_) => (None, BTreeSet::new()),
+        };
+        // One that nobody uses would be a way to carry something else.
+        let used: BTreeSet<_> = icons.iter().copied().chain(wallpaper).collect();
+        if let Some(n) = used.symmetric_difference(&self.images.keys().collect()).next() {
+            return Err(Refused::Header(format!("imagem {n} faltando ou sobrando")));
+        }
+        for (n, b) in &self.images {
+            if !item::good_picture_name(n) {
+                return Err(Refused::Header(format!("imagem {n}")));
+            }
+            image::check(n, b, if icons.contains(n) { image::ICON } else { image::WALLPAPER })?;
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 1x1, opaque red.
+    const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x01\0\0\0\x01\x08\x02\0\0\0\x90wS\xde\0\0\0\x0cIDAT\x08\xd7c\xf8\xcf\xc0\0\0\x03\x01\x01\0\x18\xdd\x8d\xb0\0\0\0\0IEND\xaeB`\x82";
+    const INFO: &str = r#"{"id":"sangue","versao":1,"nome":"Sangue","autor":"Doca","descricao":"Inspirado na linguagem Blood","licenca":"CC0-1.0","doca_minima":"0.15.0"}"#;
+    const THEME: &str = r##"{"tema":{"claro_escuro":"Escuro","vidro":"Fosco","cantos":"Retos","zoom":"Onda","lupa":60,"destaque":"#dc1f3a","tinta":["#0c0c0c"],"forca_da_tinta":60,"fonte":"mono","textura":"pontos","papel":"papel.png","icones":{"explorer.exe":"pasta.png"}}}"##;
+
+    fn raw(header: &str, rest: &[u8]) -> Vec<u8> {
+        [format!("{MARK}{}\n", header.len()).as_bytes(), header.as_bytes(), rest].concat()
+    }
+    fn with(info: &str, content: &str, pictures: &[(&str, &[u8])]) -> Vec<u8> {
+        let list: Vec<_> = pictures.iter().map(|(n, b)| format!(r#"{{"nome":"{n}","tamanho":{}}}"#, b.len())).collect();
+        raw(&format!(r#"{{"item":{info},"conteudo":{content},"imagens":[{}]}}"#, list.join(",")), &pictures.iter().flat_map(|p| p.1).copied().collect::<Vec<_>>())
+    }
+    fn theme() -> Vec<u8> {
+        with(INFO, THEME, &[("papel.png", PNG), ("pasta.png", PNG)])
+    }
+    fn widget(root: &str) -> Vec<u8> {
+        with(INFO, &format!(r#"{{"widget":{{"compacta":{{"tamanho":"F","raiz":{{"tipo":"mes"}}}},"completa":{{"tamanho":"M","raiz":{root}}}}}}}"#), &[])
+    }
+    fn why(b: &[u8]) -> String {
+        match Package::read(b) {
+            Err(Refused::Header(s)) => s,
+            r => panic!("{r:?}"),
+        }
+    }
+    /// A PNG that only has the size.
+    fn png(w: u32, h: u32) -> Vec<u8> {
+        [b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR", &w.to_be_bytes()[..], &h.to_be_bytes(), &[0; 9]].concat()
+    }
+
+    #[test]
+    fn what_is_written_is_read_back() {
+        let line = r#"{"tipo":"linha","vao":8,"itens":[{"tipo":"capa"},{"tipo":"texto","valor":"{hora} · {musica.titulo}","corpo":40,"forte":true,"cor":"suave"},{"tipo":"espaco"},{"tipo":"botao","acao":"musica.tocar"}]}"#;
+        for b in [theme(), widget(line)] {
+            let p = Package::read(&b).unwrap();
+            assert_eq!(Package::read(&p.write().unwrap()), Ok(p));
+        }
+    }
+
+    #[test]
+    fn unknown_field_is_refused() {
+        assert!(why(&with(&INFO.replace("\"versao\"", "\"script\":\"x\",\"versao\""), THEME, &[])).contains("script"));
+        assert!(why(&widget(r#"{"tipo":"mes","comando":"x"}"#)).contains("comando"));
+        assert!(why(&widget(r#"{"tipo":"pagina"}"#)).contains("pagina"));
+        assert!(why(&widget(r#"{"tipo":"texto","valor":"{janelas}"}"#)).contains("janelas"));
+        assert!(why(&widget(r#"{"tipo":"texto","valor":"sobra }"}"#)).contains("sobra"));
+        assert!(why(&widget(r#"{"tipo":"botao","acao":"abrir"}"#)).contains("abrir"));
+    }
+
+    #[test]
+    fn over_the_limits_is_refused() {
+        assert_eq!(Package::read(&vec![b' '; TOTAL + 1]), Err(Refused::TooBig));
+        assert_eq!(Package::read(&raw(&" ".repeat(HEADER + 1), &[])), Err(Refused::TooBig));
+        let names: Vec<_> = (0..=PICTURES).map(|i| format!("i{i}.png")).collect();
+        assert_eq!(Package::read(&with(INFO, THEME, &names.iter().map(|n| (n.as_str(), PNG)).collect::<Vec<_>>())), Err(Refused::TooBig));
+        let many = |n: usize| widget(&format!(r#"{{"tipo":"coluna","itens":[{}]}}"#, vec![r#"{"tipo":"mes"}"#; n].join(",")));
+        assert!(Package::read(&many(63)).is_ok());
+        why(&many(64));
+        let deep = |n: usize| widget(&format!("{}{}{}", r#"{"tipo":"pilha","itens":["#.repeat(n - 1), r#"{"tipo":"mes"}"#, "]}".repeat(n - 1)));
+        assert!(Package::read(&deep(8)).is_ok());
+        why(&deep(9));
+        why(&deep(1000));
+    }
+
+    #[test]
+    fn a_lying_length_is_refused() {
+        let good = theme();
+        assert_eq!(Package::read(&good[..good.len() - 1]), Err(Refused::NotOne));
+        assert_eq!(Package::read(&[&good[..], b"x"].concat()), Err(Refused::NotOne));
+        let header = |size: &str| format!(r#"{{"item":{INFO},"conteudo":{THEME},"imagens":[{{"nome":"papel.png","tamanho":{size}}},{{"nome":"pasta.png","tamanho":{size}}}]}}"#);
+        assert_eq!(Package::read(&raw(&header("18446744073709551615"), PNG)), Err(Refused::NotOne));
+        for b in ["", "DOCA1 ", "DOCA1 5\n", "DOCA1 -1\n{}", "DOCA1 +2\n{}", "DOCA2 2\n{}", "DOCA1 99999999999999999999\n{}"] {
+            assert_eq!(Package::read(b.as_bytes()), Err(Refused::NotOne), "{b:?}");
+        }
+    }
+
+    #[test]
+    fn bad_ids_are_refused() {
+        for id in ["../x", "A-b", "ab", "con", "com1", "a.b", "ação", &"a".repeat(41)] {
+            assert_eq!(why(&with(&INFO.replace("sangue", id), THEME, &[("papel.png", PNG), ("pasta.png", PNG)])), "id", "{id}");
+        }
+    }
+
+    #[test]
+    fn huge_picture_is_refused_before_decoding() {
+        let paper = |b: &[u8]| Package::read(&with(INFO, THEME, &[("papel.png", b), ("pasta.png", PNG)]));
+        assert!(paper(&png(3840, 2160)).is_ok());
+        for (w, h) in [(60000, 60000), (3841, 100), (0, 10)] {
+            assert_eq!(paper(&png(w, h)), Err(Refused::Picture("papel.png".into())));
+        }
+        assert_eq!(Package::read(&with(INFO, THEME, &[("papel.png", PNG), ("pasta.png", &png(513, 10))])), Err(Refused::Picture("pasta.png".into())));
+    }
+
+    #[test]
+    fn only_png_and_jpeg() {
+        let jpeg = b"\xff\xd8\xff\xe0\0\x04ab\xff\xc0\0\x0b\x08\0\x10\0\x20\x01\x01\x11\0";
+        assert_eq!(image::size(jpeg), Some((32, 16)));
+        for b in [&b"BM\0\0\0\0"[..], b"GIF89a\x01\0\x01\0", b"<svg/>", b"", b"\xff\xd8\xff", b"\xff\xd8\xff\xe0\xff\xff", b"\x89PNG"] {
+            assert_eq!(Package::read(&with(INFO, THEME, &[("papel.png", b), ("pasta.png", PNG)])), Err(Refused::Picture("papel.png".into())));
+        }
+    }
+
+    #[test]
+    fn names_lose_control_characters() {
+        for name in ["San\u{202e}gue", "San\u{200b}gue", "San\\ngue", " Sangue", "", &"a".repeat(41)] {
+            assert_eq!(why(&with(&INFO.replace("\"Sangue\"", &format!("\"{name}\"")), THEME, &[("papel.png", PNG), ("pasta.png", PNG)])), "nome", "{name:?}");
+        }
+    }
+
+    #[test]
+    fn pictures_are_the_ones_it_uses() {
+        // Missing, left over, repeated and with a path.
+        why(&with(INFO, THEME, &[("papel.png", PNG)]));
+        why(&with(INFO, THEME, &[("papel.png", PNG), ("pasta.png", PNG), ("outra.png", PNG)]));
+        why(&with(INFO, THEME, &[("papel.png", PNG), ("pasta.png", PNG), ("pasta.png", PNG)]));
+        why(&with(INFO, &THEME.replace("pasta.png", "../pasta.png"), &[("papel.png", PNG), ("../pasta.png", PNG)]));
+    }
+
+    #[test]
+    fn windows_opens_what_passes() {
+        unsafe {
+            let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED);
+        }
+        let i = image::decode(PNG, image::ICON).unwrap();
+        assert_eq!((i.width, i.height, &i.bgra[..]), (1, 1, &[0, 0, 255, 255][..]));
+        // It says it is a picture, and has nothing inside.
+        assert!(image::decode(&png(10, 10), image::ICON).is_err());
+    }
+}

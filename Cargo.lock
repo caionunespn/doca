@@ -209,6 +209,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "doca-store"
+version = "0.14.0"
+dependencies = [
+ "doca-types",
+ "serde",
+ "serde_json",
+ "windows",
+ "windows-core",
+]
+
+[[package]]
 name = "doca-taskbar"
 version = "0.14.0"
 dependencies = [
@@ -241,6 +252,17 @@ dependencies = [
  "doca-i18n",
  "windows",
  "windows-core",
+]
+
+[[package]]
+name = "doca-widgets"
+version = "0.14.0"
+dependencies = [
+ "smooth-compose",
+ "smooth-shapes",
+ "windows",
+ "windows-core",
+ "windows-numerics",
 ]
 
 [[package]]

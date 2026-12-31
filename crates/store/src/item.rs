@@ -1,0 +1,82 @@
+//! The rules the shape of the JSON doesn't cover.
+use crate::Refused;
+use doca_types::{bits, hex_color, Content, Form, ItemInfo, Piece, ThemeSpec};
+
+const PIECES: usize = 64;
+const LEVELS: usize = 8;
+
+fn bad<T>(why: impl Into<String>) -> Result<T, Refused> {
+    Err(Refused::Header(why.into()))
+}
+
+/// Becomes a file name and an address.
+fn good_id(id: &str) -> bool {
+    let reserved = matches!(id, "con" | "nul" | "prn" | "aux") || (id.len() == 4 && (id.starts_with("com") || id.starts_with("lpt")));
+    (3..=40).contains(&id.len()) && id.bytes().all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'-')) && !reserved
+}
+
+pub fn good_picture_name(n: &str) -> bool {
+    let stem = n.strip_suffix(".png").or(n.strip_suffix(".jpg"));
+    stem.is_some_and(|s| (1..=60).contains(&s.len()) && s.bytes().all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'-')))
+}
+
+/// A line someone reads, without characters that hide or reverse the others.
+fn good_line(s: &str, maximum: usize) -> bool {
+    let stranger = |c: char| c.is_control() || matches!(c, '\u{61c}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}');
+    s.trim() == s && !s.is_empty() && s.chars().count() <= maximum && !s.contains(stranger)
+}
+
+fn good_version(s: &str) -> bool {
+    let p: Vec<_> = s.split('.').collect();
+    p.len() == 3 && p.iter().all(|n| n.parse::<u32>().is_ok_and(|v| v.to_string() == *n))
+}
+
+pub fn check(info: &ItemInfo, content: &Content) -> Result<(), Refused> {
+    if !good_id(&info.id) {
+        return bad("id");
+    }
+    if info.version == 0 || !good_version(&info.minimum) {
+        return bad("versao");
+    }
+    for (what, s, maximum) in [("nome", &info.name, 40), ("autor", &info.author, 40), ("descricao", &info.description, 140)] {
+        if !good_line(s, maximum) {
+            return bad(what);
+        }
+    }
+    match content {
+        Content::Theme(t) => theme(t),
+        Content::Widget(w) => [&w.compact, &w.full].into_iter().try_for_each(form),
+    }
+}
+
+fn theme(t: &ThemeSpec) -> Result<(), Refused> {
+    if t.magnifier > 90 || t.tint_strength > 60 || t.tint.len() > 2 {
+        return bad("lupa ou tinta");
+    }
+    if let Some(c) = std::iter::once(&t.accent).chain(&t.tint).find(|c| hex_color(c).is_none()) {
+        return bad(format!("cor {c}"));
+    }
+    if t.icons.keys().any(|k| k.is_empty() || k.len() > 200 || k.contains(char::is_control) || *k != k.to_lowercase()) {
+        return bad("icones");
+    }
+    Ok(())
+}
+
+fn form(f: &Form) -> Result<(), Refused> {
+    let mut n = 0;
+    piece(&f.root, 1, &mut n)
+}
+
+fn piece(p: &Piece, level: usize, n: &mut usize) -> Result<(), Refused> {
+    *n += 1;
+    if *n > PIECES || level > LEVELS {
+        return bad(format!("mais de {PIECES} peças ou {LEVELS} níveis"));
+    }
+    match p {
+        Piece::Text { value, size, .. } if value.chars().count() > 200 || bits(value).is_none() || !(8..=100).contains(size) => return bad(format!("texto {value}")),
+        Piece::Icon { size, .. } if !(8..=100).contains(size) => return bad("icone"),
+        Piece::Chart { values } if values.is_empty() || values.len() > 3 => return bad("grafico"),
+        _ => {}
+    }
+    p.children().iter().try_for_each(|c| piece(c, level + 1, n))
+}

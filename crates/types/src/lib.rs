@@ -1,7 +1,9 @@
 //! What the parts exchange with each other. Nothing Windows here.
+mod item;
 mod space;
 mod text_edit;
 
+pub use item::*;
 use serde::{Deserialize, Serialize};
 pub use space::*;
 use std::path::{Path, PathBuf};
