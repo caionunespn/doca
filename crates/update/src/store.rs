@@ -3,7 +3,7 @@
 use crate::{from_hex, in_hex, network, signature};
 use doca_i18n::t;
 
-/// Empty until the store opens: without it, no catalog is accepted.
+/// The other half never leaves the computer of whoever publishes the store.
 const KEY_ID: &str = include_str!("store.pub");
 const RELEASES: &str = "/caionunespn/doca-loja/releases";
 /// Goes before what is signed, so a signature made for something else is no use here.
