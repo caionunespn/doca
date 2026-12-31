@@ -1889,3 +1889,30 @@ Textur
 
 > Abrir a loja
 Store öffnen
+
+> Instalados
+Installiert
+
+> Widgets
+Widgets
+
+> A carga do computador e dos aparelhos
+Ladestand von Computer und Geräten
+
+> O dia de hoje ou o mês inteiro
+Der heutige Tag oder der ganze Monat
+
+> O que está tocando, com os botões
+Was gerade läuft, mit den Tasten
+
+> Um papel para escrever qualquer coisa
+Ein Zettel für alles Mögliche
+
+> A hora grande, com a data embaixo
+Die Uhrzeit groß, darunter das Datum
+
+> Processador e memória agora e nos últimos minutos
+Prozessor und Speicher, jetzt und in den letzten Minuten
+
+> Fone
+Kopfhörer

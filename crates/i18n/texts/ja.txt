@@ -1889,3 +1889,30 @@ Doca {} が必要
 
 > Abrir a loja
 ストアを開く
+
+> Instalados
+インストール済み
+
+> Widgets
+ウィジェット
+
+> A carga do computador e dos aparelhos
+PCとデバイスのバッテリー残量
+
+> O dia de hoje ou o mês inteiro
+今日の日付または1か月
+
+> O que está tocando, com os botões
+再生中の曲と操作ボタン
+
+> Um papel para escrever qualquer coisa
+何でも書けるメモ
+
+> A hora grande, com a data embaixo
+大きな時刻と、その下に日付
+
+> Processador e memória agora e nos últimos minutos
+現在と直近数分のCPUとメモリ
+
+> Fone
+ヘッドホン

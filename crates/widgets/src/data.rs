@@ -110,7 +110,7 @@ impl Data {
             month: (Month { year: 2026, month: 12 }, 31),
             written: Written { day: "31".into(), weekday: "quinta-feira".into(), month: "dezembro".into(), whole: "quinta-feira, 31 de dezembro".into() },
             history: [wave(0.22, 1.0), wave(0.46, 3.0)],
-            devices: vec![("Fone".into(), 64), ("Mouse".into(), 40), ("Teclado".into(), 91)],
+            devices: vec![(t("Fone").into(), 64), (t("Mouse").into(), 40), (t("Teclado").into(), 91)],
         }
     }
 }

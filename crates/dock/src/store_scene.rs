@@ -37,7 +37,17 @@ pub enum Tab {
     Widgets,
     Mine,
 }
-pub const TABS: [(Tab, char, &str); 3] = [(Tab::Themes, '\u{E790}', "Temas"), (Tab::Widgets, '\u{E74C}', "Widgets"), (Tab::Mine, '\u{E896}', "Instalados")];
+pub const TABS: [(Tab, char); 3] = [(Tab::Themes, '\u{E790}'), (Tab::Widgets, '\u{E74C}'), (Tab::Mine, '\u{E896}')];
+
+impl Tab {
+    pub fn name(self) -> &'static str {
+        t(match self {
+            Tab::Themes => "Temas",
+            Tab::Widgets => "Widgets",
+            Tab::Mine => "Instalados",
+        })
+    }
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum CardState {
@@ -460,7 +470,7 @@ pub mod tests {
         for net in [Net::Loading, Net::Ready, Net::Offline] {
             for long in [1.0, 2.2] {
                 let v = StoreView { net, ..view() };
-                for (tab, _, _) in TABS {
+                for (tab, _) in TABS {
                     let p = arrange(&v, tab, "", &|s| measure(s) * long);
                     for (i, c) in p.cells.iter().enumerate() {
                         assert!(c.area.x >= 0.0 && c.area.right() <= LIST.w + 0.1 && c.area.bottom() <= p.height);
@@ -474,7 +484,7 @@ pub mod tests {
 
     #[test]
     fn keyboard_reaches_every_card() {
-        for (tab, _, _) in TABS {
+        for (tab, _) in TABS {
             let v = view();
             let p = arrange(&v, tab, "", &measure);
             let all = spots(&p, &[], &[], 0.0);

@@ -460,6 +460,19 @@ impl State {
         }
         self.ring_at(q, s, a, self.corner(8.0));
     }
+
+    /// The back of a text field. A contrast theme gives it the color of the window, so there the edge is what shows it.
+    fn paint_well(&self, q: &Painter, s: Spot, a: Rect, radius: f32) {
+        let (p, radius) = (&self.p, self.corner(radius));
+        q.fill(a, radius, p.well);
+        match (self.focus == s, p.is_contrast) {
+            (true, true) => q.stroke(a, radius, 2.0, p.accent),
+            (true, false) => q.stroke(a, radius, 1.2, p.accent.alpha(0.6)),
+            (false, true) => q.stroke(a, radius, 1.0, p.text),
+            _ => {}
+        }
+    }
+
     /// Answers where the caret goes, if this one is being written.
     fn paint_field(&self, q: &mut Painter, s: Spot, a: Rect, b: &TextEdit, hint: &str) -> Option<Rect> {
         let p = &self.p;
@@ -485,13 +498,13 @@ impl State {
         q.fill(rect(LATERAL, 0.0, 1.0, HEIGHT), 0.0, p.line);
         q.text(t("Loja"), rect(18.0, 16.0, LATERAL - 18.0, 30.0), letter(16.0, 600, Align::Left, p.text));
         let newer = self.view.cards.iter().filter(|c| c.mine && c.state == CardState::Newer).count();
-        for (i, (tab, icon, name)) in TABS.into_iter().enumerate() {
+        for (i, (tab, icon)) in TABS.into_iter().enumerate() {
             let (a, this_one, s) = (tab_area(i), tab == self.tab, Spot::Tab(i));
             if this_one || self.over == Some(s) {
                 q.fill(a, self.corner(10.0), if this_one { p.raised } else { p.glow });
             }
             q.icon(icon, rect(a.x + 6.0, a.y, 26.0, a.h), 15.0, if this_one { p.accent } else { p.text });
-            q.text(t(name), rect(a.x + 38.0, a.y, a.w - 42.0, a.h - 1.0), letter(12.5, if this_one { 600 } else { 400 }, Align::Left, p.text));
+            q.text(tab.name(), rect(a.x + 38.0, a.y, a.w - 42.0, a.h - 1.0), letter(12.5, if this_one { 600 } else { 400 }, Align::Left, p.text));
             if tab == Tab::Mine && newer > 0 {
                 let c = rect(a.right() - 28.0, a.cy() - 9.0, 18.0, 18.0);
                 q.circle(c.cx(), c.cy(), 9.0, p.accent);
@@ -511,10 +524,7 @@ impl State {
         q.icon('\u{E711}', X, 11.0, p.dim);
         self.ring_at(q, Spot::Close, X.inset(3.0, 3.0), 6.0);
 
-        q.fill(QUERY, self.corner(10.0), p.well);
-        if self.focus == Spot::Query {
-            q.stroke(QUERY, self.corner(10.0), 1.2, p.accent.alpha(0.6));
-        }
+        self.paint_well(q, Spot::Query, QUERY, 10.0);
         q.icon('\u{E721}', rect(QUERY.x + 4.0, QUERY.y, 26.0, QUERY.h), 12.5, p.dim);
         let hint = t(match self.tab {
             Tab::Themes => "Buscar um tema",
@@ -536,10 +546,7 @@ impl State {
         match (&self.naming, &self.view.bar) {
             (Some(n), _) => {
                 for (i, (a, hint)) in FIELDS.into_iter().zip([t("Nome do tema"), t("Seu nome ou apelido")]).enumerate() {
-                    q.fill(a, self.corner(8.0), p.well);
-                    if self.focus == Spot::Field(i) {
-                        q.stroke(a, self.corner(8.0), 1.2, p.accent.alpha(0.6));
-                    }
+                    self.paint_well(q, Spot::Field(i), a, 8.0);
                     caret = caret.or(self.paint_field(q, Spot::Field(i), a.inset(10.0, 0.0), &n[i], hint));
                 }
             }
@@ -688,7 +695,7 @@ impl State {
                     let text = self.naming.as_ref().map(|n| n[i].text.clone()).unwrap_or_default();
                     Part::new(Heard::Field(text), [t("Nome do tema"), t("Seu nome ou apelido")][i], a)
                 }
-                Spot::Tab(i) => Part::new(Heard::Tab(TABS[i].0 == self.tab), t(TABS[i].2), a),
+                Spot::Tab(i) => Part::new(Heard::Tab(TABS[i].0 == self.tab), TABS[i].0.name(), a),
                 Spot::Note => Part::new(Heard::Button, format!("{} {}", t("Sem contato com a loja. Estes são os itens que a Doca já conhece."), t("Tentar de novo")), a),
                 Spot::Cell(i, n) => {
                     let c = name_of(i);

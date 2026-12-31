@@ -1135,6 +1135,12 @@ pub fn translated(s: &str) -> String {
         "Mostrar a capa" => t("Mostrar a capa"),
         "Mostrar os aparelhos" => t("Mostrar os aparelhos"),
         "Mostrar o gráfico" => t("Mostrar o gráfico"),
+        "A carga do computador e dos aparelhos" => t("A carga do computador e dos aparelhos"),
+        "O dia de hoje ou o mês inteiro" => t("O dia de hoje ou o mês inteiro"),
+        "O que está tocando, com os botões" => t("O que está tocando, com os botões"),
+        "Um papel para escrever qualquer coisa" => t("Um papel para escrever qualquer coisa"),
+        "A hora grande, com a data embaixo" => t("A hora grande, com a data embaixo"),
+        "Processador e memória agora e nos últimos minutos" => t("Processador e memória agora e nos últimos minutos"),
         _ => return s.into(),
     }
     .into()

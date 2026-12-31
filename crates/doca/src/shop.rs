@@ -6,7 +6,7 @@ use doca_dock::{Bar, Button, Card, CardState, Net, StoreView, Tab as StoreTab};
 use doca_store::{Catalog, Entry, Package, Refused};
 use doca_update::store::Signed;
 use doca_update::Version;
-use doca_widgets::models;
+use doca_widgets::{desk::translated, models};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
@@ -254,7 +254,8 @@ impl Doca {
             put(&p.info, &p.content, has(&p.info.id), false);
         }
         for p in models::all() {
-            put(&p.info, &p.content, false, true);
+            let info = ItemInfo { name: translated(&p.info.name), description: translated(&p.info.description), ..p.info };
+            put(&info, &p.content, false, true);
         }
         for e in s.catalog.iter().flat_map(|c| &c.items) {
             put(&e.info, &e.content, has(&e.info.id), true);

@@ -1889,3 +1889,30 @@ Texture
 
 > Abrir a loja
 Open the store
+
+> Instalados
+Installed
+
+> Widgets
+Widgets
+
+> A carga do computador e dos aparelhos
+The charge of the computer and your devices
+
+> O dia de hoje ou o mês inteiro
+Today or the whole month
+
+> O que está tocando, com os botões
+What is playing, with the buttons
+
+> Um papel para escrever qualquer coisa
+A piece of paper to write anything
+
+> A hora grande, com a data embaixo
+The time in large digits, with the date below
+
+> Processador e memória agora e nos últimos minutos
+Processor and memory, now and in the last few minutes
+
+> Fone
+Headphones

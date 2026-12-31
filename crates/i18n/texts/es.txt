@@ -1889,3 +1889,30 @@ Textura
 
 > Abrir a loja
 Abrir la tienda
+
+> Instalados
+Instalados
+
+> Widgets
+Widgets
+
+> A carga do computador e dos aparelhos
+La carga del equipo y de los dispositivos
+
+> O dia de hoje ou o mês inteiro
+El día de hoy o el mes entero
+
+> O que está tocando, com os botões
+Lo que suena, con los botones
+
+> Um papel para escrever qualquer coisa
+Un papel para escribir cualquier cosa
+
+> A hora grande, com a data embaixo
+La hora en grande, con la fecha debajo
+
+> Processador e memória agora e nos últimos minutos
+Procesador y memoria, ahora y en los últimos minutos
+
+> Fone
+Auriculares

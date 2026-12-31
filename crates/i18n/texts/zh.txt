@@ -1889,3 +1889,30 @@ Windows 正在自动更换壁纸，Doca 之后无法重新开启此功能。仍�
 
 > Abrir a loja
 打开商店
+
+> Instalados
+已安装
+
+> Widgets
+小组件
+
+> A carga do computador e dos aparelhos
+电脑和设备的电量
+
+> O dia de hoje ou o mês inteiro
+今天或整个月
+
+> O que está tocando, com os botões
+正在播放的内容和按钮
+
+> Um papel para escrever qualquer coisa
+随手记点什么的便笺
+
+> A hora grande, com a data embaixo
+大号时间，下方显示日期
+
+> Processador e memória agora e nos últimos minutos
+处理器和内存的当前及最近几分钟情况
+
+> Fone
+耳机

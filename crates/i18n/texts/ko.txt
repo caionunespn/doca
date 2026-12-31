@@ -1889,3 +1889,30 @@ Doca {} 필요
 
 > Abrir a loja
 스토어 열기
+
+> Instalados
+설치됨
+
+> Widgets
+위젯
+
+> A carga do computador e dos aparelhos
+컴퓨터와 기기의 배터리 잔량
+
+> O dia de hoje ou o mês inteiro
+오늘 날짜 또는 한 달 전체
+
+> O que está tocando, com os botões
+재생 중인 음악과 버튼
+
+> Um papel para escrever qualquer coisa
+무엇이든 적을 수 있는 메모지
+
+> A hora grande, com a data embaixo
+큰 시계와 그 아래 날짜
+
+> Processador e memória agora e nos últimos minutos
+현재와 최근 몇 분간의 프로세서와 메모리
+
+> Fone
+헤드폰
