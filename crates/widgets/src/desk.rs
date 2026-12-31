@@ -302,7 +302,7 @@ impl Desk {
         {
             let s = &mut *self.0.st.borrow_mut();
             // Another widget may have gotten the number of notes that left.
-            let keys: Vec<u32> = items.iter().filter(|i| i.has_notes()).map(|i| i.key).collect();
+            let keys: Vec<u32> = items.iter().map(|i| i.key).collect();
             for i in items.iter().filter(|i| i.has_notes()) {
                 s.notes.adopt(i.key, &keys);
             }
@@ -656,8 +656,8 @@ impl Inside {
         }
         let after = if below { HWND_BOTTOM } else { HWND_TOPMOST };
         unsafe {
-            let _ = SetWindowPos(view, Some(after), r.left - m, r.top - m, w + 2 * m, h + 2 * m, SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_SHOWWINDOW);
-            let _ = SetWindowPos(hand, Some(after), r.left, r.top, w, h, SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_SHOWWINDOW);
+            SetWindowPos(view, Some(after), r.left - m, r.top - m, w + 2 * m, h + 2 * m, SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_SHOWWINDOW)?;
+            SetWindowPos(hand, Some(after), r.left, r.top, w, h, SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_SHOWWINDOW)?;
         }
         std::mem::forget(owned);
         Ok(Group { screen: n, bounds, view, hand, _target: target, sheet, widgets, below })
@@ -675,11 +675,11 @@ impl Inside {
             for w in &mut g.widgets {
                 let v = s.placing(&w.item, w.upright, &self.gfx);
                 if v != w.places || w.layer.stale() {
-                    let was = std::mem::replace(&mut w.places, v);
+                    w.places = v;
                     painted += 1;
                     if s.look.as_ref().is_some_and(|l| draws(w, l, s.screens[g.screen].scale).is_err()) {
-                        // Still different, so that it is painted again next time.
-                        w.places = was;
+                        // Different from anything, so that it is painted again next time.
+                        w.places.clear();
                     }
                 }
             }

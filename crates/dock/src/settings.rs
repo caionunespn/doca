@@ -136,7 +136,7 @@ fn put_at_point(o: &mut Options, clock: bool, (x, y): (usize, usize)) {
 }
 /// The point along the edge, as the dock really uses it.
 fn column(o: &Options, clock: bool) -> i8 {
-    let c = if clock { calc::column_of_clock(o.clock_column, o.joint == Joint::Absent && o.side_of(true) == o.side && o.row == o.clock_row) } else { o.column };
+    let c = if clock { calc::column_of_clock(o.clock_column, o.joint == Joint::Absent && !o.apart() && o.row == o.clock_row) } else { o.column };
     c.clamp(-2, 2)
 }
 /// Which side of the icons the clock shows on, in the order None, Above, Below, Left and Right.
@@ -164,7 +164,7 @@ fn screen_joint(side: Side, view: usize) -> Joint {
 /// The two bars in a thumbnail of the screen at `screen`. The proportions are just for drawing; the points are the
 /// real ones.
 fn mini(o: &Options, screen: Rect) -> [Rect; 2] {
-    if o.side_of(true) != o.side {
+    if o.apart() {
         return [mini(&Options { clock_side: None, ..o.only(false) }, screen)[0], mini(&Options { clock_side: None, ..o.only(true) }, screen)[1]];
     }
     let (l, tall) = if o.side.upright() { (screen.h, screen.w) } else { (screen.w, screen.h) };

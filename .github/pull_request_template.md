@@ -15,6 +15,6 @@
 
 - [ ] No admin rights and no changes to system files
 - [ ] No new internet request, or it is explained here
-- [ ] Nothing people copy, type or receive goes to disk, logs or the network
+- [ ] Nothing people copy, type or receive goes to disk, logs or the network (only the notes widget keeps its text, in a local file)
 - [ ] If something fails halfway, the Windows taskbar comes back
 - [ ] No code copied from a GPL project

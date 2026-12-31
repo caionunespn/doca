@@ -725,6 +725,7 @@ impl Dock {
     fn wears(&self, o: &Options, only: Option<usize>) {
         let d = &self.d;
         d.only.set(only);
+        let mut comes = false;
         {
             let e = &mut *d.st.borrow_mut();
             let gone = [ICONS, CLOCK].map(|q| only.is_some_and(|o| o != q));
@@ -734,10 +735,15 @@ impl Dock {
                     let _ = e.scene.bar_out(q);
                 } else if e.gone[q] && !gone[q] {
                     e.is_hidden[q] = false;
+                    comes |= e.visible;
                     let _ = e.scene.slide_bar(q, true);
                 }
             }
             e.gone = gone;
+        }
+        if comes {
+            // With the other bar hidden, the window may be too.
+            d.show_view();
         }
         let behind = o.behind(only == Some(CLOCK));
         if behind != d.layer.borrow().is_some() {
@@ -1833,6 +1839,10 @@ impl Internal {
                 let _ = SetWindowPos(w, Some(if behind { HWND_BOTTOM } else { HWND_TOPMOST }), x, y, width_px, tall, SWP_NOACTIVATE | SWP_NOOWNERZORDER);
             }
         }
+        // With the desktop in front, the back is behind it.
+        if let Some(l) = &*self.layer.borrow() {
+            l.check();
+        }
     }
 
     /// Only the glass takes the pointer; the rest of the window doesn't even exist for it.
@@ -2352,7 +2362,16 @@ impl Internal {
                 _ => (x, c.target().y - 8.0),
             };
             let (px, py) = self.on_screen(mx, my);
+            // The clock bar in a drawing of its own knows nothing about the icons, and the menu does.
+            let icons = self.icons.borrow().as_ref().and_then(Weak::upgrade);
+            let own = icons.map(|d| {
+                let o = d.st.borrow();
+                (std::mem::replace(&mut e.items, o.items.clone()), std::mem::replace(&mut e.spaces, o.spaces.clone()))
+            });
             let r = (e.rows(&target, of_app), px, py, e.scene.amb.is_dark);
+            if let Some(o) = own {
+                (e.items, e.spaces) = o;
+            }
             e.in_menu = true;
             let _ = e.label_it();
             r

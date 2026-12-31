@@ -55,6 +55,8 @@ struct Internal {
     /// Another window of ours, or of Windows on our behalf, is coming to the front.
     holds: Slot<bool>,
     before: Slot<HWND>,
+    /// The first half of a letter that comes in two.
+    half: Slot<u16>,
     /// Never borrowed while calling Windows or `ask`.
     st: RefCell<State>,
 }
@@ -155,6 +157,7 @@ impl Store {
                     discreet,
                     holds: Slot::new(false),
                     before: Slot::new(HWND::default()),
+                    half: Slot::new(0),
                     st: RefCell::new(st),
                 };
                 Ok(Store { d: Rc::new(d) })
@@ -993,8 +996,10 @@ impl Internal {
             }
             ERASE | ERASE_WORD => self.edit(|b| b.erase(false, unit == ERASE_WORD)),
             _ => {
-                // shortcut: letters outside the basic plane (emoji) don't go in; use WM_UNICHAR if someone misses them.
-                if let Some(c) = char::from_u32(unit.into()).filter(|c| !c.is_control()) {
+                // Letters outside the basic plane come in two halves.
+                let first = self.half.replace(if (0xd800..0xdc00).contains(&unit) { unit } else { 0 });
+                let c = char::from_u32(unit.into()).or_else(|| char::decode_utf16([first, unit]).next()?.ok());
+                if let Some(c) = c.filter(|c| !c.is_control()) {
                     self.edit(|b| b.insert(c.encode_utf8(&mut [0; 4]), MAXIMUM));
                 }
             }
@@ -1024,7 +1029,13 @@ impl Internal {
         };
         e.focus = s;
         let Some(mut b) = e.field().cloned() else { return };
-        let n = self.gfx.shared.char_at(&b.text, 13.0, 400, x - from);
+        let wide = match s {
+            Spot::Field(i) => FIELDS[i].w - 20.0,
+            _ => QUERY.w - 42.0,
+        };
+        // The same slide as in `paint_field`.
+        let spare = (self.gfx.shared.measure(&b.text[..b.cursor], 13.0, 400, None).0 - wide).max(0.0);
+        let n = self.gfx.shared.char_at(&b.text, 13.0, 400, x - from + spare);
         let i = b.text.char_indices().nth(n).map_or(b.text.len(), |(i, _)| i);
         b.go_to(i, mark_it);
         e.write(b);
@@ -1270,6 +1281,10 @@ mod tests {
         }
         assert_eq!(t.store.d.st.borrow().query.text, "mare");
         assert_eq!(t.store.d.st.borrow().plan.cells.len(), 1);
+        for c in "🌊".encode_utf16() {
+            unsafe { SendMessageW(t.store.d.window, WM_CHAR, Some(WPARAM(c.into())), None) };
+        }
+        assert_eq!(t.store.d.st.borrow().query.text, "mare🌊");
         t.escape();
         assert!(t.said().is_empty() && t.store.d.st.borrow().query.text.is_empty());
         t.escape();

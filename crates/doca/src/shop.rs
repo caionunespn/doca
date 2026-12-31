@@ -26,7 +26,9 @@ pub(super) struct Shop {
     /// What is in the computer.
     mine: Vec<(ItemInfo, Content)>,
     busy: HashSet<String>,
-    failed: HashMap<String, String>,
+    failed: HashMap<String, (Want, String)>,
+    /// The last theme asked for: an older one that arrives later stays out.
+    trying: Option<String>,
     /// The form chosen for a widget not on the desktop yet.
     forms: HashMap<String, bool>,
     /// From a file: seen, and not installed.
@@ -93,10 +95,13 @@ pub(super) enum Arrived {
     Note(String),
     /// The person was asked, and said yes.
     Sure(StoreRequest),
-    /// The same, for the draft to take the place of the item with this id.
-    SureDraft(String),
+    /// The answer for this draft to take the place of the item with this id.
+    DraftMay(PathBuf, String, bool),
 }
 
+fn taken(id: &str) -> String {
+    tf("Já existe um item com o identificador {}", &[&id])
+}
 fn replaces(name: &str) -> String {
     tf("Você já tem {}, e este item fica no lugar dele. A versão que está aí não dá para baixar de novo. Substituir?", &[&name])
 }
@@ -114,9 +119,14 @@ fn why(r: Refused) -> String {
 
 /// Off the interface's thread.
 pub(super) fn open_file(file: &Path) -> Answer<(Package, Option<Image>)> {
-    let fits = std::fs::metadata(file).is_ok_and(|m| m.len() <= 8 << 20);
-    let bytes = std::fs::read(file).ok().filter(|_| fits).ok_or_else(|| why(Refused::TooBig))?;
+    if !std::fs::metadata(file).is_ok_and(|m| m.len() <= 8 << 20) {
+        return Err(why(Refused::TooBig));
+    }
+    let bytes = std::fs::read(file).map_err(|_| why(Refused::NotOne))?;
     let p = Package::read(&bytes).map_err(why)?;
+    if models::get(&p.info.id).is_some() {
+        return Err(taken(&p.info.id));
+    }
     _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
     let picture = p.picture();
     Ok((p, picture))
@@ -214,6 +224,7 @@ impl Doca {
                     mine: self.in_the_computer(),
                     busy: HashSet::new(),
                     failed: HashMap::new(),
+                    trying: None,
                     forms: HashMap::new(),
                     loose: None,
                     note: None,
@@ -267,13 +278,13 @@ impl Doca {
             let had = s.mine.iter().find(|m| m.0.id == *id).map(|m| m.0.version);
             let state = if s.busy.contains(id) {
                 CardState::Busy
-            } else if let Some(e) = s.failed.get(id) {
+            } else if let Some((_, e)) = s.failed.get(id) {
                 CardState::Failed(e.clone())
             } else if self.trial.as_ref().is_some_and(|t| t.info.id == *id) {
                 CardState::Trying
-            } else if let Some(v) = needs(info) {
+            } else if let Some(v) = needs(info).filter(|_| had.is_none()) {
                 CardState::Needs(v)
-            } else if had.is_some_and(|v| v < info.version) && listed {
+            } else if had.is_some_and(|v| v < info.version) && listed && needs(info).is_none() {
                 CardState::Newer
             } else if self.store.theme.as_ref() == Some(id) && s.loose.as_ref().is_none_or(|l| l.info.id != *id) {
                 CardState::InUse
@@ -474,17 +485,16 @@ impl Doca {
         self.ask_first(replaces(name), r);
     }
     fn ask_first(&self, text: String, r: StoreRequest) {
-        self.ask(text, Arrived::Sure(r));
+        self.ask(text, |yes| yes.then_some(Arrived::Sure(r)));
     }
-    /// `then` arrives if the answer is yes.
-    fn ask(&self, text: String, then: Arrived) {
+    fn ask(&self, text: String, then: impl FnOnce(bool) -> Option<Arrived> + Send + 'static) {
         if let Some(s) = &self.shop {
             s.window.wait();
         }
         let queue = self.queue.clone();
         std::thread::spawn(move || {
-            if confirm(&text) {
-                queue.put(Event::Store(then));
+            if let Some(a) = then(confirm(&text)) {
+                queue.put(Event::Store(a));
             }
         });
     }
@@ -504,7 +514,11 @@ impl Doca {
         if s.busy.contains(&id) {
             return;
         }
-        s.failed.remove(&id);
+        // Trying again is for what failed, and not for what the button does the first time.
+        let want = s.failed.remove(&id).map_or(want, |f| if f.0 == Want::Update { f.0 } else { want });
+        if want == Want::Try {
+            s.trying = Some(id.clone());
+        }
         let entry = s.catalog.as_ref().and_then(|c| c.items.iter().find(|e| e.info.id == id)).cloned();
         let loose = s.loose.clone().filter(|p| p.info.id == id);
         let near = if want == Want::Update { None } else { loose.or_else(|| self.package(&id)) };
@@ -528,6 +542,9 @@ impl Doca {
     fn got(&mut self, id: String, want: Want, r: Answer<Package>) {
         let Some(s) = &mut self.shop else { return };
         s.busy.remove(&id);
+        if want == Want::Try && s.trying.as_ref() != Some(&id) {
+            return;
+        }
         let done = r.and_then(|p| match want {
             Want::Try => {
                 let walled = matches!(&p.content, Content::Theme(t) if t.wallpaper.is_some());
@@ -548,7 +565,7 @@ impl Doca {
             Want::Update => self.update_item(&p),
         });
         if let (Err(e), Some(s)) = (done, &mut self.shop) {
-            s.failed.insert(id, e);
+            s.failed.insert(id, (want, e));
         }
         self.count_again();
     }
@@ -680,9 +697,10 @@ impl Doca {
                     self.fail_in_shop(r);
                 }
             }
-            Arrived::SureDraft(id) => {
-                let Some(d) = &mut s.draft else { return };
-                if let Some(p) = d.asked.take_if(|p| p.info.id == id) {
+            Arrived::DraftMay(file, id, yes) => {
+                let Some(d) = s.draft.as_mut().filter(|d| d.file == file) else { return };
+                // After a no, the next time it is saved asks again.
+                if let Some(p) = d.asked.take_if(|p| p.info.id == id).filter(|_| yes) {
                     (d.id, d.error) = (Some(id), None);
                     self.draft_is_good(p);
                 }
@@ -696,13 +714,13 @@ impl Doca {
     fn draft_is_good(&mut self, p: Package) {
         let id = p.info.id.clone();
         let of_others = models::get(&id).is_some() || self.shop.as_ref().and_then(|s| s.catalog.as_ref()).is_some_and(|c| c.items.iter().any(|e| e.info.id == id));
-        let exists = || tf("Já existe um item com o identificador {}", &[&id]);
         let old = self.replaced(Some(&p)).filter(|_| !of_others);
         let next = self.shop.as_mut().and_then(|s| s.draft.as_mut()).filter(|_| !of_others).map(|d| d.next(&p, old.is_some()));
-        if let (Some(Next::Ask), Some(name)) = (&next, &old) {
-            self.ask(replaces(name), Arrived::SureDraft(id.clone()));
+        if let (Some(Next::Ask), Some(name), Some(file)) = (&next, &old, self.shop.as_ref().and_then(|s| Some(s.draft.as_ref()?.file.clone()))) {
+            let id = id.clone();
+            self.ask(replaces(name), move |yes| Some(Arrived::DraftMay(file, id, yes)));
         }
-        let r = if matches!(next, Some(Next::Install)) { self.shelf.install(&p) } else { Err(exists()) };
+        let r = if matches!(next, Some(Next::Install)) { self.shelf.install(&p) } else { Err(taken(&id)) };
         match r {
             Err(e) => _ = self.shop.as_mut().and_then(|s| s.draft.as_mut()).map(|d| d.error = Some(e)),
             Ok(()) if self.store.widgets.iter().any(|w| w.item == id) => self.show_widgets(),
@@ -732,5 +750,14 @@ mod tests {
         d.id = Some("clock".into());
         assert_eq!(d.next(&p, true), Next::Install);
         assert_eq!([d.next(&other, false), d.next(&other, true)], [Next::Install, Next::Install]);
+    }
+
+    #[test]
+    fn a_file_with_the_id_of_a_built_in_widget_is_refused() {
+        let file = std::env::temp_dir().join(format!("doca-clock-{}.doca", std::process::id()));
+        std::fs::write(&file, models::get("clock").unwrap().write().unwrap()).unwrap();
+        let r = open_file(&file);
+        std::fs::remove_file(&file).unwrap();
+        assert_eq!(r.unwrap_err(), taken("clock"));
     }
 }

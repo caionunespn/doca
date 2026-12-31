@@ -53,7 +53,7 @@ cargo run -p doca -- --ao-lado --segundos 60
 ## Rules that are not negotiable
 
 - **The taskbar always comes back**, whatever fails.
-- **Private things stay private.** What people copy, type or receive as a notification never goes to disk, logs or the network. That includes test output.
+- **Private things stay private.** What people copy, type or receive as a notification never goes to disk, logs or the network. The one exception is the notes widget, kept in a file on the same computer. That includes test output.
 - **Only `update` uses the internet**, and only to talk to GitHub.
 - **No admin rights and no code injected** into other programs.
 - **No GPL code**, not even adapted. Doca is MIT. Say in the pull request where any borrowed code came from.

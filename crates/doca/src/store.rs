@@ -76,12 +76,17 @@ impl Doca {
 
     pub(super) fn keep_theme(&mut self) -> std::result::Result<(), String> {
         let Some(p) = &self.trial else { return Ok(()) };
+        let old = self.shelf.get(&p.info.id);
         self.shelf.install(p)?;
         let was = self.store.theme.replace(p.info.id.clone());
         if let Err(e) = self.try_save() {
             // Still a trial, and it can still be undone.
+            let back = match &old {
+                Some(o) => self.shelf.install(o),
+                None => self.shelf.remove(&p.info.id).map_err(|e| e.to_string()),
+            };
             self.store.theme = was;
-            return Err(e);
+            return Err(back.err().map_or(e.clone(), |b| format!("{e}. {b}")));
         }
         self.trial = None;
         // Only after it is saved: closing here gives the old theme back, and never half of each.

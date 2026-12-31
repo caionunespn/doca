@@ -1071,7 +1071,13 @@ impl Doca {
         // Before giving it back, or it would be hidden again.
         self.bar_watcher = None;
         self.panel.tray(&[]);
-        self.docks.iter().for_each(|d| doca_taskbar::release(d.window()));
+        for d in &self.docks {
+            doca_taskbar::release(d.window());
+            // Or its strip would be measured as part of the Windows taskbar.
+            if let Some((w, ..)) = d.own_bar() {
+                doca_taskbar::release(w);
+            }
+        }
         doca_taskbar::restore();
     }
 

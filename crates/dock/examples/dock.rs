@@ -216,7 +216,7 @@ fn main() -> Result<()> {
             usage: Usage { processor: 0.27, memory: 0.62 },
             drives: if scene.starts_with("notice") { vec![Drive { letter: 'E', name: "KINGSTON".into() }] } else { vec![] },
             desktops: (scene == "desktops" || scene == "desktops-upright").then(|| Desktops { current: 1, names: vec!["".into(), "Trabalho".into(), "".into()] }),
-            // `em-uso`: with someone on the microphone and camera.
+            // `in-use`: with someone on the microphone and camera.
             mic: (scene == "in-use").then(|| Mic { who: who(), muted: false }),
             camera: if scene == "in-use" { who() } else { vec![] },
             keyboard: Some(Keyboard { current: 0, everything: ["PT", "EN", "日"].map(|s| Script { id: 1, abbreviation: s.into(), name: s.into() }).into() }),
@@ -231,13 +231,13 @@ fn main() -> Result<()> {
         if scene.starts_with("hide") || scene == "background" {
             dock.options(&Options { replace_taskbar: false, icons: Collapse::Hide, clock: Collapse::Hide, windows_key: true, start_with_windows: false, keep_clips: true, ..Default::default() });
         }
-        // `separa-icones-relogio`, each 0, 1 or 2: in view, a single icon only, hidden.
+        // `split-icons-clock`, each 0, 1 or 2: in view, a single icon only, hidden.
         if let Some((a, b)) = scene.strip_prefix("split-").and_then(|n| n.split_once('-')) {
             let mode = |n: &str| [Collapse::Never, Collapse::One, Collapse::Hide][n.parse::<usize>().unwrap_or(0).min(2)];
             dock.options(&Options { icons: mode(a), clock: mode(b), row: 1, clock_row: 1, ..Default::default() });
             dock.rebuild();
         }
-        // `junta-0` to `junta-3`: the clock stuck on each side, with the pointer on an icon.
+        // `join-0` to `join-3`: the clock stuck on each side, with the pointer on an icon.
         if let Some(n) = scene.strip_prefix("join-").and_then(|n| n.parse::<usize>().ok()) {
             dock.options(&Options { row: 1, joint: [Joint::Above, Joint::Below, Joint::Left, Joint::Right][n], ..Default::default() });
             dock.rebuild();
@@ -363,7 +363,7 @@ fn main() -> Result<()> {
                 can_advance: true,
             }));
         }
-        // `vidro-0` to `vidro-3`: different looks, with the timer showing and the pointer on an icon.
+        // `glass-0` to `glass-3`: different looks, with the timer showing and the pointer on an icon.
         if let Some(n) = scene.strip_prefix("glass-").and_then(|n| n.parse::<usize>().ok()) {
             let n0 = Appearance::default();
             let manner = [
@@ -400,7 +400,7 @@ fn main() -> Result<()> {
         if scene == "loose" {
             lets_go(&dock)?;
         }
-        // `captura-0` to `captura-7`: on each edge (bottom, top, left, right); from 4 on, with the dock
+        // `capture-0` to `capture-7`: on each edge (bottom, top, left, right); from 4 on, with the dock
         // hidden.
         if let Some(n) = scene.strip_prefix("capture-").and_then(|n| n.parse::<usize>().ok()) {
             let mode = if n > 3 { Collapse::Hide } else { Collapse::Never };
