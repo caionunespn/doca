@@ -202,6 +202,7 @@ Want to help with the code? Start with [Contributing](CONTRIBUTING.md) and [How 
 Created by **Caio Nunes** and released under the [MIT license](LICENSE).
 
 - `compose`, `motion` and `shapes` come from [Smooth](https://github.com/fursonek/smooth) (MIT or Apache-2.0), and the tray technique from [ManagedShell](https://github.com/cairoshell/ManagedShell) (Apache-2.0). License texts are in [`instalador/LICENCAS.txt`](instalador/LICENCAS.txt).
+- The font of the terminal themes is [VT323](https://github.com/phoikoi/VT323), by Peter Hull (OFL 1.1).
 - Video: music ["Future Bass - Stellar Echo"](https://freemusicarchive.org/music/aurosonmusic/single/future-bass-stellar-echo/) by AurosonMusic ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), edited; sounds by Kenney and Joseph Sardin (CC0). The Windows wallpaper and icons belong to Microsoft.
 
 <sub>Doca is an independent project, not affiliated with Microsoft.</sub>

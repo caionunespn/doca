@@ -202,6 +202,7 @@ Quer ajudar com o código? Comece por [Como contribuir](CONTRIBUTING.pt-BR.md) e
 Criada por **Caio Nunes**, sob a [licença MIT](LICENSE).
 
 - `compose`, `motion` e `shapes` vêm do [Smooth](https://github.com/fursonek/smooth) (MIT ou Apache-2.0), e a técnica da bandeja, do [ManagedShell](https://github.com/cairoshell/ManagedShell) (Apache-2.0). Os textos das licenças estão em [`instalador/LICENCAS.txt`](instalador/LICENCAS.txt).
+- A fonte dos temas de terminal é a [VT323](https://github.com/phoikoi/VT323), de Peter Hull (OFL 1.1).
 - Vídeo: música ["Future Bass - Stellar Echo"](https://freemusicarchive.org/music/aurosonmusic/single/future-bass-stellar-echo/), de AurosonMusic ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), editada; sons de Kenney e Joseph Sardin (CC0). O papel de parede e os ícones do Windows são da Microsoft.
 
 <sub>A Doca é um projeto independente, sem ligação com a Microsoft.</sub>
