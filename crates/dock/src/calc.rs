@@ -55,6 +55,14 @@ pub fn thumbnails(sizes: &[Option<(f32, f32)>], free: f32, larger: (f32, f32), s
     (widths.iter().map(|w| (w * k).floor()).collect(), (larger.1 * k).floor())
 }
 
+/// For the ones stacked on an upright dock: the height of each and the width of all, in a column of `free` where each
+/// also takes `around`. `None` when that would leave less than `smaller` to see: then only the titles are worth showing.
+pub fn stacked(sizes: &[Option<(f32, f32)>], free: f32, around: f32, larger: (f32, f32), smaller: (f32, f32)) -> Option<(Vec<f32>, f32)> {
+    let turned: Vec<_> = sizes.iter().map(|m| m.map(|(w, h)| (h, w))).collect();
+    let (tall, width) = thumbnails(&turned, free - around * sizes.len() as f32, (larger.1, larger.0), larger.1.min(smaller.1 * 2.0));
+    tall.iter().all(|h| *h >= smaller.1).then_some((tall, width.max(smaller.0)))
+}
+
 pub fn adjustment(x: f32, placements: impl Iterator<Item = (f32, f32)>) -> Option<usize> {
     placements.enumerate().find(|(_, (c, w))| *w > 0.0 && x >= c - w / 2.0 && x < c + w / 2.0).map(|(i, _)| i)
 }
@@ -222,6 +230,17 @@ mod tests {
         assert!(w.iter().sum::<f32>() <= 1000.0 && h < 130.0 && (w[0] / h - 16.0 / 9.0).abs() < 0.05);
         // Long, narrow and no thumbnail.
         assert_eq!(thumbnails(&[Some((3000.0, 500.0)), Some((100.0, 900.0)), None], 1000.0, (240.0, 130.0), 120.0).0, [240.0, 120.0, 120.0]);
+    }
+
+    #[test]
+    fn stacked_ones_stay_readable_or_become_a_list() {
+        // At 200% on a 1080 screen, in pixels.
+        let does = |n: usize| stacked(&vec![Some((1920.0, 1080.0)); n], 1040.0, 68.0, (378.0, 264.0), (256.0, 80.0));
+        for n in 1..=7 {
+            let (tall, width) = does(n).unwrap();
+            assert!(tall.iter().sum::<f32>() + 68.0 * n as f32 <= 1040.0 && width >= 256.0, "{n}: {tall:?} {width}");
+        }
+        assert_eq!((does(8), does(40)), (None, None));
     }
 
     #[test]
