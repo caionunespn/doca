@@ -324,7 +324,8 @@ impl Doca {
                 // Letting go of the window ends its threads too.
                 self.shop = None;
                 doca_widgets::draw::drop_cover();
-                return self.end_trial();
+                self.end_trial();
+                return self.gfx.trim();
             }
             StoreRequest::Reload => {
                 if let Some(s) = &mut self.shop {
