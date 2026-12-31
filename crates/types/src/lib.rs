@@ -1,8 +1,10 @@
 //! What the parts exchange with each other. Nothing Windows here.
+mod block;
 mod item;
 mod space;
 mod text_edit;
 
+pub use block::*;
 pub use item::*;
 use serde::{Deserialize, Serialize};
 pub use space::*;
