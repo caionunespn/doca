@@ -75,7 +75,7 @@ A misspelt field is refused, not ignored.
 
 There is no text color: Doca picks one that can be read over yours. The Windows contrast theme always wins.
 
-**Pictures:** PNG or JPEG, with lowercase names without spaces. Wallpaper up to 3840×2160; icons up to 512×512, best with a transparent background. Up to 64 icons, and 8 MB for the whole item. A picture nobody uses is refused.
+**Pictures:** PNG or JPEG, with lowercase names without spaces. Wallpaper up to 3840×2160; icons up to 512×512, best with a transparent background. Up to 64 icons, for up to 200 programs, and 8 MB for the whole item. A picture nobody uses is refused.
 
 ## Widget
 

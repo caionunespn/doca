@@ -1803,9 +1803,6 @@ Neues Widget
 > Não há espaço livre na tela para mais este widget
 Auf dem Bildschirm ist kein Platz mehr für dieses Widget
 
-> O Windows está trocando o seu papel de parede sozinho, e a Doca não consegue ligar isso de novo depois. Usar o papel do tema mesmo assim?
-Windows wechselt dein Hintergrundbild automatisch, und Doca kann das später nicht wieder einschalten. Trotzdem das Bild des Designs verwenden?
-
 > O catálogo é mais antigo do que um já visto
 Der Katalog ist älter als ein bereits bekannter
 
@@ -1916,3 +1913,9 @@ Prozessor und Speicher, jetzt und in den letzten Minuten
 
 > Fone
 Kopfhörer
+
+> A Doca não consegue devolver depois o papel de parede que está aí agora. Usar o papel do tema mesmo assim?
+Doca kann das jetzige Hintergrundbild später nicht wiederherstellen. Trotzdem das Bild des Designs verwenden?
+
+> Você já tem {}, e este item fica no lugar dele. A versão que está aí não dá para baixar de novo. Substituir?
+Du hast {} schon, und dieses Element ersetzt es. Die vorhandene Version lässt sich nicht erneut herunterladen. Ersetzen?

@@ -52,7 +52,9 @@ use windows::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED};
 use windows::Win32::System::Diagnostics::Debug::MessageBeep;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Power::RegisterPowerSettingNotification;
-use windows::Win32::System::SystemServices::GUID_POWER_SAVING_STATUS;
+use windows::Win32::System::Power::POWERBROADCAST_SETTING;
+use windows::Win32::System::RemoteDesktop::{WTSRegisterSessionNotification, NOTIFY_FOR_THIS_SESSION};
+use windows::Win32::System::SystemServices::{GUID_CONSOLE_DISPLAY_STATE, GUID_POWER_SAVING_STATUS};
 use windows::Win32::System::Threading::CreateMutexW;
 use windows::Win32::System::WinRT::*;
 use windows::Win32::UI::HiDpi::*;
@@ -70,10 +72,14 @@ const LAUNCHPAD: i32 = 1;
 const WINDOWS_KEY: i32 = 2;
 const CLIPS: i32 = 3;
 
+const LOCKED: u8 = 1;
+const DARK: u8 = 2;
 enum Event {
     /// The person confirmed, for this space as it was in the question.
     DeleteSpace(Space),
     OpenWindows(Vec<WindowInfo>, bool),
+    /// Nobody sees the screen, for one of the two reasons below.
+    Away(u8, bool),
     Status(Status),
     Apps(Vec<App>),
     Icon(String, Option<Image>),
@@ -169,7 +175,12 @@ unsafe extern "system" fn central_proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) ->
             {
                 queue.put(Event::ScreenChanged)
             }
+            WM_WTSSESSION_CHANGE if matches!(w.0 as u32, WTS_SESSION_LOCK | WTS_SESSION_UNLOCK) => queue.put(Event::Away(LOCKED, w.0 as u32 == WTS_SESSION_LOCK)),
             WM_POWERBROADCAST if w.0 as u32 == PBT_POWERSETTINGCHANGE => {
+                let s = l.0 as *const POWERBROADCAST_SETTING;
+                if !s.is_null() && unsafe { (*s).PowerSetting } == GUID_CONSOLE_DISPLAY_STATE {
+                    return queue.put(Event::Away(DARK, unsafe { (*s).Data[0] } == 0));
+                }
                 let now = is_saving();
                 if SAVING.swap(now, Ordering::Relaxed) != now {
                     queue.put(Event::ScreenChanged);
@@ -231,6 +242,7 @@ struct Doca {
     shelf: Shelf,
     notes: theme::Notes,
     theme_icons: theme::Icons,
+    away: u8,
     /// Only while open.
     shop: Option<shop::Shop>,
     /// The theme being tried, not yet installed.
@@ -281,6 +293,10 @@ impl Doca {
             match e {
                 // The title of an inner window or one that doesn't even show also notifies. The first time there's no
                 // watcher yet.
+                Event::Away(why, on) => {
+                    self.away = if on { self.away | why } else { self.away & !why };
+                    self.desk.rest(self.away != 0);
+                }
                 Event::OpenWindows(js, fullscreen) if js == self.state.windows && fullscreen == self.fullscreen && self.status_watcher.is_some() => self.see_trash(),
                 Event::OpenWindows(js, fullscreen) => {
                     self.titles = js.iter().map(|j| (j.id, j.title.clone())).collect();
@@ -1194,12 +1210,13 @@ impl Doca {
         let installed: Vec<_> = self.shelf.list().into_iter().chain(doca_widgets::models::all().into_iter().map(|p| p.info)).map(|i| i.id).collect();
         let c = backup::of_here(c, &known, &installed, &self.options);
         // The catalog number is this computer's: a file can neither lower it nor lock the store.
+        let had = self.store.theme.is_some();
         self.store = StoreConfig { last_catalog: self.store.last_catalog, ..c.store };
         self.state.pinned_apps = c.pinned_apps;
         self.state.folders = c.folders;
         self.state.bring_spaces(c.spaces);
         self.launchpad.folders(&self.state.folders);
-        self.theme_from_file();
+        self.theme_from_file(had);
         self.widgets_at(Some(c.blocks));
         self.apply(c.options);
         self.settle_in(true);
@@ -1467,6 +1484,7 @@ fn run(side_by_side: bool, seconds: Option<u32>, did_not_update: bool, item: Opt
             // Side by side is only for trying out: it doesn't change what was chosen.
             store,
             notes: theme::Notes(store_folder),
+            away: 0,
             theme_icons,
             shop: None,
             trial: None,
@@ -1536,7 +1554,10 @@ fn run(side_by_side: bool, seconds: Option<u32>, did_not_update: bool, item: Opt
         }
         SAVING.store(is_saving(), Ordering::Relaxed);
         // Until the program ends.
-        _ = RegisterPowerSettingNotification(HANDLE(hwnd.0), &GUID_POWER_SAVING_STATUS, DEVICE_NOTIFY_WINDOW_HANDLE);
+        for what in [&GUID_POWER_SAVING_STATUS, &GUID_CONSOLE_DISPLAY_STATE] {
+            _ = RegisterPowerSettingNotification(HANDLE(hwnd.0), what, DEVICE_NOTIFY_WINDOW_HANDLE);
+        }
+        _ = WTSRegisterSessionNotification(hwnd, NOTIFY_FOR_THIS_SESSION);
 
         let f = queue.clone();
         let _windows = doca_windows::watch(move || f.put(Event::OpenWindows(doca_windows::enumerate_all(), doca_windows::is_fullscreen())));

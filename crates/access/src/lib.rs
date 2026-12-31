@@ -164,7 +164,7 @@ fn request() -> u32 {
 }
 
 /// What the reader wants written, until the window comes for it.
-type Text = Arc<Mutex<String>>;
+type Text = Arc<Mutex<Option<String>>>;
 
 struct Hands {
     window: isize,
@@ -178,7 +178,7 @@ impl ActionHandler for Hands {
             (Action::Click, _) => PRESS,
             (Action::Focus, _) => FOCUS,
             (Action::SetValue, Some(ActionData::Value(v))) => {
-                *self.text.lock().unwrap_or_else(|e| e.into_inner()) = v.into();
+                *self.text.lock().unwrap_or_else(|e| e.into_inner()) = Some(v.into());
                 WRITE
             }
             (Action::SetValue, Some(ActionData::NumericValue(v))) => (v.clamp(0.0, 100.0) * 10.0).round() as isize,
@@ -236,7 +236,8 @@ impl Host {
     fn write(&self, node: NodeId) {
         const SELECT_ALL: u16 = 1;
         const ERASE: u16 = 8;
-        let text = std::mem::take(&mut *self.text.lock().unwrap_or_else(|e| e.into_inner()));
+        // Of two requests in a row, the first one already took the newest text.
+        let Some(text) = self.text.lock().unwrap_or_else(|e| e.into_inner()).take() else { return };
         let is_field = |v: View| ids(&v).iter().position(|i| *i == node).is_some_and(|i| matches!(v.parts[i].kind, Kind::Field(_)));
         if !self.now().is_some_and(is_field) {
             return;
@@ -249,17 +250,19 @@ impl Host {
     }
     /// Walks there with Tab, which each window already understands. Where Tab does nothing, stays.
     fn walk(&self, node: NodeId) {
-        let at = || self.now().and_then(|v| Some((*ids(&v).get(v.focus?)?, v.parts.len())));
-        let Some((start, n)) = at() else { return };
+        // A list that rolls has more than what is in sight, but not this much.
+        const FAR: usize = 1000;
+        let at = || self.now().and_then(|v| ids(&v).get(v.focus?).copied());
+        let Some(start) = at() else { return };
         self.passing.set(true);
         let mut here = start;
-        for _ in 0..n {
+        for _ in 0..FAR {
             if here == node {
                 break;
             }
             unsafe { SendMessageW(self.window, WM_KEYDOWN, Some(WPARAM(VK_TAB.0.into())), Some(LPARAM(1))) };
             match at() {
-                Some((next, _)) if next != here && next != start => here = next,
+                Some(next) if next != here && next != start => here = next,
                 _ => break,
             }
         }
@@ -464,6 +467,10 @@ mod tests {
         assert_eq!(ask(Action::SetValue, ids[0], write("Maré\n2")), ("Maré2".into(), 0), "over what was there, without line breaks");
         assert_eq!(ask(Action::SetValue, ids[1], write("x")), ("Maré2".into(), 0), "a button has no text");
         assert_eq!(ask(Action::SetValue, ids[0], write("")), (String::new(), 0));
+        // Two in a row, before the window came for the first.
+        let _ = unsafe { PostMessageW(Some(window), request(), WPARAM(ids[0].0 as usize), LPARAM(WRITE)) };
+        S.with_borrow_mut(|s| s.text = "fica".into());
+        assert_eq!(ask(Action::Click, ids[0], None).0, "fica");
         assert_eq!(ask(Action::Focus, NodeId(7), None).1, 0, "one that left: goes around and back");
         unsafe { DestroyWindow(window) }.unwrap();
     }

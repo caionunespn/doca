@@ -1803,9 +1803,6 @@ Nuevo widget
 > Não há espaço livre na tela para mais este widget
 No hay espacio libre en la pantalla para este widget
 
-> O Windows está trocando o seu papel de parede sozinho, e a Doca não consegue ligar isso de novo depois. Usar o papel do tema mesmo assim?
-Windows está cambiando tu fondo de pantalla por su cuenta y Doca no puede volver a activarlo después. ¿Usar de todos modos el fondo del tema?
-
 > O catálogo é mais antigo do que um já visto
 El catálogo es más antiguo que uno ya visto
 
@@ -1916,3 +1913,9 @@ Procesador y memoria, ahora y en los últimos minutos
 
 > Fone
 Auriculares
+
+> A Doca não consegue devolver depois o papel de parede que está aí agora. Usar o papel do tema mesmo assim?
+Doca no podrá devolver después el fondo de pantalla que tienes ahora. ¿Usar el fondo del tema de todos modos?
+
+> Você já tem {}, e este item fica no lugar dele. A versão que está aí não dá para baixar de novo. Substituir?
+Ya tienes {}, y este elemento ocupará su lugar. La versión que tienes no se puede volver a descargar. ¿Reemplazarla?

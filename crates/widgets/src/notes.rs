@@ -1,6 +1,7 @@
 //! What the person writes in the notes. Stays in this computer's folder, out of the items and of the exported file.
 use std::collections::BTreeMap;
 use std::fs;
+use std::io::ErrorKind;
 use std::path::PathBuf;
 
 /// In characters.
@@ -12,10 +13,21 @@ pub struct Notes {
 }
 
 impl Notes {
-    /// Without a file it only lasts until it closes.
+    /// Without a file it only lasts until it closes. One that is there and can't be read isn't written over.
     pub fn open(file: Option<PathBuf>) -> Notes {
-        let all = file.as_ref().and_then(|f| serde_json::from_slice(&fs::read(f).ok()?).ok()).unwrap_or_default();
-        Notes { file, all }
+        let all = match file.as_ref().map(fs::read) {
+            Some(Ok(b)) => serde_json::from_slice(&b).ok(),
+            Some(Err(e)) if e.kind() != ErrorKind::NotFound => {
+                eprintln!("doca: {e}");
+                return Notes { file: None, all: BTreeMap::new() };
+            }
+            _ => Some(BTreeMap::new()),
+        };
+        let mut file = file;
+        if all.is_none() {
+            file = file.filter(|f| fs::rename(f, f.with_extension("estragado.json")).is_ok());
+        }
+        Notes { file, all: all.unwrap_or_default() }
     }
     pub fn get(&self, key: u32) -> &str {
         self.all.get(&key).map_or("", String::as_str)
@@ -64,6 +76,23 @@ mod tests {
         // A half-written file never takes the place of the good one.
         fs::write(file.with_extension("novo"), "{").unwrap();
         assert_eq!(Notes::open(Some(file.clone())).get(3), "um\ndois");
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn notes_that_cannot_be_read_are_not_erased() {
+        let folder = std::env::temp_dir().join(format!("doca-notas-ruins-{}", std::process::id()));
+        let file = folder.join("notas.json");
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(&file, "{\"3\": \"importa").unwrap();
+        Notes::open(Some(file.clone())).set(4, "nova").unwrap();
+        assert_eq!(fs::read_to_string(file.with_extension("estragado.json")).unwrap(), "{\"3\": \"importa");
+        assert_eq!(Notes::open(Some(file.clone())).get(4), "nova");
+        // There, but not readable right now: a folder answers like a file someone locked.
+        fs::remove_file(&file).unwrap();
+        fs::create_dir(&file).unwrap();
+        let mut n = Notes::open(Some(file.clone()));
+        assert!(n.set(4, "outra").is_ok() && n.get(4) == "outra" && file.is_dir());
         fs::remove_dir_all(folder).unwrap();
     }
 

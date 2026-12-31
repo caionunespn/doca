@@ -50,6 +50,9 @@ pub fn check(info: &ItemInfo, content: &Content) -> Result<(), Refused> {
     }
 }
 
+/// Programs whose icon a theme changes.
+const ICONS: usize = 200;
+
 fn theme(t: &ThemeSpec) -> Result<(), Refused> {
     if t.magnifier > 90 || t.tint_strength > 60 || t.tint.len() > 2 {
         return bad("lupa ou tinta");
@@ -57,7 +60,7 @@ fn theme(t: &ThemeSpec) -> Result<(), Refused> {
     if let Some(c) = std::iter::once(&t.accent).chain(&t.tint).find(|c| hex_color(c).is_none()) {
         return bad(format!("cor {c}"));
     }
-    if t.icons.keys().any(|k| k.is_empty() || k.len() > 200 || k.contains(char::is_control) || *k != k.to_lowercase()) {
+    if t.icons.len() > ICONS || t.icons.keys().any(|k| k.is_empty() || k.len() > 200 || k.contains(char::is_control) || *k != k.to_lowercase()) {
         return bad("icones");
     }
     Ok(())

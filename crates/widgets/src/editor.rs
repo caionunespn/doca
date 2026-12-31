@@ -70,7 +70,8 @@ impl Drop for Editor {
     fn drop(&mut self) {
         unsafe {
             if IsWindow(Some(self.0)).as_bool() {
-                let _ = DestroyWindow(self.0);
+                // It saves what was written since the last time, and destroys itself.
+                SendMessageW(self.0, WM_CLOSE, None, None);
             }
         }
     }
@@ -135,4 +136,25 @@ unsafe extern "system" fn receives(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRE
         _ => {}
     }
     DefWindowProcW(h, m, w, l)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::RefCell;
+
+    #[test]
+    fn closed_right_after_a_letter_it_still_saves() {
+        let said = Rc::new(RefCell::new(vec![]));
+        let s = said.clone();
+        let off = RECT { left: -9000, top: 0, right: -8800, bottom: 100 };
+        let palette = Palette::new(true, Color::read("#dc1f3a").unwrap(), 0.8);
+        let e = Editor::open(off, 1.0, "Segoe UI", &palette, "Notas", "um", Rc::new(move |t, last| s.borrow_mut().push((t, last)))).unwrap();
+        unsafe {
+            let field = GetWindow(e.0, GW_CHILD).unwrap();
+            SendMessageW(field, WM_CHAR, Some(WPARAM(b'a' as usize)), None);
+        }
+        drop(e);
+        assert_eq!(*said.borrow(), [("uma".to_string(), true)]);
+    }
 }

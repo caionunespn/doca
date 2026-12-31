@@ -1,7 +1,8 @@
 //! For the community's repository; see its README.
 //! `loja abrir <arquivo.doca> <itens>` writes the item's folder, to send it.
 //! `loja conferir <itens>` says what is wrong with each item.
-//! `loja montar <itens> <saída> <número> [catálogo anterior]` writes the catalog and the files that are new in it.
+//! `loja montar <itens> <saída> <número> [catálogo anterior]` writes the catalog and the files that are new in it. The
+//! signature of the earlier one is next to it: `anterior.json` and `anterior.assinatura`.
 use doca_store::{image, Catalog, Entry, Package, Refused};
 use doca_types::{Content, Image, ItemInfo};
 use doca_widgets::models;
@@ -36,7 +37,15 @@ fn main() -> Answer<()> {
             Ok(())
         }
         ["montar", items, out, number] => assemble(items.as_ref(), out.as_ref(), number, None),
-        ["montar", items, out, number, before] => assemble(items.as_ref(), out.as_ref(), number, Some(before.as_ref())),
+        ["montar", items, out, number, before] => {
+            // What it says goes into the next one, which gets the store's signature.
+            let get = |f: &Path| std::fs::read(f).map_err(|e| format!("{}: {e}", f.display()));
+            let s = doca_update::store::Signed { catalog: get(before.as_ref())?, signature: get(&Path::new(before).with_extension("assinatura"))? };
+            if !s.is_ours() {
+                return Err("o catálogo anterior não tem a assinatura da loja: alguém pode ter mexido na release".into());
+            }
+            assemble(items.as_ref(), out.as_ref(), number, Some(before.as_ref()))
+        }
         _ => Err("uso: loja abrir <arquivo.doca> <itens> | loja conferir <itens> | loja montar <itens> <saída> <número> [catálogo anterior]".into()),
     }
 }
@@ -127,18 +136,17 @@ fn assemble(items: &Path, out: &Path, number: &str, before: Option<&Path>) -> An
         let b = p.write().map_err(why)?;
         let digest = doca_update::in_hex(&doca_update::signature::digest(&b[..])?);
         let id = p.info.id.clone();
-        if let Some(old) = before.iter().flat_map(|b| &b.items).find(|e| e.info.id == id) {
-            if old.digest == digest {
-                entries.push(old.clone());
-                continue;
+        let old = before.iter().flat_map(|b| &b.items).find(|e| e.info.id == id);
+        // The same file stays in the release where it is.
+        let release = old.filter(|o| o.digest == digest).map_or(number, |o| o.release);
+        if release == number {
+            if let Some(o) = old.filter(|o| p.info.version <= o.info.version) {
+                return Err(format!("{id}: mudou, e a versão ainda é {}", o.info.version));
             }
-            if p.info.version <= old.info.version {
-                return Err(format!("{id}: mudou, e a versão ainda é {}", old.info.version));
-            }
+            put(&format!("{id}.doca"), &b)?;
+            println!("{id} {}", p.info.version);
         }
-        put(&format!("{id}.doca"), &b)?;
-        println!("{id} {}", p.info.version);
-        entries.push(Entry { thumb: p.picture().map(|i| thumb(&i)).transpose()?, info: p.info, content: p.content, release: number, size: b.len() as u64, digest });
+        entries.push(Entry { thumb: p.picture().map(|i| thumb(&i)).transpose()?, info: p.info, content: p.content, release, size: b.len() as u64, digest });
     }
     put("catalogo.json", &Catalog { number, items: entries }.write().map_err(why)?)
 }
@@ -215,6 +223,13 @@ mod tests {
         let back = base.join("volta");
         std::fs::create_dir(&back).unwrap();
         unpack(&two.join("muda.doca"), &back).unwrap();
+        // The text always comes from the folder.
+        let mut forged = Catalog::read(&std::fs::read(&before).unwrap(), 0).unwrap();
+        forged.items[0].info.name = "Falso".into();
+        let (file, three) = (base.join("falso.json"), base.join("3"));
+        std::fs::write(&file, forged.write().unwrap()).unwrap();
+        assemble(&items, &three, "3", Some(&file)).unwrap();
+        assert!(!std::fs::read_to_string(three.join("catalogo.json")).unwrap().contains("Falso"));
         assert_eq!(read_item(&back.join("muda")), read_item(&items.join("muda")));
         assert!(unpack(&two.join("muda.doca"), &back).is_err());
         // The folder's name, one of Doca's own and what isn't a picture.

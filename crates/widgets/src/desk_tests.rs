@@ -156,6 +156,11 @@ fn repaints_only_what_changed_and_nothing_while_paused() {
     assert_eq!(t.desk.0.refresh(), 0);
     t.desk.pause(false);
     assert_eq!(t.desk.0.refresh(), 0);
+    t.desk.rest(true);
+    hour("03:21");
+    assert_eq!(t.desk.0.refresh(), 0);
+    hour("03:22");
+    t.desk.rest(false);
     let s = t.desk.0.st.borrow();
     assert!(spoken(&s.widget(2).unwrap().1.places).contains("03:22"));
 }

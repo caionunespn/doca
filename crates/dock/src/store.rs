@@ -187,6 +187,10 @@ impl Store {
         }
     }
 
+    /// Before another window of ours opens.
+    pub fn wait(&self) {
+        self.d.hold(true);
+    }
     pub fn to_front(&self) {
         unsafe {
             let _ = SetForegroundWindow(self.d.window);
@@ -829,14 +833,16 @@ impl Internal {
         }
     }
     fn request(&self, r: StoreRequest) {
-        // These open a window of Windows, and the store waits behind it.
-        self.holds.set(match &r {
-            StoreRequest::Export(_) | StoreRequest::Send(_) | StoreRequest::Import | StoreRequest::NewWidget | StoreRequest::Wallpaper => true,
-            // What is nowhere else asks before going.
-            StoreRequest::Remove(id) => self.st.borrow().view.cards.iter().any(|c| c.info.id == *id && !c.listed),
-            _ => false,
-        });
+        // These open a window of Windows. The ones that ask something first say so themselves.
+        self.hold(matches!(r, StoreRequest::Export(_) | StoreRequest::Send(_) | StoreRequest::Import | StoreRequest::NewWidget));
         (self.ask)(r);
+    }
+    /// The store waits behind another window, instead of closing or covering it.
+    fn hold(&self, on: bool) {
+        if self.holds.replace(on) != on {
+            let place = if on { HWND_NOTOPMOST } else { HWND_TOPMOST };
+            let _ = unsafe { SetWindowPos(self.window, Some(place), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER) };
+        }
     }
 
     fn create_menu(&self) {
@@ -1085,7 +1091,7 @@ impl Internal {
                 }
             }
             WM_ACTIVATE => {
-                self.holds.set(false);
+                self.hold(false);
                 return None;
             }
             // The shadow lets clicks through to what is below.
@@ -1147,7 +1153,7 @@ unsafe extern "system" fn receives(w: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> L
 mod tests {
     //! With a real window and made-up messages, which don't touch the person's pointer.
     use super::*;
-    use crate::store_scene::tests::{card, view};
+    use crate::store_scene::tests::view;
     use doca_types::Appearance;
     use windows::Win32::System::WinRT::*;
 
@@ -1270,15 +1276,17 @@ mod tests {
     }
 
     #[test]
-    fn it_only_waits_behind_a_question_when_there_is_one() {
-        let mut mine = card("so-meu", "Só meu", "Eu", true, CardState::New);
-        (mine.mine, mine.listed) = (true, false);
-        let mut v = view();
-        v.cards.push(mine);
-        let t = table(v);
-        t.store.d.request(StoreRequest::Remove("tema-2".into()));
-        assert!(!t.store.d.is_busy());
-        t.store.d.request(StoreRequest::Remove("so-meu".into()));
-        assert!(t.store.d.is_busy());
+    fn it_waits_behind_the_window_it_opened() {
+        let t = table(view());
+        let over = || unsafe { GetWindowLongPtrW(t.store.d.window, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 != 0 };
+        assert!(over() && !t.store.d.is_busy());
+        for opens in [&(|| t.store.d.request(StoreRequest::Import)) as &dyn Fn(), &|| t.store.wait()] {
+            opens();
+            assert!(!over() && t.store.d.is_busy());
+            unsafe { SendMessageW(t.store.d.window, WM_ACTIVATE, Some(WPARAM(WA_ACTIVE as usize)), None) };
+            assert!(over() && !t.store.d.is_busy());
+        }
+        t.store.d.request(StoreRequest::Reload);
+        assert!(over() && !t.store.d.is_busy());
     }
 }

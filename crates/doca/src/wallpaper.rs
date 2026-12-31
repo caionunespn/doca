@@ -44,8 +44,12 @@ fn taken(s: PWSTR) -> String {
 /// `None` when it couldn't be given back later: a slide show, or Windows' own picture of the day.
 pub fn read() -> Option<Walls> {
     if let Some(f) = pretend() {
-        let known = std::fs::read(f).ok().and_then(|b| serde_json::from_slice::<Option<Walls>>(&b).ok());
-        return known.unwrap_or_else(|| Some(Walls { each: vec![("teste".into(), "antes.jpg".into())], fit: DWPOS_FILL.0 }));
+        let known = std::fs::read(&f).ok().and_then(|b| serde_json::from_slice::<Option<Walls>>(&b).ok());
+        let file = f.with_file_name("antes.jpg");
+        return known.unwrap_or_else(|| {
+            _ = std::fs::write(&file, "");
+            Some(Walls { each: vec![("teste".into(), file)], fit: DWPOS_FILL.0 })
+        });
     }
     let (mut kind, mut n) = (0u32, 4u32);
     let key = w!(r"Software\Microsoft\Windows\CurrentVersion\Explorer\Wallpapers");
@@ -85,7 +89,7 @@ pub fn set(w: &Walls) -> Result<()> {
         for (monitor, picture) in &w.each {
             if picture.as_os_str().is_empty() {
                 worst = worst.and(d.Enable(false));
-            } else if picture.exists() {
+            } else if picture.exists() && d.GetWallpaper(&HSTRING::from(monitor.as_str())).map(taken).ok().map(PathBuf::from).as_ref() != Some(picture) {
                 worst = worst.and(d.SetWallpaper(&HSTRING::from(monitor.as_str()), &HSTRING::from(picture.as_path())));
             }
         }
@@ -106,7 +110,32 @@ pub fn everywhere(picture: &Path) -> Result<()> {
     }
 }
 
+/// The folder of the copies Windows makes for itself, and writes over at the next change.
+fn windows_own() -> Option<PathBuf> {
+    Some(PathBuf::from(std::env::var_os("APPDATA")?).join(r"Microsoft\Windows\Themes"))
+}
+
+/// A wallpaper that can't change doesn't stop the rest of the theme.
+pub fn say(r: Result<()>) {
+    if let Err(e) = r {
+        eprintln!("doca: {}", e.message());
+    }
+}
+
 impl Walls {
+    /// Whether every picture will still be there to give back. A person may have deleted the file and kept only
+    /// Windows' copy.
+    pub fn can_return(&self) -> bool {
+        let own = windows_own().map(|f| f.to_string_lossy().to_lowercase());
+        let lasts = |p: &Path| p.exists() && !own.as_ref().is_some_and(|f| Path::new(&p.to_string_lossy().to_lowercase()).starts_with(f));
+        self.each.iter().all(|(_, p)| p.as_os_str().is_empty() || lasts(p))
+    }
+    /// `to` only where the picture is `ours`: the others were chosen by the person later.
+    pub fn swap(&self, ours: impl Fn(&Path) -> bool, to: &Walls) -> Walls {
+        let of = |m: &String| to.each.iter().find(|t| t.0 == *m).or(to.each.first()).map(|t| t.1.clone());
+        let each = self.each.iter().map(|(m, p)| (m.clone(), of(m).filter(|_| ours(p)).unwrap_or_else(|| p.clone()))).collect();
+        Walls { each, fit: if self.each.iter().all(|(_, p)| ours(p)) { to.fit } else { self.fit } }
+    }
     /// The same picture on every one of these monitors.
     pub fn all(&self, picture: &Path) -> Walls {
         Walls { each: self.each.iter().map(|(m, _)| (m.clone(), picture.to_path_buf())).collect(), fit: DWPOS_FILL.0 }
@@ -116,6 +145,25 @@ impl Walls {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_what_lasts_can_be_given_back() {
+        let one = |p: PathBuf| Walls { each: vec![("m".into(), p)], fit: 4 };
+        let here = std::env::current_exe().unwrap();
+        assert!(one(here.clone()).can_return() && one(PathBuf::new()).can_return());
+        assert!(!one(here.with_file_name("apagado.jpg")).can_return());
+        let copy = windows_own().unwrap().join("TranscodedWallpaper");
+        assert!(!one(copy).can_return());
+    }
+
+    #[test]
+    fn a_picture_the_person_chose_later_stays() {
+        let walls = |a: &str, b: &str, fit| Walls { each: vec![("1".into(), a.into()), ("2".into(), b.into())], fit };
+        let ours = |p: &Path| p.starts_with("loja");
+        let before = walls("a.jpg", "b.jpg", 3);
+        assert_eq!(walls("loja/p.png", "loja/p.png", 4).swap(ours, &before), before);
+        assert_eq!(walls("loja/p.png", "nova.jpg", 4).swap(ours, &before), walls("a.jpg", "nova.jpg", 4));
+    }
 
     /// `cargo test -p doca -- --ignored wallpaper`: changes the real one for a moment, and gives it back.
     #[test]

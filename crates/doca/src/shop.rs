@@ -9,6 +9,7 @@ use doca_update::Version;
 use doca_widgets::{desk::translated, models};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use windows::Win32::System::Com::COINIT_MULTITHREADED;
 
 type Answer<T> = std::result::Result<T, String>;
 
@@ -61,7 +62,8 @@ pub(super) enum Arrived {
     Pictures(Vec<(String, Image)>),
     Package(String, Want, Answer<Package>),
     /// From a file.
-    Opened(Answer<Package>),
+    /// With its picture, which takes too long for the thread of the interface.
+    Opened(Answer<(Package, Option<Image>)>),
     Draft(PathBuf, std::result::Result<Package, Refused>),
     Note(String),
     /// The person was asked, and said yes.
@@ -80,10 +82,13 @@ fn why(r: Refused) -> String {
 }
 
 /// Off the interface's thread.
-pub(super) fn open_file(file: &Path) -> Answer<Package> {
+pub(super) fn open_file(file: &Path) -> Answer<(Package, Option<Image>)> {
     let fits = std::fs::metadata(file).is_ok_and(|m| m.len() <= 8 << 20);
     let bytes = std::fs::read(file).ok().filter(|_| fits).ok_or_else(|| why(Refused::TooBig))?;
-    Package::read(&bytes).map_err(why)
+    let p = Package::read(&bytes).map_err(why)?;
+    _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+    let picture = p.picture();
+    Ok((p, picture))
 }
 
 fn needs(info: &ItemInfo) -> Option<String> {
@@ -334,19 +339,18 @@ impl Doca {
                 self.look_at_store(true);
             }
             StoreRequest::Try(id) => self.get(id, Want::Try),
-            StoreRequest::Add(id, full) => self.get(id, Want::Add(full)),
+            StoreRequest::Add(id, full) => match self.replaced(self.shop.as_ref().and_then(|s| s.loose.as_ref()).filter(|p| p.info.id == id)) {
+                Some(name) => return self.ask_replace(&name, StoreRequest::Add(id, full)),
+                None => self.get(id, Want::Add(full)),
+            },
             StoreRequest::Update(id) => self.get(id, Want::Update),
-            StoreRequest::Keep => {
-                let r = self.keep_theme();
-                self.fail_in_shop(r);
-                self.count_again();
-            }
+            StoreRequest::Keep => match self.replaced(self.trial.as_ref()) {
+                Some(name) => return self.ask_replace(&name, StoreRequest::Keep),
+                None => self.keep_in_shop(),
+            },
             StoreRequest::Undo => self.end_trial(),
             StoreRequest::Wallpaper => {
-                self.ask_first(
-                    t("O Windows está trocando o seu papel de parede sozinho, e a Doca não consegue ligar isso de novo depois. Usar o papel do tema mesmo assim?").into(),
-                    StoreRequest::Wallpaper,
-                );
+                self.ask_first(t("A Doca não consegue devolver depois o papel de parede que está aí agora. Usar o papel do tema mesmo assim?").into(), StoreRequest::Wallpaper);
                 return;
             }
             StoreRequest::Form(id, full) => {
@@ -421,7 +425,27 @@ impl Doca {
             Ok(Some(s)) | Err(s) => queue.put(Event::Store(Arrived::Note(s))),
         });
     }
+    fn keep_in_shop(&mut self) {
+        let r = self.keep_theme();
+        self.fail_in_shop(r);
+        self.count_again();
+    }
+    /// The name of the installed item this one would take the place of, when it isn't the store's.
+    fn replaced(&self, p: Option<&Package>) -> Option<String> {
+        let p = p?;
+        let entry = self.shop.as_ref().and_then(|s| s.catalog.as_ref()).and_then(|c| c.items.iter().find(|e| e.info.id == p.info.id));
+        if entry.is_some_and(|e| e.info == p.info && e.content == p.content) {
+            return None;
+        }
+        self.shelf.get(&p.info.id).filter(|old| old != p).map(|old| old.info.name)
+    }
+    fn ask_replace(&self, name: &str, r: StoreRequest) {
+        self.ask_first(tf("Você já tem {}, e este item fica no lugar dele. A versão que está aí não dá para baixar de novo. Substituir?", &[&name]), r);
+    }
     fn ask_first(&self, text: String, r: StoreRequest) {
+        if let Some(s) = &self.shop {
+            s.window.wait();
+        }
         let queue = self.queue.clone();
         std::thread::spawn(move || {
             if confirm(&text) {
@@ -570,8 +594,8 @@ impl Doca {
                 s.window.to_front();
                 match r {
                     Err(e) => s.note = Some(e),
-                    Ok(p) => {
-                        if let Some(i) = p.picture() {
+                    Ok((p, picture)) => {
+                        if let Some(i) = picture {
                             s.pictures.insert(p.info.id.clone(), Arc::new(i));
                         }
                         s.window.tab(if matches!(p.content, Content::Theme(_)) { StoreTab::Themes } else { StoreTab::Widgets });
@@ -612,6 +636,8 @@ impl Doca {
                     self.draft_is_good(p);
                 }
             }
+            Arrived::Sure(StoreRequest::Keep) => self.keep_in_shop(),
+            Arrived::Sure(StoreRequest::Add(id, full)) => self.get(id, Want::Add(full)),
             Arrived::Sure(StoreRequest::Wallpaper) => {
                 if let Some(picture) = self.trial.as_ref().and_then(|p| self.notes.picture(p)) {
                     s.wall_kept = false;

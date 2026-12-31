@@ -136,6 +136,7 @@ struct State {
     notes: Notes,
     behind: Option<Behind>,
     paused: bool,
+    resting: bool,
     /// Pressed, and not yet moving: where, on which widget and on which piece.
     pressed: Option<((i32, i32), u32, Option<usize>)>,
     carry: Option<Carry>,
@@ -256,6 +257,7 @@ impl Desk {
             notes: Notes::open(file),
             behind: None,
             paused: false,
+            resting: false,
             pressed: None,
             carry: None,
             hint: None,
@@ -275,7 +277,8 @@ impl Desk {
     pub fn show(&self, items: Vec<Item>, board: Option<&Board>) {
         {
             let s = &mut *self.0.st.borrow_mut();
-            let keys: Vec<u32> = items.iter().map(|i| i.key).collect();
+            // Another widget may have gotten the number of notes that left.
+            let keys: Vec<u32> = items.iter().filter(|i| i.has_notes()).map(|i| i.key).collect();
             for i in items.iter().filter(|i| i.has_notes()) {
                 s.notes.adopt(i.key, &keys);
             }
@@ -319,7 +322,12 @@ impl Desk {
     pub fn rebuild(&self, manner: Manner) {
         {
             let s = &mut *self.0.st.borrow_mut();
-            (s.manner, s.look, s.screens, s.carry) = (manner, None, screens(), None);
+            let now = screens();
+            if now != s.screens {
+                // Of monitors that may be gone: the docks tell again.
+                s.fixed.clear();
+            }
+            (s.manner, s.look, s.screens, s.carry) = (manner, None, now, None);
             s.walls.clear();
             if let Some(h) = s.hint.take() {
                 let _ = unsafe { DestroyWindow(h.window) };
@@ -343,6 +351,12 @@ impl Desk {
         }
         self.0.reserve();
         self.0.refresh();
+    }
+    /// With the screen off or locked nothing is painted either, but every window stays where it is.
+    pub fn rest(&self, on: bool) {
+        self.0.st.borrow_mut().resting = on;
+        self.0.refresh();
+        beat(self.0.center, &self.0.st.borrow());
     }
     pub fn board(&self) -> Board {
         self.0.st.borrow().board.clone()
@@ -613,7 +627,7 @@ impl Inside {
     fn refresh(&self) -> usize {
         let s = &mut *self.st.borrow_mut();
         let mut painted = 0;
-        if s.paused || s.look.is_none() {
+        if s.paused || s.resting || s.look.is_none() {
             return painted;
         }
         let mut groups = std::mem::take(&mut s.groups);
@@ -724,6 +738,9 @@ impl Inside {
 
     fn write(&self, key: u32) {
         let _dpi = Dpi::fresh();
+        // The one already open, if any, saves what it has.
+        let other = self.st.borrow_mut().editor.take();
+        drop(other);
         let (at, k, p, name, text) = {
             let s = self.st.borrow();
             let Some((g, w)) = s.widget(key) else { return };
@@ -745,9 +762,6 @@ impl Inside {
                 std::mem::forget(d.st.borrow_mut().editor.take());
             }
         });
-        // The one from another note, if any, saves what it has.
-        let other = self.st.borrow_mut().editor.take();
-        drop(other);
         let face = self.gfx.shared.face().text;
         match Editor::open(at, k, face, &p, &name, &text, said) {
             Ok(e) => self.st.borrow_mut().editor = Some((key, e)),
@@ -1148,7 +1162,7 @@ pub fn translated(s: &str) -> String {
 
 /// The clock only runs while a song plays in some widget that shows how far it is.
 fn beat(center: HWND, s: &State) {
-    let runs = !s.paused && s.data.music.as_ref().is_some_and(|m| m.playing) && s.items.iter().any(Item::follows_song);
+    let runs = !s.paused && !s.resting && s.data.music.as_ref().is_some_and(|m| m.playing) && s.items.iter().any(Item::follows_song);
     unsafe {
         if runs {
             SetTimer(Some(center), TICK, 1000, None);

@@ -113,6 +113,14 @@ pub const DOCK_GAP: i32 = 6;
 /// board, takes out the ones that are gone, and answers also which didn't find room.
 pub fn settle(board: &mut Board, items: &[Item], screens: &[Screen], fixed: &[(usize, u32, Area)]) -> (Vec<Spots>, Vec<u32>) {
     let Some(first) = screens.first() else { return (vec![], vec![]) };
+    // Each monitor may have its dock, and the widgets hold on to the first one: the others only take their room. One
+    // on a monitor just unplugged is still in the list until the docks say where they are now.
+    let (mut held, mut others) = (vec![], vec![]);
+    for f in fixed.iter().filter(|f| f.0 < screens.len()) {
+        let known = held.iter().any(|h: &(usize, u32, Area)| h.1 == f.1);
+        if known { &mut others } else { &mut held }.push(*f);
+    }
+    let fixed = held;
     let sizes: BTreeMap<u32, (i32, i32)> = fixed.iter().map(|f| (f.1, (f.2.w, f.2.h))).collect();
     let size = |b: &Block| items.iter().find(|i| i.key == b.key).map(|i| i.size(b.upright)).or_else(|| sizes.get(&b.key).copied()).unwrap_or_default();
     board.mend(&first.id);
@@ -121,7 +129,7 @@ pub fn settle(board: &mut Board, items: &[Item], screens: &[Screen], fixed: &[(u
         let spots: Spots = screens.iter().flat_map(|s| board.solve(&s.id, s.size, &size)).collect();
         board.remove(k, &first.id, first.size, &spots);
     }
-    for (s, key, a) in fixed {
+    for (s, key, a) in &fixed {
         if board.get(*key).is_none() {
             let middle = Along { align: Align::Middle, off: 0 };
             board.0.push(Block { key: *key, place: Place::Free { monitor: screens[*s].id.clone(), x: middle, y: middle }, upright: a.h > a.w, below: false, reserves: false });
@@ -155,7 +163,8 @@ pub fn settle(board: &mut Board, items: &[Item], screens: &[Screen], fixed: &[(u
         // The dock's groups first: the others give way.
         let mut roots: Vec<u32> = now.0.iter().map(|b| b.key).filter(|k| now.root(*k) == *k && spots[i].iter().any(|p| p.0 == *k)).collect();
         roots.sort_by_key(|k| now.lead(*k) > BAR);
-        let mut taken: Vec<Area> = vec![];
+        let docks: Vec<Area> = others.iter().filter(|f| f.0 == i).map(|f| f.2).collect();
+        let mut taken = docks.clone();
         for r in roots {
             let g = now.group(r);
             let mine: Vec<Area> = spots[i].iter().filter(|p| g.contains(&p.0)).map(|p| p.1).collect();
@@ -163,7 +172,7 @@ pub fn settle(board: &mut Board, items: &[Item], screens: &[Screen], fixed: &[(u
             let mut moved = mine.clone();
             if r > BAR && covers(&mine) {
                 let whole = Area::around(mine.iter().copied());
-                let everyone: Vec<Area> = spots[i].iter().filter(|p| !g.contains(&p.0)).map(|p| p.1).collect();
+                let everyone: Vec<Area> = spots[i].iter().filter(|p| !g.contains(&p.0)).map(|p| p.1).chain(docks.iter().copied()).collect();
                 if let Some(to) = free_place((whole.w, whole.h), s.size, &everyone) {
                     let (dx, dy) = (to.x - whole.x, to.y - whole.y);
                     moved = mine.iter().map(|a| a.moved(dx, dy)).collect();
@@ -272,6 +281,27 @@ mod tests {
         assert!(spots[0].len() == 6 && clear(&spots[0]));
         assert_eq!(b, before);
         assert_eq!(settle(&mut b, &all(), &screens, &[]).0[1], [(4, far)]);
+    }
+
+    #[test]
+    fn a_dock_of_an_unplugged_monitor_is_ignored() {
+        let far = (1, BAR, Area { x: 0, y: 0, w: 300, h: 40 });
+        let (spots, _) = settle(&mut Board::default(), &all(), &[screen("a")], &[dock(), far]);
+        assert_eq!(spots[0].len(), 7);
+    }
+
+    #[test]
+    fn a_dock_on_each_monitor_keeps_the_widget_on_the_first() {
+        let (mut b, screens) = (Board::default(), [screen("a"), screen("b")]);
+        settle(&mut b, &[item(2, "relogio", false)], &screens, &[dock()]);
+        b.get_mut(2).unwrap().place = Place::Held { to: DOCK, flank: Flank::Right, along: Along { align: Align::Middle, off: 0 } };
+        let second = (1, DOCK, Area { x: 400, y: 700, w: 700, h: 100 });
+        let (spots, _) = settle(&mut b, &[item(2, "relogio", false)], &screens, &[dock(), second]);
+        assert!(spots[0].iter().any(|p| p.0 == 2) && spots[1].is_empty());
+        // And nobody lands on the second one's dock.
+        b.loosen(2, "b", screens[1].size, Area { x: 500, y: 720, w: 180, h: 60 });
+        let (spots, _) = settle(&mut b, &[item(2, "relogio", false)], &screens, &[dock(), second]);
+        assert!(spots[1].iter().all(|p| !overlap(p.1, second.2)) && spots[1].len() == 1);
     }
 
     #[test]

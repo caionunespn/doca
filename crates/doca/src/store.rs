@@ -1,7 +1,7 @@
 //! What the store changes in the running Doca. Everything here happens in the interface's thread.
 use super::*;
 use crate::theme::{self, Before};
-use crate::wallpaper;
+use crate::wallpaper::{self, say};
 use doca_store::Package;
 use smooth_shapes::color::Look;
 
@@ -10,10 +10,12 @@ impl Doca {
     pub(super) fn start_store(&mut self) {
         if self.file.is_some() {
             if let Some(b) = self.notes.trying() {
+                // Closing between keeping the theme and forgetting the trial leaves both: the trial wins, whole.
                 self.options.appearance = b.appearance;
-                self.give_back(&b);
-                self.notes.undone();
+                self.store.theme = b.theme.clone();
+                self.notes.give_back(&b);
                 self.save();
+                self.notes.undone();
             }
         }
         let p = self.theme_in_use();
@@ -53,7 +55,7 @@ impl Doca {
         let Content::Theme(spec) = &p.content else { return Err(t("Este item não é um tema.").into()) };
         // Side by side with another Doca, the wallpaper and the notes are the other one's.
         if self.file.is_some() {
-            let now = || Before { appearance: self.options.appearance, theme: self.store.theme.clone(), walls: wallpaper::read() };
+            let now = || Before { appearance: self.options.appearance, theme: self.store.theme.clone(), walls: wallpaper::read().filter(wallpaper::Walls::can_return) };
             let before = self.notes.begin(now).map_err(|e| e.to_string())?;
             // Where Windows is the one choosing the picture, not even the file is written.
             match (&before.walls, before.walls.as_ref().and_then(|_| self.notes.picture(&p))) {
@@ -87,7 +89,7 @@ impl Doca {
             return;
         }
         let Some(b) = self.notes.trying() else { return };
-        self.give_back(&b);
+        self.notes.give_back(&b);
         let p = self.theme_in_use();
         self.put_on(p.as_ref(), b.appearance);
         self.save();
@@ -109,7 +111,7 @@ impl Doca {
             if worn == Some(a) {
                 a = b.appearance;
             }
-            self.give_back(&b);
+            self.notes.give_back(&b);
         }
         self.store.theme = None;
         self.put_on(None, a);
@@ -121,9 +123,9 @@ impl Doca {
     /// A newer version of the theme in use. What the person changed since stays.
     pub(super) fn renew_theme(&mut self, p: &Package, old: Appearance, new: Appearance) {
         let a = if self.options.appearance == old { new } else { self.options.appearance };
-        if let Some(w) = wallpaper::read().filter(|w| w.each.iter().any(|(_, p)| self.notes.is_ours(p))) {
+        if let Some(w) = wallpaper::read().filter(|w| self.notes.has_ours(w)) {
             if let Some(picture) = self.notes.picture(p) {
-                let w = w.all(&picture);
+                let w = w.swap(|p| self.notes.is_ours(p), &w.all(&picture));
                 say(wallpaper::set(&w));
                 self.notes.sweep(Some(&w));
             }
@@ -132,25 +134,13 @@ impl Doca {
         self.save();
     }
 
-    /// The wallpaper, if the one there now came from a theme.
-    fn give_back(&self, b: &Before) {
-        let ours = wallpaper::read().is_some_and(|w| w.each.iter().any(|(_, p)| self.notes.is_ours(p)));
-        if let Some(w) = b.walls.as_ref().filter(|_| ours) {
-            say(wallpaper::set(w));
-            self.notes.sweep(Some(w));
-        }
-    }
-
     /// After bringing the options from a file.
-    pub(super) fn theme_from_file(&mut self) {
+    pub(super) fn theme_from_file(&mut self, had: bool) {
+        if let Some(b) = self.notes.before_themes().filter(|_| had && self.store.theme.is_none()) {
+            self.notes.give_back(&b);
+            self.notes.forget();
+        }
         let p = self.theme_in_use();
         self.wear(p.as_ref());
-    }
-}
-
-/// A wallpaper that can't change doesn't stop the rest of the theme.
-fn say(r: Result<()>) {
-    if let Err(e) = r {
-        eprintln!("doca: {}", e.message());
     }
 }

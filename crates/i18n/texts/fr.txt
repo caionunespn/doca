@@ -1803,9 +1803,6 @@ Nouveau widget
 > Não há espaço livre na tela para mais este widget
 Il n'y a plus de place à l'écran pour ce widget
 
-> O Windows está trocando o seu papel de parede sozinho, e a Doca não consegue ligar isso de novo depois. Usar o papel do tema mesmo assim?
-Windows change votre fond d'écran automatiquement, et Doca ne pourra pas réactiver cela ensuite. Utiliser quand même celui du thème ?
-
 > O catálogo é mais antigo do que um já visto
 Le catalogue est plus ancien qu'un catalogue déjà vu
 
@@ -1916,3 +1913,9 @@ Processeur et mémoire, maintenant et ces dernières minutes
 
 > Fone
 Casque
+
+> A Doca não consegue devolver depois o papel de parede que está aí agora. Usar o papel do tema mesmo assim?
+Doca ne pourra pas remettre plus tard le fond d'écran actuel. Utiliser quand même celui du thème ?
+
+> Você já tem {}, e este item fica no lugar dele. A versão que está aí não dá para baixar de novo. Substituir?
+Vous avez déjà {}, et cet élément prendra sa place. La version actuelle ne pourra pas être téléchargée à nouveau. La remplacer ?

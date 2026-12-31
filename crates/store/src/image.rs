@@ -10,6 +10,9 @@ pub const WALLPAPER: (u32, u32) = (3840, 2160);
 /// Of the store's previews.
 pub const THUMB: (u32, u32) = (320, 180);
 
+/// A progressive one usually has ten.
+const PASSES: usize = 32;
+
 const LETTERS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
 pub fn to_base64(b: &[u8]) -> String {
@@ -57,7 +60,9 @@ pub fn size(b: &[u8]) -> Option<(u32, u32)> {
 
 pub fn check(name: &str, b: &[u8], limit: (u32, u32)) -> Result<(), Refused> {
     let fits = size(b).is_some_and(|(w, h)| (1..=limit.0).contains(&w) && (1..=limit.1).contains(&h));
-    fits.then_some(()).ok_or_else(|| Refused::Picture(name.into()))
+    // Each pass of a JPEG goes over the whole picture and may weigh a few bytes: thousands of them would hang Doca.
+    let passes = if b.starts_with(b"\xff\xd8") { b.windows(2).filter(|p| *p == b"\xff\xda").count() } else { 1 };
+    (fits && passes <= PASSES).then_some(()).ok_or_else(|| Refused::Picture(name.into()))
 }
 
 /// Needs COM on this thread. `fit` is the size it comes out at.
@@ -99,6 +104,14 @@ pub fn decode(b: &[u8], limit: (u32, u32), fit: Option<(u32, u32)>) -> Result<Im
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_picture_with_thousands_of_passes_is_refused() {
+        let head = b"\xff\xd8\xff\xc0\0\x0b\x08\0\x01\0\x01\x01\x01\x11\0";
+        let with = |n| [&head[..], &b"\xff\xda\0\x08\x01\x01\0\0\x3f\0\0".repeat(n)].concat();
+        assert!(check("a.jpg", &with(10), ICON).is_ok());
+        assert_eq!(check("a.jpg", &with(200), ICON), Err(Refused::Picture("a.jpg".into())));
+    }
 
     #[test]
     fn base64_goes_and_comes_back() {

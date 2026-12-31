@@ -1803,9 +1803,6 @@ Doca 스토어
 > Não há espaço livre na tela para mais este widget
 화면에 이 위젯을 놓을 공간이 없습니다
 
-> O Windows está trocando o seu papel de parede sozinho, e a Doca não consegue ligar isso de novo depois. Usar o papel do tema mesmo assim?
-Windows가 배경 화면을 자동으로 바꾸고 있으며, Doca는 나중에 이 기능을 다시 켤 수 없습니다. 그래도 테마의 배경 화면을 사용할까요?
-
 > O catálogo é mais antigo do que um já visto
 이미 확인한 것보다 오래된 카탈로그입니다
 
@@ -1916,3 +1913,9 @@ Doca {} 필요
 
 > Fone
 헤드폰
+
+> A Doca não consegue devolver depois o papel de parede que está aí agora. Usar o papel do tema mesmo assim?
+지금의 배경 화면은 나중에 Doca가 되돌릴 수 없습니다. 그래도 테마의 배경을 사용할까요?
+
+> Você já tem {}, e este item fica no lugar dele. A versão que está aí não dá para baixar de novo. Substituir?
+{} 항목이 이미 있으며 이 항목으로 바뀝니다. 지금 있는 버전은 다시 받을 수 없습니다. 바꿀까요?

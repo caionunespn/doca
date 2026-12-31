@@ -1,6 +1,6 @@
 //! A store theme on and off. What there was before goes to the disk first: a Doca that closes in the middle of a trial
 //! gives it back the next time it opens.
-use crate::wallpaper::Walls;
+use crate::wallpaper::{self, Walls};
 use doca_store::{image, Package};
 use doca_types::*;
 use serde::{Deserialize, Serialize};
@@ -53,11 +53,24 @@ impl Notes {
     }
     /// The trial became the person's choice. What there was before the first theme is what removing gives back.
     pub fn keep(&self) {
+        // A picture of ours was never the person's, even when nobody remembers which theme it came from.
+        let theirs = |b: &Before| b.theme.is_none() && !b.walls.as_ref().is_some_and(|w| self.has_ours(w));
         let r = match self.trying() {
-            Some(b) if b.theme.is_none() || !self.first().exists() => fs::rename(self.trial(), self.first()),
-            _ => fs::remove_file(self.trial()),
+            Some(b) if theirs(&b) || !self.first().exists() => fs::rename(self.trial(), self.first()),
+            Some(_) => fs::remove_file(self.trial()),
+            None => Ok(()),
         };
-        let _ = r;
+        if let Err(e) = r {
+            eprintln!("doca: {e}");
+        }
+    }
+    /// The wallpaper, only where the one there now came from a theme.
+    pub fn give_back(&self, b: &Before) {
+        let Some(now) = wallpaper::read().filter(|w| self.has_ours(w)) else { return };
+        if let Some(w) = b.walls.as_ref().map(|w| now.swap(|p| self.is_ours(p), w)) {
+            wallpaper::say(wallpaper::set(&w));
+            self.sweep(Some(&w));
+        }
     }
     /// Only after everything was given back.
     pub fn undone(&self) {
@@ -82,6 +95,9 @@ impl Notes {
     }
     pub fn is_ours(&self, picture: &Path) -> bool {
         picture.starts_with(&self.0)
+    }
+    pub fn has_ours(&self, w: &Walls) -> bool {
+        w.each.iter().any(|(_, p)| self.is_ours(p))
     }
     /// Deletes the pictures of themes no longer on the screen.
     pub fn sweep(&self, used: Option<&Walls>) {
@@ -119,12 +135,16 @@ pub fn face(f: ThemeFont) -> Face {
 
 /// The icons the theme in use changes, by program name or Store id, always in lower case.
 #[derive(Clone, Default)]
-pub struct Icons(Arc<Mutex<BTreeMap<String, Vec<u8>>>>);
+pub struct Icons(Arc<Mutex<BTreeMap<String, Arc<[u8]>>>>);
 
 impl Icons {
     pub fn wear(&self, p: Option<&Package>) {
         let icons = match p.map(|p| (&p.content, &p.images)) {
-            Some((Content::Theme(t), images)) => t.icons.iter().filter_map(|(k, n)| Some((k.clone(), images.get(n)?.clone()))).collect(),
+            Some((Content::Theme(t), images)) => {
+                // Many programs may share a picture.
+                let images: BTreeMap<_, Arc<[u8]>> = images.iter().map(|(n, b)| (n, b.as_slice().into())).collect();
+                t.icons.iter().filter_map(|(k, n)| Some((k.clone(), images.get(n)?.clone()))).collect()
+            }
             _ => BTreeMap::new(),
         };
         *self.0.lock().unwrap_or_else(|e| e.into_inner()) = icons;
@@ -136,7 +156,7 @@ impl Icons {
     pub fn has(&self, app: &App) -> bool {
         self.bytes(app).is_some()
     }
-    fn bytes(&self, app: &App) -> Option<Vec<u8>> {
+    fn bytes(&self, app: &App) -> Option<Arc<[u8]>> {
         let exe = app.exe.as_ref().and_then(|e| e.file_name()).map(|n| n.to_string_lossy().to_lowercase());
         let icons = self.0.lock().unwrap_or_else(|e| e.into_inner());
         icons.get(&app.id.to_lowercase()).or_else(|| icons.get(&exe?)).cloned()
@@ -209,6 +229,19 @@ mod tests {
         fs::remove_dir_all(&n.0).unwrap();
     }
 
+    /// An older Doca, or options brought from a file, forget which theme is on.
+    #[test]
+    fn a_picture_of_ours_never_becomes_the_one_from_before() {
+        let n = notes("nossa");
+        n.begin(|| at(None, "a.jpg")).unwrap();
+        n.keep();
+        let ours = n.0.join("papel-um-1.png").to_string_lossy().into_owned();
+        n.begin(|| at(None, &ours)).unwrap();
+        n.keep();
+        assert_eq!(n.before_themes(), Some(at(None, "a.jpg")));
+        fs::remove_dir_all(&n.0).unwrap();
+    }
+
     #[test]
     fn undone_trial_leaves_no_file() {
         let n = notes("limpa");
@@ -233,6 +266,12 @@ mod tests {
         let i = icons.of(&app("x", r"C:\Windows\Explorer.EXE"), 4).unwrap();
         assert_eq!((i.width, i.height, &i.bgra[..4]), (4, 4, &[0, 0, 255, 255][..]));
         assert_eq!(icons.of(&app("x", r"C:\outro.exe"), 4), None);
+        // One picture for many programs is in the memory once.
+        let mut many = theme("um");
+        let Content::Theme(t) = &mut many.content else { panic!() };
+        t.icons = ["a.exe", "b.exe"].map(|k| (k.into(), "pasta.png".into())).into();
+        icons.wear(Some(&many));
+        assert!(Arc::ptr_eq(&icons.bytes(&app("x", "a.exe")).unwrap(), &icons.bytes(&app("x", "b.exe")).unwrap()));
         icons.wear(None);
         assert_eq!(icons.of(&app("x", r"C:\Windows\explorer.exe"), 4), None);
     }

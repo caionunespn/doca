@@ -1803,9 +1803,6 @@ Doca 商店
 > Não há espaço livre na tela para mais este widget
 屏幕上没有空间放置此小组件
 
-> O Windows está trocando o seu papel de parede sozinho, e a Doca não consegue ligar isso de novo depois. Usar o papel do tema mesmo assim?
-Windows 正在自动更换壁纸，Doca 之后无法重新开启此功能。仍要使用主题壁纸吗？
-
 > O catálogo é mais antigo do que um já visto
 此目录比已见过的目录更旧
 
@@ -1916,3 +1913,9 @@ Windows 正在自动更换壁纸，Doca 之后无法重新开启此功能。仍�
 
 > Fone
 耳机
+
+> A Doca não consegue devolver depois o papel de parede que está aí agora. Usar o papel do tema mesmo assim?
+Doca 之后无法恢复现在的壁纸。仍要使用主题的壁纸吗?
+
+> Você já tem {}, e este item fica no lugar dele. A versão que está aí não dá para baixar de novo. Substituir?
+你已经有 {}，此项目会取代它。现有的版本无法重新下载。要替换吗?

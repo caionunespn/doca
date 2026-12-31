@@ -118,7 +118,14 @@ pub fn install() -> std::result::Result<(), String> {
 
 /// Undoes what it changed in Windows; the files are left for the uninstaller.
 pub fn uninstall() -> std::result::Result<(), String> {
-    quit().and(turn_on(false))
+    quit()?;
+    // The store's folder goes along, with the theme's picture in it.
+    if let Some(notes) = crate::config::path().map(|a| crate::theme::Notes(a.with_file_name("loja"))) {
+        if let Some(b) = notes.before_themes().or_else(|| notes.trying()) {
+            notes.give_back(&b);
+        }
+    }
+    turn_on(false)
 }
 
 pub fn turn_on(sim: bool) -> std::result::Result<(), String> {

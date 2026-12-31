@@ -1803,9 +1803,6 @@ New widget
 > Não há espaço livre na tela para mais este widget
 There is no free space on the screen for this widget
 
-> O Windows está trocando o seu papel de parede sozinho, e a Doca não consegue ligar isso de novo depois. Usar o papel do tema mesmo assim?
-Windows is changing your wallpaper by itself, and Doca cannot turn that back on later. Use the theme's wallpaper anyway?
-
 > O catálogo é mais antigo do que um já visto
 The catalog is older than one already seen
 
@@ -1916,3 +1913,9 @@ Processor and memory, now and in the last few minutes
 
 > Fone
 Headphones
+
+> A Doca não consegue devolver depois o papel de parede que está aí agora. Usar o papel do tema mesmo assim?
+Doca can't bring back the wallpaper you have now later. Use the theme's wallpaper anyway?
+
+> Você já tem {}, e este item fica no lugar dele. A versão que está aí não dá para baixar de novo. Substituir?
+You already have {}, and this item takes its place. The version you have can't be downloaded again. Replace it?

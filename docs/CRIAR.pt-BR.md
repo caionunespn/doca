@@ -75,7 +75,7 @@ Um campo com nome errado é recusado, e não ignorado.
 
 Não há cor de texto: a Doca escolhe a que dá para ler sobre as suas cores. O tema de contraste do Windows sempre vence.
 
-**Imagens:** PNG ou JPEG, com nome em minúsculas, sem acento nem espaço. Papel de parede até 3840×2160; ícones até 512×512, de preferência com fundo transparente. Até 64 ícones, e o item inteiro até 8 MB. Uma imagem que ninguém usa é recusada.
+**Imagens:** PNG ou JPEG, com nome em minúsculas, sem acento nem espaço. Papel de parede até 3840×2160; ícones até 512×512, de preferência com fundo transparente. Até 64 ícones, para até 200 programas, e o item inteiro até 8 MB. Uma imagem que ninguém usa é recusada.
 
 ## Widget
 
